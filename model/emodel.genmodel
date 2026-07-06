@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<genmodel:GenModel xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore"
+    xmlns:genmodel="http://www.eclipse.org/emf/2002/GenModel" modelDirectory="/EMF-Model-Evolution/src/main/java"
+    modelPluginID="com.humanfactor.emf.emodel" modelName="EModel" rootExtendsClass="org.eclipse.emf.ecore.impl.EObjectImpl"
+    importerID="org.eclipse.emf.importer.ecore" complianceLevel="11.0" copyrightFields="false"
+    operationReflection="false" importOrganizing="true">
+  <foreignModel>emodel.ecore</foreignModel>
+  <genPackages prefix="EModel" basePackage="com.humanfactor.emf" disposableProviderFactory="true"
+      ecorePackage="emodel.ecore#/">
+    <genEnums typeSafeEnumCompatible="false" ecoreEnum="emodel.ecore#//OptionDataType">
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//OptionDataType/Boolean"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//OptionDataType/String"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//OptionDataType/Integer"/>
+    </genEnums>
+    <genEnums typeSafeEnumCompatible="false" ecoreEnum="emodel.ecore#//LoadOptionKeyType">
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_DOM_USE_NAMESPACES_IN_SCOPE"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_LAX_FEATURE_PROCESSING"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_RECORD_ANY_TYPE_NAMESPACE_DECLARATIONS"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_RECORD_UNKNOWN_FEATURE"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_USE_ENCODED_ATTRIBUTE_STYLE"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_USE_LEXICAL_HANDLER"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_DEFER_ATTACHMENT"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_DEFER_IDREF_RESOLUTION"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_USE_DEPRECATED_METHODS"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//LoadOptionKeyType/OPTION_DISABLE_NOTIFY"/>
+    </genEnums>
+    <genEnums typeSafeEnumCompatible="false" ecoreEnum="emodel.ecore#//SaveOptionKeyType">
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_KEEP_DEFAULT_CONTENT"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_SAVE_TYPE_INFORMATION"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_USE_ENCODED_ATTRIBUTE_STYLE"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_DECLARE_XML"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_FORMATTED"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_SAVE_DOCTYPE"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_SCHEMA_LOCATION"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_SCHEMA_LOCATION_IMPLEMENTATION"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_SKIP_ESCAPE"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_SKIP_ESCAPE_URI"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_CONFIGURATION_CACHE"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_USE_FILE_BUFFER"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_LINE_WIDTH"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_FLUSH_THRESHOLD"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_ENCODING"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_XML_VERSION"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//SaveOptionKeyType/OPTION_PROCESS_DANGLING_HREF"/>
+    </genEnums>
+    <genEnums typeSafeEnumCompatible="false" ecoreEnum="emodel.ecore#//EPackageDescriptorType">
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//EPackageDescriptorType/dynamic"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//EPackageDescriptorType/generated"/>
+    </genEnums>
+    <genEnums typeSafeEnumCompatible="false" ecoreEnum="emodel.ecore#//ResourceType">
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//ResourceType/XML"/>
+      <genEnumLiterals ecoreEnumLiteral="emodel.ecore#//ResourceType/XMI"/>
+    </genEnums>
+    <genDataTypes ecoreDataType="emodel.ecore#//Object"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//Pattern"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//VersionIdentifier"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//URI"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//VersionedEPackageException"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//ModelEvolutionException"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//ResourceFactoryDescriptor"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//Map"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//Monitor"/>
+    <genDataTypes ecoreDataType="emodel.ecore#//EPackageEvolutionFactoryException"/>
+    <genClasses ecoreClass="emodel.ecore#//EModelEvolution">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//EModelEvolution/name"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EModelEvolution/models"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EModelEvolution/packageEvolutions"/>
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//EModelEvolution/mostRecentEModelVersion"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EModelEvolution/resourceDescriptors"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EModelEvolution/optionKeys"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EModelEvolution/contentHandlers"/>
+      <genOperations ecoreOperation="emodel.ecore#//EModelEvolution/findEPackageDescriptor">
+        <genParameters ecoreParameter="emodel.ecore#//EModelEvolution/findEPackageDescriptor/packageId"/>
+        <genParameters ecoreParameter="emodel.ecore#//EModelEvolution/findEPackageDescriptor/versionId"/>
+        <genParameters ecoreParameter="emodel.ecore#//EModelEvolution/findEPackageDescriptor/ePackageDescriptorType"/>
+      </genOperations>
+      <genOperations ecoreOperation="emodel.ecore#//EModelEvolution/findEModel">
+        <genParameters ecoreParameter="emodel.ecore#//EModelEvolution/findEModel/versionId"/>
+      </genOperations>
+      <genOperations ecoreOperation="emodel.ecore#//EModelEvolution/findEModel.1">
+        <genParameters ecoreParameter="emodel.ecore#//EModelEvolution/findEModel.1/contentType"/>
+      </genOperations>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//EModel">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//EModel/versionId"/>
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//EModel/dependentEPackages"/>
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//EModel/resourceDescriptor"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EModel/migrator"/>
+      <genOperations ecoreOperation="emodel.ecore#//EModel/getRootEPackage"/>
+      <genOperations ecoreOperation="emodel.ecore#//EModel/getLoadOptions"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//EPackageEvolution">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//EPackageEvolution/packageId"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EPackageEvolution/dynamicEPackageDescriptors"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EPackageEvolution/generatedEPackageDescriptors"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//EPackageEvolution/nsURIFormatter"/>
+      <genOperations ecoreOperation="emodel.ecore#//EPackageEvolution/findEPackageDescriptor">
+        <genParameters ecoreParameter="emodel.ecore#//EPackageEvolution/findEPackageDescriptor/versionId"/>
+        <genParameters ecoreParameter="emodel.ecore#//EPackageEvolution/findEPackageDescriptor/ePackageDescriptorType"/>
+      </genOperations>
+    </genClasses>
+    <genClasses image="false" ecoreClass="emodel.ecore#//VersionedEPackageDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//VersionedEPackageDescriptor/versionId"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//VersionedEPackageDescriptor/nsURI"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//VersionedEPackageDescriptor/declaredPackageExtension"/>
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//VersionedEPackageDescriptor/ePackage"/>
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//VersionedEPackageDescriptor/eModel"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//VersionedEPackageDescriptor/projectName"/>
+      <genOperations ecoreOperation="emodel.ecore#//VersionedEPackageDescriptor/loadEPackage"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//DynamicEPackageDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//DynamicEPackageDescriptor/ecoreFileURI"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//GeneratedEPackageDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//GeneratedEPackageDescriptor/genModelURI"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//GeneratedEPackageDescriptor/packageImplClassName"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//GeneratedEPackageDescriptor/resourceFactoryImplClassName"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//Migrator">
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//Migrator/nextEModel"/>
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//Migrator/sourceEModel"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//Migrator/sourceEModelPackageURI"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//Migrator/targetEModelPackageURI"/>
+      <genOperations ecoreOperation="emodel.ecore#//Migrator/migrate">
+        <genParameters ecoreParameter="emodel.ecore#//Migrator/migrate/sourceEObject"/>
+        <genParameters ecoreParameter="emodel.ecore#//Migrator/migrate/monitor"/>
+      </genOperations>
+    </genClasses>
+    <genClasses image="false" ecoreClass="emodel.ecore#//ContentHandlerDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//ContentHandlerDescriptor/id"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//ContentHandlerDescriptor/handledFileExtensions"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//ContentHandlerDescriptor/xmlResourceType"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//FixedContentHandlerDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//FixedContentHandlerDescriptor/nsURI"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//PatternContentHandlerDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//PatternContentHandlerDescriptor/nsURIPattern"/>
+    </genClasses>
+    <genClasses image="false" ecoreClass="emodel.ecore#//ResourceDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//ResourceDescriptor/contentType"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//ResourceDescriptor/extension"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//ResourceDescriptor/factoryDescriptor"/>
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//ResourceDescriptor/eModel"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference emodel.ecore#//ResourceDescriptor/serializationOptions"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//DynamicResourceDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//DynamicResourceDescriptor/type"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//GeneratedResourceDescriptor">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//GeneratedResourceDescriptor/resourceFactoryClassName"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//SerializationOption">
+      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference emodel.ecore#//SerializationOption/key"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//SerializationOption/value"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//SerializationOption/valueObject"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//OptionKey">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//OptionKey/name"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//OptionKey/literal"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//OptionKey/dataType"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//OptionKey/loadOption"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//OptionKey/saveOption"/>
+    </genClasses>
+    <genClasses ecoreClass="emodel.ecore#//NamespaceURIFormatter">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//NamespaceURIFormatter/nsURIFormat"/>
+      <genOperations ecoreOperation="emodel.ecore#//NamespaceURIFormatter/formatURI">
+        <genParameters ecoreParameter="emodel.ecore#//NamespaceURIFormatter/formatURI/schemeAndHost"/>
+        <genParameters ecoreParameter="emodel.ecore#//NamespaceURIFormatter/formatURI/versionId"/>
+        <genParameters ecoreParameter="emodel.ecore#//NamespaceURIFormatter/formatURI/packageId"/>
+      </genOperations>
+    </genClasses>
+  </genPackages>
+</genmodel:GenModel>
