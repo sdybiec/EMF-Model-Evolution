@@ -8,7 +8,8 @@
   NEW EMF versions (common 2.45.0, ecore 2.42.0, xmi 2.40.0) that are not on
   Maven Central — so a successful build is proof the mirror works.
 
-  Run via ../verify.sh (which passes -o and points at ../repository).
+  Run via Verify.java in its optional Maven mode, which installs the mirror into
+  the local cache and then invokes this project with mvn -o.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -25,13 +26,13 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>11</maven.compiler.release>
-    <!-- Pinned to the versions published by ../mirror.sh (see ../bundles.tsv). -->
+    <!-- Pinned to the versions published by ../Mirror.java (see ../bundles.tsv). -->
     <emf.common.version>2.45.0</emf.common.version>
     <emf.ecore.version>2.42.0</emf.ecore.version>
     <emf.xmi.version>2.40.0</emf.xmi.version>
   </properties>
 
-  <!-- The mirror produced by ../mirror.sh. file:// + absolute basedir path. -->
+  <!-- The mirror produced by ../Mirror.java. file:// + absolute basedir path. -->
   <repositories>
     <repository>
       <id>emf-p2-mirror</id>

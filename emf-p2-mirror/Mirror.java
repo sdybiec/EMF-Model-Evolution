@@ -1,0 +1,407 @@
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.ProxySelector;
+import java.net.SocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipFile;
+
+/**
+ * Mirror — download pinned EMF bundle jars from the Eclipse p2 release
+ * repository and write them into a flat-file, Maven-Central-shaped repository
+ * with curated POMs, checksums, and metadata.
+ *
+ * <p>Cross-platform, dependency-free replacement for the former {@code mirror.sh}.
+ * Runs on any OS with a JDK 11+ (no Maven, curl, or unzip needed):
+ * <pre>{@code   java Mirror.java   (from the emf-p2-mirror directory)}</pre>
+ *
+ * <p>This is the only step that touches the network (it fetches from
+ * {@code download.eclipse.org}). {@code Verify.java} is then fully offline.
+ *
+ * <p>Configuration (all overridable via environment variables):
+ * <ul>
+ *   <li>{@code P2_RELEASE}   — EMF p2 release to mirror (default 2.46.0)</li>
+ *   <li>{@code P2_BASE}      — p2 {@code plugins/} base URL</li>
+ *   <li>{@code REPO_DIR}     — output flat-file repo (default ./repository)</li>
+ *   <li>{@code DOWNLOAD_DIR} — jar download cache (default ./downloads)</li>
+ *   <li>{@code MIRROR_HOME}  — module dir holding bundles.tsv (auto-detected)</li>
+ * </ul>
+ */
+public class Mirror {
+
+    static final String GROUP_ID = "org.eclipse.emf";
+    static final String GROUP_PATH = "org/eclipse/emf";
+
+    // External Eclipse Platform / JDT dependency version ranges, copied from
+    // EMF's own Maven Central POMs so the curated POMs resolve those (already
+    // published) artifacts straight from Central / ~/.m2.
+    static final String RUNTIME_RANGE = "[3.9.0,4.0.0)";
+    static final String RESOURCES_RANGE = "[3.8.0,4.0.0)";
+    static final String JDT_CORE_RANGE = "[3.9.0,4.0.0)";
+    static final String JDT_LAUNCHING_RANGE = "[3.5.0,4.0.0)";
+    static final String DEBUG_CORE_RANGE = "[3.6.0,4.0.0)";
+    static final String TEXT_RANGE = "[3.5.0,4.0.0)";
+
+    static final String PLATFORM = "org.eclipse.platform";
+    static final String JDT = "org.eclipse.jdt";
+
+    /** A single Maven dependency in a curated POM. */
+    static final class Dep {
+        final String groupId, artifactId, version;
+        final boolean optional;
+        Dep(String g, String a, String v, boolean o) { groupId = g; artifactId = a; version = v; optional = o; }
+    }
+
+    /** A pinned bundle from bundles.tsv. */
+    static final class Bundle {
+        final String id, osgiVersion, mavenVersion;
+        Bundle(String id, String osgi, String maven) { this.id = id; osgiVersion = osgi; mavenVersion = maven; }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path home = resolveHome();
+        String release = env("P2_RELEASE", "2.46.0");
+        String base = env("P2_BASE",
+                "https://download.eclipse.org/modeling/emf/emf/builds/release/" + release + "/plugins");
+        Path downloadDir = pathEnv("DOWNLOAD_DIR", home.resolve("downloads"));
+        Path repoDir = pathEnv("REPO_DIR", home.resolve("repository"));
+        Path manifest = home.resolve("bundles.tsv");
+
+        if (!Files.isRegularFile(manifest)) {
+            fail("manifest not found: " + manifest);
+        }
+        Files.createDirectories(downloadDir);
+        Files.createDirectories(repoDir);
+
+        List<Bundle> bundles = readManifest(manifest);
+        HttpClient client = buildClient();
+
+        System.out.println("Mirroring EMF " + release + " bundles");
+        System.out.println("  from: " + base);
+        System.out.println("  into: " + repoDir);
+        System.out.println();
+
+        int count = 0;
+        for (Bundle b : bundles) {
+            System.out.println("  - " + b.id + " " + b.mavenVersion + "  (osgi " + b.osgiVersion + ")");
+            String jarName = b.id + "_" + b.osgiVersion + ".jar";
+            Path jar = downloadDir.resolve(jarName);
+            if (Files.isRegularFile(jar) && isValidJar(jar)) {
+                System.out.println("      cached  " + jarName);
+            } else {
+                String url = base + "/" + jarName;
+                System.out.println("      download " + jarName);
+                download(client, url, jar);
+            }
+            install(repoDir, b, jar);
+            count++;
+        }
+
+        System.out.println();
+        System.out.println("Mirrored " + count + " bundle(s) into " + repoDir);
+        System.out.println("Next: java Verify.java   (offline resolution smoke test)");
+    }
+
+    // --- install into the flat-file repo ------------------------------------
+
+    static void install(Path repoDir, Bundle b, Path jar) throws Exception {
+        Path dir = repoDir.resolve(GROUP_PATH).resolve(b.id).resolve(b.mavenVersion);
+        Files.createDirectories(dir);
+        String stem = b.id + "-" + b.mavenVersion;
+
+        Path jarOut = dir.resolve(stem + ".jar");
+        Files.copy(jar, jarOut, StandardCopyOption.REPLACE_EXISTING);
+        writeChecksums(jarOut);
+
+        Path pomOut = dir.resolve(stem + ".pom");
+        writeString(pomOut, pomXml(b));
+        writeChecksums(pomOut);
+
+        // Per-artifact metadata — required so Maven can resolve the version
+        // ranges the curated POMs use for inter-EMF dependencies.
+        Path metaDir = repoDir.resolve(GROUP_PATH).resolve(b.id);
+        writeString(metaDir.resolve("maven-metadata-local.xml"), metadataXml(b));
+
+        System.out.println("      install -> " + GROUP_ID + ":" + b.id + ":" + b.mavenVersion);
+    }
+
+    static void writeChecksums(Path file) throws Exception {
+        writeString(Paths.get(file + ".sha1"), hash(file, "SHA-1"));
+        writeString(Paths.get(file + ".md5"), hash(file, "MD5"));
+    }
+
+    static String pomXml(Bundle b) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        sb.append("<!-- Generated by emf-p2-mirror/Mirror.java — do not edit by hand.\n");
+        sb.append("     Mirrors ").append(b.id).append(' ').append(b.mavenVersion)
+          .append(" from the Eclipse p2 release repository, shaped as the\n");
+        sb.append("     Maven Central artifact ").append(GROUP_ID).append(':').append(b.id).append(':')
+          .append(b.mavenVersion).append(". -->\n");
+        sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
+        sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+        sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
+        sb.append("  <modelVersion>4.0.0</modelVersion>\n");
+        sb.append("  <groupId>").append(GROUP_ID).append("</groupId>\n");
+        sb.append("  <artifactId>").append(b.id).append("</artifactId>\n");
+        sb.append("  <version>").append(b.mavenVersion).append("</version>\n");
+        sb.append("  <packaging>jar</packaging>\n");
+        sb.append("  <name>").append(b.id).append("</name>\n");
+        sb.append("  <description>Eclipse EMF bundle ").append(b.id)
+          .append(", mirrored from a p2 release into a Maven repository.</description>\n");
+        List<Dep> deps = depsFor(b.id);
+        if (!deps.isEmpty()) {
+            sb.append("  <dependencies>\n");
+            for (Dep d : deps) {
+                sb.append("    <dependency>\n");
+                sb.append("      <groupId>").append(d.groupId).append("</groupId>\n");
+                sb.append("      <artifactId>").append(d.artifactId).append("</artifactId>\n");
+                sb.append("      <version>").append(d.version).append("</version>\n");
+                sb.append("      <optional>").append(d.optional).append("</optional>\n");
+                sb.append("    </dependency>\n");
+            }
+            sb.append("  </dependencies>\n");
+        }
+        sb.append("</project>\n");
+        return sb.toString();
+    }
+
+    static String metadataXml(Bundle b) {
+        String stamp = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC).format(Instant.now());
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<metadata>\n"
+                + "  <groupId>" + GROUP_ID + "</groupId>\n"
+                + "  <artifactId>" + b.id + "</artifactId>\n"
+                + "  <versioning>\n"
+                + "    <release>" + b.mavenVersion + "</release>\n"
+                + "    <versions>\n"
+                + "      <version>" + b.mavenVersion + "</version>\n"
+                + "    </versions>\n"
+                + "    <lastUpdated>" + stamp + "</lastUpdated>\n"
+                + "  </versioning>\n"
+                + "</metadata>\n";
+    }
+
+    /**
+     * The dependency graph EMF declares in its own Maven Central POMs. Inter-EMF
+     * deps point at the versions this mirror publishes (open upper bound, as
+     * Central does); the Platform/JDT deps use the same ranges as Central.
+     */
+    static List<Dep> depsFor(String id) {
+        List<Dep> d = new ArrayList<>();
+        switch (id) {
+            case "org.eclipse.emf.common":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                break;
+            case "org.eclipse.emf.ecore":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.common", "[2.45.0,3.0.0)", false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, true));
+                break;
+            case "org.eclipse.emf.ecore.xmi":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.ecore.change":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.codegen":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.common", "[2.45.0,3.0.0)", false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                d.add(new Dep(JDT, "org.eclipse.jdt.core", JDT_CORE_RANGE, false));
+                d.add(new Dep(JDT, "org.eclipse.jdt.launching", JDT_LAUNCHING_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.debug.core", DEBUG_CORE_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.text", TEXT_RANGE, false));
+                break;
+            case "org.eclipse.emf.codegen.ecore":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                d.add(new Dep(JDT, "org.eclipse.jdt.core", JDT_CORE_RANGE, false));
+                d.add(new Dep(JDT, "org.eclipse.jdt.launching", JDT_LAUNCHING_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.codegen", "[2.28.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.xmi", "[2.40.0,3.0.0)", false));
+                d.add(new Dep(PLATFORM, "org.eclipse.text", TEXT_RANGE, false));
+                break;
+            default:
+                break;
+        }
+        return d;
+    }
+
+    // --- download -----------------------------------------------------------
+
+    static void download(HttpClient client, String url, Path dest) throws Exception {
+        Path tmp = Paths.get(dest + ".part");
+        Exception last = null;
+        long backoffMs = 2000;
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            try {
+                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                        .timeout(Duration.ofMinutes(5)).GET().build();
+                HttpResponse<Path> resp = client.send(req, HttpResponse.BodyHandlers.ofFile(
+                        tmp, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
+                if (resp.statusCode() != 200) {
+                    throw new IOException("HTTP " + resp.statusCode() + " for " + url);
+                }
+                if (!isValidJar(tmp)) {
+                    throw new IOException("downloaded file is not a valid jar: " + url);
+                }
+                Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (IOException | InterruptedException e) {
+                last = e;
+                Files.deleteIfExists(tmp);
+                if (attempt < 4) {
+                    System.out.println("      retry " + attempt + " after error: " + e.getMessage());
+                    Thread.sleep(backoffMs);
+                    backoffMs *= 2;
+                }
+            }
+        }
+        throw new IOException("failed to download after retries: " + url, last);
+    }
+
+    static HttpClient buildClient() {
+        ProxySelector selector = proxyFromEnv();
+        if (selector == null) {
+            selector = ProxySelector.getDefault(); // honours -Dhttps.proxyHost system properties
+        }
+        return HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(30))
+                .proxy(selector)
+                .build();
+    }
+
+    /**
+     * Builds a ProxySelector from {@code HTTPS_PROXY}/{@code HTTP_PROXY}/{@code NO_PROXY}
+     * environment variables (curl-style), which {@code HttpClient} does not read on
+     * its own. Returns {@code null} when none are set, so the caller can fall back
+     * to the JVM's system-property proxy configuration.
+     */
+    static ProxySelector proxyFromEnv() {
+        String https = firstNonEmpty(System.getenv("HTTPS_PROXY"), System.getenv("https_proxy"));
+        String http = firstNonEmpty(System.getenv("HTTP_PROXY"), System.getenv("http_proxy"));
+        if (https == null && http == null) {
+            return null;
+        }
+        List<String> noProxy = new ArrayList<>();
+        String np = firstNonEmpty(System.getenv("NO_PROXY"), System.getenv("no_proxy"));
+        if (np != null) {
+            for (String s : np.split(",")) {
+                String t = s.trim();
+                if (!t.isEmpty()) noProxy.add(t.startsWith(".") ? t.substring(1) : t);
+            }
+        }
+        return new ProxySelector() {
+            @Override public List<Proxy> select(URI uri) {
+                String host = uri.getHost();
+                if (host != null) {
+                    for (String n : noProxy) {
+                        if (host.equals(n) || host.endsWith("." + n)) return List.of(Proxy.NO_PROXY);
+                    }
+                }
+                String spec = "https".equalsIgnoreCase(uri.getScheme())
+                        ? (https != null ? https : http) : (http != null ? http : https);
+                if (spec == null) return List.of(Proxy.NO_PROXY);
+                URI p = URI.create(spec.contains("://") ? spec : "http://" + spec);
+                int port = p.getPort() != -1 ? p.getPort() : ("https".equalsIgnoreCase(p.getScheme()) ? 443 : 80);
+                return List.of(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(p.getHost(), port)));
+            }
+            @Override public void connectFailed(URI uri, SocketAddress sa, IOException e) { /* ignore */ }
+        };
+    }
+
+    // --- helpers ------------------------------------------------------------
+
+    static boolean isValidJar(Path p) {
+        try (ZipFile zf = new ZipFile(p.toFile())) {
+            return zf.size() > 0;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    static String hash(Path file, String algo) throws Exception {
+        MessageDigest md = MessageDigest.getInstance(algo);
+        byte[] buf = new byte[8192];
+        try (InputStream in = Files.newInputStream(file)) {
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    static void writeString(Path path, String content) throws IOException {
+        Files.createDirectories(path.getParent());
+        Files.write(path, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static List<Bundle> readManifest(Path manifest) throws IOException {
+        List<Bundle> out = new ArrayList<>();
+        for (String line : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
+            String t = line.trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            String[] f = t.split("\\s+");
+            if (f.length < 3) fail("malformed manifest line: " + line);
+            out.add(new Bundle(f[0], f[1], f[2]));
+        }
+        if (out.isEmpty()) fail("no bundles found in manifest");
+        return out;
+    }
+
+    /** Locate the module dir: MIRROR_HOME, else CWD or ./emf-p2-mirror if it holds bundles.tsv. */
+    static Path resolveHome() {
+        String env = System.getenv("MIRROR_HOME");
+        if (env != null && !env.isEmpty()) return Paths.get(env).toAbsolutePath();
+        Path cwd = Paths.get("").toAbsolutePath();
+        if (Files.isRegularFile(cwd.resolve("bundles.tsv"))) return cwd;
+        Path sub = cwd.resolve("emf-p2-mirror");
+        if (Files.isRegularFile(sub.resolve("bundles.tsv"))) return sub;
+        fail("cannot find bundles.tsv; run from the emf-p2-mirror directory or set MIRROR_HOME");
+        return cwd; // unreachable
+    }
+
+    static String env(String name, String def) {
+        String v = System.getenv(name);
+        return (v == null || v.isEmpty()) ? def : v;
+    }
+
+    static Path pathEnv(String name, Path def) {
+        String v = System.getenv(name);
+        return (v == null || v.isEmpty()) ? def : Paths.get(v).toAbsolutePath();
+    }
+
+    static String firstNonEmpty(String a, String b) {
+        if (a != null && !a.isEmpty()) return a;
+        if (b != null && !b.isEmpty()) return b;
+        return null;
+    }
+
+    static void fail(String msg) {
+        System.err.println("ERROR: " + msg);
+        System.exit(1);
+    }
+}

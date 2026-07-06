@@ -5,6 +5,11 @@ pinned EMF bundles from the Eclipse **p2** release repository into a flat-file,
 Maven-Central-shaped local repository — with curated POMs — plus an **offline
 smoke verification** that resolves against it.
 
+The tooling is two **dependency-free JDK 11 single-file programs**
+([`Mirror.java`](Mirror.java), [`Verify.java`](Verify.java)) that run on any OS
+with a JDK — no `bash`, `curl`, `unzip`, or even Maven required for the core
+flow. (An earlier Linux-only `mirror.sh`/`verify.sh` pair has been replaced.)
+
 ## Why
 
 The newest EMF builds are published only to the Eclipse **p2** update site
@@ -44,13 +49,19 @@ Pinned set (EMF p2 release `2.46.0`):
 
 ## Usage
 
+Requires a **JDK 11+** on the `PATH`. Run from this directory:
+
 ```bash
-./mirror.sh     # download from p2 + build the flat-file repo   (needs network)
-./verify.sh     # offline smoke test against the mirror          (no network)
+java Mirror.java            # download from p2 + build the flat-file repo   (needs network)
+java Verify.java            # portable offline smoke test                   (no network, no Maven)
+java Verify.java --maven    # also run the Maven-resolution smoke, if mvn is installed
 ```
 
-`mirror.sh` is the only step that touches the network (it fetches from
-`download.eclipse.org`). Everything downstream is offline.
+`Mirror.java` is the only step that touches the network (it fetches from
+`download.eclipse.org`, honouring `HTTPS_PROXY`/`NO_PROXY` and the JVM
+truststore, with retry/backoff). Everything downstream is offline. Java's
+single-file source launcher compiles each program in memory, so there is no
+separate build step.
 
 ### Two ways to consume the mirror
 
@@ -63,9 +74,9 @@ Pinned set (EMF p2 release `2.46.0`):
    ```
 2. **Installed into a local cache** (offline builds) — copy
    `repository/org/eclipse/emf/*` into `~/.m2/repository/org/eclipse/emf/`
-   (this is exactly what `verify.sh` does). Maven's offline mode does not read
-   remote repositories — even `file://` ones — so offline resolution requires
-   the artifacts to live in the local repository.
+   (this is exactly what `java Verify.java --maven` does). Maven's offline mode
+   does not read remote repositories — even `file://` ones — so offline
+   resolution requires the artifacts to live in the local repository.
 
 Then depend on them normally:
 
@@ -77,21 +88,28 @@ Then depend on them normally:
 </dependency>
 ```
 
-## The smoke test
+## Verification
 
-[`smoke/`](smoke) is a tiny standalone project (deliberately **not** in the main
-reactor) that depends on the mirrored `common` / `ecore` / `ecore.xmi` and, under
-`mvn -o`:
+`java Verify.java` runs two **portable, Maven-free** checks:
 
-- initialises `EcorePackage` and touches an `org.eclipse.emf.common` class, and
-- builds a dynamic metamodel + instance and round-trips it through XMI.
+1. **Structural + POM consistency** — every pinned GAV has a jar + pom +
+   checksums, the recorded SHA-1 matches the jar, and every inter-EMF dependency
+   each POM declares resolves to a version present in the mirror.
+2. **Runtime smoke** — a class loader over the mirrored `common` / `ecore` /
+   `ecore.xmi` jars initialises `EcorePackage`, creates and mutates a model
+   element, and links the XMI resource factory.
 
-Because the pinned versions are not on Maven Central, a green offline build is
+With `--maven` it additionally installs the mirror into the local cache and runs
+[`smoke/`](smoke) — a tiny standalone Maven project (deliberately **not** in the
+main reactor) — with `mvn -o`, which builds a dynamic metamodel and round-trips
+it through XMI. That proves the curated POMs resolve. It is **skipped with a
+note** if no `mvn`/`mvn.cmd` is on the `PATH`, so the default flow stays
+portable. Because the pinned versions are not on Maven Central, a green run is
 proof the mirror supplied them.
 
 ## Configuration knobs
 
-All overridable via environment variables (see the scripts):
+All overridable via environment variables:
 
 | Var | Default | Meaning |
 |---|---|---|
@@ -99,19 +117,21 @@ All overridable via environment variables (see the scripts):
 | `P2_BASE` | `…/builds/release/${P2_RELEASE}/plugins` | p2 `plugins/` base URL |
 | `REPO_DIR` | `./repository` | output flat-file repo |
 | `DOWNLOAD_DIR` | `./downloads` | jar download cache |
-| `LOCAL_CACHE` | `~/.m2/repository` | local repo `verify.sh` installs into |
+| `LOCAL_CACHE` | `~/.m2/repository` | local repo `--maven` verify installs into |
+| `MIRROR_HOME` | auto-detected | module dir holding `bundles.tsv` (else CWD or `./emf-p2-mirror`) |
+| `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | — | curl-style proxy for the download step |
 
 To bump the EMF version: pick a release from
 `https://download.eclipse.org/modeling/emf/emf/builds/release/`, read its
 `artifacts.jar` for the exact `id_version` of each bundle, update
-[`bundles.tsv`](bundles.tsv) and `P2_RELEASE`, then re-run `./mirror.sh`.
+[`bundles.tsv`](bundles.tsv) and `P2_RELEASE`, then re-run `java Mirror.java`.
 
 ## Notes & limits
 
 - **Not committed:** `downloads/`, `repository/`, and `smoke/target/` are
-  generated and git-ignored. The checked-in inputs are `bundles.tsv`, the
-  scripts, and the smoke project — re-run `./mirror.sh` to reproduce the binary
-  repo (needs network once).
+  generated and git-ignored. The checked-in inputs are `bundles.tsv`, the two
+  Java programs, and the smoke project — re-run `java Mirror.java` to reproduce
+  the binary repo (needs network once).
 - **Codegen transitives:** `codegen` / `codegen.ecore` require JDT
   (`org.eclipse.jdt.core`, `…launching`) and a few Platform bundles. Those *are*
   on Central; the curated POMs reference them by the same ranges EMF uses, so
