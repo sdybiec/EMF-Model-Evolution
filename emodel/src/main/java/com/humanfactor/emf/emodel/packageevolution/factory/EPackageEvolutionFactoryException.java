@@ -12,6 +12,10 @@ public class EPackageEvolutionFactoryException extends Exception {
 		super(message);
 	}
 
+	public EPackageEvolutionFactoryException(Throwable cause) {
+		super(cause);
+	}
+
 	public EPackageEvolutionFactoryException(String message, Throwable cause) {
 		super(message, cause);
 	}

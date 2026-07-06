@@ -52,15 +52,17 @@ Spot-checked signatures the harness depends on and **confirmed present**:
 ### 2b. Present but **divergent** — needs rename / move / reshape — 4 types ⚠️
 
 These exist in spirit but the harness won't compile against them as-is. **3 of the
-4 are now aligned** (see the alignment step below); only the `UpgradingURIConverter`
-package move remains.
+4 are now aligned** (see the alignment step below). The 4th &mdash; the
+`UpgradingURIConverter` package move &mdash; was **decided against**: it stays in
+`…emodel.upgrade`, so the harness import will be pointed there when the corpus is
+adopted.
 
 | Harness expects | Repo had | Fix | Status |
 |-----------------|----------|-----|--------|
 | `…upgrade.copier.NameMatchingVersionCopier` | `ReflectiveVersionCopier` | adopted the authoritative abstract copier verbatim (rich `copyAttribute` + `mapToDifferent*`); deleted the old one | ✅ done |
-| `…packageevolution.factory.metadataextractor.URISegmentMetadataExtractor(int,int,int,String)` | `DefaultMetadataExtractor` | adopted; `MetadataExtractor` grew `extractVersion` / `extractNsURISchemeAndHostName`; added `BaseMetadataExtractor`; deleted `DefaultMetadataExtractor` | ✅ done |
+| `…packageevolution.factory.metadataextractor.URISegmentMetadataExtractor(int,int,int,String)` | `DefaultMetadataExtractor` | adopted; `MetadataExtractor` is now the authoritative **interface** (`extractVersion` / `extractPackageId` / `extractNsURISchemeAndHostName` / `getNsURI`); `BaseMetadataExtractor` supplies `getNsURI` via new `EPackageUtil.loadEcoreFile`; deleted `DefaultMetadataExtractor` | ✅ done |
 | `…emodel.util.EModelEvolutionUtil` | absent | adopted verbatim (save/load evolution + `convertContentHandlerDescriptor`) | ✅ done |
-| `com.humanfactor.emf.upgrade.UpgradingURIConverter` | same class in `…emodel.upgrade` | move package `…emodel.upgrade` → `…upgrade` | ⏳ pending |
+| `com.humanfactor.emf.upgrade.UpgradingURIConverter` | same class in `…emodel.upgrade` | **keep** in `…emodel.upgrade` (decided); repoint the harness import at corpus-adoption time | 🚫 won't move |
 
 ### 2c. **Missing** subsystems — net-new — 22 types ❌
 
@@ -71,7 +73,7 @@ Grouped by subsystem, with the phase I'd assign each:
 | `…upgrade.contenthandler.*` | `VersionExtractorContentHandler` + `Namespace…`, `SingleAttribute…`, `MultipleAttribute…` (4) | Detect the **source version/content type** from bytes (root nsURI or attribute) | **Phase 3** (content-type detection) |
 | `…evolutionbuilder.*` | `IEvolutionBuilder`, `BaseEvolutionBuilder`, `EModelEvolutionBuilderFactory` (3) | Assemble an `EModelEvolution` (standalone/registry/scanning) instead of hand-wiring | new **Phase 7** |
 | `…packageevolution.factory.*` | `VersionedEPackageEvolutionBuilder`, `directory.EPackageEvolutionBuilderFactory`, `plugin.PluginEPackageEvolutionBuilder`, `plugin.PluginXMLScanningEPackageEvolutionBuilderFactory` (4) | Build `EPackageEvolution`s from a directory tree or scanned plugins | new **Phase 7** |
-| `…epackage.util.*` | `ReflectiveEMFUtils`, `EPackageUtil`, `ModelUtils` (3) | Reflective `eGet/eSet/eAdd/eRemove/eGetAsEObjectList` used heavily by copiers | **Phase 4.1** (copier support) |
+| `…epackage.util.*` | `ReflectiveEMFUtils`, `ModelUtils` (2 remaining; `EPackageUtil.loadEcoreFile` landed with the metadata-extractor alignment) | Reflective `eGet/eSet/eAdd/eRemove/eGetAsEObjectList` used heavily by copiers | **Phase 4.1** (copier support) |
 | `…partition.*` | `BasicModelPartitioner`, `IURIProvider`, `AbstractURIProvider`, `EClassURIProvider`, `PersistenceResources`, `ModelPartitionerException` (6) | Split a large model across resources on save | new **Phase 8** (independent of upgrade) |
 | `…upgrade.AdapterFactoryProvider` | (1) | Supply an `AdapterFactory` for reflective item access | Phase 4.1 |
 | `…upgrade.copier.CopierMigratorOrig` | (1) | Legacy copier variant | likely **drop** — confirm |
