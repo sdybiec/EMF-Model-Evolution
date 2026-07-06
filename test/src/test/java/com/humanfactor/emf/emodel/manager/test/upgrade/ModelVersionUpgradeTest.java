@@ -95,11 +95,8 @@ public class ModelVersionUpgradeTest extends TestCase {
 		// gutenberg.library across every step of the 0.5.0 -> 2.3.0 lineage through the
 		// full UpgradingURIConverter + EModelEvolutionModelUpgrader pipeline.
 		ts.addTest(new ModelVersionUpgradeTest("testStaticCopier"));
+		ts.addTest(new ModelVersionUpgradeTest("testDynamicCopier"));
 		ts.addTest(new ModelVersionUpgradeTest("testAllSingleStepModelUpgrades"));
-		// testDynamicCopier is a standalone dynamic-EMF sanity check that resolves a
-		// DYNAMIC descriptor's EPackage directly via the lazy getEPackage() rather than
-		// through the upgrade resource set; it is not part of the upgrade pipeline and
-		// is left out of the reactor gate pending the standalone dynamic-ecore URI fix.
 		return ts;
 	}
 

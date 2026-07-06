@@ -67,19 +67,19 @@ layout items were wired:
    → ProjectMap classpath scan already discovers the versioned corpus from the
    modules on the test classpath (no change needed).
 3. **`suite()`** — repointed from the missing `testSingleStepUpgrade` to the real
-   `testStaticCopier` + `testAllSingleStepModelUpgrades`. `LibraryModelManagerTests`
-   (an unimplemented stub) is excluded via Surefire.
+   `testStaticCopier`, `testDynamicCopier`, and `testAllSingleStepModelUpgrades`.
+   `LibraryModelManagerTests` (an unimplemented stub) is excluded via Surefire.
+
+**Dynamic descriptor lazy resolution.** `DynamicEPackageDescriptorImpl` now
+implements the previously-stubbed `loadEPackage()` (via `EPackageUtil.loadEcoreFile`)
+and lazily resolves `getEPackage()` from its `ecoreFileURI` on first request — so a
+scanned descriptor yields a live `EPackage` standalone without an enclosing resource
+set having to load it first. This greened `testDynamicCopier`.
 
 **The gate:** `testAllSingleStepModelUpgrades` upgrades a `gutenberg.library`
 across **every** step of the `0.5.0 → 2.3.0` lineage through the full
 `UpgradingURIConverter` + `EModelEvolutionModelUpgrader` pipeline (content-handler
 version detection, per-step `Migrator`/`VersionCopier`, serialization options) and
-asserts each result. Together with `testStaticCopier` it is the framework's
-end-to-end proof. 9-module reactor green (emodel 29 tests, harness 2 tests).
-
-**Deferred:** `testDynamicCopier` resolves a DYNAMIC descriptor's `EPackage`
-directly via the lazy `getEPackage()` (outside the upgrade resource set), which
-returns null against a freshly-scanned standalone descriptor; it is left out of
-the gate pending the standalone dynamic-ecore URI fix. The upgrade pipeline itself
-resolves dynamic packages correctly (the `0.5.0`/`0.6.0`/`1.0.0` steps in the gate
-are dynamic).
+asserts each result. With `testStaticCopier` (load + copy a versioned instance) and
+`testDynamicCopier` (resolve + copy a dynamically-loaded package) it is the
+framework's end-to-end proof. 9-module reactor green (emodel 29 tests, harness 3 tests).

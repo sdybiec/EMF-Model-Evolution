@@ -4,12 +4,19 @@ package com.humanfactor.emf.emodel.impl;
 
 import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
 import com.humanfactor.emf.emodel.EModelPackage;
+import com.humanfactor.emf.emodel.epackage.util.EPackageUtil;
+import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
+
+import java.io.IOException;
+
+import org.apache.log4j.Logger;
 
 import org.eclipse.emf.common.notify.Notification;
 
 import org.eclipse.emf.common.util.URI;
 
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EPackage;
 
 import org.eclipse.emf.ecore.impl.ENotificationImpl;
 
@@ -85,6 +92,53 @@ public class DynamicEPackageDescriptorImpl extends VersionedEPackageDescriptorIm
 		ecoreFileURI = newEcoreFileURI;
 		if (eNotificationRequired())
 			eNotify(new ENotificationImpl(this, Notification.SET, EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI, oldEcoreFileURI, ecoreFileURI));
+	}
+
+	private static Logger logger = Logger.getLogger(DynamicEPackageDescriptorImpl.class);
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * Lazily resolves the dynamic {@link EPackage} from the descriptor's
+	 * {@link #getEcoreFileURI() ecore file} the first time it is requested, so a
+	 * scanned descriptor (which records only the ecore URI) yields a live package
+	 * without an enclosing resource set having to load it first. Falls back to the
+	 * stored/proxy reference if there is nothing to load.
+	 * <!-- end-user-doc -->
+	 * @generated NOT
+	 */
+	@Override
+	public EPackage getEPackage() {
+		if (basicGetEPackage() == null && getEcoreFileURI() != null) {
+			try {
+				EPackage loaded = loadEPackage();
+				if (loaded != null) {
+					setEPackage(loaded);
+				}
+			} catch (VersionedEPackageException e) {
+				logger.error("Unable to load dynamic EPackage from '" + getEcoreFileURI() + "'", e);
+			}
+		}
+		return super.getEPackage();
+	}
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * Loads (but does not cache) the dynamic {@link EPackage} from the descriptor's
+	 * ecore file.
+	 * <!-- end-user-doc -->
+	 * @generated NOT
+	 */
+	@Override
+	public EPackage loadEPackage() throws VersionedEPackageException {
+		URI ecoreURI = getEcoreFileURI();
+		if (ecoreURI == null) {
+			return null;
+		}
+		try {
+			return EPackageUtil.loadEcoreFile(ecoreURI);
+		} catch (IOException e) {
+			throw new VersionedEPackageException("Unable to load ecore file '" + ecoreURI + "'", e);
+		}
 	}
 
 	/**
