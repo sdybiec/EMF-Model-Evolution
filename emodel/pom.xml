@@ -97,6 +97,7 @@
               com.humanfactor.emf.emodel.util,
               com.humanfactor.emf.emodel.registry,
               com.humanfactor.emf.emodel.upgrade,
+              com.humanfactor.emf.emodel.upgrade.contenthandler,
               com.humanfactor.emf.emodel.upgrade.copier,
               com.humanfactor.emf.emodel.epackage.util,
               com.humanfactor.emf.emodel.packageevolution.factory,
