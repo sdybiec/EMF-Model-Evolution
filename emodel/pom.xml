@@ -88,11 +88,13 @@
               com.humanfactor.emf.emodel.impl,
               com.humanfactor.emf.emodel.util,
               com.humanfactor.emf.emodel.registry,
+              com.humanfactor.emf.emodel.upgrade,
               com.humanfactor.emf.emodel.upgrade.copier,
               com.humanfactor.emf.emodel.epackage.util,
               com.humanfactor.emf.emodel.packageevolution.factory,
               com.humanfactor.emf.common,
-              com.humanfactor.emf.upgrade
+              com.humanfactor.emf.upgrade,
+              com.humanfactor.emf.util.progress
             </Export-Package>
             <!-- core.runtime is only touched inside Eclipse; make the import optional
                  so the bundle still resolves in an OSGi runtime without it, and is
