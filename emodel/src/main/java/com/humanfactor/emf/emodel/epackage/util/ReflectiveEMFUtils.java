@@ -1,0 +1,457 @@
+package com.humanfactor.emf.emodel.epackage.util;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+
+import org.eclipse.emf.common.util.BasicEList;
+import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EEnum;
+import org.eclipse.emf.ecore.EEnumLiteral;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EStructuralFeature;
+
+import com.humanfactor.emf.emodel.EModelPlugin;
+
+
+public class ReflectiveEMFUtils {
+
+	/**
+	 * Adds the new value of the given feature of the object. If the structural
+	 * feature isn't a list, it behaves like eSet.
+	 * 
+	 * @param object
+	 *            Object on which we want to add to the feature values list.
+	 * @param name
+	 *            The name of the feature to add to.
+	 * @param arg
+	 *            New value to add to the feature values.
+	 * @param <T>
+	 *            Type of the new value to be added to the list.
+	 * @throws ReflectiveException
+	 *             Thrown if the affectation fails.
+	 */
+	@SuppressWarnings("unchecked")
+	public static <T> void eAdd(EObject object, String name, T arg) throws ReflectiveException {
+		final EStructuralFeature feature = eStructuralFeature(object, name);
+		if (feature.isMany()) {
+			if (arg != null) {
+				((List<? super T>) object.eGet(feature)).add(arg);
+			}
+		} else {
+			eSet(object, name, arg);
+		}
+	}
+
+	/**
+	 * Gets the value of the given feature of the object.
+	 * 
+	 * @param object
+	 *            Object to retrieve the feature value from.
+	 * @param name
+	 *            The feature name, or a method defined on {@link EObject} like
+	 *            'eClass', 'eResource', 'eContainer', 'eContainingFeature',
+	 *            'eContainmentFeature', 'eContents', 'eAllContents',
+	 *            'eCrossReferences'
+	 * @return Value of the given feature of the object
+	 * @throws ReflectiveException
+	 *             Thrown if the retrieval fails.
+	 */
+	public static Object eGet(EObject object, String name) throws ReflectiveException {
+		Object result = null;
+		try {
+			final EStructuralFeature feature = eStructuralFeature(object, name);
+			result = object.eGet(feature);
+		} catch (ReflectiveException eGet) {
+			try {
+				result = eCall(object, name);
+			} catch (ReflectiveException eCall) {
+				throw eGet;
+			} catch (NullPointerException e) {
+				// Thrown if "name" is null
+				throw eGet;
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Gets the value of the given feature of the object as a List.
+	 * 
+	 * @param object
+	 *            Object to retrieve the feature value from.
+	 * @param name
+	 *            Name of the feature to get the value for.
+	 * @return <ul>
+	 *         If the feature is :
+	 *         <li><b>a list :</b> value of the feature</li>
+	 *         <li><b>a single valued feature :</b> new list containing the
+	 *         value as its single element</li>
+	 *         <li><b>not a feature :</b> <code>null</code></li>
+	 *         </ul>
+	 * @throws ReflectiveException
+	 *             Thrown if the retrieval fails.
+	 */
+	@SuppressWarnings("unchecked")
+	public static List<?> eGetAsList(EObject object, String name) throws ReflectiveException {
+		List<Object> list = new ArrayList<Object>();
+		final Object eGet = eGet(object, name);
+		if (eGet != null) {
+			if (eGet instanceof List) {
+				list = (List<Object>) eGet;
+			} else {
+				list = new BasicEList<Object>(1);
+				list.add(eGet);
+			}
+		}
+		return list;
+	}
+
+	/**
+	 * Gets the value of the given feature of the object as a List.
+	 * 
+	 * @param object
+	 *            Object to retrieve the feature value from.
+	 * @param name
+	 *            Name of the feature to get the value for.
+	 * @return <ul>
+	 *         If the feature is :
+	 *         <li><b>a list :</b> value of the feature</li>
+	 *         <li><b>a single valued feature :</b> new list containing the
+	 *         value as its single element</li>
+	 *         <li><b>not a feature :</b> <code>null</code></li>
+	 *         </ul>
+	 * @throws ReflectiveException
+	 *             Thrown if the retrieval fails.
+	 */
+	@SuppressWarnings("unchecked")
+	public static List<EObject> eGetAsEObjectList(EObject object, String name) throws ReflectiveException {
+		List<EObject> list;
+		final Object eGet = eGet(object, name);
+		if (eGet != null) {
+			if (eGet instanceof List) {
+				boolean isEObjectList = true;
+				for (Object listObject : ((List) eGet)) {
+					if (!(listObject instanceof EObject)) {
+						isEObjectList = false;
+						break;
+					}
+				}
+				if (isEObjectList) {
+					list = (List<EObject>) eGet;
+				} else {
+					throw new ReflectiveException(EModelPlugin.INSTANCE.getString("EFactory.ListContainsNonEObject"));
+				}
+			} else {
+				throw new ReflectiveException(EModelPlugin.INSTANCE.getString("EFactory.FeatureNotList",
+						new Object[] { name, object.eClass().getName() }));
+			}
+		} else {
+			throw new ReflectiveException(EModelPlugin.INSTANCE.getString("EFactory.FeatureNotList",
+					new Object[] { name, object.eClass().getName() }));
+		}
+		return list;
+	}
+
+	/**
+	 * Gets the value of the given feature of the object, as an EObject.
+	 * 
+	 * @param object
+	 *            is the object
+	 * @param name
+	 *            is the feature name
+	 * @return the value or null if it isn't an EObject
+	 * @throws FactoryException
+	 */
+	public static EObject eGetAsEObject(EObject object, String name) throws ReflectiveException {
+		Object eGet = eGet(object, name);
+		if (eGet != null && eGet instanceof EObject)
+			return (EObject) eGet;
+		else
+			return null;
+	}
+
+	/**
+	 * Gets the value of the given feature of the object, as a Boolean.
+	 * 
+	 * @param object
+	 *            is the object
+	 * @param name
+	 *            is the feature name
+	 * @return the value or null if it isn't a Boolean
+	 * @throws FactoryException
+	 */
+	public static Boolean eGetAsBoolean(EObject object, String name) throws ReflectiveException {
+		Object eGet = eGet(object, name);
+		if (eGet != null && eGet instanceof Boolean)
+			return (Boolean) eGet;
+		else
+			return null;
+	}
+
+	/**
+	 * Gets the value of the given feature of the object, as an Integer.
+	 * 
+	 * @param object
+	 *            is the object
+	 * @param name
+	 *            is the feature name
+	 * @return the value or null if it isn't an Integer
+	 * @throws FactoryException
+	 */
+	public static Integer eGetAsInteger(EObject object, String name) throws ReflectiveException {
+		Object eGet = eGet(object, name);
+		if (eGet != null && eGet instanceof Integer)
+			return (Integer) eGet;
+		else
+			return null;
+	}
+
+	/**
+	 * Gets the value of the given feature of the object as a String.
+	 * 
+	 * @param object
+	 *            Object to retrieve the feature value from.
+	 * @param name
+	 *            Name of the feature to get the value for.
+	 * @return Value of the feature, <code>null</code> if this value isn't a
+	 *         {@link String}.
+	 * @throws ReflectiveException
+	 *             Thrown if the retrieval fails.
+	 */
+	public static String eGetAsString(EObject object, String name) throws ReflectiveException {
+		final Object eGet = eGet(object, name);
+		if (eGet != null)
+			return eGet.toString();
+		return null;
+	}
+
+	/**
+	 * Removes the value of the given feature of the object. If the structural
+	 * feature isn't a list, it behaves like eSet(object, name, null) and resets
+	 * the feature even if specified value isn't equal to the actual feature's
+	 * value.
+	 * 
+	 * @param object
+	 *            Object on which we want to remove from the feature values
+	 *            list.
+	 * @param name
+	 *            The name of the feature to remove from.
+	 * @param arg
+	 *            Value to remove from the feature values, can be
+	 *            <code>null</code>.
+	 * @throws ReflectiveException
+	 *             Thrown if the removal fails.
+	 */
+	public static void eRemove(EObject object, String name, Object arg) throws ReflectiveException {
+		final Object list = object.eGet(eStructuralFeature(object, name));
+		if (list instanceof List) {
+			if (arg != null) {
+				((List<?>) list).remove(arg);
+			}
+		} else {
+			eSet(object, name, null);
+		}
+	}
+
+	/**
+	 * Sets the value of the given feature of the object to the new value.
+	 * 
+	 * @param object
+	 *            Object on which we want to set the feature value.
+	 * @param name
+	 *            The name of the feature to set.
+	 * @param arg
+	 *            New value to affect to the feature.
+	 * @throws ReflectiveException
+	 *             Thrown if the affectation fails.
+	 */
+	public static void eSet(EObject object, String name, Object arg) throws ReflectiveException {
+		final EStructuralFeature feature = eStructuralFeature(object, name);
+		if (!feature.isChangeable())
+			throw new ReflectiveException(EModelPlugin.INSTANCE.getString(
+					"EFactory.UnSettableFeature", new Object[] { name })); //$NON-NLS-1$
+
+		if (feature.getEType() instanceof EEnum && arg instanceof String) {
+			final EEnumLiteral literal = ((EEnum) feature.getEType()).getEEnumLiteral((String) arg);
+			object.eSet(feature, literal);
+		} else {
+			if (arg == null && feature.isMany())
+				object.eSet(feature, Collections.EMPTY_LIST);
+			else if (arg == null)
+				object.eSet(feature, feature.getDefaultValue());
+			else
+				object.eSet(feature, arg);
+		}
+	}
+
+	/**
+	 * Gets the structural feature of the given feature name of the object.
+	 * 
+	 * @param object
+	 *            Object to retrieve the feature from.
+	 * @param name
+	 *            Name of the feature to retrieve.
+	 * @return The structural feature <code>name</code> of <code>object</code>.
+	 * @throws ReflectiveException
+	 *             Thrown if the retrieval fails.
+	 */
+	public static EStructuralFeature eStructuralFeature(EObject object, String name) throws ReflectiveException {
+		final EStructuralFeature structuralFeature = object.eClass().getEStructuralFeature(name);
+		if (structuralFeature != null)
+			return structuralFeature;
+		throw new ReflectiveException(EModelPlugin.INSTANCE.getString(
+				"EFactory.FeatureNotFound", new Object[] { name, object.eClass().getName() })); //$NON-NLS-1$
+	}
+
+	/**
+	 * This will call the method called <code>name</code> on the given
+	 * <code>object</code> with the given <code>arg</code>uments.
+	 * 
+	 * @param object
+	 *            Object to call method <code>name</code> on.
+	 * @param name
+	 *            Name of the method to call on <code>object</code>.
+	 * @param arg
+	 *            Arguments to pass to the method invocation.
+	 * @return The result of <code>name</code> invocation.
+	 * @throws ReflectiveException
+	 *             Thrown if the invocation fails somehow.
+	 */
+	@SuppressWarnings("unchecked")
+	private static Object eCall(Object object, String name, Object... arg) throws ReflectiveException {
+		try {
+			final Class<? extends Object>[] methodParams = new Class[arg.length];
+			final Object[] invocationParams = arg;
+
+			for (int i = 0; i < arg.length; i++) {
+				methodParams[i] = arg[i].getClass();
+			}
+
+			final Method method = object.getClass().getMethod(name, methodParams);
+			return method.invoke(object, invocationParams);
+		} catch (NoSuchMethodException e) {
+			throw new ReflectiveException(e.getMessage());
+		} catch (IllegalAccessException e) {
+			throw new ReflectiveException(e.getMessage());
+		} catch (InvocationTargetException e) {
+			throw new ReflectiveException(e.getMessage());
+		}
+	}
+
+	/**
+	 * Indicates if the object is instance of the class whose name is given.
+	 * <p>
+	 * Samples :
+	 * <p>
+	 * An instance of java.resources.Folder return true if name equals "Folder"
+	 * or "resources.Folder".
+	 * <p>
+	 * An instance of java.resources.Folder return true if name equals "File"
+	 * and Folder inherits File.
+	 * 
+	 * @param object
+	 *            is the object
+	 * @param name
+	 *            is the class name
+	 * @return true if the object is instance of the class whose name is given
+	 * @throws FactoryException
+	 */
+	public static boolean eInstanceOf(EObject object, String name) throws ReflectiveException {
+		if (object == null)
+			return (name == null);
+		return eInstanceOf(object.eClass(), name);
+	}
+
+	private static boolean eInstanceOf(EClass eClass, String name) throws ReflectiveException {
+		String instanceClassName = "." + eClass.getInstanceClassName();
+		String endsWith = "." + name;
+		if (instanceClassName.endsWith(endsWith)) {
+			return true;
+		} else {
+			Iterator<EClass> superTypes = eClass.getESuperTypes().iterator();
+			while (superTypes.hasNext()) {
+				EClass eSuperClass = superTypes.next();
+				if (eInstanceOf(eSuperClass, name))
+					return true;
+			}
+			return false;
+		}
+	}
+
+	/**
+	 * Indicates if the feature name given is valid for the object.
+	 * 
+	 * @param object
+	 *            is the object
+	 * @param name
+	 *            is the feature name
+	 * @return true if the feature is defined, false if not
+	 */
+	public static boolean eValid(EObject object, String name) {
+		try {
+			eGet(object, name);
+			return true;
+		} catch (ReflectiveException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Indicates if the object has a value for the feature name.
+	 * 
+	 * @param object
+	 *            is the object
+	 * @param name
+	 *            is the feature name
+	 * @return if the feature is a list, return feature.size() > 0 else return
+	 *         feature != null
+	 */
+	@SuppressWarnings("unchecked")
+	public static boolean eExist(EObject object, String name) {
+		try {
+			Object eGet = eGet(object, name);
+			if (eGet != null) {
+				if (eGet instanceof List) {
+					return ((List) eGet).size() > 0;
+				} else {
+					return true;
+				}
+			} else {
+				return false;
+			}
+		} catch (ReflectiveException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Indicates if the object contains the given value for the feature name.
+	 * 
+	 * @param object
+	 *            is the object
+	 * @param name
+	 *            is the feature name
+	 * @param arg
+	 *            is the value to find, null is allowed
+	 * @return true if the object contains the given value for the feature name
+	 */
+	@SuppressWarnings("unchecked")
+	public static boolean eExist(EObject object, String name, Object arg) {
+		try {
+			Object eGet = eGet(object, name);
+
+			if (eGet != null && eGet instanceof List) {
+				return ((List<Object>) eGet).contains(arg);
+			} else {
+				return (eGet == arg);
+			}
+		} catch (ReflectiveException e) {
+			return false;
+		}
+	}
+
+}
