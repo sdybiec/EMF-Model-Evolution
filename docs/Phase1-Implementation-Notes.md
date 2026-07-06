@@ -39,6 +39,10 @@ These keep Phase 1 self-contained and buildable; later phases fill the gaps.
 - **Model code hand-generated:** faithful to EMF's generated output — full reflective
   structural-feature machinery (`eGet`/`eSet`/`eUnset`/`eIsSet`, package init,
   bidirectional-reference wiring) so instances serialize to/from XMI.
+  > A reproducible **headless EMF generator** is now wired to the authoritative
+  > `model/emodel.genmodel` — run `mvn -Pgenerate-model process-classes`. See
+  > [Headless-Code-Generation.md](./Headless-Code-Generation.md). The hand-written
+  > code should be treated as a stopgap and migrated to generator output.
 - **Operations as Java methods:** metamodel `EOperation`s are exposed as plain Java
   methods (the framework always calls them directly, never via `eInvoke`), so the
   reflective `eInvoke` / `EOperation` metadata is omitted (`operationReflection="false"`).

@@ -19,6 +19,12 @@
     <emf.common.version>2.29.0</emf.common.version>
     <emf.xmi.version>2.36.0</emf.xmi.version>
     <junit.version>5.10.2</junit.version>
+    <emf.codegen.version>2.23.0</emf.codegen.version>
+    <emf.codegen.ecore.version>2.35.0</emf.codegen.ecore.version>
+    <!-- Where the headless EMF generator writes the regenerated model code.
+         Defaults to a clean, throwaway directory so it never clobbers the
+         checked-in sources; point it at src/main/java to adopt generator output. -->
+    <emf.gen.outputDir>${project.build.directory}/generated-sources/emodel</emf.gen.outputDir>
   </properties>
 
   <dependencies>
@@ -60,4 +66,93 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!--
+      Headless EMF code generation from model/emodel.genmodel.
+
+        mvn -Pgenerate-model process-classes
+
+      Writes generated model code to ${emf.gen.outputDir} (default:
+      target/generated-sources/emodel — a clean directory, so it never
+      overwrites the checked-in sources). To adopt the generator output as the
+      canonical source, run with -Demf.gen.outputDir=src/main/java on a tree from
+      which the hand-written impl/factory/package classes have been removed, then
+      re-apply any @generated NOT method bodies.
+
+      The Eclipse platform / JDT dependencies declared by codegen.ecore are
+      excluded; the generator forces the JDOM JMerge facade at runtime so JDT is
+      not required for standalone generation.
+    -->
+    <profile>
+      <id>generate-model</id>
+      <dependencies>
+        <dependency>
+          <groupId>org.eclipse.emf</groupId>
+          <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
+          <version>${emf.codegen.ecore.version}</version>
+          <!-- jdt.launching (debug/launch infrastructure) is not used by model
+               code generation and drags in a large tree; the rest of the JDT /
+               Eclipse platform is required by codegen and JMerge. -->
+          <exclusions>
+            <exclusion>
+              <groupId>org.eclipse.jdt</groupId>
+              <artifactId>org.eclipse.jdt.launching</artifactId>
+            </exclusion>
+          </exclusions>
+        </dependency>
+        <dependency>
+          <groupId>org.eclipse.emf</groupId>
+          <artifactId>org.eclipse.emf.codegen</artifactId>
+          <version>${emf.codegen.version}</version>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <!-- Compile the standalone generator (kept out of the normal build). -->
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>build-helper-maven-plugin</artifactId>
+            <version>3.6.0</version>
+            <executions>
+              <execution>
+                <id>add-codegen-source</id>
+                <phase>generate-sources</phase>
+                <goals>
+                  <goal>add-source</goal>
+                </goals>
+                <configuration>
+                  <sources>
+                    <source>${project.basedir}/src/codegen/java</source>
+                  </sources>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <!-- Run the generator during generate-sources. -->
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>3.2.0</version>
+            <executions>
+              <execution>
+                <id>generate-emodel</id>
+                <phase>process-classes</phase>
+                <goals>
+                  <goal>java</goal>
+                </goals>
+                <configuration>
+                  <mainClass>com.humanfactor.emf.emodel.codegen.EModelGenerator</mainClass>
+                  <arguments>
+                    <argument>${project.basedir}/model/emodel.genmodel</argument>
+                    <argument>${emf.gen.outputDir}</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
