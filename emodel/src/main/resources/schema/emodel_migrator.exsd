@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<schema targetNamespace="com.humanfactor.emf.emodel" xmlns="http://www.w3.org/2001/XMLSchema">
+   <annotation>
+      <appinfo>
+         <meta.schema plugin="com.humanfactor.emf.emodel" id="emodel_migrator" name="EModel Migrator"/>
+      </appinfo>
+      <documentation>
+         Contributes a migrator that upgrades a model instance from one model
+         version (source package nsURI) to its successor (target package nsURI).
+         Registered into the global IMigrator.Registry, keyed by source nsURI.
+      </documentation>
+   </annotation>
+
+   <element name="extension">
+      <complexType>
+         <sequence>
+            <element ref="migrator" minOccurs="1" maxOccurs="unbounded"/>
+         </sequence>
+         <attribute name="point" type="string" use="required"/>
+         <attribute name="id" type="string"/>
+         <attribute name="name" type="string"/>
+      </complexType>
+   </element>
+
+   <element name="migrator">
+      <complexType>
+         <attribute name="migrator" type="string" use="required">
+            <annotation>
+               <documentation>
+                  A class implementing com.humanfactor.emf.emodel.registry.IMigrator,
+                  instantiable with a public no-argument constructor.
+               </documentation>
+               <appinfo>
+                  <meta.attribute kind="java" basedOn=":com.humanfactor.emf.emodel.registry.IMigrator"/>
+               </appinfo>
+            </annotation>
+         </attribute>
+         <attribute name="source-package-uri" type="string" use="required">
+            <annotation>
+               <documentation>The nsURI of the model version this migrator upgrades from.</documentation>
+            </annotation>
+         </attribute>
+         <attribute name="target-package-uri" type="string" use="required">
+            <annotation>
+               <documentation>The nsURI of the model version this migrator upgrades to.</documentation>
+            </annotation>
+         </attribute>
+      </complexType>
+   </element>
+</schema>

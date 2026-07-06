@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<schema targetNamespace="com.humanfactor.emf.emodel" xmlns="http://www.w3.org/2001/XMLSchema">
+   <annotation>
+      <appinfo>
+         <meta.schema plugin="com.humanfactor.emf.emodel" id="emodel_evolution" name="EModel Evolution"/>
+      </appinfo>
+      <documentation>
+         Associates a model instance's namespace URI with the EModelEvolution
+         resource that describes its evolution graph. Registered into the global
+         EModelEvolution.Registry, keyed by nsURI, and resolved lazily.
+      </documentation>
+   </annotation>
+
+   <element name="extension">
+      <complexType>
+         <sequence>
+            <element ref="resource" minOccurs="1" maxOccurs="unbounded"/>
+         </sequence>
+         <attribute name="point" type="string" use="required"/>
+         <attribute name="id" type="string"/>
+         <attribute name="name" type="string"/>
+      </complexType>
+   </element>
+
+   <element name="resource">
+      <complexType>
+         <attribute name="uri" type="string" use="required">
+            <annotation>
+               <documentation>The namespace URI of a model version covered by this evolution.</documentation>
+            </annotation>
+         </attribute>
+         <attribute name="location" type="string" use="required">
+            <annotation>
+               <documentation>
+                  The bundle-relative location of the EModelEvolution (.emodel) resource.
+               </documentation>
+               <appinfo>
+                  <meta.attribute kind="resource"/>
+               </appinfo>
+            </annotation>
+         </attribute>
+      </complexType>
+   </element>
+</schema>

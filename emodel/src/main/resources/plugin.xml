@@ -9,6 +9,12 @@
 
 <plugin>
 
+   <!-- Extension points developers use to contribute migrators and evolution
+        models. Read by Eclipse's registry; the standalone project-map scan reads
+        the same contributions from plugin.xml on the classpath. -->
+   <extension-point id="emodel_migrator" name="EModel Migrator" schema="schema/emodel_migrator.exsd"/>
+   <extension-point id="emodel_evolution" name="EModel Evolution" schema="schema/emodel_evolution.exsd"/>
+
    <extension point="org.eclipse.emf.ecore.generated_package">
       <!-- @generated emodel -->
       <package
