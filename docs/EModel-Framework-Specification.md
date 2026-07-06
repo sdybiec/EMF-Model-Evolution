@@ -435,7 +435,7 @@ sequenceDiagram
     loop while targetVersionId > sourceVersionId
         UP->>MIG: migrate(sourceEObject, subMonitor)
         MIG-->>UP: upgradedEObject (next version)
-        Note over UP: source := upgraded; sourceEModel := nextEModel
+        Note over UP: advance source and sourceEModel to the migrated result
     end
     UP->>RS: new ResourceSet limited to tgtCT
     UP->>RS: save upgradedEObject with target save-options
