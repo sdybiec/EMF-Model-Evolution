@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+
+<!--
+  Registers the EModel EPackage and its XMI resource factory with the EMF
+  extension registry. Read by Eclipse/OSGi only; in standalone Java SE the
+  package is registered via EModelPackage.eINSTANCE (see docs).
+-->
+
+<plugin>
+
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <!-- @generated emodel -->
+      <package
+            uri="http://humanfactor.com/eModel/1.0.0"
+            class="com.humanfactor.emf.emodel.EModelPackage"/>
+   </extension>
+
+   <extension point="org.eclipse.emf.ecore.extension_parser">
+      <!-- @generated emodel -->
+      <parser
+            type="emodel"
+            class="com.humanfactor.emf.emodel.util.EModelResourceFactoryImpl"/>
+   </extension>
+
+</plugin>

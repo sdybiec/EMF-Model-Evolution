@@ -7,7 +7,10 @@
   <groupId>com.humanfactor.emf</groupId>
   <artifactId>emodel</artifactId>
   <version>1.0.0-SNAPSHOT</version>
-  <packaging>jar</packaging>
+  <!-- OSGi bundle: the produced artifact is a plain .jar with OSGi headers, so
+       it deploys as an Eclipse RCP plugin AND runs on a standalone Java SE
+       classpath. -->
+  <packaging>bundle</packaging>
 
   <name>EModel Framework</name>
   <description>Extensible framework for upgrading EMF model instances across Ecore model evolution.</description>
@@ -63,6 +66,39 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.2.5</version>
+      </plugin>
+      <!-- Produce an OSGi bundle manifest so the jar is also an Eclipse plugin. -->
+      <plugin>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <version>5.1.9</version>
+        <extensions>true</extensions>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>com.humanfactor.emf.emodel;singleton:=true</Bundle-SymbolicName>
+            <Bundle-Name>%pluginName</Bundle-Name>
+            <Bundle-Vendor>%providerName</Bundle-Vendor>
+            <Bundle-Localization>plugin</Bundle-Localization>
+            <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
+            <Automatic-Module-Name>com.humanfactor.emf.emodel</Automatic-Module-Name>
+            <Bundle-RequiredExecutionEnvironment>JavaSE-11</Bundle-RequiredExecutionEnvironment>
+            <_noee>true</_noee>
+            <!-- Export the full public API (generated model + hand-written
+                 instance/exception classes) so RCP consumers can wire against it. -->
+            <Export-Package>
+              com.humanfactor.emf.emodel,
+              com.humanfactor.emf.emodel.impl,
+              com.humanfactor.emf.emodel.util,
+              com.humanfactor.emf.emodel.epackage.util,
+              com.humanfactor.emf.emodel.packageevolution.factory,
+              com.humanfactor.emf.upgrade
+            </Export-Package>
+            <!-- Import EMF (and any other referenced) packages; resolved in OSGi
+                 against the EMF bundles, ignored on a plain classpath. -->
+            <Import-Package>org.eclipse.emf.*,*</Import-Package>
+            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
+          </instructions>
+        </configuration>
       </plugin>
     </plugins>
   </build>

@@ -97,12 +97,16 @@ in-place run:
 
 1. The generator also emits Eclipse-plugin scaffolding (`plugin.xml`,
    `plugin.properties`, `build.properties`, `META-INF/MANIFEST.MF`) into the
-   output root. These are unused by the Maven build (package registration is via
-   `EModelPackage.eINSTANCE` / `init()`); delete them:
+   output root. The canonical `plugin.xml`/`plugin.properties` are maintained
+   under `src/main/resources`, and the OSGi manifest is produced by the bundle
+   plugin at package time (see [Packaging-and-Deployment.md](./Packaging-and-Deployment.md)),
+   so delete the copies dropped into the source root:
    ```bash
    rm -rf src/main/java/plugin.xml src/main/java/plugin.properties \
           src/main/java/build.properties src/main/java/META-INF
    ```
+   (If the model's nsURI or the resource-factory class changes, port the relevant
+   edit into `src/main/resources/plugin.xml`.)
 2. Rebuild and run `mvn test`.
 
 When generating to the default (`target/…`) location these artifacts land under
