@@ -34,14 +34,14 @@ import com.humanfactor.emf.emodel.EModelFactory;
 import com.humanfactor.emf.emodel.EPackageEvolution;
 import com.humanfactor.emf.emodel.ResourceDescriptor;
 import com.humanfactor.emf.emodel.registry.IMigrator;
-import com.humanfactor.emf.emodel.upgrade.copier.ReflectiveCopierMigrator;
+import com.humanfactor.emf.emodel.upgrade.copier.NameMatchingCopierMigrator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 /**
  * Multi-step, registry-driven upgrade: a serialized v1.0.0 instance is walked
  * through {@code 1.0.0 -> 1.4.0 -> 1.5.0} by two chained
- * {@link ReflectiveCopierMigrator}s, resolved purely from the
+ * {@link NameMatchingCopierMigrator}s, resolved purely from the
  * {@link IMigrator.Registry} and {@link EModelEvolution.Registry}. Proves the
  * pipeline chains steps, preserves data across every hop, and lands in the
  * requested target content type.
@@ -76,8 +76,8 @@ class PipelineUpgradeTest {
 		registerEvolution(evolution, V1_NS, V2_NS, V3_NS);
 
 		// Two chained migrators keyed by their SOURCE content type.
-		IMigrator.Registry.INSTANCE.put(V1_NS, new ReflectiveCopierMigrator(V1_NS, V2_NS));
-		IMigrator.Registry.INSTANCE.put(V2_NS, new ReflectiveCopierMigrator(V2_NS, V3_NS));
+		IMigrator.Registry.INSTANCE.put(V1_NS, new NameMatchingCopierMigrator(V1_NS, V2_NS));
+		IMigrator.Registry.INSTANCE.put(V2_NS, new NameMatchingCopierMigrator(V2_NS, V3_NS));
 
 		byte[] sourceBytes = buildV1Instance(v1);
 
@@ -124,7 +124,7 @@ class PipelineUpgradeTest {
 		registerEvolution(evolution, V1_NS, V2_NS, V3_NS);
 
 		// Only the first hop is registered; the second is missing.
-		IMigrator.Registry.INSTANCE.put(V1_NS, new ReflectiveCopierMigrator(V1_NS, V2_NS));
+		IMigrator.Registry.INSTANCE.put(V1_NS, new NameMatchingCopierMigrator(V1_NS, V2_NS));
 
 		byte[] sourceBytes = buildV1Instance(v1);
 		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader();

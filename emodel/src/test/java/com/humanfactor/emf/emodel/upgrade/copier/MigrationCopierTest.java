@@ -31,7 +31,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 /**
  * End-to-end migration through the {@link VersionCopier} engine: a v1 instance is
- * upgraded to v2 by the name-matching {@link ReflectiveCopierMigrator}, driven by
+ * upgraded to v2 by the name-matching {@link NameMatchingCopierMigrator}, driven by
  * an {@link EModelEvolution} that maps the source package to its target package.
  */
 class MigrationCopierTest {
@@ -69,7 +69,7 @@ class MigrationCopierTest {
 		sourceResource.getContents().add(container);
 
 		// Migrate.
-		ReflectiveCopierMigrator migrator = new ReflectiveCopierMigrator(V1_NS, V2_NS);
+		NameMatchingCopierMigrator migrator = new NameMatchingCopierMigrator(V1_NS, V2_NS);
 		migrator.setNextEModel(targetEModel);
 		EObject migrated = migrator.migrate(container, new BasicMonitor());
 

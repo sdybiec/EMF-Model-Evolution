@@ -92,7 +92,7 @@ new, save new" contract from the spec.
 
 1. **Three-version chain walk** — builds dynamic packages `1.0.0 → 1.4.0 → 1.5.0`
    (each adds an attribute), registers the evolution in `EModelEvolution.Registry`
-   and two `ReflectiveCopierMigrator`s in `IMigrator.Registry`, then upgrades a
+   and two `NameMatchingCopierMigrator`s in `IMigrator.Registry`, then upgrades a
    serialized `1.0.0` instance to `1.5.0`. Confirms: `needsUpgrade` and
    `getNumberOfUpgradesNeeded` (== 2) report correctly; the result deserializes
    into the `1.5.0` package; `name` attributes and the non-containment `peer`

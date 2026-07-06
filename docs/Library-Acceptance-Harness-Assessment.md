@@ -51,14 +51,16 @@ Spot-checked signatures the harness depends on and **confirmed present**:
 
 ### 2b. Present but **divergent** — needs rename / move / reshape — 4 types ⚠️
 
-These exist in spirit but the harness won't compile against them as-is.
+These exist in spirit but the harness won't compile against them as-is. **3 of the
+4 are now aligned** (see the alignment step below); only the `UpgradingURIConverter`
+package move remains.
 
-| Harness expects | Repo has today | Fix |
-|-----------------|----------------|-----|
-| `…upgrade.copier.NameMatchingVersionCopier` | `ReflectiveVersionCopier` | rename **and** reshape (see §3) |
-| `…packageevolution.factory.metadataextractor.URISegmentMetadataExtractor` with ctor `(int,int,int,String)` | `DefaultMetadataExtractor` | rename + adopt the 4-arg segment ctor `new URISegmentMetadataExtractor(0,0,1,"http")` |
-| `com.humanfactor.emf.upgrade.UpgradingURIConverter` | same class in `…emodel.upgrade` | move package `…emodel.upgrade` → `…upgrade` |
-| `…emodel.util.EModelEvolutionUtil` | absent (only `EMFModelUtil`, `EModelResourceFactoryImpl` present) | add |
+| Harness expects | Repo had | Fix | Status |
+|-----------------|----------|-----|--------|
+| `…upgrade.copier.NameMatchingVersionCopier` | `ReflectiveVersionCopier` | adopted the authoritative abstract copier verbatim (rich `copyAttribute` + `mapToDifferent*`); deleted the old one | ✅ done |
+| `…packageevolution.factory.metadataextractor.URISegmentMetadataExtractor(int,int,int,String)` | `DefaultMetadataExtractor` | adopted; `MetadataExtractor` grew `extractVersion` / `extractNsURISchemeAndHostName`; added `BaseMetadataExtractor`; deleted `DefaultMetadataExtractor` | ✅ done |
+| `…emodel.util.EModelEvolutionUtil` | absent | adopted verbatim (save/load evolution + `convertContentHandlerDescriptor`) | ✅ done |
+| `com.humanfactor.emf.upgrade.UpgradingURIConverter` | same class in `…emodel.upgrade` | move package `…emodel.upgrade` → `…upgrade` | ⏳ pending |
 
 ### 2c. **Missing** subsystems — net-new — 22 types ❌
 
@@ -80,16 +82,15 @@ Even where the *type* exists, the copier's overridable surface differs from what
 `BaseLibraryVersionCopier` and the `LibraryUpgradeNameMatchingCopier*` subclasses
 call:
 
-- **`copyAttribute(EAttribute, EObject, EObject)`** — the harness overrides this
-  per-version and falls back to `super.copyAttribute(...)`. My `VersionCopier`
-  exposes different hooks (`getMatchingTargetEClass` /
-  `getMatchingTargetEStructuralFeature`). The name-matching copier needs to be
-  refactored so `copyAttribute` (and a matching `copyReference`) is the primary
-  override point, with name-matching as the default.
-- **`error(EPackageEvolutionFactoryException)`** — harness calls this overload;
-  repo has `error(Problem)` and `EPackageEvolutionFactoryException extends
-  Exception` (not `Problem`). Need either a second overload or a common
-  supertype.
+- **`copyAttribute(EAttribute, EObject, EObject)`** — ✅ resolved by the alignment
+  step: the adopted `NameMatchingVersionCopier` makes `copyAttribute` the primary
+  per-attribute override point (falling back to `super.copyAttribute(...)`), with
+  name-matching as the default.
+- **`error(EPackageEvolutionFactoryException)`** — ⏳ still open: harness copiers
+  call this overload, but `VersionCopier` has only `error(Problem)` and
+  `EPackageEvolutionFactoryException extends Exception` (not `Problem`). Need a
+  second overload or a common supertype. (Deferred to the corpus-adoption step,
+  when the harness copiers actually compile against the framework.)
 - **`targetEModel`** field must remain visible to subclasses (it is today).
 
 These are the substance of the "reshape" in §2b — not a pure rename.
