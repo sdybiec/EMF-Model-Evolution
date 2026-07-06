@@ -5,15 +5,18 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>com.humanfactor.emf</groupId>
-  <artifactId>emodel</artifactId>
+  <artifactId>emodel-parent</artifactId>
   <version>1.0.0-SNAPSHOT</version>
-  <!-- OSGi bundle: the produced artifact is a plain .jar with OSGi headers, so
-       it deploys as an Eclipse RCP plugin AND runs on a standalone Java SE
-       classpath. -->
-  <packaging>bundle</packaging>
+  <packaging>pom</packaging>
 
-  <name>EModel Framework</name>
+  <name>EModel Framework (parent)</name>
   <description>Extensible framework for upgrading EMF model instances across Ecore model evolution.</description>
+
+  <modules>
+    <module>emodel</module>
+    <module>projectmap.standalone</module>
+    <module>projectmap</module>
+  </modules>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -21,174 +24,101 @@
     <emf.ecore.version>2.35.0</emf.ecore.version>
     <emf.common.version>2.29.0</emf.common.version>
     <emf.xmi.version>2.36.0</emf.xmi.version>
-    <junit.version>5.10.2</junit.version>
     <emf.codegen.version>2.23.0</emf.codegen.version>
     <emf.codegen.ecore.version>2.35.0</emf.codegen.ecore.version>
-    <!-- Where the headless EMF generator writes the regenerated model code.
-         Defaults to a clean, throwaway directory so it never clobbers the
-         checked-in sources; point it at src/main/java to adopt generator output. -->
-    <emf.gen.outputDir>${project.build.directory}/generated-sources/emodel</emf.gen.outputDir>
+    <eclipse.runtime.version>3.31.100</eclipse.runtime.version>
+    <eclipse.resources.version>3.20.100</eclipse.resources.version>
+    <osgi.core.version>8.0.0</osgi.core.version>
+    <log4j.version>1.2.17</log4j.version>
+    <junit.version>5.10.2</junit.version>
+    <felix.bundle.plugin.version>5.1.9</felix.bundle.plugin.version>
   </properties>
 
-  <dependencies>
-    <dependency>
-      <groupId>org.eclipse.emf</groupId>
-      <artifactId>org.eclipse.emf.common</artifactId>
-      <version>${emf.common.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.eclipse.emf</groupId>
-      <artifactId>org.eclipse.emf.ecore</artifactId>
-      <version>${emf.ecore.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.eclipse.emf</groupId>
-      <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
-      <version>${emf.xmi.version}</version>
-    </dependency>
-
-    <dependency>
-      <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter</artifactId>
-      <version>${junit.version}</version>
-      <scope>test</scope>
-    </dependency>
-  </dependencies>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.common</artifactId>
+        <version>${emf.common.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.ecore</artifactId>
+        <version>${emf.ecore.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+        <version>${emf.xmi.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.platform</groupId>
+        <artifactId>org.eclipse.core.runtime</artifactId>
+        <version>${eclipse.runtime.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.platform</groupId>
+        <artifactId>org.eclipse.core.resources</artifactId>
+        <version>${eclipse.resources.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.osgi</groupId>
+        <artifactId>org.osgi.core</artifactId>
+        <version>${osgi.core.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>log4j</groupId>
+        <artifactId>log4j</artifactId>
+        <version>${log4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>${junit.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.humanfactor.emf</groupId>
+        <artifactId>emodel</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.humanfactor.emf</groupId>
+        <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <build>
-    <plugins>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.13.0</version>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.2.5</version>
-      </plugin>
-      <!-- Produce an OSGi bundle manifest so the jar is also an Eclipse plugin. -->
-      <plugin>
-        <groupId>org.apache.felix</groupId>
-        <artifactId>maven-bundle-plugin</artifactId>
-        <version>5.1.9</version>
-        <extensions>true</extensions>
-        <configuration>
-          <instructions>
-            <Bundle-SymbolicName>com.humanfactor.emf.emodel;singleton:=true</Bundle-SymbolicName>
-            <Bundle-Name>%pluginName</Bundle-Name>
-            <Bundle-Vendor>%providerName</Bundle-Vendor>
-            <Bundle-Localization>plugin</Bundle-Localization>
-            <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
-            <Automatic-Module-Name>com.humanfactor.emf.emodel</Automatic-Module-Name>
-            <Bundle-RequiredExecutionEnvironment>JavaSE-11</Bundle-RequiredExecutionEnvironment>
-            <_noee>true</_noee>
-            <!-- Export the full public API (generated model + hand-written
-                 instance/exception classes) so RCP consumers can wire against it. -->
-            <Export-Package>
-              com.humanfactor.emf.emodel,
-              com.humanfactor.emf.emodel.impl,
-              com.humanfactor.emf.emodel.util,
-              com.humanfactor.emf.emodel.epackage.util,
-              com.humanfactor.emf.emodel.packageevolution.factory,
-              com.humanfactor.emf.upgrade
-            </Export-Package>
-            <!-- Import EMF (and any other referenced) packages; resolved in OSGi
-                 against the EMF bundles, ignored on a plain classpath. -->
-            <Import-Package>org.eclipse.emf.*,*</Import-Package>
-            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
-          </instructions>
-        </configuration>
-      </plugin>
-    </plugins>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <version>3.13.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>3.2.5</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.felix</groupId>
+          <artifactId>maven-bundle-plugin</artifactId>
+          <version>${felix.bundle.plugin.version}</version>
+          <extensions>true</extensions>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>build-helper-maven-plugin</artifactId>
+          <version>3.6.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>exec-maven-plugin</artifactId>
+          <version>3.2.0</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
   </build>
-
-  <profiles>
-    <!--
-      Headless EMF code generation from model/emodel.genmodel.
-
-        mvn -Pgenerate-model process-classes
-
-      Writes generated model code to ${emf.gen.outputDir} (default:
-      target/generated-sources/emodel — a clean directory, so it never
-      overwrites the checked-in sources). To adopt the generator output as the
-      canonical source, run with -Demf.gen.outputDir=src/main/java on a tree from
-      which the hand-written impl/factory/package classes have been removed, then
-      re-apply any @generated NOT method bodies.
-
-      The Eclipse platform / JDT dependencies declared by codegen.ecore are
-      excluded; the generator forces the JDOM JMerge facade at runtime so JDT is
-      not required for standalone generation.
-    -->
-    <profile>
-      <id>generate-model</id>
-      <dependencies>
-        <dependency>
-          <groupId>org.eclipse.emf</groupId>
-          <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
-          <version>${emf.codegen.ecore.version}</version>
-          <!-- jdt.launching (debug/launch infrastructure) is not used by model
-               code generation and drags in a large tree; the rest of the JDT /
-               Eclipse platform is required by codegen and JMerge. -->
-          <exclusions>
-            <exclusion>
-              <groupId>org.eclipse.jdt</groupId>
-              <artifactId>org.eclipse.jdt.launching</artifactId>
-            </exclusion>
-          </exclusions>
-        </dependency>
-        <dependency>
-          <groupId>org.eclipse.emf</groupId>
-          <artifactId>org.eclipse.emf.codegen</artifactId>
-          <version>${emf.codegen.version}</version>
-        </dependency>
-      </dependencies>
-      <build>
-        <plugins>
-          <!-- Compile the standalone generator (kept out of the normal build). -->
-          <plugin>
-            <groupId>org.codehaus.mojo</groupId>
-            <artifactId>build-helper-maven-plugin</artifactId>
-            <version>3.6.0</version>
-            <executions>
-              <execution>
-                <id>add-codegen-source</id>
-                <phase>generate-sources</phase>
-                <goals>
-                  <goal>add-source</goal>
-                </goals>
-                <configuration>
-                  <sources>
-                    <source>${project.basedir}/src/codegen/java</source>
-                  </sources>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-          <!-- Run the generator during generate-sources. -->
-          <plugin>
-            <groupId>org.codehaus.mojo</groupId>
-            <artifactId>exec-maven-plugin</artifactId>
-            <version>3.2.0</version>
-            <executions>
-              <execution>
-                <id>generate-emodel</id>
-                <phase>process-classes</phase>
-                <goals>
-                  <goal>java</goal>
-                </goals>
-                <configuration>
-                  <mainClass>com.humanfactor.emf.emodel.codegen.EModelGenerator</mainClass>
-                  <arguments>
-                    <argument>${project.basedir}/model/emodel.genmodel</argument>
-                    <argument>${emf.gen.outputDir}</argument>
-                  </arguments>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 </project>

@@ -151,4 +151,34 @@ public interface EModelEvolution extends EObject {
 	 */
 	EModel findEModel(String contentType) throws ModelEvolutionException;
 
+	/**
+	 * A registry mapping a model instance's namespace URI to the
+	 * {@link EModelEvolution} that describes its evolution. Populated in Eclipse
+	 * from the {@code emodel_evolution} extension point and standalone by the
+	 * project-map classpath scan.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated NOT
+	 */
+	interface Registry extends java.util.Map<String, Object> {
+		/**
+		 * Looks up the value, converting an {@link EModelEvolution.Descriptor} to an
+		 * {@link EModelEvolution} on demand.
+		 */
+		EModelEvolution getEModelEvolution(String nsURI);
+
+		Registry INSTANCE = com.humanfactor.emf.emodel.registry.EModelEvolutionRegistry.createGlobalRegistry();
+	}
+
+	/**
+	 * A lazy wrapper stored in the {@link Registry}; resolves the evolution
+	 * resource on first access.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated NOT
+	 */
+	interface Descriptor {
+		EModelEvolution getEModelEvolution();
+	}
+
 } // EModelEvolution

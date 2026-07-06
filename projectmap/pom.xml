@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
+  <packaging>bundle</packaging>
+
+  <name>EMF ProjectMap</name>
+  <description>Eclipse-workspace-aware ProjectMap; extends StandaloneProjectMap to
+    track workspace changes when running in the IDE.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.resources</artifactId>
+    </dependency>
+    <!-- org.osgi.framework.Bundle is provided transitively by core.runtime (equinox). -->
+    <dependency>
+      <groupId>log4j</groupId>
+      <artifactId>log4j</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <extensions>true</extensions>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>com.humanfactor.emf.util.projectmap;singleton:=true</Bundle-SymbolicName>
+            <Bundle-Activator>com.humanfactor.emf.util.projectmap.plugin.ProjectMapPlugin$Implementation</Bundle-Activator>
+            <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
+            <Automatic-Module-Name>com.humanfactor.emf.util.projectmap</Automatic-Module-Name>
+            <Bundle-RequiredExecutionEnvironment>JavaSE-11</Bundle-RequiredExecutionEnvironment>
+            <_noee>true</_noee>
+            <Export-Package>com.humanfactor.emf.util.projectmap,com.humanfactor.emf.util.projectmap.plugin</Export-Package>
+            <Import-Package>*</Import-Package>
+            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
+          </instructions>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
