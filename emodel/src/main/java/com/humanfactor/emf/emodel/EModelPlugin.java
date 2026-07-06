@@ -34,6 +34,20 @@ public final class EModelPlugin extends EMFPlugin {
 	}
 
 	/**
+	 * The class loader used to resolve generated EPackage / resource-factory
+	 * implementation classes by name (see
+	 * {@code GeneratedEPackageDescriptorImpl#loadEPackageClass}). Prefers the
+	 * thread context class loader — which callers may set to an isolated loader —
+	 * falling back to the loader that loaded this plugin.
+	 *
+	 * @return a non-{@code null} class loader.
+	 */
+	public ClassLoader getClassLoader() {
+		ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+		return contextLoader != null ? contextLoader : getClass().getClassLoader();
+	}
+
+	/**
 	 * The actual Eclipse <b>Plugin</b> implementation, instantiated only when the
 	 * bundle is activated in an OSGi runtime.
 	 */

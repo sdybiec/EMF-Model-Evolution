@@ -1,18 +1,21 @@
 /**
+ * <copyright>
+ * </copyright>
+ *
+ * $Id: SerializationOptionImpl.java,v 1.1 2010/11/21 21:15:46 sdybiec Exp $
  */
 package com.humanfactor.emf.emodel.impl;
 
-import com.humanfactor.emf.emodel.EModelPackage;
-import com.humanfactor.emf.emodel.OptionKey;
-import com.humanfactor.emf.emodel.SerializationOption;
-
 import org.eclipse.emf.common.notify.Notification;
-
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.InternalEObject;
-
 import org.eclipse.emf.ecore.impl.ENotificationImpl;
 import org.eclipse.emf.ecore.impl.EObjectImpl;
+
+import com.humanfactor.emf.emodel.EModelPackage;
+import com.humanfactor.emf.emodel.OptionDataType;
+import com.humanfactor.emf.emodel.OptionKey;
+import com.humanfactor.emf.emodel.SerializationOption;
 
 /**
  * <!-- begin-user-doc -->
@@ -151,12 +154,26 @@ public class SerializationOptionImpl extends EObjectImpl implements Serializatio
 	/**
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @generated
+	 * @generated NOT
 	 */
 	public Object getValueObject() {
-		// TODO: implement this method to return the 'Value Object' attribute
-		// Ensure that you remove @generated or mark it @generated NOT
-		throw new UnsupportedOperationException();
+		Object optionValue;
+		String stringValue = getValue();
+		OptionDataType dataType = getKey().getDataType();
+		switch (dataType.getValue()) {
+		case OptionDataType.BOOLEAN_VALUE:
+			optionValue = Boolean.valueOf(stringValue);
+			break;
+		case OptionDataType.INTEGER_VALUE:
+			optionValue = Integer.valueOf(stringValue);
+			break;
+		case OptionDataType.STRING_VALUE:
+			optionValue = stringValue;
+			break;
+		default:
+			optionValue = stringValue;
+		}
+		return optionValue;
 	}
 
 	/**

@@ -12,6 +12,10 @@ public class VersionedEPackageException extends Exception {
 		super(message);
 	}
 
+	public VersionedEPackageException(Throwable cause) {
+		super(cause);
+	}
+
 	public VersionedEPackageException(String message, Throwable cause) {
 		super(message, cause);
 	}

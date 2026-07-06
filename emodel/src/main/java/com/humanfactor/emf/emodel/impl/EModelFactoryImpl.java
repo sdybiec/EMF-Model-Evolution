@@ -539,7 +539,12 @@ public class EModelFactoryImpl extends EFactoryImpl implements EModelFactory {
 	 * @generated NOT
 	 */
 	public String convertResourceFactoryDescriptorToString(EDataType eDataType, Object instanceValue) {
-		return null;
+		// A factory descriptor is a runtime-resolved Java object (see
+		// GeneratedResourceDescriptorImpl.getFactoryDescriptor); it has no
+		// persistent string form, so it serializes as empty ("resolve at runtime").
+		// Returning "" (not null) keeps XMI save from failing when the attribute has
+		// been materialized on a loaded descriptor.
+		return "";
 	}
 
 	/**

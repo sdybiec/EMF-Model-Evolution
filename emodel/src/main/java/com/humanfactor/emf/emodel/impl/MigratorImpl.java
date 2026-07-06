@@ -1,31 +1,33 @@
 /**
+ * <copyright>
+ * </copyright>
+ *
+ * $Id: MigratorImpl.java,v 1.1 2010/11/21 21:15:46 sdybiec Exp $
  */
 package com.humanfactor.emf.emodel.impl;
 
-import com.humanfactor.emf.emodel.EModel;
-import com.humanfactor.emf.emodel.EModelPackage;
-import com.humanfactor.emf.emodel.Migrator;
-
-import com.humanfactor.emf.upgrade.ModelEvolutionException;
-
 import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.common.notify.NotificationChain;
-
 import org.eclipse.emf.common.util.Monitor;
-
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.InternalEObject;
-
 import org.eclipse.emf.ecore.impl.ENotificationImpl;
 import org.eclipse.emf.ecore.impl.EObjectImpl;
-
 import org.eclipse.emf.ecore.util.EcoreUtil;
 
+import com.humanfactor.emf.common.LoggingUtils;
+import com.humanfactor.emf.emodel.EModel;
+import com.humanfactor.emf.emodel.EModelEvolution;
+import com.humanfactor.emf.emodel.EModelPackage;
+import com.humanfactor.emf.emodel.EModelPlugin;
+import com.humanfactor.emf.emodel.Migrator;
+import com.humanfactor.emf.emodel.registry.IMigrator;
+import com.humanfactor.emf.upgrade.ModelEvolutionException;
+
 /**
- * <!-- begin-user-doc -->
- * An implementation of the model object '<em><b>Migrator</b></em>'.
- * <!-- end-user-doc -->
+ * <!-- begin-user-doc --> An implementation of the model object
+ * '<em><b>Migrator</b></em>'. <!-- end-user-doc -->
  * <p>
  * The following features are implemented:
  * </p>
@@ -41,8 +43,7 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
 public class MigratorImpl extends EObjectImpl implements Migrator {
 	/**
 	 * The cached value of the '{@link #getNextEModel() <em>Next EModel</em>}' reference.
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @see #getNextEModel()
 	 * @generated
 	 * @ordered
@@ -51,8 +52,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 
 	/**
 	 * The default value of the '{@link #getSourceEModelPackageURI() <em>Source EModel Package URI</em>}' attribute.
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!--
+	 * end-user-doc -->
 	 * @see #getSourceEModelPackageURI()
 	 * @generated
 	 * @ordered
@@ -61,8 +62,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 
 	/**
 	 * The cached value of the '{@link #getSourceEModelPackageURI() <em>Source EModel Package URI</em>}' attribute.
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!--
+	 * end-user-doc -->
 	 * @see #getSourceEModelPackageURI()
 	 * @generated
 	 * @ordered
@@ -71,8 +72,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 
 	/**
 	 * The default value of the '{@link #getTargetEModelPackageURI() <em>Target EModel Package URI</em>}' attribute.
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!--
+	 * end-user-doc -->
 	 * @see #getTargetEModelPackageURI()
 	 * @generated
 	 * @ordered
@@ -81,8 +82,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 
 	/**
 	 * The cached value of the '{@link #getTargetEModelPackageURI() <em>Target EModel Package URI</em>}' attribute.
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!--
+	 * end-user-doc -->
 	 * @see #getTargetEModelPackageURI()
 	 * @generated
 	 * @ordered
@@ -90,8 +91,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	protected String targetEModelPackageURI = TARGET_EMODEL_PACKAGE_URI_EDEFAULT;
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	protected MigratorImpl() {
@@ -99,8 +99,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -109,8 +108,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public EModel getNextEModel() {
@@ -126,8 +124,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public EModel basicGetNextEModel() {
@@ -135,8 +132,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public void setNextEModel(EModel newNextEModel) {
@@ -147,8 +143,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public EModel getSourceEModel() {
@@ -157,8 +152,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public NotificationChain basicSetSourceEModel(EModel newSourceEModel, NotificationChain msgs) {
@@ -167,8 +161,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public void setSourceEModel(EModel newSourceEModel) {
@@ -188,8 +181,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public String getSourceEModelPackageURI() {
@@ -197,8 +189,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public void setSourceEModelPackageURI(String newSourceEModelPackageURI) {
@@ -209,8 +200,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public String getTargetEModelPackageURI() {
@@ -218,8 +208,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	public void setTargetEModelPackageURI(String newTargetEModelPackageURI) {
@@ -230,19 +219,47 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
-	 * @generated
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
+	 * 
+	 * @generated NOT
 	 */
 	public EObject migrate(EObject sourceEObject, Monitor monitor) throws ModelEvolutionException {
-		// TODO: implement this method
-		// Ensure that you remove @generated or mark it @generated NOT
-		throw new UnsupportedOperationException();
+		IMigrator migrator = getMigrator();
+		try {
+			return migrator.migrate(sourceEObject, monitor);
+		} catch (ModelEvolutionException e) {
+			throw new ModelEvolutionException(e);
+		}
+	}
+
+	private IMigrator getMigrator() throws ModelEvolutionException {
+		EModel eModel = (EModel) eContainer();
+		String nsURI = eModel.getRootEPackage().getNsURI();
+		IMigrator migrator = findMigrator(nsURI);
+		if (migrator != null) {
+			String targetPackageURI = migrator.getTargetEModelPackageURI();
+			EModelEvolution evolution = (EModelEvolution) eModel.eContainer();
+			EModel targetEModel = evolution.findEModel(targetPackageURI);
+			if (targetEModel != null) {
+				setNextEModel(targetEModel);
+				migrator.setNextEModel(targetEModel);
+			} else {
+				LoggingUtils.logError(EModelPlugin.getPlugin(), "Can't find target EModel with nsURI '"
+						+ targetPackageURI + "' specified in evolution migrator.");
+			}
+		} else {
+			throw new ModelEvolutionException("No migrator found for model with nsURI '" + nsURI + "'");
+		}
+		return migrator;
+	}
+
+	private IMigrator findMigrator(String nsURI) {
+		IMigrator migrator = IMigrator.Registry.INSTANCE.getMigrator(nsURI);
+		return migrator;
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -257,8 +274,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -271,8 +287,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -285,8 +300,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -306,8 +320,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -330,8 +343,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -354,8 +366,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -374,8 +385,7 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	}
 
 	/**
-	 * <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
@@ -391,4 +401,4 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 		return result.toString();
 	}
 
-} //MigratorImpl
+} // MigratorImpl

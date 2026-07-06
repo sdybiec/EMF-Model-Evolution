@@ -1,31 +1,30 @@
 /**
+ * <copyright>
+ * </copyright>
+ *
+ * $Id: EModelImpl.java,v 1.1 2010/11/21 21:15:46 sdybiec Exp $
  */
 package com.humanfactor.emf.emodel.impl;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+
+import org.eclipse.emf.common.notify.Notification;
+import org.eclipse.emf.common.notify.NotificationChain;
+import org.eclipse.emf.common.util.EList;
+import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.InternalEObject;
+import org.eclipse.emf.ecore.impl.ENotificationImpl;
+import org.eclipse.emf.ecore.impl.EObjectImpl;
+import org.eclipse.emf.ecore.util.EObjectWithInverseResolvingEList;
+import org.eclipse.emf.ecore.util.InternalEList;
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelPackage;
 import com.humanfactor.emf.emodel.Migrator;
 import com.humanfactor.emf.emodel.ResourceDescriptor;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
-
 import com.humanfactor.emf.upgrade.VersionIdentifier;
-
-import java.util.Collection;
-import java.util.Map;
-
-import org.eclipse.emf.common.notify.Notification;
-import org.eclipse.emf.common.notify.NotificationChain;
-
-import org.eclipse.emf.common.util.EList;
-
-import org.eclipse.emf.ecore.EClass;
-import org.eclipse.emf.ecore.InternalEObject;
-
-import org.eclipse.emf.ecore.impl.ENotificationImpl;
-import org.eclipse.emf.ecore.impl.EObjectImpl;
-
-import org.eclipse.emf.ecore.util.EObjectWithInverseResolvingEList;
-import org.eclipse.emf.ecore.util.InternalEList;
 
 /**
  * <!-- begin-user-doc -->
@@ -252,12 +251,17 @@ public class EModelImpl extends EObjectImpl implements EModel {
 	/**
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @generated
+	 * @generated NOT
 	 */
 	public VersionedEPackageDescriptor getRootEPackage() {
-		// TODO: implement this method
-		// Ensure that you remove @generated or mark it @generated NOT
-		throw new UnsupportedOperationException();
+		VersionedEPackageDescriptor root;
+		List<VersionedEPackageDescriptor> descriptors = getDependentEPackages();
+		if (descriptors.size() > 0) {
+			root = descriptors.get(0);
+		} else {
+			root = null;
+		}
+		return root;
 	}
 
 	/**
