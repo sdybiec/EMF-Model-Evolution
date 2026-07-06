@@ -20,6 +20,7 @@
     <module>evolutionbuilder.projectmap</module>
     <module>test.model.library</module>
     <module>test.model</module>
+    <module>test</module>
   </modules>
 
   <properties>

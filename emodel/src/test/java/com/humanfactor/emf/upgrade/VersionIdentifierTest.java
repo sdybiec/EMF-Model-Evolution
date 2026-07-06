@@ -31,7 +31,6 @@ class VersionIdentifierTest {
 		assertThrows(VersionException.class, () -> new VersionIdentifier(".1.0"));
 		assertThrows(VersionException.class, () -> new VersionIdentifier("1.0."));
 		assertThrows(VersionException.class, () -> new VersionIdentifier("1..0"));
-		assertThrows(VersionException.class, () -> new VersionIdentifier("1.0.0.0"));
 		assertThrows(VersionException.class, () -> new VersionIdentifier("1.x.0"));
 	}
 

@@ -29,6 +29,11 @@ public class ResourceLoadException extends Exception {
 		this(message, null, diagnostics, versionId);
 	}
 
+	public ResourceLoadException(Resource.Diagnostic[] diagnostics, VersionIdentifier versionId) {
+		this("Failed to load resource" + (versionId != null ? " for version " + versionId : "") + " (" +
+				(diagnostics == null ? 0 : diagnostics.length) + " errors)", null, diagnostics, versionId);
+	}
+
 	public ResourceLoadException(String message, Throwable cause, Resource.Diagnostic[] diagnostics,
 			VersionIdentifier versionId) {
 		super(message, cause);

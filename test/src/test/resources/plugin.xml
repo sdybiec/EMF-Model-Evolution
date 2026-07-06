@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+
+<!--
+ <copyright>
+ </copyright>
+
+ $Id: plugin.xml,v 1.1 2010/11/21 21:17:19 sdybiec Exp $
+-->
+
+<plugin>
+   <extension
+         point="com.humanfactor.emf.edocument.persist.persistenceServiceFactory">
+      <persistenceServiceFactory
+            class="com.humanfactor.emf.emodel.manager.test.edocument.LibraryEDocumentPersistenceServiceFactory"
+            id="http://www.humanfactor.com/Library/2.2.0"
+            name="http://www.humanfactor.com/Library/2.2.0">
+      </persistenceServiceFactory>
+   </extension>
+   
+   <extension
+          point="com.humanfactor.emf.emodel.emodel_evolution">
+       <resource
+             location="library.evolution"
+             uri="http://www.humanfactor.com/Library/2.3.0">
+       </resource>
+    </extension>
+   
+   <extension
+         point="org.eclipse.emf.emfstore.common.discardDanglingHREFs">
+      <discardDanglingHREFs
+            value="true">
+      </discardDanglingHREFs>
+   </extension>
+   <extension
+         point="com.humanfactor.emf.emodel.emodel_migrator">
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV0_5_0"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV0_5_0"
+            source-package-uri="http://www.humanfactor.com/Library/0.5.0"
+            target-package-uri="http://www.humanfactor.com/Library/0.6.0">
+      </migrator>
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV0_6_0"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV0_6_0"
+            source-package-uri="http://www.humanfactor.com/Library/0.6.0"
+            target-package-uri="http://www.humanfactor.com/Library/1.0.0">
+      </migrator>
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV1_0_0"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV1_0_0"
+            source-package-uri="http://www.humanfactor.com/Library/1.0.0"
+            target-package-uri="http://www.humanfactor.com/Library/1.1.0">
+      </migrator>
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV1_1_0"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV1_1_0"
+            source-package-uri="http://www.humanfactor.com/Library/1.1.0"
+            target-package-uri="http://www.humanfactor.com/Library/2.0.0">
+      </migrator>
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV2_0_0"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_0_0"
+            source-package-uri="http://www.humanfactor.com/Library/2.0.0"
+            target-package-uri="http://www.humanfactor.com/Library/2.1.0">
+      </migrator>
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV2_1_0"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_1_0"
+            source-package-uri="http://www.humanfactor.com/Library/2.1.0"
+            target-package-uri="http://www.humanfactor.com/Library/2.1.5">
+      </migrator>
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV2_1_5"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_1_5"
+            source-package-uri="http://www.humanfactor.com/Library/2.1.5"
+            target-package-uri="http://www.humanfactor.com/Library/2.2.0">
+      </migrator>
+      <migrator
+            id="com.humanfactor.emf.emodel.test.library_migratorV2_2_0"
+            migrator="com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_2_0"
+            source-package-uri="http://www.humanfactor.com/Library/2.2.0"
+            target-package-uri="http://www.humanfactor.com/Library/2.3.0">
+      </migrator>
+   </extension>
+   <extension
+         point="com.humanfactor.emf.edocument.persist.persistenceServiceFactory">
+      <persistenceServiceFactory
+            class="com.humanfactor.emf.emodel.manager.test.edocument.LibraryEDocumentPersistenceServiceFactory"
+            id="com.humanfactor.emf.emodel.test.LibraryXMIPersistenceServiceFactory"
+            name="com.humanfactor.emf.emodel.test.LibraryXMIPersistenceServiceFactory"
+            nsURI="http://www.humanfactor.com/Library/2.3.0"
+            storageType="XMI">
+      </persistenceServiceFactory>
+   </extension>
+</plugin>

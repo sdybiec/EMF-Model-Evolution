@@ -1,66 +1,174 @@
 package com.humanfactor.emf.emodel.upgrade;
 
-import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
+import org.apache.log4j.LogManager;
+import org.apache.log4j.Logger;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.resource.ContentHandler;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.Resource.Factory;
+import org.eclipse.emf.ecore.resource.URIConverter;
+import org.eclipse.emf.ecore.resource.URIHandler;
+import org.eclipse.emf.ecore.resource.impl.ResourceFactoryRegistryImpl;
+
+import com.humanfactor.emf.emodel.ContentHandlerDescriptor;
+import com.humanfactor.emf.emodel.EModel;
+import com.humanfactor.emf.emodel.EModelEvolution;
+import com.humanfactor.emf.emodel.ResourceDescriptor;
+import com.humanfactor.emf.emodel.SerializationOption;
+import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
+import com.humanfactor.emf.emodel.util.EModelEvolutionUtil;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
+import com.humanfactor.emf.upgrade.UpgradingURIConverter;
+import com.humanfactor.emf.util.TempURIHandler;
 
-/**
- * The main developer entry point for read-through upgrades. A
- * {@code UpgradingResourceSet} behaves like an ordinary EMF
- * {@link org.eclipse.emf.ecore.resource.ResourceSet ResourceSet}, except that
- * every resource it loads is transparently upgraded to a fixed
- * <em>target content type</em> by an {@link UpgradingURIConverter} before the
- * XMI parser sees it.
- *
- * <p>
- * Typical use:
- * </p>
- *
- * <pre>
- * UpgradingResourceSet rs = new UpgradingResourceSet(targetContentType, resolver);
- * Resource r = rs.getResource(uri, true); // loads, upgrading if the file is older
- * EObject root = r.getContents().get(0);  // always the target version
- * </pre>
- *
- * <p>
- * The upgrade itself is registry-driven (see {@link EModelEvolutionModelUpgrader}):
- * the {@link com.humanfactor.emf.emodel.registry.IMigrator.Registry} supplies the
- * step migrators and the
- * {@link com.humanfactor.emf.emodel.EModelEvolution.Registry} supplies the
- * version lineage &mdash; both populated from Eclipse extensions or standalone
- * classpath scanning (Phase&nbsp;2).
- * </p>
- */
-public class UpgradingResourceSet extends ResourceSetImpl {
+public class UpgradingResourceSet extends BaseResourceSet {
 
-	private final IModelUpgrader upgrader;
+	private static Logger logger = LogManager.getLogger(UpgradingResourceSet.class);
 
-	/**
-	 * @param targetContentType   the content type every loaded resource is upgraded
-	 *                            to.
-	 * @param contentTypeResolver resolves the source content type of the bytes being
-	 *                            loaded (Phase&nbsp;3 supplies the default strategy).
-	 */
-	public UpgradingResourceSet(String targetContentType,
-			UpgradingURIConverter.ContentTypeResolver contentTypeResolver) {
-		this(targetContentType, contentTypeResolver, new EModelEvolutionModelUpgrader());
+	EModelEvolution eModelEvolution;
+	Map<Object, Object> options;
+
+	public UpgradingResourceSet(EModelEvolution eModelEvolution) {
+		super();
+		this.eModelEvolution = eModelEvolution;
 	}
 
-	public UpgradingResourceSet(String targetContentType,
-			UpgradingURIConverter.ContentTypeResolver contentTypeResolver, IModelUpgrader upgrader) {
-		this.upgrader = upgrader;
-		UpgradingURIConverter converter = new UpgradingURIConverter(upgrader, targetContentType, contentTypeResolver);
-		// The pipeline loads the source model with the packages it needs; keep it in
-		// its own resource set so read-through never pollutes this one.
-		setURIConverter(converter);
+	public void init() {
+		/*
+		 * Set the Registry, because the default Registry in ResourceSet delegates to the global
+		 * Resource.Factory.Registry.INSTANCE maps. Only want the ResourceSet to find the
+		 * Resource.Factory instances we specify based on content type
+		 */
+		setResourceFactoryRegistry(new ResourceFactoryRegistryImpl());
+
+		super.init();
+
+		// Register the URI converter that knows how to upgrade models
+		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		upgrader.setResourceSet(this);
+
+		// Add the VFSURI Handler
+		Collection<URIHandler> uriHandlers = new ArrayList<URIHandler>();
+		uriHandlers.add(new TempURIHandler());
+		// uriHandlers.add(new VFSURIHandlerImpl());
+		uriHandlers.addAll(URIHandler.DEFAULT_HANDLERS);
+		URIConverter upgradingConverter = new UpgradingURIConverter(uriHandlers,
+				ContentHandler.Registry.INSTANCE.contentHandlers(), upgrader);
+
+		List<ContentHandler> handlers = getContentHandlers();
+		if (!handlers.isEmpty()) {
+			// Add the content types to the front of the list
+			upgradingConverter.getContentHandlers().addAll(0, getContentHandlers());
+		}
+		setURIConverter(upgradingConverter);
+
+		getLoadOptions().putAll(getEvolutionOptions());
 	}
 
-	/**
-	 * @return the pipeline driving the read-through upgrade, for callers that want
-	 *         to inspect {@link IModelUpgrader#getUpgradedFileSize()} or
-	 *         {@link IModelUpgrader#getMostRecentContentType()} after a load.
-	 */
-	public IModelUpgrader getModelUpgrader() {
-		return upgrader;
+	protected void populateRegistries() {
+		super.populateRegistries();
+
+		/*
+		 * Populate the package and resource factory registries in the ResourceSet so it can read
+		 * and write all the model formats.
+		 */
+		List<EModel> eModels = eModelEvolution.getModels();
+		for (EModel model : eModels) {
+
+			List<VersionedEPackageDescriptor> ePackageDescriptors = model.getDependentEPackages();
+			for (VersionedEPackageDescriptor versionedEPackageDescriptor : ePackageDescriptors) {
+				EPackage.Descriptor descriptor = (EPackage.Descriptor) getPackageRegistry()
+						.get(versionedEPackageDescriptor.getNsURI());
+				if (descriptor != null) {
+					//logger.warn("An EPackage descriptor with this nsURI '" + versionedEPackageDescriptor.getNsURI()
+					//		+ "' is already registered in the ResourceSet registry.");
+					getPackageRegistry().put(versionedEPackageDescriptor.getNsURI(), versionedEPackageDescriptor);
+				}
+			}
+
+			ResourceDescriptor resourceDescriptor = model.getResourceDescriptor();
+			Factory.Descriptor factoryDescriptor = resourceDescriptor.getFactoryDescriptor();
+
+			if (resourceDescriptor.getContentType() != null
+					&& resourceDescriptor.getContentType().trim().length() > 0) {
+				getResourceFactoryRegistry().getContentTypeToFactoryMap().put(resourceDescriptor.getContentType(),
+						factoryDescriptor);
+			}
+
+			/*
+			 * if (resourceDescriptor.getExtension() != null &&
+			 * resourceDescriptor.getExtension().trim().length() > 0) { resourceSet
+			 * .getResourceFactoryRegistry().getExtensionToFactoryMap().put(
+			 * resourceDescriptor.getExtension(), factoryDescriptor); }
+			 */
+		}
 	}
+
+	@Override
+	protected void updateURIHandlers(List<URIHandler> uriHandlers) {
+		// TODO Auto-generated method stub
+		super.updateURIHandlers(uriHandlers);
+	}
+
+	protected List<ContentHandler> getContentHandlers() {
+		List<ContentHandler> handlers = new ArrayList<ContentHandler>();
+
+		List<ContentHandlerDescriptor> descriptors = eModelEvolution.getContentHandlers();
+		for (ContentHandlerDescriptor contentHandlerDescriptor : descriptors) {
+			ContentHandler contentHandler = EModelEvolutionUtil
+					.convertContentHandlerDescriptor(contentHandlerDescriptor);
+			if (contentHandler != null) {
+				handlers.add(contentHandler);
+			}
+		}
+		return handlers;
+	}
+
+	@Override
+	public Resource createResource(URI uri) {
+		return super.createResource(uri, getMostRecentEModelContentType());
+	}
+
+	public String getMostRecentEModelContentType() {
+		return eModelEvolution.getMostRecentEModelVersion().getResourceDescriptor().getContentType();
+	}
+
+	public Map<Object, Object> getEvolutionOptions() {
+		if (options == null) {
+			options = new HashMap<Object, Object>();
+			options.putAll(getEvolutionLoadOptions());
+			options.putAll(getEvolutionSaveOptions());
+		}
+		return options;
+	}
+
+	public Map<String, Object> getEvolutionLoadOptions() {
+		Map<String, Object> loadOptions = new HashMap<String, Object>();
+		EModel eModel = eModelEvolution.getMostRecentEModelVersion();
+		List<SerializationOption> eModelOptions = eModel.getResourceDescriptor().getSerializationOptions();
+		for (SerializationOption serializationOption : eModelOptions) {
+			if (serializationOption.getKey().isLoadOption())
+				loadOptions.put(serializationOption.getKey().getLiteral(), serializationOption.getValueObject());
+		}
+		return loadOptions;
+	}
+
+	public Map<String, Object> getEvolutionSaveOptions() {
+		Map<String, Object> saveOptions = new HashMap<String, Object>();
+		EModel eModel = eModelEvolution.getMostRecentEModelVersion();
+		List<SerializationOption> eModelOptions = eModel.getResourceDescriptor().getSerializationOptions();
+		for (SerializationOption serializationOption : eModelOptions) {
+			if (serializationOption.getKey().isSaveOption())
+				saveOptions.put(serializationOption.getKey().getLiteral(), serializationOption.getValueObject());
+		}
+		return saveOptions;
+	}
+
 }

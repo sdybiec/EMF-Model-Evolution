@@ -1,0 +1,718 @@
+package com.humanfactor.emf.emodel.manager.test.upgrade;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.regex.Pattern;
+
+import org.apache.log4j.LogManager;
+import org.apache.log4j.Logger;
+import org.apache.log4j.PropertyConfigurator;
+import org.eclipse.emf.common.util.BasicMonitor.Printing;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EClassifier;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EStructuralFeature;
+import org.eclipse.emf.ecore.resource.ContentHandler;
+import org.eclipse.emf.ecore.resource.ContentHandler.Validity;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.Resource.Factory;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.xmi.impl.RootXMLContentHandlerImpl;
+
+import com.humanfactor.emf.emodel.EModel;
+import com.humanfactor.emf.emodel.EModelEvolution;
+import com.humanfactor.emf.emodel.EModelFactory;
+import com.humanfactor.emf.emodel.EPackageDescriptorType;
+import com.humanfactor.emf.emodel.LoadOptionKeyType;
+import com.humanfactor.emf.emodel.Migrator;
+import com.humanfactor.emf.emodel.OptionDataType;
+import com.humanfactor.emf.emodel.OptionKey;
+import com.humanfactor.emf.emodel.ResourceDescriptor;
+import com.humanfactor.emf.emodel.SaveOptionKeyType;
+import com.humanfactor.emf.emodel.SerializationOption;
+import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
+import com.humanfactor.emf.emodel.epackage.util.ModelUtils;
+import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
+import com.humanfactor.emf.emodel.manager.test.model.library050.LibraryPackage;
+import com.humanfactor.emf.emodel.manager.test.model.library050.util.LibraryResourceFactoryImpl;
+import com.humanfactor.emf.emodel.manager.test.util.TestModelUtil;
+import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
+import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
+import com.humanfactor.emf.emodel.upgrade.contenthandler.MultipleAttributeVersionExtractorContentHandler;
+import com.humanfactor.emf.emodel.upgrade.contenthandler.NamespaceVersionExtractorContentHandler;
+import com.humanfactor.emf.emodel.upgrade.contenthandler.SingleAttributeVersionExtractorContentHandler;
+import com.humanfactor.emf.emodel.upgrade.contenthandler.VersionExtractorContentHandler;
+import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
+import com.humanfactor.emf.emodel.upgrade.copier.CopierMigratorOrig;
+import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
+import com.humanfactor.emf.emodel.util.EModelResourceFactoryImpl;
+import com.humanfactor.emf.upgrade.IModelUpgrader;
+import com.humanfactor.emf.upgrade.ModelEvolutionException;
+import com.humanfactor.emf.upgrade.UpgradingURIConverter;
+import com.humanfactor.emf.upgrade.VersionException;
+import com.humanfactor.emf.upgrade.VersionIdentifier;
+
+import junit.framework.Test;
+import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+public class ModelVersionUpgradeTest extends TestCase {
+
+	private static Logger logger = LogManager.getLogger(ModelVersionUpgradeTest.class);
+
+	public static VersionIdentifier VERSION_0_5_0;
+	public static VersionIdentifier VERSION_0_6_0;
+	public static VersionIdentifier VERSION_1_0_0;
+	public static VersionIdentifier VERSION_1_1_0;
+	public static VersionIdentifier VERSION_2_0_0;
+	public static VersionIdentifier VERSION_2_1_0;
+	public static VersionIdentifier VERSION_2_1_5;
+	public static VersionIdentifier VERSION_2_2_0;
+
+	ResourceSet resourceSet;
+	String instanceFileName = "gutenberg.library";
+	String diffFileName = "library.emfdiff";
+	EModelEvolution eModelEvolution;
+	VersionIdentifier[] generatedLibraryVersions;
+	VersionIdentifier[] generatedPersonVersions;
+	VersionIdentifier[] allVersions;
+
+	public static Test suite() {
+		TestSuite ts = new TestSuite("ModelVersionUpgradeTest");
+		ts.addTest(new ModelVersionUpgradeTest("testSingleStepUpgrade"));
+		return ts;
+	}
+
+	public ModelVersionUpgradeTest(String name) {
+		super(name);
+		try {
+			VERSION_0_5_0 = new VersionIdentifier(0, 5, 0);
+			VERSION_0_6_0 = new VersionIdentifier(0, 6, 0);
+			VERSION_1_0_0 = new VersionIdentifier(1, 0, 0);
+			VERSION_1_1_0 = new VersionIdentifier(1, 1, 0);
+			VERSION_2_0_0 = new VersionIdentifier(2, 0, 0);
+			VERSION_2_1_0 = new VersionIdentifier(2, 1, 0);
+			VERSION_2_1_5 = new VersionIdentifier(2, 1, 5);
+			VERSION_2_2_0 = new VersionIdentifier(2, 2, 0);
+			generatedLibraryVersions = new VersionIdentifier[] { VERSION_1_1_0, VERSION_2_0_0, VERSION_2_1_0 };
+			allVersions = new VersionIdentifier[] { VERSION_0_5_0, VERSION_0_6_0, VERSION_1_0_0, VERSION_1_1_0,
+					VERSION_2_0_0, VERSION_2_1_0, VERSION_2_1_5, VERSION_2_2_0 };
+			generatedPersonVersions = new VersionIdentifier[] { VERSION_1_0_0 };
+		} catch (VersionException e) {
+			e.printStackTrace();
+		}
+	}
+
+	public void testStaticCopier() throws VersionException, EPackageEvolutionFactoryException, IOException {
+		VersionIdentifier sourceVID = new VersionIdentifier(0, 5, 0);
+		EPackage.Registry.INSTANCE.put("http://www.humanfactor.com/Library/0.5.0", LibraryPackage.eINSTANCE);
+
+		ResourceSet resourceSet = new ResourceSetImpl();
+		Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("library", new LibraryResourceFactoryImpl());
+		URI sourceModelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", sourceVID);
+		Resource libraryResource = resourceSet.createResource(sourceModelInstanceURI);
+		libraryResource.load(null);
+
+		// URI fileURI = URI.createFileURI(new
+		// File("gutenberg-book-data/gutenberg.library").getAbsolutePath());
+		// LibraryResourceFactoryImpl libraryResourceFactory = new
+		// LibraryResourceFactoryImpl();
+		// Resource libraryResource =
+		// libraryResourceFactory.createResource(fileURI);
+		// libraryResource.load(null);
+
+		EObject library = libraryResource.getContents().get(0);
+
+		// EObject library =
+		// loadModelInstance(URI.createFileURI("model/1.0.0/gutenberg.library"),
+		// LibraryPackage.eINSTANCE);
+		EcoreUtil.Copier copier = new EcoreUtil.Copier();
+		EObject newLibrary = copier.copy(library);
+		copier.copyReferences();
+		EPackage.Registry.INSTANCE.remove("http://www.humanfactor.com/Library/0.5.0");
+	}
+
+	public void testDynamicCopier() throws VersionException, EPackageEvolutionFactoryException, IOException,
+			VersionedEPackageException {
+		VersionIdentifier sourceVID = new VersionIdentifier(0, 5, 0);
+		EPackage ePackage = eModelEvolution
+				.findEPackageDescriptor("Library", sourceVID, EPackageDescriptorType.DYNAMIC).getEPackage();
+		logger.debug("Found EPackage named '" + ePackage.getName() + "'");
+		URI sourceModelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", sourceVID);
+		logger.debug("Loading library instance file " + sourceModelInstanceURI.toFileString());
+
+		ResourceSet resourceSet = new ResourceSetImpl();
+		resourceSet.getPackageRegistry().put("http://www.humanfactor.com/Library/0.5.0", ePackage);
+		EObject library = ModelUtils.load(sourceModelInstanceURI, resourceSet);
+		// EObject library = loadModelInstance(sourceModelInstanceURI,
+		// ePackage);
+
+		EcoreUtil.Copier copier = new EcoreUtil.Copier();
+		EObject newLibrary = copier.copy(library);
+		copier.copyReferences();
+	}
+
+	enum VersionExtractorType {
+		NAMESPACE("Library with version in namespace", new VersionIdentifier[] { VERSION_1_0_0, VERSION_0_5_0,
+				VERSION_0_6_0, VERSION_1_1_0, VERSION_2_0_0 }),
+
+		SINGLE_ATTRIBUTE("Library with version in single attribute", new VersionIdentifier[] { VERSION_0_5_0 }),
+
+		MULTIPLE_ATTRIBUTE("Library with version in multiple attributes", new VersionIdentifier[] { VERSION_0_6_0 });
+
+		private String contentType;
+		private List<VersionIdentifier> supportedVersions;
+
+		VersionExtractorType(String contentType, VersionIdentifier[] supportedVersions) {
+			this.contentType = contentType;
+			Arrays.asList(supportedVersions);
+			this.supportedVersions = new ArrayList<VersionIdentifier>(Arrays.asList(supportedVersions));
+		}
+
+		public String getContentType() {
+			return contentType;
+		}
+
+		public boolean supports(VersionIdentifier versionId) {
+			return supportedVersions.contains(versionId);
+		}
+
+		public List<VersionIdentifier> getSupportedVersions() {
+			return supportedVersions;
+		}
+
+	}
+
+	public VersionExtractorContentHandler createVersionExtractor(VersionExtractorType type) {
+
+		VersionExtractorContentHandler contentHandler;
+		switch (type) {
+		case NAMESPACE: {
+			Pattern regExPattern = Pattern.compile("http://www.humanfactor.com/Library/\\d+\\.\\d+\\.\\d+$");
+			contentHandler = new NamespaceVersionExtractorContentHandler(null, new String[] { "library" },
+					RootXMLContentHandlerImpl.XMI_KIND, regExPattern, null, "\\d+\\.\\d+\\.\\d+");
+			break;
+		}
+		case SINGLE_ATTRIBUTE: {
+			contentHandler = new SingleAttributeVersionExtractorContentHandler(null, new String[] { "library" },
+					RootXMLContentHandlerImpl.XMI_KIND, "http:///www.humanfactor.com/Library", null, "version");
+			break;
+		}
+		case MULTIPLE_ATTRIBUTE: {
+			contentHandler = new MultipleAttributeVersionExtractorContentHandler(null, new String[] { "library" },
+					RootXMLContentHandlerImpl.XMI_KIND, "http:///www.humanfactor.com/Library", null, "version",
+					"release", "modification");
+			break;
+		}
+		default:
+			contentHandler = null;
+			assertTrue("Unknown VersionExtractor type", false);
+		}
+		return contentHandler;
+	}
+
+	public void testVersionExtractor(VersionExtractorType type) {
+		try {
+			// VersionIdentifier sourceVID = new VersionIdentifier(1, 0, 0);
+			// VersionIdentifier targetVID = new VersionIdentifier(1, 1, 0);
+
+			// Register all the ways the version information can be extracted
+			// from
+			// the model instances files
+
+			IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+			UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
+			ContentHandler contentHandler = createVersionExtractor(type);
+
+			// ContentHandler.Registry.INSTANCE.put(ContentHandler.Registry.HIGH_PRIORITY,
+			// contentHandler);
+
+			upgradingConverter.getContentHandlers().add(contentHandler);
+
+			List<EModel> models = getAllUpgradableEModels();
+			for (EModel versionedModel : models) {
+				VersionIdentifier versionIdentifier = versionedModel.getVersionId();
+				URI modelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library",
+						versionIdentifier);
+				logger.debug("Reading model " + modelInstanceURI.toFileString());
+				logger.debug("Trying " + type + " version extractor");
+				// URIConverter converter = resourceSet.getURIConverter();
+				Map<String, ?> contentFeatures = upgradingConverter.contentDescription(modelInstanceURI, null);
+				logger.debug("Content type: " + contentFeatures.get(RootXMLContentHandlerImpl.CONTENT_TYPE_PROPERTY));
+				logger.debug("Valid: " + contentFeatures.get(RootXMLContentHandlerImpl.VALIDITY_PROPERTY));
+				Validity validity = (Validity) contentFeatures.get(RootXMLContentHandlerImpl.VALIDITY_PROPERTY);
+				VersionIdentifier versionId = (VersionIdentifier) contentFeatures
+						.get(VersionExtractorContentHandler.MODEL_VERSION);
+				logger.debug("VRM: " + versionId);
+				String rootElementNamespace = (String) contentFeatures
+						.get(VersionExtractorContentHandler.ROOT_ELEMENT_NAMESPACE);
+				logger.debug("Root element namespace " + rootElementNamespace);
+				if (type.supports(versionIdentifier)) {
+					assertNotNull("Library model version " + versionIdentifier
+							+ " supports version extraction for extractor type " + type + ", but got null", versionId);
+					assertEquals(versionIdentifier, versionId);
+					assertEquals(ContentHandler.Validity.VALID, validity);
+				} else {
+					assertNull("Library model version " + versionIdentifier
+							+ " does not support version extraction for extractor type " + type + ", but got non-null",
+							versionId);
+					assertTrue((ContentHandler.Validity.INVALID == validity)
+							|| ContentHandler.Validity.INDETERMINATE == validity);
+				}
+
+			}
+		} catch (IOException e) {
+			e.printStackTrace();
+		} catch (VersionException e) {
+			e.printStackTrace();
+		} catch (EPackageEvolutionFactoryException e) {
+			e.printStackTrace();
+		}
+	}
+
+	public void testSingleAttributeVersionExtractor() {
+		try {
+			// VersionIdentifier sourceVID = new VersionIdentifier(1, 0, 0);
+			// VersionIdentifier targetVID = new VersionIdentifier(1, 1, 0);
+
+			// Register all the ways the version information can be extracted
+			// from
+			// the model instances files
+			VersionExtractorContentHandler contentHandler = createVersionExtractor(VersionExtractorType.NAMESPACE);
+			// ContentHandler.Registry.INSTANCE.put(ContentHandler.Registry.HIGH_PRIORITY,
+			// contentHandler);
+
+			IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+			upgrader.setResourceSet(resourceSet);
+			UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
+			upgradingConverter.getContentHandlers().add(contentHandler);
+
+			List<EModel> eModels = eModelEvolution.getModels();
+			for (EModel eModel : eModels) {
+				VersionIdentifier versionIdentifier = eModel.getVersionId();
+				URI modelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library",
+						versionIdentifier);
+				// URIConverter converter = resourceSet.getURIConverter();
+				Map<String, ?> contentFeatures = upgradingConverter.contentDescription(modelInstanceURI, null);
+				logger.debug("Content type: " + contentFeatures.get(RootXMLContentHandlerImpl.CONTENT_TYPE_PROPERTY));
+				logger.debug("Valid: " + contentFeatures.get(RootXMLContentHandlerImpl.VALIDITY_PROPERTY));
+				VersionIdentifier versionId = (VersionIdentifier) contentFeatures
+						.get(VersionExtractorContentHandler.MODEL_VERSION);
+				logger.debug("VRM: " + versionId);
+				String rootElementNamespace = (String) contentFeatures
+						.get(VersionExtractorContentHandler.ROOT_ELEMENT_NAMESPACE);
+				logger.debug("Root element namespace " + rootElementNamespace);
+				assertNotNull(versionId);
+				assertEquals(versionIdentifier, versionId);
+			}
+		} catch (IOException e) {
+			e.printStackTrace();
+		} catch (VersionException e) {
+			e.printStackTrace();
+		} catch (EPackageEvolutionFactoryException e) {
+			e.printStackTrace();
+		}
+	}
+
+	Comparator<EModel> eModelComparator = new Comparator<EModel>() {
+		public int compare(EModel eModel1, EModel eModel2) {
+			int compare;
+			VersionIdentifier versionId1 = eModel1.getVersionId();
+			VersionIdentifier versionId2 = eModel2.getVersionId();
+			if (versionId1 != null && versionId2 != null) {
+				compare = versionId1.compareTo(versionId2);
+			} else {
+				compare = 0;
+			}
+			return compare;
+		}
+	};
+
+	public List<EModel> getAllUpgradableEModels() {
+		List<EModel> upgradableEModels = new ArrayList<EModel>();
+		for (EModel eModel : eModelEvolution.getModels()) {
+			if (eModel.getMigrator() != null && eModel.getMigrator().getNextEModel() != null) {
+				upgradableEModels.add(eModel);
+			}
+		}
+
+		// Sort by version number
+		Collections.sort(upgradableEModels, eModelComparator);
+		return upgradableEModels;
+	}
+
+	public void testAllSingleStepModelUpgrades() throws VersionException, EPackageEvolutionFactoryException {
+		List<EModel> models = getAllUpgradableEModels();
+		for (EModel versionedModel : models) {
+			logger.debug("Upgrading from version " + versionedModel.getVersionId() + " to "
+					+ versionedModel.getMigrator().getNextEModel().getVersionId());
+			testSingleStepModelUpgrade(versionedModel.getVersionId(), versionedModel.getMigrator().getNextEModel()
+					.getVersionId());
+		}
+	}
+
+	public void testSingleStepModelUpgrade(VersionIdentifier sourceVID, VersionIdentifier targetVID)
+			throws VersionException, EPackageEvolutionFactoryException {
+		// VersionIdentifier sourceVID = LibraryModelUpgrader.VERSION_1_0_0;
+		// VersionIdentifier targetVID = LibraryModelUpgrader.VERSION_1_1_0;
+		// VersionIdentifier targetVID =
+		// ModelPackageRegistry.INSTANCE.getMostRecentVersion();
+
+		URI sourceModelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", sourceVID);
+
+		// Register all the ways the version information can be extracted from
+		// the model instances files
+		// VersionExtractorContentHandler contentHandler =
+		// createVersionExtractor(VersionExtractorType.NAMESPACE);
+		// ContentHandler.Registry.INSTANCE.put(ContentHandler.Registry.HIGH_PRIORITY,
+		// contentHandler);
+		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		upgrader.setResourceSet(resourceSet);
+		UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.NAMESPACE));
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.MULTIPLE_ATTRIBUTE));
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.SINGLE_ATTRIBUTE));
+
+		logger.debug("Loading: " + sourceModelInstanceURI.toFileString());
+		try {
+			Map<String, Object> options = new HashMap<String, Object>();
+			EModel targetEModel = eModelEvolution.findEModel(targetVID);
+			options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, targetEModel.getResourceDescriptor()
+					.getContentType());
+			options.put(UpgradingURIConverter.OPTION_PROGRESS_MONITOR, new Printing(System.out));
+			InputStream inputStream = upgradingConverter.createInputStream(sourceModelInstanceURI, options);
+
+			// Stream is now updated to the latest version
+			// VersionIdentifier mostRecentVersion =
+			// ModelPackageRegistry.INSTANCE.getMostRecentVersion();
+			// EPackage mostRecentVersionEPackage =
+			// ModelPackageRegistry.INSTANCE.getEPackage(mostRecentVersion);
+			// String nsURI = mostRecentVersionEPackage.getNsURI();
+			// ResourceSet resourceSet = new ResourceSetImpl();
+			// resourceSet.getPackageRegistry().put(nsURI,
+			// mostRecentVersionEPackage);
+			// EObject library = ModelUtils.load(inputStream, instanceFileName,
+			// resourceSet);
+
+			URI targetModelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", targetVID);
+			List<VersionIdentifier> generatedVersionIdList = Arrays.asList(generatedLibraryVersions);
+			EPackageDescriptorType type = generatedVersionIdList.contains(sourceVID) ? EPackageDescriptorType.GENERATED
+					: EPackageDescriptorType.DYNAMIC;
+			EPackage targetVersionEPackage = eModelEvolution.findEPackageDescriptor("Library", targetVID, type)
+					.getEPackage();
+			String nsURI = targetVersionEPackage.getNsURI();
+			// ResourceSet resourceSet = new ResourceSetImpl();
+			// resourceSet.getPackageRegistry().put(nsURI,
+			// targetVersionEPackage);
+
+			// Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap()
+			// .put("library", new EcoreResourceFactoryImpl());
+			Resource resource = resourceSet.createResource(targetModelInstanceURI, nsURI);
+
+			resource.load(inputStream, null);
+			EObject library = resource.getContents().get(0);
+			logger.debug("EClass = " + library.eClass().getName());
+			logger.debug("Saving library version " + targetVID + " to " + targetModelInstanceURI.toFileString());
+			resource.save(null);
+			// TODO Check that the newly upgraded model matches the one known to
+			// be correct on disk
+		} catch (IOException e) {
+			e.printStackTrace();
+		} catch (VersionedEPackageException vep) {
+
+		} catch (ModelEvolutionException e) {
+			// TODO Auto-generated catch block
+			e.printStackTrace();
+		}
+	}
+
+	
+
+	public EClass findEClassByName(EPackage ePackage, String eClassName) {
+		EClass targetEClass;
+
+		// System.out.println("Looking for match for source class '" +
+		// sourceEClass.getName());
+
+		EClassifier eClassifier = ePackage.getEClassifier(eClassName);
+		if (eClassifier != null) {
+			if (eClassifier instanceof EClass) {
+				targetEClass = (EClass) eClassifier;
+				// System.out.println("Found match for source class '" +
+				// sourceEClass.getName()
+				// + "': '" + targetEClass.getName() + "'");
+			} else {
+				logger.error("EClassifier for source class '" + eClassName + "' not an instance of eClass");
+				targetEClass = null;
+			}
+		} else {
+			logger.warn("Couldn't find a corresponding name in the target package (" + ePackage.getName()
+					+ ") for class '" + eClassName + "'");
+			targetEClass = null;
+		}
+
+		return targetEClass;
+	}
+
+	/*
+	 * Look for an eAttribute in the target eClass that has the same name as the source eAttribute
+	 */
+	public EStructuralFeature findTargetFeatureByName(EClass targetEClass, String featureName) {
+		EStructuralFeature targetEStructuralFeature = targetEClass.getEStructuralFeature(featureName);
+		return targetEStructuralFeature;
+	}
+
+	@Override
+	protected void setUp() throws Exception {
+		Properties props = new Properties();
+		props.setProperty("log4j.rootLogger", "DEBUG, stdout");
+		props.setProperty("log4j.appender.stdout", "org.apache.log4j.ConsoleAppender");
+		props.setProperty("log4j.appender.stdout.layout", "org.apache.log4j.PatternLayout");
+		props.setProperty("log4j.appender.stdout.layout.ConversionPattern", "%-4r [%t] %-5p %c %x - %m%n");
+		props.setProperty("log4j.logger.com.humanfactor.rw", "DEBUG");
+		props.setProperty("log4j.logger.org.apache", "ERROR");
+
+		PropertyConfigurator.configure(props);
+
+		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
+		
+		eModelEvolution = TestModelUtil.createLibraryEModelEvolution();
+
+		resourceSet = new ResourceSetImpl();
+
+		// Populate the registries the ResourceSet so it can read and write all
+		// the model formats.
+		List<EModel> eModels = eModelEvolution.getModels();
+		for (EModel model : eModels) {
+
+			List<VersionedEPackageDescriptor> ePackageDescriptors = model.getDependentEPackages();
+			for (VersionedEPackageDescriptor versionedEPackageDescriptor : ePackageDescriptors) {
+				resourceSet.getPackageRegistry().put(versionedEPackageDescriptor.getNsURI(),
+						versionedEPackageDescriptor);
+			}
+
+			ResourceDescriptor resourceDescriptor = model.getResourceDescriptor();
+			Factory.Descriptor factoryDescriptor = resourceDescriptor.getFactoryDescriptor();
+			resourceSet.getResourceFactoryRegistry().getContentTypeToFactoryMap().put(
+					resourceDescriptor.getContentType(), factoryDescriptor);
+		}
+
+		// Register all the ways the version information can be extracted from
+		// the model instances files. This matches NS URIs such as
+		// 'http:///com.humanfactor.emf.modelmanager.test/1.0.13/Library'
+		VersionExtractorContentHandler contentHandler = createVersionExtractor(VersionExtractorType.NAMESPACE);
+		// ContentHandler.Registry.INSTANCE.put(ContentHandler.Registry.HIGH_PRIORITY,
+		// contentHandler);
+		// ModelUpgrader upgrader = new
+		// LibraryModelUpgrader(CopierType.NAME_MATCHING_COPIER);
+
+		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		upgrader.setResourceSet(resourceSet);
+		UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
+		upgradingConverter.getContentHandlers().add(contentHandler);
+
+		resourceSet.setURIConverter(upgradingConverter);
+
+		saveEModelEvolution(eModelEvolution);
+
+		super.setUp();
+	}
+
+	public EModel createEModel(VersionIdentifier rootVersionId, EPackageDescriptorType descriptorType,
+			EModel nextEModel, VersionCopier versionCopier) throws VersionedEPackageException {
+		VersionedEPackageDescriptor descriptor = eModelEvolution.findEPackageDescriptor("Library", rootVersionId,
+				descriptorType);
+		return createEModel(rootVersionId, descriptor, nextEModel, versionCopier);
+	}
+
+	public EModel createEModel(VersionIdentifier rootVersionId, VersionedEPackageDescriptor descriptor,
+			EModel nextEModel, final VersionCopier versionCopier) {
+		EModel eModel = EModelFactory.eINSTANCE.createEModel();
+
+		ResourceDescriptor resourceDescriptor = EModelFactory.eINSTANCE.createGeneratedResourceDescriptor();
+		resourceDescriptor.setContentType(descriptor.getNsURI());
+		resourceDescriptor.setExtension("library");
+		eModelEvolution.getResourceDescriptors().add(resourceDescriptor);
+
+		eModel.setResourceDescriptor(resourceDescriptor);
+
+		SerializationOption option = EModelFactory.eINSTANCE.createSerializationOption();
+		option.setKey(findOptionKey(SaveOptionKeyType.OPTION_ENCODING.getName()));
+		option.setValue("UTF-8");
+		resourceDescriptor.getSerializationOptions().add(option);
+
+		eModel.getDependentEPackages().add(descriptor);
+		eModel.setVersionId(rootVersionId);
+
+		if (nextEModel != null) {
+
+			Migrator migrator = new CopierMigratorOrig() {
+				@Override
+				public VersionCopier createCopier(EModel targetEModel) {
+					return versionCopier;
+				}
+			};
+			migrator.setNextEModel(nextEModel);
+			eModel.setMigrator(migrator);
+		}
+
+		return eModel;
+	}
+
+	public OptionKey findOptionKey(String name) {
+		OptionKey key = null;
+		List<OptionKey> keys = eModelEvolution.getOptionKeys();
+		for (OptionKey optionKey : keys) {
+			if (optionKey.getName().equals(name)) {
+				key = optionKey;
+				break;
+			}
+		}
+		return key;
+	}
+
+	public List<OptionKey> createLoadOptionKeys() {
+		List<OptionKey> optionKeys = new ArrayList<OptionKey>();
+
+		optionKeys
+				.add(createLoadOptionKey(LoadOptionKeyType.OPTION_DOM_USE_NAMESPACES_IN_SCOPE, OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_LAX_FEATURE_PROCESSING, OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_RECORD_ANY_TYPE_NAMESPACE_DECLARATIONS,
+				OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_RECORD_UNKNOWN_FEATURE, OptionDataType.BOOLEAN));
+		optionKeys
+				.add(createLoadOptionKey(LoadOptionKeyType.OPTION_USE_ENCODED_ATTRIBUTE_STYLE, OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_USE_LEXICAL_HANDLER, OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_DEFER_ATTACHMENT, OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_DEFER_IDREF_RESOLUTION, OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_USE_DEPRECATED_METHODS, OptionDataType.BOOLEAN));
+		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_DISABLE_NOTIFY, OptionDataType.BOOLEAN));
+
+		return optionKeys;
+	}
+
+	public List<OptionKey> createSaveOptionKeys() {
+		List<OptionKey> optionKeys = new ArrayList<OptionKey>();
+
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_ENCODING, OptionDataType.STRING));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_XML_VERSION, OptionDataType.STRING));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_PROCESS_DANGLING_HREF, OptionDataType.STRING));
+
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_KEEP_DEFAULT_CONTENT, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SAVE_TYPE_INFORMATION, OptionDataType.BOOLEAN));
+		optionKeys
+				.add(createSaveOptionKey(SaveOptionKeyType.OPTION_USE_ENCODED_ATTRIBUTE_STYLE, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_DECLARE_XML, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_FORMATTED, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SAVE_DOCTYPE, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SCHEMA_LOCATION, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SCHEMA_LOCATION_IMPLEMENTATION,
+				OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SKIP_ESCAPE, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SKIP_ESCAPE_URI, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_CONFIGURATION_CACHE, OptionDataType.BOOLEAN));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_USE_FILE_BUFFER, OptionDataType.BOOLEAN));
+
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_LINE_WIDTH, OptionDataType.INTEGER));
+		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_FLUSH_THRESHOLD, OptionDataType.INTEGER));
+
+		return optionKeys;
+	}
+
+	public OptionKey createLoadOptionKey(LoadOptionKeyType loadOptionKeyType, OptionDataType optionDataType) {
+		return createLoadOptionKey(loadOptionKeyType.getName(), loadOptionKeyType.getLiteral(), optionDataType);
+	}
+
+	public OptionKey createSaveOptionKey(SaveOptionKeyType saveOptionKeyType, OptionDataType optionDataType) {
+		return createSaveOptionKey(saveOptionKeyType.getName(), saveOptionKeyType.getLiteral(), optionDataType);
+	}
+
+	public OptionKey createLoadOptionKey(String name, String literal, OptionDataType optionDataType) {
+		OptionKey optionKey;
+		optionKey = findOptionKey(name);
+		if (optionKey == null) {
+			optionKey = EModelFactory.eINSTANCE.createOptionKey();
+			optionKey.setDataType(optionDataType);
+			optionKey.setLoadOption(true);
+			optionKey.setName(name);
+			optionKey.setLiteral(literal);
+		} else {
+			optionKey.setLoadOption(true);
+		}
+		return optionKey;
+	}
+
+	public OptionKey createSaveOptionKey(String name, String literal, OptionDataType optionDataType) {
+		OptionKey optionKey;
+		optionKey = findOptionKey(name);
+		if (optionKey == null) {
+			optionKey = EModelFactory.eINSTANCE.createOptionKey();
+			optionKey.setDataType(optionDataType);
+			optionKey.setSaveOption(true);
+			optionKey.setName(name);
+			optionKey.setLiteral(literal);
+		} else {
+			optionKey.setSaveOption(true);
+		}
+		return optionKey;
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		// TODO Auto-generated method stub
+		super.tearDown();
+	}
+
+	public void saveEModelEvolution(EModelEvolution evolution) throws IOException {
+		ResourceSet resourceSet = new ResourceSetImpl();
+		Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("emodel", new EModelResourceFactoryImpl());
+		// resourceSet.getPackageRegistry().put("http://humanfactor.com/1.0.0/eModel",
+		// EModelPackage.eINSTANCE);
+		URI evolutionURI = URI.createFileURI("library-evolution.emodel");
+		Resource resource = resourceSet.createResource(evolutionURI);
+		logger.debug("Saved emodel '" + evolutionURI.toFileString());
+		resource.getContents().add(evolution);
+		resource.save(null);
+	}
+
+	public static void main(String[] args) throws Exception {
+		ModelVersionUpgradeTest testCase = new ModelVersionUpgradeTest("testNamespaceVersionExtractor");
+		testCase.setUp();
+		// testCase.testStaticCopier();
+		// logger.debug("Successful static load");
+
+		// testCase.testDynamicCopier();
+
+		// for (VersionExtractorType versionExtractorType :
+		// VersionExtractorType.values()) {
+		// testCase.testVersionExtractor(versionExtractorType);
+		// }
+
+		//testCase.testSingleStepModelUpgrade(VERSION_0_5_0, VERSION_0_6_0);
+		//testCase.testSingleStepModelUpgrade(VERSION_0_6_0, VERSION_1_0_0);
+		// testCase.testSingleStepModelUpgrade(VERSION_1_0_0, VERSION_1_1_0);
+		//testCase.testSingleStepModelUpgrade(VERSION_1_1_0, VERSION_2_0_0);
+		// testCase.testSingleStepModelUpgrade(VERSION_2_0_0, VERSION_2_1_0);
+		// testCase.testSingleStepModelUpgrade(VERSION_2_1_0, VERSION_2_1_5);
+		 testCase.testSingleStepModelUpgrade(VERSION_2_1_5, VERSION_2_2_0);
+
+		// testCase.testAllSingleStepModelUpgrades();
+
+		// testCase.testSingleStepModelUpgrade();
+		// logger.debug("File encoding: " +
+		// System.getProperty("file.encoding"));
+		// testCase.loadDiff(new VersionIdentifier(1, 0, 0));
+	}
+}

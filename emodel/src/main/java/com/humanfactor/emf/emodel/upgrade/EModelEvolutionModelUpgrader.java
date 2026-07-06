@@ -4,272 +4,368 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import org.apache.log4j.Logger;
 import org.eclipse.emf.common.util.Monitor;
+import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.Resource.Diagnostic;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
-import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
-import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
-import com.humanfactor.emf.emodel.registry.IMigrator;
+import com.humanfactor.emf.emodel.Migrator;
+import com.humanfactor.emf.emodel.SerializationOption;
+import com.humanfactor.emf.emodel.epackage.util.EModelEvolutionResourceSet;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.upgrade.ResourceLoadException;
+import com.humanfactor.emf.upgrade.VersionIdentifier;
+import com.humanfactor.emf.util.EMFUtil;
+import com.humanfactor.emf.util.progress.SubMonitor;
 
-/**
- * Registry-driven upgrade pipeline. Given a serialized model of a known source
- * content type, this walks the {@link EModelEvolution version lineage} one step
- * at a time &mdash; delegating each step to the {@link IMigrator} registered for
- * the current content type &mdash; until the model reaches the requested target
- * content type, then re-serializes it.
- *
- * <p>
- * The identity triangle (root nsURI &harr; content type &harr; {@code EModel})
- * makes the walk purely registry-driven:
- * </p>
- * <ul>
- * <li>the <em>content type</em> is the root package nsURI, so it keys both the
- * {@link IMigrator.Registry} and the {@link EModelEvolution.Registry};</li>
- * <li>{@link IMigrator#getTargetEModelPackageURI()} yields the next step's
- * content type, giving the pipeline its forward-only, linear chain;</li>
- * <li>the target {@link EModel} (resolved from that next content type) supplies
- * the destination {@link EPackage}s the copier migrates into.</li>
- * </ul>
- *
- * <p>
- * This class predates nothing in the model: it deliberately does <em>not</em>
- * use the metamodel's {@code Migrator} containment reference (a Phase&nbsp;1
- * stub). The version graph supplies the lineage; the {@link IMigrator.Registry}
- * supplies the executable migration code contributed by developers (via the
- * {@code emodel_migrator} extension point in Eclipse, or classpath scanning in
- * standalone).
- * </p>
- */
 public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
-	/** Guards against a mis-wired registry producing a cyclic chain. */
-	private static final int MAX_STEPS = 1024;
+	private static Logger logger = Logger.getLogger(EModelEvolutionModelUpgrader.class);
 
-	private ResourceSet resourceSet;
+	private static final int ONE_UPGRADE_WORK = 100;
 
 	private int upgradedFileSize;
+	private ResourceSet resourceSet;
+	private EModelEvolution eModelEvolution;
 
-	private String mostRecentContentType;
-
-	public EModelEvolutionModelUpgrader() {
+	public EModelEvolutionModelUpgrader(EModelEvolution eModelEvolution) {
+		super();
+		resourceSet = new ResourceSetImpl();
+		// resourceSet = new EModelEvolutionResourceSet();
+		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
+		this.eModelEvolution = eModelEvolution;
 	}
 
-	public EModelEvolutionModelUpgrader(ResourceSet resourceSet) {
-		this.resourceSet = resourceSet;
+	public EModel getMostRecentEModel() {
+		return eModelEvolution.getMostRecentEModelVersion();
 	}
 
-	@Override
-	public void setResourceSet(ResourceSet resourceSet) {
-		this.resourceSet = resourceSet;
+	public VersionIdentifier getMostRecentVersionId() {
+		return getMostRecentEModel().getVersionId();
 	}
 
-	@Override
+	public String getMostRecentContentType() {
+		return getMostRecentEModel().getResourceDescriptor().getContentType();
+	}
+
+	public InputStream upgradeModel(InputStream inputStream, String sourceContentType, Monitor monitor)
+			throws IOException, ModelEvolutionException, ResourceLoadException {
+		EModel eModel = eModelEvolution.findEModel(sourceContentType);
+		if (eModel == null) {
+			throw new ModelEvolutionException("EModel not found with content type '" + sourceContentType + "'");
+		}
+		return upgradeModel(inputStream, eModel, eModelEvolution.getMostRecentEModelVersion(), monitor);
+	}
+
+	/*
+	 * (non-Javadoc)
+	 *
+	 * @see com.humanfactor.emf.emodel.upgrade.IModelUpgrader#upgradeModel(java.io.
+	 * InputStream, java.lang.String, java.lang.String,
+	 * org.eclipse.emf.common.util.Monitor)
+	 */
+	public InputStream upgradeModel(InputStream inputStream, String sourceContentType, String targetContentType,
+			Monitor monitor) throws IOException, ModelEvolutionException, ResourceLoadException {
+		EModel sourceEModel = eModelEvolution.findEModel(sourceContentType);
+		if (sourceEModel == null) {
+			throw new ModelEvolutionException("EModel not found with source content type '" + sourceContentType + "'");
+		}
+		EModel targetEModel = eModelEvolution.findEModel(targetContentType);
+		if (targetEModel == null) {
+			throw new ModelEvolutionException("EModel not found with target content type '" + targetContentType + "'");
+		}
+		return upgradeModel(inputStream, sourceEModel, targetEModel, monitor);
+	}
+
+	public InputStream upgradeModel(InputStream inputStream, EModel sourceEModel, EModel targetEModel, Monitor monitor)
+			throws IOException, ModelEvolutionException, ResourceLoadException {
+
+		VersionIdentifier originalVersionId = sourceEModel.getVersionId();
+		VersionIdentifier targetVersionId = targetEModel.getVersionId();
+
+		int numberOfUpgradesNeeded = getNumberOfUpgradesNeeded(sourceEModel, targetEModel);
+		int totalWork = numberOfUpgradesNeeded * ONE_UPGRADE_WORK;
+		monitor.beginTask("Upgrading model...", totalWork);
+
+		InputStream upgradedInputStream = inputStream;
+		VersionIdentifier sourceVersionId = originalVersionId;
+
+		try {
+			EObject upgradedEObject = null;
+			{
+				String sourceContentType = sourceEModel.getResourceDescriptor().getContentType();
+
+				// Create a resource set that is capable of loading only this specific content
+				// type.
+				ResourceSet resourceSet = new EModelEvolutionResourceSet(eModelEvolution,
+						new String[] { sourceContentType });
+
+				EObject sourceEObject;
+				try {
+					Map<String, Object> options = getLoadOptions(sourceEModel);
+					Resource resource = resourceSet.createResource(URI.createURI("modelInstance.xml"),
+							sourceContentType);
+					resource.load(inputStream, options);
+					EMFUtil.removeDanglingReferences(resource);
+					sourceEObject = resource.getContents().get(0);
+				} finally {
+					// resourceSet.getPackageRegistry().remove(nsURI);
+				}
+				// EObject sourceEObject = loadModelInstance(inputStream,
+				// sourceEPackage);
+
+				/*
+				 * Iterate through the series of upgrading model transformations until we arrive
+				 * at the target version.
+				 */
+				while (targetVersionId.isGreaterThan(sourceVersionId)) {
+
+					// versionedModel = findVersionedModel(sourceVersionId);
+					Migrator migrator = sourceEModel.getMigrator();
+					EModel upgradedEModel = migrator.getNextEModel();
+
+					if (upgradedEModel == null) {
+						throw new ModelEvolutionException(
+								"Couldn't find next model in upgrade chain after version '" + sourceVersionId + "'");
+					}
+
+					VersionIdentifier upgradedVersionId = upgradedEModel.getVersionId();
+					// VersionIdentifier upgradedVersionId =
+					// getNextVersionId(sourceVersionId);
+
+					logger.debug("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
+					monitor.subTask("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
+					SubMonitor migrationSubMonitor = new SubMonitor(monitor, ONE_UPGRADE_WORK);
+					upgradedEObject = migrator.migrate(sourceEObject, migrationSubMonitor);
+					// VersionCopier copier = eModel.getVersionCopier();
+					// upgradedEObject = copier.copy(sourceEObject);
+					// copier.copyReferences();
+					// copier.copyXMIIDs();
+					// monitor.worked(1);
+					// monitor.subTask("Finalizing model...");
+					// copier.finalize(sourceEObject, upgradedEObject);
+					// monitor.worked(1);
+
+					/*
+					 * The previous target becomes the source for the next upgrade iteration.
+					 */
+					sourceEObject = upgradedEObject;
+					sourceVersionId = upgradedVersionId;
+					sourceEModel = upgradedEModel;
+
+				}
+			}
+
+			/*
+			 * Recreate the input stream with the upgraded model.
+			 */
+			if (upgradedEObject != null) {
+				EModel eModel = eModelEvolution.findEModel(targetVersionId);
+				String targetContentType = eModel.getResourceDescriptor().getContentType();
+				// VersionedModel versionedModel =
+				// findVersionedModel(targetVersionId);
+				EPackage targetEPackage = eModel.getDependentEPackages().get(0).getEPackage();
+				String nsURI = targetEPackage.getNsURI();
+				ResourceSet resourceSet = new EModelEvolutionResourceSet(eModelEvolution,
+						new String[] { targetContentType });
+				resourceSet.getPackageRegistry().put(nsURI, targetEPackage);
+
+				// TODO preserve the original URI?
+				Resource resource = resourceSet.createResource(URI.createURI("modelInstance.xml"), targetContentType);
+				resource.getContents().add(upgradedEObject);
+
+				Map<String, Object> options = getSaveOptions(eModel);
+				ByteArrayOutputStream baos = new ByteArrayOutputStream();
+				resource.save(baos, options);
+				upgradedFileSize = baos.size();
+				upgradedInputStream = new ByteArrayInputStream(baos.toByteArray());
+			} else {
+				logger.error("Model did not need to be upgraded.");
+				throw new ModelEvolutionException("Model did not need to be upgraded.");
+			}
+
+		} finally {
+			monitor.done();
+		}
+
+		return upgradedInputStream;
+
+	}
+
+	public Map<String, Object> getSaveOptions(EModel eModel) {
+		return getOptions(eModel, false, true);
+	}
+
+	public Map<String, Object> getLoadOptions(EModel eModel) {
+		return getOptions(eModel, true, false);
+	}
+
+	public Map<String, Object> getOptions(EModel eModel, boolean isLoadOption, boolean isSaveOption) {
+		Map<String, Object> options = new HashMap<String, Object>();
+		List<SerializationOption> loadOptions = eModel.getResourceDescriptor().getSerializationOptions();
+		for (SerializationOption serializationOption : loadOptions) {
+			if (serializationOption.getKey().isLoadOption() == isLoadOption
+					|| serializationOption.getKey().isSaveOption() == isSaveOption) {
+				String literal = serializationOption.getKey().getLiteral();
+				Object optionValue = serializationOption.getValueObject();
+				options.put(literal, optionValue);
+				// logger.debug("Option key: " + literal + ", value: " + optionValue);
+			}
+		}
+		return options;
+	}
+
+	public EObject loadResource(InputStream inputStream, Resource.Factory resourceFactory, VersionIdentifier versionId)
+			throws ResourceLoadException {
+		Resource resource = resourceFactory.createResource(null);
+		EObject eObject;
+		try {
+			resource.load(inputStream, null);
+			if (resource.getContents().size() > 0) {
+				eObject = resource.getContents().get(0);
+			} else {
+				eObject = null;
+				logger.error("No contents in resource");
+			}
+		} catch (IOException e) {
+			e.printStackTrace();
+			eObject = null;
+		}
+
+		if (eObject == null) {
+			List<Diagnostic> errors = resource.getErrors();
+			for (Diagnostic diagnostic : errors) {
+				logger.error(diagnostic.getMessage());
+			}
+			List<Diagnostic> warnings = resource.getWarnings();
+			for (Diagnostic diagnostic : warnings) {
+				logger.warn(diagnostic.getMessage());
+			}
+
+			Diagnostic[] errorDiagnostics = errors.toArray(new Diagnostic[errors.size()]);
+			throw new ResourceLoadException(errorDiagnostics, versionId);
+		}
+
+		return eObject;
+	}
+
+	/*
+	 * public EObject loadModelInstance(InputStream inputStream, EPackage ePackage)
+	 * throws IOException {
+	 *
+	 * String nsURI = ePackage.getNsURI(); //
+	 * resourceSet.getPackageRegistry().put(nsURI, ePackage); //
+	 * logger.debug("Registering nsURI " + nsURI + " for ePackage " + //
+	 * ePackage.getName());
+	 *
+	 * // EPackage.Registry.INSTANCE.put(nsURI, ePackage);
+	 *
+	 * EObject eObject; try { // ResourceSet resourceSet = new ResourceSetImpl(); //
+	 * Resource resource = //
+	 * resourceSet.createResource(URI.createURI("modelInstance.library")); Resource
+	 * resource = resourceSet.createResource(URI.createURI("modelInstance.xml"),
+	 * nsURI); resource.load(inputStream, null); eObject =
+	 * resource.getContents().get(0); } finally { //
+	 * resourceSet.getPackageRegistry().remove(nsURI); }
+	 *
+	 * return eObject; }
+	 */
+
+	/*
+	 * (non-Javadoc)
+	 *
+	 * @see
+	 * com.humanfactor.emf.emodel.upgrade.IModelUpgrader#needsUpgrade(java.lang.
+	 * String)
+	 */
+	public boolean needsUpgrade(String sourceContentType) throws ModelEvolutionException {
+		boolean needsUpgrade;
+		EModel sourceEModel = eModelEvolution.findEModel(sourceContentType);
+		EModel targetEModel = eModelEvolution.getMostRecentEModelVersion();
+
+		if (sourceEModel == null) {
+			throw new ModelEvolutionException("Unable to find an EModel for content type: " + sourceContentType);
+		}
+
+		if (targetEModel.getVersionId().isGreaterThan(sourceEModel.getVersionId())) {
+			needsUpgrade = true;
+		} else {
+			needsUpgrade = false;
+		}
+		return needsUpgrade;
+	}
+
+	public int getNumberOfUpgradesNeeded(String sourceContentType) throws ModelEvolutionException {
+		return getNumberOfUpgradesNeeded(sourceContentType, getMostRecentContentType());
+	}
+
+	/*
+	 * (non-Javadoc)
+	 *
+	 * @see
+	 * com.humanfactor.emf.emodel.upgrade.IModelUpgrader#getNumberOfUpgradesNeeded(
+	 * java.lang.String, java.lang.String)
+	 */
+	public int getNumberOfUpgradesNeeded(String sourceContentType, String targetContentType)
+			throws ModelEvolutionException {
+		EModel sourceEModel = eModelEvolution.findEModel(sourceContentType);
+		EModel targetEModel = eModelEvolution.findEModel(targetContentType);
+		return getNumberOfUpgradesNeeded(sourceEModel, targetEModel);
+	}
+
+	public int getNumberOfUpgradesNeeded(EModel sourceEModel, EModel targetEModel) throws ModelEvolutionException {
+		int totalWork = 0;
+
+		VersionIdentifier sourceVersionId = sourceEModel.getVersionId();
+		VersionIdentifier targetVersionId = targetEModel.getVersionId();
+
+		EModel eModel = eModelEvolution.findEModel(sourceVersionId);
+		while (targetVersionId.isGreaterThan(sourceVersionId)) {
+			Migrator migrator = eModel.getMigrator();
+			if (migrator != null) {
+				eModel = migrator.getNextEModel();
+				if (eModel != null) {
+					sourceVersionId = eModel.getVersionId();
+					totalWork++;
+				} else {
+					throw new ModelEvolutionException(
+							"Couldn't find next model in upgrade chain after version '" + sourceVersionId + "'");
+				}
+			} else {
+				throw new ModelEvolutionException("No migrator found for version '" + sourceVersionId + "'-->'"
+						+ targetVersionId + " migration.");
+			}
+		}
+		return totalWork;
+	}
+
+	/*
+	 * (non-Javadoc)
+	 *
+	 * @see com.humanfactor.emf.emodel.upgrade.IModelUpgrader#getUpgradedFileSize()
+	 */
 	public int getUpgradedFileSize() {
 		return upgradedFileSize;
 	}
 
-	@Override
-	public String getMostRecentContentType() {
-		return mostRecentContentType;
+	public ResourceSet getResourceSet() {
+		return resourceSet;
 	}
 
-	@Override
-	public boolean needsUpgrade(String sourceContentType) throws ModelEvolutionException {
-		EModelEvolution evolution = requireEvolution(sourceContentType);
-		EModel mostRecent = evolution.getMostRecentEModelVersion();
-		if (mostRecent == null) {
-			return false;
-		}
-		EModel source = resolveEModel(evolution, sourceContentType);
-		if (source == null) {
-			throw new ModelEvolutionException(
-					"No EModel version is registered for content type '" + sourceContentType + "'");
-		}
-		return mostRecent.getVersionId() != null && mostRecent.getVersionId().isGreaterThan(source.getVersionId());
+	public void setResourceSet(ResourceSet resourceSet) {
+		this.resourceSet = resourceSet;
 	}
 
-	@Override
-	public int getNumberOfUpgradesNeeded(String sourceContentType, String targetContentType)
-			throws ModelEvolutionException {
-		requireEvolution(sourceContentType);
-		int steps = 0;
-		String currentContentType = sourceContentType;
-		while (!currentContentType.equals(targetContentType)) {
-			if (steps > MAX_STEPS) {
-				throw new ModelEvolutionException(
-						"Migrator chain from '" + sourceContentType + "' exceeded " + MAX_STEPS + " steps (cycle?)");
-			}
-			IMigrator migrator = IMigrator.Registry.INSTANCE.getMigrator(currentContentType);
-			if (migrator == null) {
-				throw new ModelEvolutionException("No migrator is registered for content type '" + currentContentType
-						+ "' while walking towards '" + targetContentType + "'");
-			}
-			currentContentType = migrator.getTargetEModelPackageURI();
-			steps++;
-		}
-		return steps;
-	}
-
-	@Override
-	public InputStream upgradeModel(InputStream inputStream, String sourceContentType, String targetContentType,
-			Monitor monitor) throws IOException, ModelEvolutionException, ResourceLoadException {
-
-		EModelEvolution evolution = requireEvolution(sourceContentType);
-		EModel sourceEModel = resolveEModel(evolution, sourceContentType);
-		if (sourceEModel == null) {
-			throw new ModelEvolutionException(
-					"No EModel version is registered for content type '" + sourceContentType + "'");
-		}
-
-		int totalSteps = getNumberOfUpgradesNeeded(sourceContentType, targetContentType);
-		if (monitor != null) {
-			monitor.beginTask("Upgrading model...", Math.max(totalSteps, 1));
-		}
-
-		EObject current = load(inputStream, sourceContentType, sourceEModel);
-		String currentContentType = sourceContentType;
-
-		int steps = 0;
-		while (!currentContentType.equals(targetContentType)) {
-			if (steps > MAX_STEPS) {
-				throw new ModelEvolutionException(
-						"Migrator chain from '" + sourceContentType + "' exceeded " + MAX_STEPS + " steps (cycle?)");
-			}
-			IMigrator migrator = IMigrator.Registry.INSTANCE.getMigrator(currentContentType);
-			if (migrator == null) {
-				throw new ModelEvolutionException("No migrator is registered for content type '" + currentContentType
-						+ "' while upgrading towards '" + targetContentType + "'");
-			}
-			String nextContentType = migrator.getTargetEModelPackageURI();
-			EModel nextEModel = resolveEModel(evolution, nextContentType);
-			if (nextEModel == null) {
-				throw new ModelEvolutionException("Migrator for '" + currentContentType
-						+ "' targets content type '" + nextContentType + "', but no EModel is registered for it");
-			}
-			// CopierMigrator re-serializes into a fresh ResourceSet that only sees the
-			// global content-type→factory map, so make sure the next step's factory is
-			// discoverable there.
-			ensureResourceFactory(nextContentType);
-
-			migrator.setNextEModel(nextEModel);
-			current = migrator.migrate(current, new com.humanfactor.emf.util.progress.SubMonitor(monitor, 1));
-			currentContentType = nextContentType;
-			steps++;
-		}
-
-		if (monitor != null) {
-			monitor.done();
-		}
-
-		byte[] upgraded = serialize(current, currentContentType);
-		this.upgradedFileSize = upgraded.length;
-		this.mostRecentContentType = currentContentType;
-		return new ByteArrayInputStream(upgraded);
-	}
-
-	// ---- internals ----------------------------------------------------------
-
-	private EModelEvolution requireEvolution(String contentType) throws ModelEvolutionException {
-		EModelEvolution evolution = EModelEvolution.Registry.INSTANCE.getEModelEvolution(contentType);
-		if (evolution == null) {
-			throw new ModelEvolutionException(
-					"No EModelEvolution is registered for content type '" + contentType + "'");
-		}
-		return evolution;
-	}
-
-	/**
-	 * Resolves the {@link EModel} for a content type. Prefers the
-	 * {@link ResourceDescriptor}-based {@code findEModel(contentType)} lookup, then
-	 * falls back to matching a version's dependent package nsURI &mdash; the two are
-	 * the same string under the identity triangle, but not every evolution declares
-	 * resource descriptors.
-	 */
-	private EModel resolveEModel(EModelEvolution evolution, String contentType) throws ModelEvolutionException {
-		EModel byContentType = evolution.findEModel(contentType);
-		if (byContentType != null) {
-			return byContentType;
-		}
-		for (EModel model : evolution.getModels()) {
-			for (VersionedEPackageDescriptor descriptor : model.getDependentEPackages()) {
-				if (contentType.equals(descriptor.getNsURI())) {
-					return model;
-				}
-			}
-		}
-		return null;
-	}
-
-	private EObject load(InputStream inputStream, String sourceContentType, EModel sourceEModel)
-			throws IOException, ResourceLoadException {
-		ResourceSet loadSet = resourceSet != null ? resourceSet : new ResourceSetImpl();
-		registerPackages(loadSet, sourceEModel);
-		loadSet.getResourceFactoryRegistry().getContentTypeToFactoryMap().put(sourceContentType,
-				new XMIResourceFactoryImpl());
-
-		Resource resource = loadSet.createResource(
-				org.eclipse.emf.common.util.URI.createURI("upgrade-source.xmi"), sourceContentType);
-		if (resource == null) {
-			throw new ResourceLoadException(
-					"Could not create a resource for content type '" + sourceContentType + "'", null,
-					new Resource.Diagnostic[0], sourceEModel.getVersionId());
-		}
-		Map<Object, Object> options = new HashMap<Object, Object>();
-		resource.load(inputStream, options);
-		if (!resource.getErrors().isEmpty()) {
-			throw new ResourceLoadException(
-					"Failed to load source model of content type '" + sourceContentType + "'", sourceEModel.getVersionId(),
-					resource.getErrors().toArray(new Resource.Diagnostic[0]));
-		}
-		if (resource.getContents().isEmpty()) {
-			throw new ResourceLoadException(
-					"Source model of content type '" + sourceContentType + "' is empty", sourceEModel.getVersionId(),
-					new Resource.Diagnostic[0]);
-		}
-		return resource.getContents().get(0);
-	}
-
-	private void registerPackages(ResourceSet loadSet, EModel eModel) {
-		for (VersionedEPackageDescriptor descriptor : eModel.getDependentEPackages()) {
-			EPackage ePackage = descriptor.getEPackage();
-			if (ePackage != null) {
-				loadSet.getPackageRegistry().put(ePackage.getNsURI(), ePackage);
-			}
-		}
-	}
-
-	private void ensureResourceFactory(String contentType) {
-		Map<String, Object> globalMap = Resource.Factory.Registry.INSTANCE.getContentTypeToFactoryMap();
-		if (!globalMap.containsKey(contentType)) {
-			globalMap.put(contentType, new XMIResourceFactoryImpl());
-		}
-	}
-
-	private byte[] serialize(EObject root, String contentType) throws IOException {
-		Resource resource = root.eResource();
-		if (resource == null) {
-			ResourceSet saveSet = new ResourceSetImpl();
-			saveSet.getResourceFactoryRegistry().getContentTypeToFactoryMap().put(contentType,
-					new XMIResourceFactoryImpl());
-			resource = saveSet.createResource(
-					org.eclipse.emf.common.util.URI.createURI("upgrade-target.xmi"), contentType);
-			resource.getContents().add(root);
-		}
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		resource.save(out, Collections.emptyMap());
-		return out.toByteArray();
-	}
 }

@@ -6,3 +6,7 @@ target/
 bin/
 .idea/
 *.iml
+
+# stray evolution artifacts written by harness runs
+/test/*.evolution
+/test/*-evolution.emodel

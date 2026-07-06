@@ -1,0 +1,59 @@
+package com.humanfactor.emf.emodel.upgrade.copier;
+
+import org.eclipse.emf.common.util.Monitor;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.ecore.xmi.XMLResource;
+import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
+
+import com.humanfactor.emf.emodel.EModel;
+import com.humanfactor.emf.emodel.impl.MigratorImpl;
+import com.humanfactor.emf.upgrade.ModelEvolutionException;
+
+/**
+ * The <em>original</em> copier migrator: a metamodel {@link Migrator} whose
+ * {@link #migrate} drives a {@link VersionCopier}. Unlike the registry-based
+ * {@link CopierMigrator} (an {@code IMigrator}), this one <b>is</b> the EMF
+ * metamodel {@code Migrator} set on an {@code EModel} via {@code setMigrator},
+ * so the {@code EModelEvolutionModelUpgrader} walks the {@code getMigrator()} /
+ * {@code getNextEModel()} chain and calls {@code migrate()} at each step.
+ *
+ * <p>
+ * Subclasses supply the copier for the transition into {@code getNextEModel()}
+ * via {@link #createCopier(EModel)}.
+ * </p>
+ */
+public abstract class CopierMigratorOrig extends MigratorImpl {
+
+	@Override
+	public EObject migrate(EObject sourceEObject, Monitor monitor) throws ModelEvolutionException {
+		EModel targetEModel = getNextEModel();
+		if (targetEModel == null) {
+			throw new ModelEvolutionException("CopierMigratorOrig has no next EModel to migrate into");
+		}
+		VersionCopier versionCopier = createCopier(targetEModel);
+
+		monitor.beginTask("Upgrading model...", 2);
+		EObject migratedEObject = versionCopier.copy(sourceEObject);
+		versionCopier.copyReferences();
+
+		// Give the migrated object a resource so XMI IDs can be transferred.
+		ResourceSet resourceSet = new ResourceSetImpl();
+		XMLResource resource = new XMIResourceImpl(URI.createURI("migratedInstance.xmi"));
+		resourceSet.getResources().add(resource);
+		resource.getContents().add(migratedEObject);
+
+		versionCopier.copyXMIIDs();
+		monitor.worked(1);
+
+		monitor.subTask("Finalizing model...");
+		versionCopier.finalize(sourceEObject, migratedEObject);
+		monitor.worked(1);
+
+		return migratedEObject;
+	}
+
+	public abstract VersionCopier createCopier(EModel targetEModel);
+}
