@@ -1,24 +1,9 @@
 package com.humanfactor.emf.emodel.packageevolution.factory;
 
-/**
- * A diagnostic collected during package-evolution / migration processing.
- * Accumulated (rather than thrown) so that a whole migration pass can report
- * every issue it encountered.
- */
-public class Problem {
+import com.humanfactor.emf.emodel.EModel;
 
-	private final String message;
 
-	public Problem(String message) {
-		this.message = message;
-	}
-
-	public String getMessage() {
-		return message;
-	}
-
-	@Override
-	public String toString() {
-		return message;
-	}
+public interface Problem {
+	public String getMessage();
+	public EModel getTargetEModel();
 }

@@ -36,6 +36,14 @@
       <groupId>org.eclipse.emf</groupId>
       <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
     </dependency>
+    <!-- GenModel/GenPackage API: GeneratedEPackageEvolutionBuilder reads .genmodel
+         files to derive the generated package/resource-factory class names. These
+         are plain EMF model classes, so they load on a standalone classpath too. -->
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
+      <version>${emf.codegen.ecore.version}</version>
+    </dependency>
     <dependency>
       <groupId>log4j</groupId>
       <artifactId>log4j</artifactId>
@@ -92,6 +100,8 @@
               com.humanfactor.emf.emodel.upgrade.copier,
               com.humanfactor.emf.emodel.epackage.util,
               com.humanfactor.emf.emodel.packageevolution.factory,
+              com.humanfactor.emf.emodel.packageevolution.factory.directory,
+              com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor,
               com.humanfactor.emf.common,
               com.humanfactor.emf.upgrade,
               com.humanfactor.emf.util.progress

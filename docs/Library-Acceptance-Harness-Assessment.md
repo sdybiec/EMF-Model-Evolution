@@ -72,7 +72,7 @@ Grouped by subsystem, with the phase I'd assign each:
 |---------------------|-------|---------|-------|
 | `…upgrade.contenthandler.*` | `VersionExtractorContentHandler` + `Namespace…`, `SingleAttribute…`, `MultipleAttribute…` (4) | Detect the **source version/content type** from bytes (root nsURI or attribute) | **Phase 3** (content-type detection) |
 | `…evolutionbuilder.*` | `IEvolutionBuilder`, `BaseEvolutionBuilder`, `EModelEvolutionBuilderFactory` (3) | Assemble an `EModelEvolution` (standalone/registry/scanning) instead of hand-wiring | new **Phase 7** |
-| `…packageevolution.factory.*` | `VersionedEPackageEvolutionBuilder`, `directory.EPackageEvolutionBuilderFactory`, `plugin.PluginEPackageEvolutionBuilder`, `plugin.PluginXMLScanningEPackageEvolutionBuilderFactory` (4) | Build `EPackageEvolution`s from a directory tree or scanned plugins | new **Phase 7** |
+| `…packageevolution.factory.*` (non-plugin) | ✅ **landed in emodel core** — `VersionedEPackageEvolutionBuilder`, `BatchEPackageEvolutionBuilder`, `directory.{EPackageEvolutionBuilderFactory, ModelDirectory…, Dynamic…, Generated…, AbstractGeneratedManual…}`, `metadataextractor.{RegExMetadataExtractor, UpgradableContentType}`, plus `RegEx` extractor. (`plugin.*` variants land with the projectmap builder module.) | Build `EPackageEvolution`s from a directory tree (or scanned plugins) | Phase 7 (core ✅) |
 | `…epackage.util.*` | ✅ **complete** — `EPackageUtil`, `ReflectiveEMFUtils`, `ModelUtils`, `ReflectiveException`, `VersionedEPackageException` all landed | Reflective `eGet/eSet/eAdd/eRemove/eGetAsEObjectList` used heavily by copiers; model load/save/serialize helpers | **Phase 4.1** ✅ done |
 | `…partition.*` | `BasicModelPartitioner`, `IURIProvider`, `AbstractURIProvider`, `EClassURIProvider`, `PersistenceResources`, `ModelPartitionerException` (6) | Split a large model across resources on save | new **Phase 8** (independent of upgrade) |
 | `…upgrade.AdapterFactoryProvider` | (1) | Supply an `AdapterFactory` for reflective item access | Phase 4.1 |
@@ -88,11 +88,11 @@ call:
   step: the adopted `NameMatchingVersionCopier` makes `copyAttribute` the primary
   per-attribute override point (falling back to `super.copyAttribute(...)`), with
   name-matching as the default.
-- **`error(EPackageEvolutionFactoryException)`** — ⏳ still open: harness copiers
-  call this overload, but `VersionCopier` has only `error(Problem)` and
-  `EPackageEvolutionFactoryException extends Exception` (not `Problem`). Need a
-  second overload or a common supertype. (Deferred to the corpus-adoption step,
-  when the harness copiers actually compile against the framework.)
+- **`error(EPackageEvolutionFactoryException)`** — ✅ resolved: the authoritative
+  `Problem` is now an **interface** and `EPackageEvolutionFactoryException
+  implements Problem` (with the 4-arg `(…, sourceEObject, targetEObject,
+  targetEModel)` constructors the harness copiers use), so `error(Problem)`
+  accepts it directly. `UpgradeProblem` was reworked to implement the interface.
 - **`targetEModel`** field must remain visible to subclasses (it is today).
 
 These are the substance of the "reshape" in §2b — not a pure rename.
