@@ -36,13 +36,12 @@ datatype conversion, and cross-reference resolution.
 These keep Phase 1 self-contained and buildable; later phases fill the gaps.
 
 - **Build system:** Maven (portable and verifiable), not Eclipse/Tycho. Java 11 target.
-- **Model code hand-generated:** faithful to EMF's generated output — full reflective
-  structural-feature machinery (`eGet`/`eSet`/`eUnset`/`eIsSet`, package init,
-  bidirectional-reference wiring) so instances serialize to/from XMI.
-  > A reproducible **headless EMF generator** is now wired to the authoritative
-  > `model/emodel.genmodel` — run `mvn -Pgenerate-model process-classes`. See
-  > [Headless-Code-Generation.md](./Headless-Code-Generation.md). The hand-written
-  > code should be treated as a stopgap and migrated to generator output.
+- **Model code is EMF generator output:** the classes under
+  `com.humanfactor.emf.emodel.**` are produced by the headless generator from the
+  authoritative `model/emodel.genmodel` (`mvn -Pgenerate-model process-classes`).
+  The Phase-1 method bodies are re-applied as `@generated NOT`, so regeneration
+  preserves them via JMerge. See
+  [Headless-Code-Generation.md](./Headless-Code-Generation.md).
 - **Operations as Java methods:** metamodel `EOperation`s are exposed as plain Java
   methods (the framework always calls them directly, never via `eInvoke`), so the
   reflective `eInvoke` / `EOperation` metadata is omitted (`operationReflection="false"`).

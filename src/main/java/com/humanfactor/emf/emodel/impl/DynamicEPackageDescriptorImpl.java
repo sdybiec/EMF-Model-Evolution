@@ -1,86 +1,164 @@
+/**
+ */
 package com.humanfactor.emf.emodel.impl;
-
-import org.eclipse.emf.common.notify.Notification;
-import org.eclipse.emf.common.util.URI;
-import org.eclipse.emf.ecore.EClass;
-import org.eclipse.emf.ecore.impl.ENotificationImpl;
 
 import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
 import com.humanfactor.emf.emodel.EModelPackage;
 
+import org.eclipse.emf.common.notify.Notification;
+
+import org.eclipse.emf.common.util.URI;
+
+import org.eclipse.emf.ecore.EClass;
+
+import org.eclipse.emf.ecore.impl.ENotificationImpl;
+
 /**
- * Implementation of {@link DynamicEPackageDescriptor}.
+ * <!-- begin-user-doc -->
+ * An implementation of the model object '<em><b>Dynamic EPackage Descriptor</b></em>'.
+ * <!-- end-user-doc -->
+ * <p>
+ * The following features are implemented:
+ * </p>
+ * <ul>
+ *   <li>{@link com.humanfactor.emf.emodel.impl.DynamicEPackageDescriptorImpl#getEcoreFileURI <em>Ecore File URI</em>}</li>
+ * </ul>
+ *
+ * @generated
  */
 public class DynamicEPackageDescriptorImpl extends VersionedEPackageDescriptorImpl implements DynamicEPackageDescriptor {
-
+	/**
+	 * The default value of the '{@link #getEcoreFileURI() <em>Ecore File URI</em>}' attribute.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @see #getEcoreFileURI()
+	 * @generated
+	 * @ordered
+	 */
 	protected static final URI ECORE_FILE_URI_EDEFAULT = null;
+
+	/**
+	 * The cached value of the '{@link #getEcoreFileURI() <em>Ecore File URI</em>}' attribute.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @see #getEcoreFileURI()
+	 * @generated
+	 * @ordered
+	 */
 	protected URI ecoreFileURI = ECORE_FILE_URI_EDEFAULT;
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	protected DynamicEPackageDescriptorImpl() {
 		super();
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	@Override
 	protected EClass eStaticClass() {
 		return EModelPackage.Literals.DYNAMIC_EPACKAGE_DESCRIPTOR;
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	public URI getEcoreFileURI() {
 		return ecoreFileURI;
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	public void setEcoreFileURI(URI newEcoreFileURI) {
 		URI oldEcoreFileURI = ecoreFileURI;
 		ecoreFileURI = newEcoreFileURI;
 		if (eNotificationRequired())
-			eNotify(new ENotificationImpl(this, Notification.SET, EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI,
-					oldEcoreFileURI, ecoreFileURI));
+			eNotify(new ENotificationImpl(this, Notification.SET, EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI, oldEcoreFileURI, ecoreFileURI));
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	@Override
 	public Object eGet(int featureID, boolean resolve, boolean coreType) {
 		switch (featureID) {
-		case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
-			return getEcoreFileURI();
+			case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
+				return getEcoreFileURI();
 		}
 		return super.eGet(featureID, resolve, coreType);
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	@Override
 	public void eSet(int featureID, Object newValue) {
 		switch (featureID) {
-		case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
-			setEcoreFileURI((URI) newValue);
-			return;
+			case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
+				setEcoreFileURI((URI)newValue);
+				return;
 		}
 		super.eSet(featureID, newValue);
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	@Override
 	public void eUnset(int featureID) {
 		switch (featureID) {
-		case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
-			setEcoreFileURI(ECORE_FILE_URI_EDEFAULT);
-			return;
+			case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
+				setEcoreFileURI(ECORE_FILE_URI_EDEFAULT);
+				return;
 		}
 		super.eUnset(featureID);
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	@Override
 	public boolean eIsSet(int featureID) {
 		switch (featureID) {
-		case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
-			return ECORE_FILE_URI_EDEFAULT == null ? ecoreFileURI != null : !ECORE_FILE_URI_EDEFAULT.equals(ecoreFileURI);
+			case EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI:
+				return ECORE_FILE_URI_EDEFAULT == null ? ecoreFileURI != null : !ECORE_FILE_URI_EDEFAULT.equals(ecoreFileURI);
 		}
 		return super.eIsSet(featureID);
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	@Override
 	public String toString() {
-		if (eIsProxy())
-			return super.toString();
+		if (eIsProxy()) return super.toString();
+
 		StringBuilder result = new StringBuilder(super.toString());
-		result.append(" (ecoreFileURI: ").append(ecoreFileURI).append(')');
+		result.append(" (ecoreFileURI: ");
+		result.append(ecoreFileURI);
+		result.append(')');
 		return result.toString();
 	}
-}
+
+} //DynamicEPackageDescriptorImpl

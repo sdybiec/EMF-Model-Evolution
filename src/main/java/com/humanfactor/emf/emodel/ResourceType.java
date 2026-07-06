@@ -1,3 +1,5 @@
+/**
+ */
 package com.humanfactor.emf.emodel;
 
 import java.util.Arrays;
@@ -7,72 +9,198 @@ import java.util.List;
 import org.eclipse.emf.common.util.Enumerator;
 
 /**
- * The kind of EMF XML resource used to (de)serialize a model instance.
+ * <!-- begin-user-doc -->
+ * A representation of the literals of the enumeration '<em><b>Resource Type</b></em>',
+ * and utility methods for working with them.
+ * <!-- end-user-doc -->
+ * @see com.humanfactor.emf.emodel.EModelPackage#getResourceType()
+ * @model
+ * @generated
  */
 public enum ResourceType implements Enumerator {
-
+	/**
+	 * The '<em><b>XML</b></em>' literal object.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @see #XML_VALUE
+	 * @generated
+	 * @ordered
+	 */
 	XML(0, "XML", "XML"),
+
+	/**
+	 * The '<em><b>XMI</b></em>' literal object.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @see #XMI_VALUE
+	 * @generated
+	 * @ordered
+	 */
 	XMI(1, "XMI", "XMI");
 
+	/**
+	 * The '<em><b>XML</b></em>' literal value.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @see #XML
+	 * @model
+	 * @generated
+	 * @ordered
+	 */
 	public static final int XML_VALUE = 0;
+
+	/**
+	 * The '<em><b>XMI</b></em>' literal value.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @see #XMI
+	 * @model
+	 * @generated
+	 * @ordered
+	 */
 	public static final int XMI_VALUE = 1;
 
-	private static final ResourceType[] VALUES_ARRAY = new ResourceType[] { XML, XMI };
+	/**
+	 * An array of all the '<em><b>Resource Type</b></em>' enumerators.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	private static final ResourceType[] VALUES_ARRAY =
+		new ResourceType[] {
+			XML,
+			XMI,
+		};
 
+	/**
+	 * A public read-only list of all the '<em><b>Resource Type</b></em>' enumerators.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	public static final List<ResourceType> VALUES = Collections.unmodifiableList(Arrays.asList(VALUES_ARRAY));
 
+	/**
+	 * Returns the '<em><b>Resource Type</b></em>' literal with the specified literal value.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @param literal the literal.
+	 * @return the matching enumerator or <code>null</code>.
+	 * @generated
+	 */
 	public static ResourceType get(String literal) {
-		for (ResourceType e : VALUES_ARRAY) {
-			if (e.toString().equals(literal)) {
-				return e;
+		for (int i = 0; i < VALUES_ARRAY.length; ++i) {
+			ResourceType result = VALUES_ARRAY[i];
+			if (result.toString().equals(literal)) {
+				return result;
 			}
 		}
 		return null;
 	}
 
+	/**
+	 * Returns the '<em><b>Resource Type</b></em>' literal with the specified name.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @param name the name.
+	 * @return the matching enumerator or <code>null</code>.
+	 * @generated
+	 */
 	public static ResourceType getByName(String name) {
-		for (ResourceType e : VALUES_ARRAY) {
-			if (e.getName().equals(name)) {
-				return e;
+		for (int i = 0; i < VALUES_ARRAY.length; ++i) {
+			ResourceType result = VALUES_ARRAY[i];
+			if (result.getName().equals(name)) {
+				return result;
 			}
 		}
 		return null;
 	}
 
+	/**
+	 * Returns the '<em><b>Resource Type</b></em>' literal with the specified integer value.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @param value the integer value.
+	 * @return the matching enumerator or <code>null</code>.
+	 * @generated
+	 */
 	public static ResourceType get(int value) {
 		switch (value) {
-		case XML_VALUE:
-			return XML;
-		case XMI_VALUE:
-			return XMI;
+			case XML_VALUE: return XML;
+			case XMI_VALUE: return XMI;
 		}
 		return null;
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	private final int value;
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	private final String name;
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	private final String literal;
 
+	/**
+	 * Only this class can construct instances.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	private ResourceType(int value, String name, String literal) {
 		this.value = value;
 		this.name = name;
 		this.literal = literal;
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	public int getValue() {
-		return value;
+	  return value;
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	public String getName() {
-		return name;
+	  return name;
 	}
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	public String getLiteral() {
-		return literal;
+	  return literal;
 	}
 
+	/**
+	 * Returns the literal value of the enumerator, which is its string representation.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	@Override
 	public String toString() {
 		return literal;
 	}
-}
+	
+} //ResourceType

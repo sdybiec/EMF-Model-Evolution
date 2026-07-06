@@ -68,15 +68,42 @@ Key details that make it work headlessly:
 > reference-clearing thread being interrupted at JVM shutdown; the build still
 > reports `BUILD SUCCESS`.
 
-## Adopting generator output as the canonical source
+## Adopted as the canonical source
 
-Recommended migration off the hand-written code:
+The model code under `src/main/java/com/humanfactor/emf/emodel/**` **is** the
+generator output. The Phase-1 method bodies are marked `@generated NOT`, so a
+subsequent regeneration preserves them via JMerge:
 
-1. Run with `-Demf.gen.outputDir=src/main/java` on a tree from which the
-   hand-written `impl/`, `EModelFactory`/`EModelPackage`, interfaces, and enums
-   have been removed (keep `com.humanfactor.emf.upgrade.*` and the two exception
-   packages — those are referenced instance classes, not generated).
-2. Re-apply the Phase-1 method bodies (`findEModel`, `findEPackageDescriptor`,
-   `getMostRecentEModelVersion`, `formatURI`) into the generated files and mark
-   each with `@generated NOT` so future regenerations preserve them via JMerge.
-3. Rebuild and run `mvn test`.
+- `EModelEvolutionImpl` — `getMostRecentEModelVersion`, `findEModel(versionId)`,
+  `findEModel(contentType)`, `findEPackageDescriptor`
+- `EPackageEvolutionImpl` — `findEPackageDescriptor`
+- `NamespaceURIFormatterImpl` — `formatURI`
+- `EModelFactoryImpl` — the `VersionIdentifier` / `URI` / `Pattern` /
+  `ResourceFactoryDescriptor` datatype conversions
+
+The referenced instance classes are **not** generated and are kept by hand:
+`com.humanfactor.emf.upgrade.*` and the two exception packages.
+
+### Regenerating in place
+
+```bash
+mvn -Pgenerate-model process-classes -Demf.gen.outputDir=src/main/java
+```
+
+JMerge merges the fresh output against the existing files, preserving every
+`@generated NOT` body (verified: the Phase-1 bodies survive and no
+`UnsupportedOperationException` stubs resurface). Two follow-ups after an
+in-place run:
+
+1. The generator also emits Eclipse-plugin scaffolding (`plugin.xml`,
+   `plugin.properties`, `build.properties`, `META-INF/MANIFEST.MF`) into the
+   output root. These are unused by the Maven build (package registration is via
+   `EModelPackage.eINSTANCE` / `init()`); delete them:
+   ```bash
+   rm -rf src/main/java/plugin.xml src/main/java/plugin.properties \
+          src/main/java/build.properties src/main/java/META-INF
+   ```
+2. Rebuild and run `mvn test`.
+
+When generating to the default (`target/…`) location these artifacts land under
+`target/` and are ignored, so this cleanup only applies to in-place runs.
