@@ -1,0 +1,20 @@
+# Pinned EMF runtime + codegen bundles to mirror from the Eclipse p2 site into a
+# Maven-Central-shaped local repository.
+#
+# Source p2 repo (see P2_RELEASE in mirror.sh):
+#   https://download.eclipse.org/modeling/emf/emf/builds/release/<P2_RELEASE>/plugins/
+#
+# These are the newest EMF builds (release 2.46.0, 2026-03/04) that are NOT yet
+# published to Maven Central. The mirror publishes each as
+#   org.eclipse.emf:<bundleId>:<mavenVersion>
+# stripping the OSGi ".v<qualifier>" so consumers use plain 3-part versions,
+# exactly as Central does.
+#
+# Columns (tab-separated): bundleId   osgiVersion   mavenVersion
+#
+org.eclipse.emf.common		2.45.0.v20260311-1301	2.45.0
+org.eclipse.emf.ecore		2.42.0.v20251210-1145	2.42.0
+org.eclipse.emf.ecore.xmi	2.40.0.v20251210-1145	2.40.0
+org.eclipse.emf.ecore.change	2.17.0.v20250910-1205	2.17.0
+org.eclipse.emf.codegen		2.28.0.v20251210-1145	2.28.0
+org.eclipse.emf.codegen.ecore	2.46.0.v20260311-1301	2.46.0
