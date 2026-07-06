@@ -18,6 +18,7 @@ import org.eclipse.emf.common.notify.NotificationChain;
 import org.eclipse.emf.common.util.EList;
 
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EFactory;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.InternalEObject;
 
@@ -264,6 +265,19 @@ public abstract class VersionedEPackageDescriptorImpl extends EObjectImpl implem
 		ePackage = newEPackage;
 		if (eNotificationRequired())
 			eNotify(new ENotificationImpl(this, Notification.SET, EModelPackage.VERSIONED_EPACKAGE_DESCRIPTOR__EPACKAGE, oldEPackage, ePackage));
+	}
+
+	/**
+	 * <!-- begin-user-doc --> Satisfies {@link EPackage.Descriptor}: when a
+	 * descriptor is registered in an {@link EPackage.Registry}, EMF resolves the
+	 * factory lazily through this. Derived from the (lazily loaded) EPackage;
+	 * {@code GeneratedEPackageDescriptorImpl} overrides it. <!-- end-user-doc -->
+	 *
+	 * @generated NOT
+	 */
+	public EFactory getEFactory() {
+		EPackage resolved = getEPackage();
+		return resolved == null ? null : resolved.getEFactoryInstance();
 	}
 
 	/**

@@ -437,9 +437,7 @@ public class GeneratedEPackageDescriptorImpl extends VersionedEPackageDescriptor
 		return loadedEPackage;
 	}
 
-	// Not an @Override here: the reconstructed VersionedEPackageDescriptor extends
-	// EObject rather than EMF's EPackage.Descriptor, so getEFactory() defines a
-	// plain accessor. Retained from the authoritative source for API parity.
+	@Override
 	public EFactory getEFactory() {
 		return null;
 	}

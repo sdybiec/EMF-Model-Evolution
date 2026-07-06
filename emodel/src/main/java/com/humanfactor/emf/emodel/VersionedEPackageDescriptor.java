@@ -30,9 +30,9 @@ import org.eclipse.emf.ecore.EPackage;
  *
  * @see com.humanfactor.emf.emodel.EModelPackage#getVersionedEPackageDescriptor()
  * @model abstract="true"
- * @generated
+ * @generated NOT
  */
-public interface VersionedEPackageDescriptor extends EObject {
+public interface VersionedEPackageDescriptor extends EObject, EPackage.Descriptor {
 	/**
 	 * Returns the value of the '<em><b>Version Id</b></em>' attribute.
 	 * <!-- begin-user-doc -->
