@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+
+<!--
+-->
+
+<plugin>
+
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <!-- @generated library -->
+      <package
+            uri="http://www.humanfactor.com/Library/2.3.0"
+            class="com.humanfactor.emf.emodel.test.model.library.LibraryPackage"
+            genModel="model/library.genmodel"/>
+   </extension>
+   
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.test.model.library.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/2.3.0">
+      </parser>
+   </extension>
+
+   <extension point="org.eclipse.emf.ecore.extension_parser">
+      <!-- @generated library -->
+      <parser
+            type="library"
+            class="com.humanfactor.emf.emodel.test.model.library.util.LibraryResourceFactoryImpl"/>
+   </extension>
+
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <!-- @generated library -->
+      <package
+            uri="http://www.humanfactor.com/Person/1.1.1"
+            class="com.humanfactor.emf.emodel.test.model.person.PersonPackage"
+            genModel="model/library.genmodel"/>
+   </extension>
+
+   <extension point="org.eclipse.emf.ecore.extension_parser">
+      <!-- @generated library -->
+      <parser
+            type="person"
+            class="com.humanfactor.emf.emodel.test.model.person.util.PersonResourceFactoryImpl"/>
+   </extension>
+</plugin>
