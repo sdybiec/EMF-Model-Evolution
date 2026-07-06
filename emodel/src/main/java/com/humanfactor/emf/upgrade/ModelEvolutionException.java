@@ -13,6 +13,10 @@ public class ModelEvolutionException extends Exception {
 		super(message);
 	}
 
+	public ModelEvolutionException(Throwable cause) {
+		super(cause);
+	}
+
 	public ModelEvolutionException(String message, Throwable cause) {
 		super(message, cause);
 	}

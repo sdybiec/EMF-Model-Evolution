@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+  <packaging>bundle</packaging>
+
+  <name>EModel Evolution Builder</name>
+  <description>Assembles an EModelEvolution by scanning a versioned model directory
+    tree (.ecore/.genmodel per version), on top of the packageevolution.factory
+    builders in the emodel core.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>log4j</groupId>
+      <artifactId>log4j</artifactId>
+    </dependency>
+    <!-- org.osgi.framework (Activator) is provided transitively by core.runtime;
+         only touched inside Eclipse, so scoped provided. -->
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.runtime</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <extensions>true</extensions>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>com.humanfactor.emf.emodel.evolutionbuilder;singleton:=true</Bundle-SymbolicName>
+            <Bundle-Activator>com.humanfactor.emf.emodel.evolutionbuilder.plugin.Activator</Bundle-Activator>
+            <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
+            <Automatic-Module-Name>com.humanfactor.emf.emodel.evolutionbuilder</Automatic-Module-Name>
+            <_noee>true</_noee>
+            <Export-Package>com.humanfactor.emf.emodel.evolutionbuilder</Export-Package>
+            <Import-Package>org.eclipse.core.runtime.*;resolution:=optional,org.osgi.framework.*;resolution:=optional,*</Import-Package>
+            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
+          </instructions>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
