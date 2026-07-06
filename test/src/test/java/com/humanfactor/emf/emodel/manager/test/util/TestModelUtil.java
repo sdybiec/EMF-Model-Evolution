@@ -75,6 +75,14 @@ public class TestModelUtil {
 	}
 
 	public static String getTestCommonDirectory() {
+		// Standalone/Maven layout override: the model corpus is served from a plain
+		// directory (the test.model module resources) rather than an installed Eclipse
+		// plugin directory. Surefire sets this to the directory that contains 'model/'.
+		String commonDir = System.getProperty("emodel.test.model.dir");
+		if (commonDir != null && commonDir.trim().length() > 0) {
+			return commonDir;
+		}
+
 		if (EMFPlugin.IS_ECLIPSE_RUNNING) {
 			try {
 				return new File(FileLocator

@@ -69,17 +69,15 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <!-- The harness COMPILES and the JUnit-vintage runner executes it. The
-               acceptance tests are not yet enabled in the reactor because they need
-               runtime plumbing for the Maven/standalone layout (see
-               docs/Phase-Corpus-Harness.md):
-                 * TestModelUtil locates gutenberg.library via an Eclipse plugin-dir
-                   filesystem convention;
-                 * setUp() builds the evolution via standalone ProjectMap classpath
-                   scanning of the versioned corpus;
-                 * ModelVersionUpgradeTest.suite() names a stale testSingleStepUpgrade.
-               LibraryModelManagerTests is an unimplemented stub. Skip until enabled. -->
-          <skipTests>true</skipTests>
+          <!-- Point TestModelUtil's standalone locator at the versioned corpus
+               (the test.model module's resources, which contain model/…). -->
+          <systemPropertyVariables>
+            <emodel.test.model.dir>${project.basedir}/../test.model/src/main/resources</emodel.test.model.dir>
+          </systemPropertyVariables>
+          <!-- LibraryModelManagerTests is an unimplemented stub. -->
+          <excludes>
+            <exclude>**/LibraryModelManagerTests.java</exclude>
+          </excludes>
         </configuration>
       </plugin>
     </plugins>
