@@ -1,0 +1,203 @@
+package com.humanfactor.emf.codegen.maven;
+
+import java.io.File;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Component;
+import org.apache.maven.plugins.annotations.LifecyclePhase;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.MavenProject;
+import org.sonatype.plexus.build.incremental.BuildContext;
+
+/**
+ * Generates EMF model code from a {@code .genmodel} without an Eclipse runtime,
+ * using JMerge so {@code @generated NOT} hand edits survive regeneration.
+ *
+ * <p>
+ * Bound to {@code generate-sources} by default and registers the output
+ * directory as a compile source root. The generator mutates process-global EMF
+ * statics; by default each execution runs in a fresh, isolated class loader so
+ * repeated invocations in one reactor (or the Maven daemon) do not cross-talk.
+ * </p>
+ */
+@Mojo(name = "generate", defaultPhase = LifecyclePhase.GENERATE_SOURCES, threadSafe = false, requiresProject = true)
+public class GenerateMojo extends AbstractMojo {
+
+	/** The {@code .genmodel} to generate from. */
+	@Parameter(property = "emf.genmodel", required = true)
+	private File genmodel;
+
+	/** Where generated sources are written. */
+	@Parameter(property = "emf.outputDirectory", defaultValue = "${project.build.directory}/generated-sources/emf")
+	private File outputDirectory;
+
+	/** Project types to generate: MODEL, EDIT, EDITOR, TESTS. */
+	@Parameter(property = "emf.projectTypes", defaultValue = "MODEL")
+	private String[] projectTypes;
+
+	/** Overwrite even where JMerge would otherwise skip. */
+	@Parameter(property = "emf.forceOverwrite", defaultValue = "true")
+	private boolean forceOverwrite;
+
+	/**
+	 * Extra {@code sourceURI -> targetURI} mappings applied to EMF's global URI map,
+	 * e.g. to resolve {@code platform:/plugin/...} references in the genmodel.
+	 */
+	@Parameter
+	private Map<String, String> uriMappings;
+
+	/** Register {@link #outputDirectory} as a compile source root. */
+	@Parameter(property = "emf.addCompileSourceRoot", defaultValue = "true")
+	private boolean addCompileSourceRoot;
+
+	/** Skip regeneration when the outputs are newer than the genmodel. */
+	@Parameter(property = "emf.checkStaleness", defaultValue = "true")
+	private boolean checkStaleness;
+
+	/**
+	 * Run the generator in a dedicated class loader so its global EMF statics do not
+	 * leak between executions. Disable only to debug against the plugin class loader.
+	 */
+	@Parameter(property = "emf.isolatedClassLoader", defaultValue = "true")
+	private boolean isolatedClassLoader;
+
+	/** Skip execution entirely. */
+	@Parameter(property = "emf.skip", defaultValue = "false")
+	private boolean skip;
+
+	@Parameter(defaultValue = "${project}", readonly = true, required = true)
+	private MavenProject project;
+
+	@Component
+	private BuildContext buildContext;
+
+	public void execute() throws MojoExecutionException, MojoFailureException {
+		if (skip) {
+			getLog().info("Skipping EMF code generation (emf.skip=true).");
+			return;
+		}
+		if (genmodel == null || !genmodel.isFile()) {
+			throw new MojoFailureException("genmodel not found: " + genmodel);
+		}
+
+		if (addCompileSourceRoot) {
+			project.addCompileSourceRoot(outputDirectory.getAbsolutePath());
+		}
+
+		if (checkStaleness && isUpToDate()) {
+			getLog().info("EMF model code is up to date (genmodel older than generated sources); skipping.");
+			return;
+		}
+
+		getLog().info("Generating EMF model code from " + genmodel.getName() + " into " + outputDirectory);
+		try {
+			String summary = isolatedClassLoader ? runIsolated() : runInProcess();
+			getLog().info(summary);
+		} catch (GenerationException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		}
+
+		if (buildContext != null) {
+			buildContext.refresh(outputDirectory);
+		}
+	}
+
+	private String runInProcess() throws GenerationException {
+		return GenerationEngine.run(genmodel.getAbsolutePath(), outputDirectory.getAbsolutePath(), projectTypes,
+				forceOverwrite, uriMappings());
+	}
+
+	/**
+	 * Runs {@link GenerationEngine#run} in a class loader that reloads EMF and the
+	 * engine fresh from the plugin's own jars, with only the JDK as parent — so the
+	 * generator's global statics ({@code URIConverter.URI_MAP}, package registries)
+	 * are discarded with the loader after each execution. Config crosses the loader
+	 * boundary as JDK types only, so there is no cast conflict.
+	 */
+	private String runIsolated() throws GenerationException, MojoFailureException {
+		ClassLoader pluginLoader = getClass().getClassLoader();
+		if (!(pluginLoader instanceof URLClassLoader)) {
+			getLog().warn("Plugin class loader is not a URLClassLoader; falling back to in-process generation.");
+			return runInProcess();
+		}
+		URL[] urls = ((URLClassLoader) pluginLoader).getURLs();
+		ClassLoader jdkOnlyParent = ClassLoader.getSystemClassLoader().getParent();
+		ClassLoader previousTccl = Thread.currentThread().getContextClassLoader();
+		URLClassLoader isolated = new URLClassLoader(urls, jdkOnlyParent);
+		try {
+			Thread.currentThread().setContextClassLoader(isolated);
+			Class<?> engine = isolated.loadClass(GenerationEngine.class.getName());
+			Method run = engine.getMethod("run", String.class, String.class, String[].class, boolean.class, Map.class);
+			Object summary = run.invoke(null, genmodel.getAbsolutePath(), outputDirectory.getAbsolutePath(),
+					projectTypes, forceOverwrite, uriMappings());
+			return String.valueOf(summary);
+		} catch (InvocationTargetException e) {
+			Throwable cause = e.getCause() != null ? e.getCause() : e;
+			throw new GenerationException(cause.getMessage(), cause);
+		} catch (ReflectiveOperationException e) {
+			throw new MojoFailureException("Could not invoke the generation engine in isolation: " + e.getMessage(), e);
+		} finally {
+			Thread.currentThread().setContextClassLoader(previousTccl);
+			try {
+				isolated.close();
+			} catch (Exception ignore) {
+				// best effort
+			}
+		}
+	}
+
+	private Map<String, String> uriMappings() {
+		return uriMappings == null ? new LinkedHashMap<String, String>() : uriMappings;
+	}
+
+	/**
+	 * @return {@code true} if the output directory holds {@code .java} files and the
+	 *         oldest of them is newer than the genmodel (and its sibling ecore).
+	 */
+	private boolean isUpToDate() {
+		if (!outputDirectory.isDirectory()) {
+			return false;
+		}
+		long[] oldestOutput = { Long.MAX_VALUE };
+		boolean[] any = { false };
+		walk(outputDirectory, oldestOutput, any);
+		if (!any[0]) {
+			return false;
+		}
+		long newestInput = genmodel.lastModified();
+		File ecore = new File(genmodel.getParentFile(), stripExtension(genmodel.getName()) + ".ecore");
+		if (ecore.isFile()) {
+			newestInput = Math.max(newestInput, ecore.lastModified());
+		}
+		return oldestOutput[0] > newestInput;
+	}
+
+	private void walk(File dir, long[] oldest, boolean[] any) {
+		File[] children = dir.listFiles();
+		if (children == null) {
+			return;
+		}
+		for (File child : children) {
+			if (child.isDirectory()) {
+				walk(child, oldest, any);
+			} else if (child.getName().endsWith(".java")) {
+				any[0] = true;
+				oldest[0] = Math.min(oldest[0], child.lastModified());
+			}
+		}
+	}
+
+	private static String stripExtension(String name) {
+		int dot = name.lastIndexOf('.');
+		return dot < 0 ? name : name.substring(0, dot);
+	}
+}

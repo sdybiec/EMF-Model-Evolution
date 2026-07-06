@@ -1,5 +1,11 @@
 # Headless EMF Code Generation
 
+> **Update:** the ad-hoc `exec:java` + `EModelGenerator` approach described below
+> has been superseded by the reusable **`emf-codegen-maven-plugin`** (see
+> [EMF-Codegen-Maven-Plugin.md](EMF-Codegen-Maven-Plugin.md)). The `emodel`
+> `generate-model` profile now runs that plugin. This document is retained for the
+> background on how headless EMF generation works.
+
 The EModel model code can be regenerated from the authoritative
 `model/emodel.genmodel` **without Eclipse** — reproducibly, from Maven. This
 restores the `.ecore`/`.genmodel` as the single source of truth: the checked-in

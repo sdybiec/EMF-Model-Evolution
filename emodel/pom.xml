@@ -120,68 +120,36 @@
 
   <profiles>
     <!--
-      Headless EMF code generation from model/emodel.genmodel.
+      Headless EMF code generation from model/emodel.genmodel, via the reusable
+      emf-codegen-maven-plugin (built in this reactor). Generates into
+      ${emf.gen.outputDir}; the output is then adopted into src/main/java (JMerge
+      preserves @generated NOT edits).
 
-        mvn -Pgenerate-model process-classes   (run from this module)
+        mvn -Pgenerate-model generate-sources   (run from this module)
 
-      See docs/Headless-Code-Generation.md.
+      See docs/EMF-Codegen-Maven-Plugin.md.
     -->
     <profile>
       <id>generate-model</id>
-      <dependencies>
-        <dependency>
-          <groupId>org.eclipse.emf</groupId>
-          <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
-          <version>${emf.codegen.ecore.version}</version>
-          <exclusions>
-            <exclusion>
-              <groupId>org.eclipse.jdt</groupId>
-              <artifactId>org.eclipse.jdt.launching</artifactId>
-            </exclusion>
-          </exclusions>
-        </dependency>
-        <dependency>
-          <groupId>org.eclipse.emf</groupId>
-          <artifactId>org.eclipse.emf.codegen</artifactId>
-          <version>${emf.codegen.version}</version>
-        </dependency>
-      </dependencies>
       <build>
         <plugins>
           <plugin>
-            <groupId>org.codehaus.mojo</groupId>
-            <artifactId>build-helper-maven-plugin</artifactId>
-            <executions>
-              <execution>
-                <id>add-codegen-source</id>
-                <phase>generate-sources</phase>
-                <goals>
-                  <goal>add-source</goal>
-                </goals>
-                <configuration>
-                  <sources>
-                    <source>${project.basedir}/src/codegen/java</source>
-                  </sources>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-          <plugin>
-            <groupId>org.codehaus.mojo</groupId>
-            <artifactId>exec-maven-plugin</artifactId>
+            <groupId>com.humanfactor.emf</groupId>
+            <artifactId>emf-codegen-maven-plugin</artifactId>
+            <version>${project.version}</version>
             <executions>
               <execution>
                 <id>generate-emodel</id>
-                <phase>process-classes</phase>
+                <phase>generate-sources</phase>
                 <goals>
-                  <goal>java</goal>
+                  <goal>generate</goal>
                 </goals>
                 <configuration>
-                  <mainClass>com.humanfactor.emf.emodel.codegen.EModelGenerator</mainClass>
-                  <arguments>
-                    <argument>${project.basedir}/model/emodel.genmodel</argument>
-                    <argument>${emf.gen.outputDir}</argument>
-                  </arguments>
+                  <genmodel>${project.basedir}/model/emodel.genmodel</genmodel>
+                  <outputDirectory>${emf.gen.outputDir}</outputDirectory>
+                  <!-- Generated code is adopted into src/main/java, not compiled
+                       from the output dir, so don't register it as a source root. -->
+                  <addCompileSourceRoot>false</addCompileSourceRoot>
                 </configuration>
               </execution>
             </executions>

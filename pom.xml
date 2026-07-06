@@ -13,6 +13,7 @@
   <description>Extensible framework for upgrading EMF model instances across Ecore model evolution.</description>
 
   <modules>
+    <module>emf-codegen-maven-plugin</module>
     <module>emodel</module>
     <module>projectmap.standalone</module>
     <module>projectmap</module>
