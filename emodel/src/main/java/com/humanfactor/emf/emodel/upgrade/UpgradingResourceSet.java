@@ -149,15 +149,9 @@ public class UpgradingResourceSet extends BaseResourceSet {
 		return options;
 	}
 
-	public Map<String, Object> getEvolutionLoadOptions() {
-		Map<String, Object> loadOptions = new HashMap<String, Object>();
-		EModel eModel = eModelEvolution.getMostRecentEModelVersion();
-		List<SerializationOption> eModelOptions = eModel.getResourceDescriptor().getSerializationOptions();
-		for (SerializationOption serializationOption : eModelOptions) {
-			if (serializationOption.getKey().isLoadOption())
-				loadOptions.put(serializationOption.getKey().getLiteral(), serializationOption.getValueObject());
-		}
-		return loadOptions;
+	public Map<Object, Object> getEvolutionLoadOptions() {
+		// The load options are computed once, by the model version itself.
+		return eModelEvolution.getMostRecentEModelVersion().getLoadOptions();
 	}
 
 	public Map<String, Object> getEvolutionSaveOptions() {

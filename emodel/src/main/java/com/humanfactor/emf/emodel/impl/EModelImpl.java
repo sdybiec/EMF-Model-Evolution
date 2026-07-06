@@ -7,6 +7,7 @@
 package com.humanfactor.emf.emodel.impl;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,7 +23,9 @@ import org.eclipse.emf.ecore.util.InternalEList;
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelPackage;
 import com.humanfactor.emf.emodel.Migrator;
+import com.humanfactor.emf.emodel.OptionKey;
 import com.humanfactor.emf.emodel.ResourceDescriptor;
+import com.humanfactor.emf.emodel.SerializationOption;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 
@@ -266,13 +269,25 @@ public class EModelImpl extends EObjectImpl implements EModel {
 
 	/**
 	 * <!-- begin-user-doc -->
+	 * The load options for this version: each of the resource descriptor's
+	 * serialization options whose key is a load option, keyed by the key's literal
+	 * and typed via {@code valueObject}. (The upgrade pipeline layers its own
+	 * evolution options on top of these.)
 	 * <!-- end-user-doc -->
-	 * @generated
+	 * @generated NOT
 	 */
 	public Map<Object, Object> getLoadOptions() {
-		// TODO: implement this method
-		// Ensure that you remove @generated or mark it @generated NOT
-		throw new UnsupportedOperationException();
+		Map<Object, Object> loadOptions = new LinkedHashMap<Object, Object>();
+		ResourceDescriptor resourceDescriptor = getResourceDescriptor();
+		if (resourceDescriptor != null) {
+			for (SerializationOption option : resourceDescriptor.getSerializationOptions()) {
+				OptionKey key = option.getKey();
+				if (key != null && key.isLoadOption()) {
+					loadOptions.put(key.getLiteral(), option.getValueObject());
+				}
+			}
+		}
+		return loadOptions;
 	}
 
 	/**
