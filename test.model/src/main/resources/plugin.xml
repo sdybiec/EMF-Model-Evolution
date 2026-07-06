@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+
+<!--
+ <copyright>
+ </copyright>
+
+ $Id: plugin.xml,v 1.1 2010/11/21 21:20:12 sdybiec Exp $
+-->
+
+<plugin>
+   <extension
+         id="library-0.5.0"
+         name="Library v0.5.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/0.5.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/0.5.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library050.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/0.5.0">
+      </parser>
+   </extension>
+   <extension
+         id="library-0.6.0"
+         name="Library v0.6.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/0.6.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/0.6.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library060.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/0.6.0">
+      </parser>
+   </extension>
+   <extension
+         id="library-1.0.0"
+         name="Library v1.0.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/1.0.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/1.0.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library100.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/1.0.0">
+      </parser>
+   </extension>
+   <extension
+         id="library-1.1.0"
+         name="Library v1.1.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/1.1.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/1.1.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library110.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/1.1.0">
+      </parser>
+   </extension>
+   <extension
+         id="library-2.0.0"
+         name="Library v2.0.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/2.0.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/2.0.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library200.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/2.0.0">
+      </parser>
+   </extension>
+   <extension
+         id="library-2.1.0"
+         name="Library v2.1.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/2.1.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/2.1.0">
+      </resource>
+      <resource
+            location="model/www.humanfactor.com/Library/2.1.0/library.ecore#//person100"
+            uri="http://www.humanfactor.com/Person/1.0.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library210.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/2.1.0">
+      </parser>
+   </extension>
+   <extension
+         id="library-2.1.5"
+         name="Library v2.1.5"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/2.1.5/library.ecore"
+            uri="http://www.humanfactor.com/Library/2.1.5">
+      </resource>
+      <resource
+            location="model/www.humanfactor.com/Library/2.1.5/library.ecore#//person105"
+            uri="http://www.humanfactor.com/Person/1.0.5">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library215.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/2.1.5">
+      </parser>
+   </extension>
+   <extension
+         id="library-2.2.0"
+         name="Library v2.2.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/2.2.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/2.2.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library220.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/2.2.0">
+      </parser>
+   </extension>
+   <extension
+         id="person-1.1.0"
+         name="Person v1.1.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Person/1.1.0/person.ecore"
+            uri="http://www.humanfactor.com/Person/1.1.0">
+      </resource>
+   </extension>
+   
+   
+   
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/0.5.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library050.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/0.5.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/0.6.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library060.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/0.6.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/1.0.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library100.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/1.0.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/1.1.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library110.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/1.1.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/2.0.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library200.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/2.0.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/2.1.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library210.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/2.1.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/2.1.5"
+            class="com.humanfactor.emf.emodel.manager.test.model.library215.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/2.1.5/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/2.2.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library220.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/2.2.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Person/1.1.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.person110.PersonPackage"
+            genModel="model/www.humanfactor.com/Person/1.1.0/person.genmodel"/>
+   </extension>
+   
+</plugin>

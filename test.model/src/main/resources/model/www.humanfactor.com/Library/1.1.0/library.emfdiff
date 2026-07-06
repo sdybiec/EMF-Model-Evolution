@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="Cp1252"?>
+<diff:ModelInputSnapshot xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:diff="http://www.eclipse.org/emf/compare/diff/1.1" xmlns:match="http://www.eclipse.org/emf/compare/match/1.1" date="2008-12-16T07:39:07.030-0500">
+  <diff left="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore" right="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore">
+    <ownedElements xsi:type="diff:DiffGroup">
+      <subDiffElements xsi:type="diff:DiffGroup">
+        <subDiffElements xsi:type="diff:UpdateAttribute">
+          <attribute href="http://www.eclipse.org/emf/2002/Ecore#//ENamedElement/name"/>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#/"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#/"/>
+        </subDiffElements>
+        <subDiffElements xsi:type="diff:UpdateAttribute">
+          <attribute href="http://www.eclipse.org/emf/2002/Ecore#//EPackage/nsURI"/>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#/"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#/"/>
+        </subDiffElements>
+        <subDiffElements xsi:type="diff:DiffGroup">
+          <subDiffElements xsi:type="diff:DiffGroup">
+            <subDiffElements xsi:type="diff:UpdateAttribute">
+              <attribute href="http://www.eclipse.org/emf/2002/Ecore#//ENamedElement/name"/>
+              <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/author"/>
+              <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/authors"/>
+            </subDiffElements>
+            <subDiffElements xsi:type="diff:UpdateAttribute">
+              <attribute href="http://www.eclipse.org/emf/2002/Ecore#//ETypedElement/upperBound"/>
+              <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/author"/>
+              <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/authors"/>
+            </subDiffElements>
+            <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/authors"/>
+          </subDiffElements>
+          <subDiffElements xsi:type="diff:RemoveModelElement">
+            <leftParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/contributors"/>
+          </subDiffElements>
+          <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book"/>
+        </subDiffElements>
+        <subDiffElements xsi:type="diff:DiffGroup">
+          <subDiffElements xsi:type="diff:AddModelElement">
+            <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer"/>
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer/birthYear"/>
+          </subDiffElements>
+          <subDiffElements xsi:type="diff:AddModelElement">
+            <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer"/>
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer/name"/>
+          </subDiffElements>
+          <subDiffElements xsi:type="diff:RemoveModelElement">
+            <leftParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer/Person"/>
+          </subDiffElements>
+          <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer"/>
+        </subDiffElements>
+        <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#/"/>
+      </subDiffElements>
+      <subDiffElements xsi:type="diff:DiffGroup">
+        <subDiffElements xsi:type="diff:DiffGroup">
+          <subDiffElements xsi:type="diff:RemoveModelElement">
+            <leftParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/contributors"/>
+          </subDiffElements>
+          <subDiffElements xsi:type="diff:RemoveModelElement">
+            <leftParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/persons"/>
+          </subDiffElements>
+          <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library"/>
+        </subDiffElements>
+        <subDiffElements xsi:type="diff:RemoveModelElement">
+          <leftParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#/"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Person"/>
+        </subDiffElements>
+        <subDiffElements xsi:type="diff:RemoveModelElement">
+          <leftParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#/"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Contributor"/>
+        </subDiffElements>
+        <subDiffElements xsi:type="diff:RemoveModelElement">
+          <leftParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#/"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//CollaboratorRole"/>
+        </subDiffElements>
+        <rightParent href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#/"/>
+      </subDiffElements>
+    </ownedElements>
+  </diff>
+  <match leftModel="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore" rightModel="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore">
+    <matchedElements xsi:type="match:Match2Elements" similarity="0.846153846153846">
+      <subMatchElements xsi:type="match:Match2Elements" similarity="0.9580419580419581">
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/title/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/title/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/title"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/title"/>
+        </subMatchElements>
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/pages/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/pages/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/pages"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/pages"/>
+        </subMatchElements>
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/category/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/category/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/category"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/category"/>
+        </subMatchElements>
+        <subMatchElements xsi:type="match:Match2Elements" similarity="0.8181818181818182">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="0.8956521739130435">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/author/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/authors/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book/author"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/authors"/>
+        </subMatchElements>
+        <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Book"/>
+        <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book"/>
+      </subMatchElements>
+      <subMatchElements xsi:type="match:Match2Elements" similarity="0.9464131374243734">
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library/name/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/name/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library/name"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/name"/>
+        </subMatchElements>
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library/writers/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/writers/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library/writers"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/writers"/>
+        </subMatchElements>
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library/books/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/books/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library/books"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/books"/>
+        </subMatchElements>
+        <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Library"/>
+        <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library"/>
+      </subMatchElements>
+      <subMatchElements xsi:type="match:Match2Elements" similarity="0.9242250287026407">
+        <subMatchElements xsi:type="match:Match2Elements" similarity="0.9931113662456946">
+          <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+            <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer/books/@eGenericType"/>
+            <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer/books/@eGenericType"/>
+          </subMatchElements>
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer/books"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer/books"/>
+        </subMatchElements>
+        <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer"/>
+        <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer"/>
+      </subMatchElements>
+      <subMatchElements xsi:type="match:Match2Elements" similarity="0.9811616954474097">
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//BookCategory/Mystery"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//BookCategory/Mystery"/>
+        </subMatchElements>
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//BookCategory/ScienceFiction"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//BookCategory/ScienceFiction"/>
+        </subMatchElements>
+        <subMatchElements xsi:type="match:Match2Elements" similarity="1.0">
+          <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//BookCategory/Biography"/>
+          <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//BookCategory/Biography"/>
+        </subMatchElements>
+        <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//BookCategory"/>
+        <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//BookCategory"/>
+      </subMatchElements>
+      <leftElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#/"/>
+      <rightElement href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#/"/>
+    </matchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer/birthYear"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/1.1.0/library.ecore#//Writer/name"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/contributors"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Person"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Library/persons"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Writer/Person"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Contributor"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//CollaboratorRole"/>
+    </unmatchedElements>
+    <unmatchedElements>
+      <element href="platform:/resource/com.humanfactor.emf.modelmanager.test/model/2.0.0/library.ecore#//Book/contributors"/>
+    </unmatchedElements>
+  </match>
+</diff:ModelInputSnapshot>
