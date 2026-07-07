@@ -202,15 +202,23 @@ matching `resourceDescriptor`, which is how a loaded instance is mapped to its
 > both serializations; the upgraded output is also written under `target/upgraded/` for
 > inspection.
 >
-> **Standalone coverage.** Five of the eight steps (0.5.0→0.6.0, 0.6.0→1.0.0,
-> 1.0.0→1.1.0, 1.1.0→2.0.0, 2.2.0→2.3.0) reproduce the corpus exactly and are asserted.
-> The three Person-subpackage steps (2.0.0→2.1.0, 2.1.0→2.1.5, 2.1.5→2.2.0) are listed
-> in `PENDING_STANDALONE_STEPS` — they run (exercising the pipeline) but are not yet
-> asserted, because the standalone (non-Eclipse) runtime does not yet reproduce them:
-> patron generation via `CarTalkPersonFactory` yields no patrons, and the nested
-> `Person/1.0.x` generated subpackages don't resolve. Remove a step from that set once
-> it reproduces the corpus. The two `…Copier` smoke tests still assert only that
-> load+copy succeeds.
+> **Standalone coverage.** All eight steps reproduce the corpus and are asserted, so
+> `PENDING_STANDALONE_STEPS` is empty (the mechanism remains for a future version that
+> isn't yet reproducible standalone). Getting there required restoring pieces the
+> standalone runtime was missing versus Eclipse:
+> - **Patron data** (2.0.0→2.1.0): `CarTalkPersonFactory` builds `Library.patrons` from
+>   a Car Talk credits CSV that was never committed; it now ships as a classpath
+>   resource in `test.model` (reconstructed from the corpus patrons) and is resolved
+>   from the classpath.
+> - **Nested subpackage resolution** (2.1.0→2.1.5): the copier's `getTargetEPackage`
+>   override for the nested `Person/1.0.5` package had its `@Override` commented out, so
+>   the base copier ran and failed to find the target; the override is restored.
+> - **Stale corpus** (2.1.5→2.2.0, 2.2.0→2.3.0): the committed 2.2.0/2.3.0 instances
+>   predated `memberId` being added to `Person`, so they lacked the `memberId` the
+>   migration correctly carries forward. The corpus instances were corrected (memberId
+>   added; nothing else changed).
+>
+> The two `…Copier` smoke tests still assert only that load+copy succeeds.
 
 ---
 
@@ -279,15 +287,15 @@ belong:
   step does* is the copier source and its comments; this document summarizes and
   links to them. When you change a copier, update the matching §2 section.
 
-- **Content-verifying acceptance test.** `testAllSingleStepModelUpgrades` now asserts
-  the upgraded output equals the committed target `gutenberg.library` (structural,
-  package-aware, order-insensitive for reference sets — see §3), turning the corpus into
-  a real regression suite. It runs the full chain end-to-end (this is why the `test`
-  module now takes a few minutes).
+- **Content-verifying acceptance test.** `testAllSingleStepModelUpgrades` asserts the
+  upgraded output equals the committed target `gutenberg.library` for **all eight steps**
+  (structural, package-aware, order-insensitive for reference sets — see §3), turning the
+  corpus into a real regression suite. It runs the full chain end-to-end (this is why the
+  `test` module now takes a few minutes).
 
-**The remaining work** is to close the three `PENDING_STANDALONE_STEPS` (§3) so all
-eight steps are asserted, by making the standalone runtime reproduce the Person
-subpackage machinery: (1) populate `Library.patrons` in the 2.0.0→2.1.0 `finalize`
-(`CarTalkPersonFactory` currently yields no patrons outside Eclipse), and (2) resolve
-the nested `Person/1.0.x` generated subpackages (the 2.1.0→2.1.5 copier can't find the
-target package). As each is fixed, drop it from `PENDING_STANDALONE_STEPS`.
+When you add a version, keep this honest: if the standalone runtime can't yet reproduce
+its step, add `"<source>-><target>"` to `PENDING_STANDALONE_STEPS` (it will run but not
+assert) and remove it once it reproduces the corpus. If a migration legitimately changes
+what a target instance should contain, regenerate that instance from the pipeline output
+(the upgraded model is written to `target/upgraded/` on every run) rather than letting the
+assertion drift.

@@ -384,28 +384,20 @@ public class ModelVersionUpgradeTest extends TestCase {
 	}
 
 	/**
-	 * Steps whose upgraded output the standalone pipeline does not yet reproduce
-	 * bit-for-bit against the curated corpus. Each is a known gap in the standalone
-	 * (non-Eclipse) runtime, isolated to the Person-subpackage machinery:
-	 * <ul>
-	 *   <li>{@code 2.0.0->2.1.0} — the {@code finalize} that builds {@code Library.patrons}
-	 *       via {@code CarTalkPersonFactory} yields 0 patrons standalone (corpus has 522).</li>
-	 *   <li>{@code 2.1.0->2.1.5} — the nested {@code Person/1.0.5} generated subpackage does
-	 *       not resolve standalone, so the copier can't find the target package.</li>
-	 *   <li>{@code 2.1.5->2.2.0} — depends on the same Person relocation path; the output
-	 *       still differs structurally from the corpus.</li>
-	 * </ul>
-	 * These are run (to exercise the pipeline) but not asserted, and logged as warnings.
-	 * Remove a step from this set once it reproduces the corpus. See docs/Library-Evolution-Test-Cases.md §5.
+	 * Steps whose upgraded output the standalone pipeline does not yet reproduce against
+	 * the curated corpus. All eight steps currently verify, so this is empty; keep the
+	 * mechanism so a newly-added version that isn't yet reproducible standalone can be
+	 * listed as {@code "<source>-><target>"} (it will run to exercise the pipeline but
+	 * not be asserted). See docs/Library-Evolution-Test-Cases.md §3.
 	 */
-	private static final Set<String> PENDING_STANDALONE_STEPS = new HashSet<String>(Arrays.asList(
-			"2.1.0->2.1.5", "2.1.5->2.2.0"));
+	private static final Set<String> PENDING_STANDALONE_STEPS = new HashSet<String>(Arrays.asList());
 
 	public void testAllSingleStepModelUpgrades() throws VersionException, EPackageEvolutionFactoryException {
 		List<EModel> models = getAllUpgradableEModels();
 		assertFalse("No upgradable EModels found — the migrator registry is empty, so the chain would "
 				+ "not be exercised at all.", models.isEmpty());
 		int verified = 0;
+		int expectedToVerify = 0;
 		for (EModel versionedModel : models) {
 			VersionIdentifier sourceVID = versionedModel.getVersionId();
 			VersionIdentifier targetVID = findMigrator(versionedModel).getNextEModel().getVersionId();
@@ -419,11 +411,13 @@ public class ModelVersionUpgradeTest extends TestCase {
 					logger.warn("Pending standalone step " + stepKey + " did not complete: " + t);
 				}
 			} else {
+				expectedToVerify++;
 				testSingleStepModelUpgrade(sourceVID, targetVID, true);
 				verified++;
 			}
 		}
-		assertTrue("Expected several steps to be content-verified; only " + verified + " were.", verified >= 5);
+		assertEquals("Every non-pending step should be content-verified.", expectedToVerify, verified);
+		assertTrue("Expected the whole chain to be exercised; only " + verified + " steps verified.", verified >= 8);
 	}
 
 	public void testSingleStepModelUpgrade(VersionIdentifier sourceVID, VersionIdentifier targetVID)
