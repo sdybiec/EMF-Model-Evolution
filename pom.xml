@@ -14,6 +14,8 @@
 
   <modules>
     <module>emf-codegen-maven-plugin</module>
+    <module>emodel-tools-core</module>
+    <module>emodel-maven-plugin</module>
     <module>emodel</module>
     <module>projectmap.standalone</module>
     <module>projectmap</module>
@@ -85,6 +87,11 @@
       <dependency>
         <groupId>com.humanfactor.emf</groupId>
         <artifactId>emodel</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.humanfactor.emf</groupId>
+        <artifactId>emodel-tools-core</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

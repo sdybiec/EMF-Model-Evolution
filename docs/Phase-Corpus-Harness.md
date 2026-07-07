@@ -4,6 +4,9 @@ Brings the canonical Library corpus and acceptance harness into the reactor, and
 replaces the interim Phase-5 upgrade reconstructions with the **authoritative**
 upgrade subsystem the harness is written against.
 
+> For a developer-level walkthrough of each version step and how to extend the
+> tests, see [Library-Evolution-Test-Cases.md](./Library-Evolution-Test-Cases.md).
+
 ## New modules (9-module reactor, all green)
 
 | Module | Role |

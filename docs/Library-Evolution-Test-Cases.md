@@ -1,0 +1,270 @@
+# Library Evolution Test Cases
+
+The **Library** model is the EModel framework's end-to-end acceptance corpus. It is
+a deliberately-designed sequence of nine model versions, each introducing a
+*different kind* of schema change, so that migrating a single instance
+(`gutenberg.library`) across the whole lineage exercises every migration mechanism
+the framework supports.
+
+This document describes what each evolution step changes, how it is migrated, what
+it is designed to test, how the harness runs, and how to add a new version.
+
+- **Corpus** (per-version `.ecore`/`.genmodel` + `gutenberg.library` instance):
+  `test.model` module, under `src/main/resources/model/www.humanfactor.com/Library/<v>/`.
+- **Current (2.3.0) generated model:** `test.model.library` module.
+- **Harness** (tests, copiers, migrators, wiring): `test` module.
+- **Lineage/descriptors model:** [`test/library.evolution`](../test/library.evolution).
+
+---
+
+## 1. The lineage at a glance
+
+```mermaid
+flowchart LR
+  V050["0.5.0<br/>dynamic"] -->|CopierV0_5_0| V060["0.6.0<br/>dynamic"]
+  V060 -->|CopierV0_6_0| V100["1.0.0<br/>dynamic"]
+  V100 -->|CopierV1_0_0| V110["1.1.0<br/>generated"]
+  V110 -->|CopierV1_1_0| V200["2.0.0<br/>generated"]
+  V200 -->|CopierV2_0_0| V210["2.1.0<br/>generated"]
+  V210 -->|CopierV2_1_0| V215["2.1.5<br/>generated"]
+  V215 -->|CopierV2_1_5| V220["2.2.0<br/>generated"]
+  V220 -->|CopierV2_2_0| V230["2.3.0<br/>generated"]
+```
+
+Every version's namespace URI is `http://www.humanfactor.com/Library/<version>`; the
+framework detects the version of a loaded instance from that root nsURI (see §3).
+"dynamic" = the version's `EPackage` is loaded from an `.ecore` at runtime
+(`DynamicEPackageDescriptor`); "generated" = it is the compiled generated Java
+package (`GeneratedEPackageDescriptor`).
+
+| From → To | Descriptor | Schema change | Migration scenario it exercises | Copier |
+|---|---|---|---|---|
+| 0.5.0 → 0.6.0 | dynamic | single `version` string → three ints (`version`, `release`, `modification`) | attribute **split** into several typed attributes, values sourced from version metadata | `…CopierV0_5_0` |
+| 0.6.0 → 1.0.0 | dynamic | `version`/`release`/`modification` **removed** | attribute **drop** (version now lives in the nsURI, not the data) | `…CopierV0_6_0` |
+| 1.0.0 → 1.1.0 | dyn → gen | `Writer.name` → `firstName`/`lastName` + `birthYear`/`deathYear` | attribute **parse/split** + **de-duplication** of merged objects | `…CopierV1_0_0` |
+| 1.1.0 → 2.0.0 | generated | `Library.books` → `borrowedBooks` + `returnedBooks` | **reference restructuring** (one containment split into two) using type-safe generated classes | `…CopierV1_1_0` |
+| 2.0.0 → 2.1.0 | generated | **new `Person` subpackage** (`Person/1.0.0`); `Library.patrons`, `Gender` | introducing a **nested subpackage** and populating a new reference | `…CopierV2_0_0` |
+| 2.1.0 → 2.1.5 | generated | `Person` subpackage nsURI `1.0.0 → 1.0.5`; new `Person.memberId` | **subpackage version change** (nested package nsURI bump) migrates correctly | `…CopierV2_1_0` |
+| 2.1.5 → 2.2.0 | generated | `Person` moves from a **subpackage** to an **external** package (`Person/1.0.5 → 1.1.0`) | cross-package **relocation** of a type (nested → top-level) | `…CopierV2_1_5` |
+| 2.2.0 → 2.3.0 | generated | to the current/unversioned generated model (`test.model.library`) | terminal **passthrough** onto the generated "current" package | `…CopierV2_2_0` |
+
+(A parallel `Person` sub-model versions `1.0.0 → 1.0.5 → 1.1.0 → 1.1.1`; it is only
+ever consumed as a dependent package of the Library versions above.)
+
+---
+
+## 2. Each step in detail
+
+All copiers live in
+`test/src/test/java/com/humanfactor/emf/emodel/manager/test/upgrade/` and extend
+`BaseLibraryVersionCopier` → `NameMatchingVersionCopier`. The base copier matches
+features by **name** between the source and target `EClass`; each step subclass
+overrides only what the delta requires:
+
+- `copyAttribute(...)` — transform a single attribute value.
+- `copyContainment(...)` — restructure a containment reference.
+- `finalize(source, copied)` — post-copy fixups over the whole object.
+- `getTargetEPackage(EClass)` — redirect a source class to a differently-located
+  target package (used for the `Person` subpackage moves).
+
+`BaseLibraryVersionCopier` also supplies the shared version-from-URI reader
+(`URISegmentMetadataExtractor(0, 0, 1, "http")`).
+
+> Naming: a copier is named for its **source** version (`…CopierV2_1_0` upgrades
+> *from* 2.1.0). The class-level comment states the transition. One comment reads
+> "1.0.0 to 1.0.1" — that is a stale label; the actual target in the chain is 1.1.0.
+
+### 0.5.0 → 0.6.0 — attribute split (`…CopierV0_5_0`)
+- **Change:** `Library.version` (a single `"major.minor.patch"` string) is replaced
+  by three integer attributes `version`, `release`, `modification`.
+- **Migration:** `copyAttribute` reads the target `VersionIdentifier` from the
+  target descriptor and `eSet`s the three ints from
+  `getVersionNumber()/getReleaseNumber()/getModificationNumber()`. Reflective
+  (dynamic) EMF — no generated classes.
+- **Exercises:** splitting one attribute into several typed attributes, sourcing
+  values from version metadata rather than the instance.
+
+### 0.6.0 → 1.0.0 — attribute drop (`…CopierV0_6_0`)
+- **Change:** the `version`/`release`/`modification` attributes are removed; from
+  1.0.0 on, the version lives only in the namespace URI.
+- **Migration:** `copyAttribute` silently drops those three attributes; everything
+  else copies by name. Reflective EMF.
+- **Exercises:** dropping data that has moved out of the model into identity (nsURI).
+
+### 1.0.0 → 1.1.0 — parse/split + de-dup (`…CopierV1_0_0`)
+- **Change:** `Writer.name` (e.g. `"Abbott, Eleanor Hallowell, 1872-1958"`) is
+  refactored into `firstName`, `lastName`, `birthYear`, `deathYear`.
+- **Migration:** `copyAttribute` parses the name string with regexes to fill the new
+  fields; `finalize` then **de-duplicates** `Writer`s (same first+last name), moving
+  each duplicate's `books` onto the surviving writer. Reflective EMF.
+- **Exercises:** value parsing into multiple fields, and reconciling objects that
+  become duplicates after a field refactor.
+
+### 1.1.0 → 2.0.0 — reference restructuring (`…CopierV1_1_0`)
+- **Change:** the single `Library.books` containment is replaced by two,
+  `borrowedBooks` and `returnedBooks`.
+- **Migration:** `copyContainment` iterates the source `books` and routes every 10th
+  book to `borrowedBooks`, the rest to `returnedBooks`. First step to use **type-safe
+  generated classes** (`library110.*` → `library200.*`).
+- **Exercises:** splitting one containment into several, with custom routing logic,
+  against generated (not reflective) model code.
+
+### 2.0.0 → 2.1.0 — introduce a subpackage (`…CopierV2_0_0`)
+- **Change:** a new **`Person` subpackage** (`Person/1.0.0`, package `person100`) is
+  nested under the Library package; `Library` gains `patrons : Person`, and a
+  `Gender` enum / `profession` appear.
+- **Migration:** `finalize` builds `Person` instances (via `CarTalkPersonFactory`)
+  and adds them to `Library.patrons`.
+- **Exercises:** introducing a nested subpackage and populating a brand-new
+  reference during migration.
+
+### 2.1.0 → 2.1.5 — subpackage version bump (`…CopierV2_1_0`)
+- **Change:** the `Person` subpackage nsURI bumps `Person/1.0.0 → 1.0.5`
+  (`person100` → `person105`); `Person` gains `memberId`.
+- **Migration:** `finalize` assigns sequential `memberId`s to the patrons. The
+  copier knows how to locate the target `Person` package *inside* the target Library
+  package (`EMFModelUtil.findEPackage`). Its comment: *"Test to make sure changes to
+  subpackages migrate."*
+- **Exercises:** a nested subpackage changing version independently of its parent.
+
+### 2.1.5 → 2.2.0 — relocate a type (`…CopierV2_1_5`)
+- **Change:** `Person` is **no longer a subpackage** — it moves to an external,
+  top-level package (`Person/1.0.5 → 1.1.0`); the Library package no longer contains
+  `Person`.
+- **Migration:** an **active `getTargetEPackage` override** detects source classes in
+  the old `Person` nsURI and redirects them to the external package's descriptor
+  (`descriptor.getEPackage()` directly, since it is now top-level rather than nested).
+- **Exercises:** relocating a type from a nested package to a separate top-level
+  package across a version — the counterpart to the 2.1.0 "introduce subpackage" step.
+
+### 2.2.0 → 2.3.0 — terminal passthrough (`…CopierV2_2_0`)
+- **Change:** upgrade onto the **current** generated model, whose package is the
+  unversioned `com.humanfactor.emf.emodel.test.model.library` (the `test.model.library`
+  module). `Person` is `1.1.0 → 1.1.1`.
+- **Migration:** name-matching copy only (`finalize` is a no-op beyond logging).
+- **Exercises:** landing the chain on the "current" generated package that real
+  consumers would use, closing the loop with `GeneratedEPackagePathTest`.
+
+---
+
+## 3. How the harness runs
+
+Entry point: `ModelVersionUpgradeTest` (JUnit 3, `suite()` runs three methods).
+
+**`setUp()`** builds the runtime:
+1. `TestModelUtil.createLibraryEModelEvolution()` builds the `EModelEvolution` from
+   the corpus. Standalone, this uses **`ScanningLibraryEvolutionBuilder`**, which for
+   each step instantiates a `LibraryMigratorVX_Y_Z`, links it with `setNextEModel`,
+   and registers it in `IMigrator.Registry.INSTANCE` **keyed by the source nsURI**;
+   each migrator's `createCopier` returns the matching `…CopierVX_Y_Z`.
+2. A fresh `ResourceSet` is populated: each `VersionedEPackageDescriptor` goes into
+   the package registry (the descriptor *is* the `EPackage.Descriptor`, so packages
+   load lazily), and each `ResourceDescriptor`'s factory is registered by content
+   type.
+3. An `UpgradingURIConverter` wrapping an `EModelEvolutionModelUpgrader(evolution)` is
+   installed, with a `NAMESPACE` `VersionExtractorContentHandler`.
+
+**Version detection.** Instances are XMI whose root nsURI carries the version; the
+content handler's regex `http://www.humanfactor.com/Library/\d+\.\d+\.\d+$` extracts
+it. (0.5.0 also carries a single `version` attribute and 0.6.0 three attributes, so
+those two legacy shapes are additionally detectable via the `SINGLE_ATTRIBUTE` /
+`MULTIPLE_ATTRIBUTE` extractors.) The detected nsURI equals the `contentType` of the
+matching `resourceDescriptor`, which is how a loaded instance is mapped to its
+`EModel` and migrator chain.
+
+**The three suite methods:**
+- `testStaticCopier` — smoke test: load the 0.5.0 instance via the **generated**
+  package and copy it with a plain `EcoreUtil.Copier`.
+- `testDynamicCopier` — smoke test: load the 0.5.0 instance via the **dynamic**
+  (`.ecore`) package and copy it.
+- `testAllSingleStepModelUpgrades` — the real acceptance test: for every EModel that
+  has a next version, `testSingleStepModelUpgrade(source, target)` resolves the
+  source `gutenberg.library`, runs it through
+  `UpgradingURIConverter.createInputStream` (which returns a stream **already migrated
+  to the target version** by the upgrader pipeline), loads that into a target-version
+  resource, and saves it.
+
+**Instance/resource location** is handled by `TestModelUtil`: a system property
+`emodel.test.model.dir` (set by the `test` module's Surefire config to the
+`test.model` resources) points at the corpus root; from there it walks
+`model/<host>/<packageId>/<version>/gutenberg.library`.
+
+> **Current assertion depth (important).** `testAllSingleStepModelUpgrades` verifies
+> the full 0.5.0 → 2.3.0 chain **upgrades and round-trips without error**. It does not
+> yet assert content-equivalence against a known-good target instance — there is a
+> `// TODO Check that the newly upgraded model matches the one known to be correct on
+> disk`. The two `…Copier` smoke tests likewise assert only that load+copy succeeds.
+> Treat the harness as "the pipeline runs end-to-end," and see §5 for strengthening it.
+
+---
+
+## 4. How to add a new version (extend the tests)
+
+To add Library version `X.Y.Z` (successor of `P.Q.R`):
+
+1. **Model.** Add `test.model/src/main/resources/model/www.humanfactor.com/Library/X.Y.Z/library.ecore`
+   (and `library.genmodel` if the version is *generated*), with nsURI
+   `http://www.humanfactor.com/Library/X.Y.Z`.
+2. **Generated code** (generated versions only). Generate the model into `test.model`
+   (see the [emf-codegen-maven-plugin](./EMF-Codegen-Maven-Plugin.md)); its package
+   will be `…test.model.library<XYZ>`.
+3. **Instance.** Add `…/Library/X.Y.Z/gutenberg.library` (the migrated output of the
+   previous step is a good starting point).
+4. **Copier.** Add `LibraryUpgradeNameMatchingCopierVP_Q_R` (named for the *source*)
+   extending `BaseLibraryVersionCopier`, overriding only the hooks the delta needs
+   (`copyAttribute` / `copyContainment` / `finalize` / `getTargetEPackage`). Skeleton:
+   ```java
+   public class LibraryUpgradeNameMatchingCopierVP_Q_R extends BaseLibraryVersionCopier {
+       private static final long serialVersionUID = 1L;
+       public LibraryUpgradeNameMatchingCopierVP_Q_R(EModel targetEModel) { super(targetEModel); }
+
+       @Override
+       public void finalize(EObject sourceEObject, EObject copiedEObject) {
+           // post-copy fixups for the P.Q.R -> X.Y.Z delta
+       }
+       // override copyAttribute / copyContainment / getTargetEPackage as needed
+   }
+   ```
+5. **Migrator.** Add `LibraryMigratorVP_Q_R` (extends `CopierMigrator`):
+   ```java
+   public class LibraryMigratorVP_Q_R extends CopierMigrator {
+       public LibraryMigratorVP_Q_R() {
+           super("http://www.humanfactor.com/Library/P.Q.R",
+                 "http://www.humanfactor.com/Library/X.Y.Z");
+       }
+       @Override public VersionCopier createCopier(EModel targetEModel) {
+           return new LibraryUpgradeNameMatchingCopierVP_Q_R(targetEModel);
+       }
+   }
+   ```
+6. **Wire it** into `ScanningLibraryEvolutionBuilder.buildEModels()` — add a
+   `VERSION_X_Y_Z` constant and a block that mirrors the others (create the new
+   EModel, then for the P.Q.R step: `new LibraryMigratorVP_Q_R()` →
+   `setNextEModel(eModelVX_Y_Z)` → `migratorRegistry.put(getSourceEModelPackageURI(), …)`
+   → `createEModel("Library", VERSION_P_Q_R, GENERATED|DYNAMIC)`).
+7. **Dynamic vs generated.** If the new version (or its predecessor as a source) is
+   generated, make sure `ModelVersionUpgradeTest`'s `generatedLibraryVersions` array
+   includes it where relevant.
+8. **Docs + guard.** Add a row to the §1 table and a §2 section here, and extend the
+   expected version list in `LibraryEvolutionLineageDocTest` (see §5).
+
+---
+
+## 5. Keeping this document honest
+
+Two low-cost guards keep the doc from drifting and point at where deeper checks
+belong:
+
+- **Lineage guard test.** `LibraryEvolutionLineageDocTest` (in the `test` module)
+  asserts that the set of `<models>` `versionId`s in `test/library.evolution` equals
+  the version list documented in §1. Adding or removing a version fails this test
+  until the doc (and the test's expected list) are updated.
+- **Per-step logic lives in the copiers.** The authoritative description of *what a
+  step does* is the copier source and its comments; this document summarizes and
+  links to them. When you change a copier, update the matching §2 section.
+
+**The obvious next improvement** is to turn `testAllSingleStepModelUpgrades` from a
+round-trips-without-error harness into a **content-verifying** one: keep a known-good
+target `gutenberg.library` per version and assert the upgraded output matches it
+(EMF Compare, or a normalized-XMI text compare). That closes the `// TODO` noted in
+§3 and turns the corpus into a true regression suite.
