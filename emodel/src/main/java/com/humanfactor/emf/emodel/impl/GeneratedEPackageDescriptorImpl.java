@@ -324,6 +324,38 @@ public class GeneratedEPackageDescriptorImpl extends VersionedEPackageDescriptor
 		return result.toString();
 	}
 
+	/**
+	 * <!-- begin-user-doc --> Resolves the generated {@code EPackage} lazily: the
+	 * inherited accessor only returns the stored reference, which the evolution builder
+	 * does not populate for generated descriptors in standalone mode. When it is unset we
+	 * {@link #loadEPackage() load} the compiled package (from the global registry or by
+	 * class name) and cache it, so callers such as the version copiers see a resolved
+	 * package rather than {@code null}. <!-- end-user-doc -->
+	 *
+	 * @generated NOT
+	 */
+	@Override
+	public EPackage getEPackage() {
+		EPackage ePackage = super.getEPackage();
+		if (ePackage == null) {
+			try {
+				ePackage = loadEPackage();
+				if (ePackage != null) {
+					setEPackage(ePackage);
+				}
+			} catch (VersionedEPackageException e) {
+				logger.debug("Unable to lazily load generated EPackage for nsURI '" + getNsURI() + "'", e);
+			} catch (RuntimeException e) {
+				// Resolution paths that need Eclipse (e.g. loading a genmodel from a
+				// platform:/plugin URI) throw unchecked in standalone. Preserve the prior
+				// contract — return null rather than propagate — so callers that probe many
+				// descriptors (e.g. VersionCopier.getPackageDescriptor) keep working.
+				logger.debug("Could not lazily resolve generated EPackage for nsURI '" + getNsURI() + "'", e);
+			}
+		}
+		return ePackage;
+	}
+
 	@Override
 	public EPackage loadEPackage() throws VersionedEPackageException {
 		EPackage loadedEPackage;

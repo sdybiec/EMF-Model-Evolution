@@ -182,19 +182,43 @@ matching `resourceDescriptor`, which is how a loaded instance is mapped to its
   source `gutenberg.library`, runs it through
   `UpgradingURIConverter.createInputStream` (which returns a stream **already migrated
   to the target version** by the upgrader pipeline), loads that into a target-version
-  resource, and saves it.
+  resource, and **asserts the result equals the known-good target instance on disk**.
+
+  The chain is discovered through `IMigrator.Registry.INSTANCE` (keyed by source
+  package nsURI), which is how the upgrader itself finds migrators — the EModels are
+  linked through it, not via a hand-maintained list.
 
 **Instance/resource location** is handled by `TestModelUtil`: a system property
 `emodel.test.model.dir` (set by the `test` module's Surefire config to the
 `test.model` resources) points at the corpus root; from there it walks
 `model/<host>/<packageId>/<version>/gutenberg.library`.
 
-> **Current assertion depth (important).** `testAllSingleStepModelUpgrades` verifies
-> the full 0.5.0 → 2.3.0 chain **upgrades and round-trips without error**. It does not
-> yet assert content-equivalence against a known-good target instance — there is a
-> `// TODO Check that the newly upgraded model matches the one known to be correct on
-> disk`. The two `…Copier` smoke tests likewise assert only that load+copy succeeds.
-> Treat the harness as "the pipeline runs end-to-end," and see §5 for strengthening it.
+> **Assertion depth (content-verifying).** `testSingleStepModelUpgrade` loads the
+> upgraded output into memory (it does **not** overwrite the corpus) and compares it to
+> the committed target `gutenberg.library` with a package-aware
+> `EcoreUtil.EqualityHelper`, after canonicalizing the order of multi-valued
+> non-containment references (a `Writer`'s `books` is a set — the de-dup/merge
+> migrations legitimately emit it in a different order). A mismatch fails the test with
+> both serializations; the upgraded output is also written under `target/upgraded/` for
+> inspection.
+>
+> **Standalone coverage.** All eight steps reproduce the corpus and are asserted, so
+> `PENDING_STANDALONE_STEPS` is empty (the mechanism remains for a future version that
+> isn't yet reproducible standalone). Getting there required restoring pieces the
+> standalone runtime was missing versus Eclipse:
+> - **Patron data** (2.0.0→2.1.0): `CarTalkPersonFactory` builds `Library.patrons` from
+>   a Car Talk credits CSV that was never committed; it now ships as a classpath
+>   resource in `test.model` (reconstructed from the corpus patrons) and is resolved
+>   from the classpath.
+> - **Nested subpackage resolution** (2.1.0→2.1.5): the copier's `getTargetEPackage`
+>   override for the nested `Person/1.0.5` package had its `@Override` commented out, so
+>   the base copier ran and failed to find the target; the override is restored.
+> - **Stale corpus** (2.1.5→2.2.0, 2.2.0→2.3.0): the committed 2.2.0/2.3.0 instances
+>   predated `memberId` being added to `Person`, so they lacked the `memberId` the
+>   migration correctly carries forward. The corpus instances were corrected (memberId
+>   added; nothing else changed).
+>
+> The two `…Copier` smoke tests still assert only that load+copy succeeds.
 
 ---
 
@@ -263,8 +287,15 @@ belong:
   step does* is the copier source and its comments; this document summarizes and
   links to them. When you change a copier, update the matching §2 section.
 
-**The obvious next improvement** is to turn `testAllSingleStepModelUpgrades` from a
-round-trips-without-error harness into a **content-verifying** one: keep a known-good
-target `gutenberg.library` per version and assert the upgraded output matches it
-(EMF Compare, or a normalized-XMI text compare). That closes the `// TODO` noted in
-§3 and turns the corpus into a true regression suite.
+- **Content-verifying acceptance test.** `testAllSingleStepModelUpgrades` asserts the
+  upgraded output equals the committed target `gutenberg.library` for **all eight steps**
+  (structural, package-aware, order-insensitive for reference sets — see §3), turning the
+  corpus into a real regression suite. It runs the full chain end-to-end (this is why the
+  `test` module now takes a few minutes).
+
+When you add a version, keep this honest: if the standalone runtime can't yet reproduce
+its step, add `"<source>-><target>"` to `PENDING_STANDALONE_STEPS` (it will run but not
+assert) and remove it once it reproduces the corpus. If a migration legitimately changes
+what a target instance should contain, regenerate that instance from the pipeline output
+(the upgraded model is written to `target/upgraded/` on every run) rather than letting the
+assertion drift.

@@ -46,10 +46,11 @@ public class LibraryUpgradeNameMatchingCopierV2_1_0 extends BaseLibraryVersionCo
 		super(targetEModel);
 	}
 	
-	//@Override
-	protected EPackage getTargetEPackageOrig(EClass sourceEClass) {
+	@Override
+	protected EPackage getTargetEPackage(EClass sourceEClass) {
 		// The 'Person' model is a sub-package within the main library package, so we need
-		// to tell the copier how to find the target
+		// to tell the copier how to find the target (the base copier only resolves
+		// top-level dependent packages, so a nested subpackage needs this override).
 		EPackage targetEPackage;
 		if (sourceEClass.getEPackage().getNsURI().equals(SOURCE_PERSON_NS_URI)) {
 			VersionedEPackageDescriptor targetEPackageDescriptor = findDescriptor(TARGET_PERSON_NS_URI);

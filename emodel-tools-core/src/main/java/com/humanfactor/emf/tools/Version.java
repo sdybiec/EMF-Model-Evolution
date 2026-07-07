@@ -41,6 +41,15 @@ public final class Version implements Comparable<Version> {
 		return "V" + major + "_" + minor + "_" + patch;
 	}
 
+	/**
+	 * The digits-only form {@code "215"} for {@code 2.1.5}, as used in the corpus
+	 * Ecore package name ({@code library215}). Concatenation matches the corpus
+	 * convention; it is intentionally not zero-padded.
+	 */
+	public String compact() {
+		return "" + major + minor + patch;
+	}
+
 	@Override
 	public String toString() {
 		return major + "." + minor + "." + patch;

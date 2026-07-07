@@ -34,6 +34,33 @@ public class CarTalkPersonFactory {
 		super();
 	}
 
+	/**
+	 * Resolves the Car Talk patron CSV. Standalone (Maven) the data ships as a classpath
+	 * resource inside this module's jar, so it is copied to a temp file (CSVFileReader
+	 * needs a path). Falls back to the Eclipse workspace-relative path.
+	 */
+	private String resolveCarTalkCsvPath() throws IOException {
+		InputStream in = CarTalkPersonFactory.class.getClassLoader().getResourceAsStream(CAR_TALK_CSV_RESOURCE);
+		if (in != null) {
+			File temp = File.createTempFile("car-talk-credits", ".csv");
+			temp.deleteOnExit();
+			java.io.OutputStream out = new java.io.FileOutputStream(temp);
+			try {
+				byte[] buffer = new byte[8192];
+				int read;
+				while ((read = in.read(buffer)) >= 0) {
+					out.write(buffer, 0, read);
+				}
+			} finally {
+				out.close();
+				in.close();
+			}
+			return temp.getAbsolutePath();
+		}
+		logger.warn("Car Talk CSV not found on the classpath; falling back to " + CAR_TALK_CSV_LEGACY_PATH);
+		return CAR_TALK_CSV_LEGACY_PATH;
+	}
+
 	public final BufferedReader open(File file) throws IOException {
 		if (!file.exists()) {
 			throw new IOException("No such file: " + file.getAbsolutePath());
@@ -50,11 +77,17 @@ public class CarTalkPersonFactory {
 		return new BufferedReader(isr);
 	}
 
+	/** Classpath location of the patron data (shipped in this module's resources). */
+	private static final String CAR_TALK_CSV_RESOURCE = "gutenberg-book-data/car-talk-credits-updated.csv";
+
+	/** Eclipse workspace-relative fallback, kept for the in-IDE layout. */
+	private static final String CAR_TALK_CSV_LEGACY_PATH =
+			"../com.humanfactor.emf.emodel.manager.test.model/" + CAR_TALK_CSV_RESOURCE;
+
 	public List<Person> getCarTalkNames() throws FileNotFoundException, IOException {
 		List<Person> sillyNames = new ArrayList<Person>();
 
-		CSVFileReader csvReader = new CSVFileReader(
-				"../com.humanfactor.emf.emodel.manager.test.model/gutenberg-book-data/car-talk-credits-updated.csv");
+		CSVFileReader csvReader = new CSVFileReader(resolveCarTalkCsvPath());
 
 		Vector<String> fields = csvReader.readFields();
 		while (fields != null) {

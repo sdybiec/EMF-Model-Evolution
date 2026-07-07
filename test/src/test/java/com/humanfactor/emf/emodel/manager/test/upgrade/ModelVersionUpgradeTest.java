@@ -1,5 +1,7 @@
 package com.humanfactor.emf.emodel.manager.test.upgrade;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -7,9 +9,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.apache.log4j.LogManager;
@@ -29,7 +33,11 @@ import org.eclipse.emf.ecore.resource.Resource.Factory;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.xmi.XMIResource;
+import org.eclipse.emf.ecore.xmi.XMLResource;
 import org.eclipse.emf.ecore.xmi.impl.RootXMLContentHandlerImpl;
+import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
+import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
@@ -49,6 +57,7 @@ import com.humanfactor.emf.emodel.manager.test.model.library050.LibraryPackage;
 import com.humanfactor.emf.emodel.manager.test.model.library050.util.LibraryResourceFactoryImpl;
 import com.humanfactor.emf.emodel.manager.test.util.TestModelUtil;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
+import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.MultipleAttributeVersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.NamespaceVersionExtractorContentHandler;
@@ -345,10 +354,26 @@ public class ModelVersionUpgradeTest extends TestCase {
 		}
 	};
 
+	/**
+	 * The migrator that upgrades {@code eModel} to its successor, or null if it is the
+	 * terminal version. The scanning evolution builder registers migrators in the global
+	 * {@link IMigrator.Registry} keyed by the source package nsURI (which is the model's
+	 * resource content type) — <em>not</em> via {@link EModel#getMigrator()} — so the
+	 * chain is discovered through the registry, exactly as the upgrade pipeline does.
+	 */
+	private IMigrator findMigrator(EModel eModel) {
+		ResourceDescriptor resourceDescriptor = eModel.getResourceDescriptor();
+		if (resourceDescriptor == null) {
+			return null;
+		}
+		return IMigrator.Registry.INSTANCE.getMigrator(resourceDescriptor.getContentType());
+	}
+
 	public List<EModel> getAllUpgradableEModels() {
 		List<EModel> upgradableEModels = new ArrayList<EModel>();
 		for (EModel eModel : eModelEvolution.getModels()) {
-			if (eModel.getMigrator() != null && eModel.getMigrator().getNextEModel() != null) {
+			IMigrator migrator = findMigrator(eModel);
+			if (migrator != null && migrator.getNextEModel() != null) {
 				upgradableEModels.add(eModel);
 			}
 		}
@@ -358,17 +383,49 @@ public class ModelVersionUpgradeTest extends TestCase {
 		return upgradableEModels;
 	}
 
+	/**
+	 * Steps whose upgraded output the standalone pipeline does not yet reproduce against
+	 * the curated corpus. All eight steps currently verify, so this is empty; keep the
+	 * mechanism so a newly-added version that isn't yet reproducible standalone can be
+	 * listed as {@code "<source>-><target>"} (it will run to exercise the pipeline but
+	 * not be asserted). See docs/Library-Evolution-Test-Cases.md §3.
+	 */
+	private static final Set<String> PENDING_STANDALONE_STEPS = new HashSet<String>(Arrays.asList());
+
 	public void testAllSingleStepModelUpgrades() throws VersionException, EPackageEvolutionFactoryException {
 		List<EModel> models = getAllUpgradableEModels();
+		assertFalse("No upgradable EModels found — the migrator registry is empty, so the chain would "
+				+ "not be exercised at all.", models.isEmpty());
+		int verified = 0;
+		int expectedToVerify = 0;
 		for (EModel versionedModel : models) {
-			logger.debug("Upgrading from version " + versionedModel.getVersionId() + " to "
-					+ versionedModel.getMigrator().getNextEModel().getVersionId());
-			testSingleStepModelUpgrade(versionedModel.getVersionId(), versionedModel.getMigrator().getNextEModel()
-					.getVersionId());
+			VersionIdentifier sourceVID = versionedModel.getVersionId();
+			VersionIdentifier targetVID = findMigrator(versionedModel).getNextEModel().getVersionId();
+			String stepKey = sourceVID + "->" + targetVID;
+			logger.debug("Upgrading from version " + sourceVID + " to " + targetVID);
+			if (PENDING_STANDALONE_STEPS.contains(stepKey)) {
+				// Exercise the pipeline but do not assert — documented standalone gap.
+				try {
+					testSingleStepModelUpgrade(sourceVID, targetVID, false);
+				} catch (Throwable t) {
+					logger.warn("Pending standalone step " + stepKey + " did not complete: " + t);
+				}
+			} else {
+				expectedToVerify++;
+				testSingleStepModelUpgrade(sourceVID, targetVID, true);
+				verified++;
+			}
 		}
+		assertEquals("Every non-pending step should be content-verified.", expectedToVerify, verified);
+		assertTrue("Expected the whole chain to be exercised; only " + verified + " steps verified.", verified >= 8);
 	}
 
 	public void testSingleStepModelUpgrade(VersionIdentifier sourceVID, VersionIdentifier targetVID)
+			throws VersionException, EPackageEvolutionFactoryException {
+		testSingleStepModelUpgrade(sourceVID, targetVID, true);
+	}
+
+	public void testSingleStepModelUpgrade(VersionIdentifier sourceVID, VersionIdentifier targetVID, boolean verify)
 			throws VersionException, EPackageEvolutionFactoryException {
 		// VersionIdentifier sourceVID = LibraryModelUpgrader.VERSION_1_0_0;
 		// VersionIdentifier targetVID = LibraryModelUpgrader.VERSION_1_1_0;
@@ -394,52 +451,147 @@ public class ModelVersionUpgradeTest extends TestCase {
 		try {
 			Map<String, Object> options = new HashMap<String, Object>();
 			EModel targetEModel = eModelEvolution.findEModel(targetVID);
-			options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, targetEModel.getResourceDescriptor()
-					.getContentType());
+			String nsURI = targetEModel.getResourceDescriptor().getContentType();
+			options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, nsURI);
 			options.put(UpgradingURIConverter.OPTION_PROGRESS_MONITOR, new Printing(System.out));
 			InputStream inputStream = upgradingConverter.createInputStream(sourceModelInstanceURI, options);
 
-			// Stream is now updated to the latest version
-			// VersionIdentifier mostRecentVersion =
-			// ModelPackageRegistry.INSTANCE.getMostRecentVersion();
-			// EPackage mostRecentVersionEPackage =
-			// ModelPackageRegistry.INSTANCE.getEPackage(mostRecentVersion);
-			// String nsURI = mostRecentVersionEPackage.getNsURI();
-			// ResourceSet resourceSet = new ResourceSetImpl();
-			// resourceSet.getPackageRegistry().put(nsURI,
-			// mostRecentVersionEPackage);
-			// EObject library = ModelUtils.load(inputStream, instanceFileName,
-			// resourceSet);
+			// The stream is now migrated to the target version. Resolve the target package
+			// from the (shared) registry — whichever descriptor type it was registered as
+			// — so the upgraded model is read into the right (dynamic or generated) EClasses.
+			EPackage targetVersionEPackage = resourceSet.getPackageRegistry().getEPackage(nsURI);
+			assertNotNull("No target EPackage registered for " + nsURI, targetVersionEPackage);
 
-			URI targetModelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", targetVID);
-			List<VersionIdentifier> generatedVersionIdList = Arrays.asList(generatedLibraryVersions);
-			EPackageDescriptorType type = generatedVersionIdList.contains(sourceVID) ? EPackageDescriptorType.GENERATED
-					: EPackageDescriptorType.DYNAMIC;
-			EPackage targetVersionEPackage = eModelEvolution.findEPackageDescriptor("Library", targetVID, type)
-					.getEPackage();
-			String nsURI = targetVersionEPackage.getNsURI();
-			// ResourceSet resourceSet = new ResourceSetImpl();
-			// resourceSet.getPackageRegistry().put(nsURI,
-			// targetVersionEPackage);
+			// Read the upgraded output into memory. Do NOT save over the corpus instance
+			// at targetModelInstanceURI — that on-disk file is the known-good reference we
+			// verify against below. (Use an in-memory URI; the factory is chosen by the
+			// content type, so the URI itself is immaterial.)
+			URI upgradedURI = URI.createURI("upgraded:/Library/" + targetVID + "/" + instanceFileName);
+			Resource upgradedResource = resourceSet.createResource(upgradedURI, nsURI);
+			upgradedResource.load(inputStream, null);
+			EcoreUtil.resolveAll(upgradedResource);
+			assertFalse("Upgrade " + sourceVID + " -> " + targetVID + " produced no root object",
+					upgradedResource.getContents().isEmpty());
+			EObject upgraded = upgradedResource.getContents().get(0);
+			logger.debug("Upgraded root EClass = " + upgraded.eClass().getName());
 
-			// Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap()
-			// .put("library", new EcoreResourceFactoryImpl());
-			Resource resource = resourceSet.createResource(targetModelInstanceURI, nsURI);
+			// Write the upgraded output to the build directory as a debugging artifact,
+			// leaving the source-tree corpus untouched.
+			writeUpgradedArtifact(targetVID, upgraded);
 
-			resource.load(inputStream, null);
-			EObject library = resource.getContents().get(0);
-			logger.debug("EClass = " + library.eClass().getName());
-			logger.debug("Saving library version " + targetVID + " to " + targetModelInstanceURI.toFileString());
-			resource.save(null);
-			// TODO Check that the newly upgraded model matches the one known to
-			// be correct on disk
+			// Content-verify: the upgraded output must match the known-good target instance
+			// committed in the corpus, structurally (feature-by-feature, with shared
+			// package/EClass identity), not merely load without error. Skipped for the
+			// documented PENDING_STANDALONE_STEPS, which still run to exercise the pipeline.
+			if (verify) {
+				EObject expected = loadReferenceInstance(targetVID, targetVersionEPackage);
+				assertModelsEqual(sourceVID, targetVID, expected, upgraded);
+			}
+
 		} catch (IOException e) {
-			e.printStackTrace();
-		} catch (VersionedEPackageException vep) {
-
+			throw new AssertionError("I/O error upgrading " + sourceVID + " -> " + targetVID, e);
 		} catch (ModelEvolutionException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			throw new AssertionError("Model-evolution error upgrading " + sourceVID + " -> " + targetVID, e);
+		}
+	}
+
+	/**
+	 * Loads the known-good target instance committed in the corpus. It shares the fully
+	 * populated package registry so its objects resolve to the <em>same</em> EPackage /
+	 * EClass instances as the upgraded model (required by {@link EcoreUtil.EqualityHelper}),
+	 * but uses a plain resource set with no upgrading converter so the on-disk target is
+	 * read verbatim.
+	 */
+	private EObject loadReferenceInstance(VersionIdentifier targetVID, EPackage targetVersionEPackage)
+			throws EPackageEvolutionFactoryException, VersionException {
+		URI referenceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", targetVID);
+		ResourceSet referenceResourceSet = new ResourceSetImpl();
+		referenceResourceSet.setPackageRegistry(resourceSet.getPackageRegistry());
+		referenceResourceSet.getResourceFactoryRegistry().getExtensionToFactoryMap()
+				.put("library", new XMIResourceFactoryImpl());
+		Resource referenceResource = referenceResourceSet.getResource(referenceURI, true);
+		EcoreUtil.resolveAll(referenceResource);
+		assertFalse("Reference instance for " + targetVID + " is empty: " + referenceURI.toFileString(),
+				referenceResource.getContents().isEmpty());
+		return referenceResource.getContents().get(0);
+	}
+
+	/** Fails with both serializations when the upgraded model differs from the reference. */
+	private void assertModelsEqual(VersionIdentifier sourceVID, VersionIdentifier targetVID, EObject expected,
+			EObject actual) {
+		normalizeReferenceOrder(expected);
+		normalizeReferenceOrder(actual);
+		EcoreUtil.EqualityHelper equalityHelper = new EcoreUtil.EqualityHelper();
+		if (!equalityHelper.equals(expected, actual)) {
+			fail("Upgraded Library " + sourceVID + " -> " + targetVID
+					+ " does not match the known-good instance on disk.\n=== expected (corpus) ===\n"
+					+ serialize(expected) + "\n=== actual (upgraded) ===\n" + serialize(actual));
+		}
+	}
+
+	/**
+	 * Canonicalizes the order of multi-valued, non-containment references (e.g. a
+	 * {@code Writer}'s {@code books}) by sorting them by their target's URI fragment.
+	 * Such references are semantically sets — the de-dup/merge migrations legitimately
+	 * emit them in a different order than the curated corpus — so the comparison should
+	 * verify membership, not order. Containment order (which defines the document
+	 * structure) is left untouched.
+	 */
+	private void normalizeReferenceOrder(EObject root) {
+		sortReferences(root);
+		for (java.util.Iterator<EObject> it = root.eAllContents(); it.hasNext();) {
+			sortReferences(it.next());
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private void sortReferences(EObject eObject) {
+		for (org.eclipse.emf.ecore.EReference reference : eObject.eClass().getEAllReferences()) {
+			if (reference.isMany() && !reference.isContainment() && reference.isChangeable()
+					&& !reference.isDerived() && eObject.eIsSet(reference)) {
+				org.eclipse.emf.common.util.EList<EObject> values =
+						(org.eclipse.emf.common.util.EList<EObject>) eObject.eGet(reference);
+				if (values.size() > 1) {
+					List<EObject> sorted = new ArrayList<EObject>(values);
+					Collections.sort(sorted, new Comparator<EObject>() {
+						public int compare(EObject a, EObject b) {
+							return EcoreUtil.getURI(a).toString().compareTo(EcoreUtil.getURI(b).toString());
+						}
+					});
+					org.eclipse.emf.common.util.ECollections.setEList(values, sorted);
+				}
+			}
+		}
+	}
+
+	/** Serializes a copy of {@code eObject} to XMI text for a failure message. */
+	private String serialize(EObject eObject) {
+		try {
+			XMIResource resource = new XMIResourceImpl();
+			resource.getContents().add(EcoreUtil.copy(eObject));
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			Map<Object, Object> saveOptions = new HashMap<Object, Object>();
+			saveOptions.put(XMLResource.OPTION_ENCODING, "UTF-8");
+			resource.save(out, saveOptions);
+			return out.toString("UTF-8");
+		} catch (IOException e) {
+			return "<unserializable: " + e.getMessage() + ">";
+		}
+	}
+
+	/** Writes the upgraded model under the module's target/ for post-mortem inspection. */
+	private void writeUpgradedArtifact(VersionIdentifier targetVID, EObject upgraded) {
+		try {
+			File outFile = new File("target/upgraded/Library/" + targetVID + "/" + instanceFileName);
+			File parent = outFile.getParentFile();
+			if (parent != null) {
+				parent.mkdirs();
+			}
+			XMIResource artifact = new XMIResourceImpl(URI.createFileURI(outFile.getAbsolutePath()));
+			artifact.getContents().add(EcoreUtil.copy(upgraded));
+			artifact.save(null);
+		} catch (IOException e) {
+			logger.warn("Could not write upgraded artifact for " + targetVID, e);
 		}
 	}
 
@@ -492,7 +644,13 @@ public class ModelVersionUpgradeTest extends TestCase {
 		PropertyConfigurator.configure(props);
 
 		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
-		
+
+		// Standalone bootstrap: force the generated per-version EPackages to self-register
+		// in EPackage.Registry.INSTANCE (by touching their eINSTANCE) BEFORE the evolution is
+		// built, so the GeneratedEPackageDescriptors resolve to the compiled Java packages.
+		// In Eclipse this is done by plugin.xml; there is no equivalent standalone.
+		registerGeneratedPackages();
+
 		eModelEvolution = TestModelUtil.createLibraryEModelEvolution();
 
 		resourceSet = new ResourceSetImpl();
@@ -511,6 +669,11 @@ public class ModelVersionUpgradeTest extends TestCase {
 			ResourceDescriptor resourceDescriptor = model.getResourceDescriptor();
 			Factory.Descriptor factoryDescriptor = resourceDescriptor.getFactoryDescriptor();
 			resourceSet.getResourceFactoryRegistry().getContentTypeToFactoryMap().put(
+					resourceDescriptor.getContentType(), factoryDescriptor);
+			// Also register globally: throwaway ResourceSets created deep in the migration
+			// pipeline (e.g. CopierMigrator.createMigratedResource) fall back to the global
+			// registry, which — unlike in Eclipse — nothing populates in standalone mode.
+			Resource.Factory.Registry.INSTANCE.getContentTypeToFactoryMap().put(
 					resourceDescriptor.getContentType(), factoryDescriptor);
 		}
 
@@ -533,6 +696,23 @@ public class ModelVersionUpgradeTest extends TestCase {
 		saveEModelEvolution(eModelEvolution);
 
 		super.setUp();
+	}
+
+	/**
+	 * Touches the generated per-version {@code EPackage} singletons so they register
+	 * themselves (by nsURI) in {@code EPackage.Registry.INSTANCE}. The generated
+	 * descriptors then resolve to these compiled packages in standalone mode.
+	 */
+	private void registerGeneratedPackages() {
+		com.humanfactor.emf.emodel.manager.test.model.library110.LibraryPackage.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.manager.test.model.library200.LibraryPackage.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.manager.test.model.library210.LibraryPackage.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.manager.test.model.library210.person100.PersonPackage.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.manager.test.model.library215.LibraryPackage.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.manager.test.model.library215.person105.Person105Package.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.manager.test.model.library220.LibraryPackage.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.manager.test.model.person110.PersonPackage.eINSTANCE.eClass();
+		com.humanfactor.emf.emodel.test.model.library.LibraryPackage.eINSTANCE.eClass();
 	}
 
 	public EModel createEModel(VersionIdentifier rootVersionId, EPackageDescriptorType descriptorType,

@@ -1,0 +1,141 @@
+# EModel Developer On-Ramp
+
+Tooling that gets a developer productive with the EModel framework quickly: start a new
+model, add a version, and build a migrator — without hand-copying conventions. Everything
+here is driven by a UI-agnostic core (`emodel-tools-core`) so the same logic backs the
+Maven goals today and an Eclipse wizard later.
+
+| I want to… | Use | Produces |
+|---|---|---|
+| Start a brand-new EModel project | archetype `emodel-archetype` | a compilable starter project (first Ecore version, base copier, evolution builder, README) |
+| Add a version to an existing model | goal `emodel:add-version` | the versioned `.ecore` (+ `.genmodel` for generated versions) in the corpus layout |
+| Build a migrator for a version step | goal `emodel:new-migrator` | the copier + migrator Java pair for that step |
+
+The goals live in `emodel-maven-plugin` (goal prefix `emodel`, `<goalPrefix>emodel</goalPrefix>`).
+Both run standalone (`requiresProject=false`) so they work in or out of a project checkout.
+
+**Interactive or scripted.** Omit any required input and, on an interactive build, the
+goal prompts for it. Under `-B`/`--batch-mode` (CI, scripts) it instead fails fast naming
+the exact `-Demf.*` property to pass — so the same goal is friendly at a terminal and
+deterministic in a pipeline.
+
+---
+
+## 1. Start a new project (archetype)
+
+```
+mvn archetype:generate \
+    -DarchetypeGroupId=com.humanfactor.emf \
+    -DarchetypeArtifactId=emodel-archetype \
+    -DarchetypeVersion=1.0.0-SNAPSHOT \
+    -DgroupId=com.acme -DartifactId=widget-model -Dversion=0.1.0-SNAPSHOT \
+    -Dpackage=com.acme.widget \
+    -DmodelName=Widget -DinitialVersion=1.0.0 \
+    -DnsUriBase=http://www.acme.com -Dhost=www.acme.com -DmodelFileBaseName=widget
+```
+
+Generates a project laid out as:
+
+```
+src/main/resources/model/<host>/<Model>/<initialVersion>/<base>.ecore   first version
+src/main/java/.../upgrade/<Model>BaseVersionCopier.java                 name-matching base copier
+src/main/java/.../builder/<Model>EvolutionBuilder.java                  version lineage + migrators
+README.md                                                              the walkthrough
+```
+
+The starter compiles against the framework out of the box (`mvn compile`). Its
+`<Model>EvolutionBuilder` wires the single initial version; grow the chain with the two
+goals below. Model discovery (how each version's Ecore is found at runtime) is the one
+piece you tailor to your packaging — the builder ships the plugin-scanning factory the
+reference `ScanningLibraryEvolutionBuilder` uses; see its `getProjectNames()`.
+
+**Archetype properties**
+
+| Property | Default | Meaning |
+|---|---|---|
+| `modelName` | `MyModel` | the model this project owns |
+| `initialVersion` | `1.0.0` | first version, `major.minor.patch` |
+| `nsUriBase` | `http://www.example.com` | nsURI is `<nsUriBase>/<modelName>/<version>` |
+| `host` | `www.example.com` | first directory under `model/` (host segment of `nsUriBase`) |
+| `modelFileBaseName` | `model` | Ecore/genmodel base name → `<base>.ecore` |
+| `emodelVersion` | `1.0.0-SNAPSHOT` | framework version to depend on |
+
+> The archetype is self-tested: building it (`mvn verify`/`install`, run after the
+> framework artifacts are installed) generates a sample project from
+> `src/test/resources/projects/basic` and builds it via `archetype:integration-test`,
+> so a regression in the template or the generated starter fails the reactor. Because the
+> generated sample depends on the framework SNAPSHOTs, the archetype module builds **last**
+> in the reactor.
+
+---
+
+## 2. Add a version (`add-version`)
+
+Scaffolds the model side of a new version — a minimal but valid one-class Ecore in the
+corpus layout (`<host>/<Model>/<version>/<base>.ecore`). Add `-Demf.generated=true` (with
+`-Demf.basePackage`) to also emit a matching genmodel.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:add-version \
+    -Demf.modelName=Library -Demf.version=2.4.0 \
+    -Demf.modelDirectory=test.model/src/main/resources/model
+```
+
+Then edit the Ecore to describe the real schema (and reload/regenerate the genmodel for a
+generated version).
+
+**Key parameters** (all `-Demf.*`): `modelName`, `version` (required); `generated`
+(default false), `basePackage` (required when `generated`), `modelDirectory` (default
+`src/main/resources/model`), `nsUriBase`, `overwrite` (default false). Convention
+overrides: `rootClassName`, `packageName`, `nsPrefix`, `modelFileBaseName`.
+
+The generated Ecore carries the conventional `name` (`<model><digits>`, e.g.
+`library240`), `nsURI` (`<nsUriBase>/<Model>/<version>`), and `nsPrefix`, and is
+create-if-absent (never clobbers hand edits unless `-Demf.overwrite=true`).
+
+---
+
+## 3. Build a migrator (`new-migrator`)
+
+Scaffolds the copier + migrator pair for one version step, named for the **source**
+version and following the corpus conventions so a scanning evolution builder discovers
+them without further wiring.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.outputDirectory=test/src/test/java
+```
+
+Produces:
+
+- `…upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java` — extends `Base<Model>VersionCopier`;
+  implement the hooks your delta needs (`copyAttribute` / `copyContainment` / `finalize`
+  / `getTargetEPackage`).
+- `…migrator/LibraryMigratorV2_3_0.java` — extends `CopierMigrator`, carries the
+  source/target nsURIs, and returns the copier from `createCopier`.
+
+**Key parameters** (all `-Demf.*`): `modelName`, `sourceVersion`, `targetVersion`,
+`basePackage` (required); `outputDirectory` (default `src/main/java`), `nsUriBase`,
+`overwrite` (default false). Convention overrides: `copierPackage`, `migratorPackage`,
+`copierClassPrefix`, `migratorClassPrefix`, `copierBaseClass`, `migratorBaseClass`.
+
+---
+
+## How it fits together
+
+The full "add a version to the corpus" recipe is documented step-by-step in
+[Library-Evolution-Test-Cases.md §4](./Library-Evolution-Test-Cases.md#4-how-to-add-a-new-version-extend-the-tests).
+Steps 1-2 (the Ecore/genmodel) are `add-version`; steps 4-5 (the copier/migrator) are
+`new-migrator`. The remaining steps — real instance data, wiring the new EModel into your
+evolution builder's `buildEModels()`, and the doc/guard updates — are decisions the tools
+leave to you, and the reference `ScanningLibraryEvolutionBuilder` shows exactly how.
+
+## Design note
+
+`emodel-tools-core` is plain Java with no Maven or Eclipse dependency: `Version`,
+`MigratorSpec`/`MigratorScaffold`, `VersionSpec`/`VersionScaffold`. The Maven mojos
+(`NewMigratorMojo`, `AddVersionMojo`) are thin adapters over it, mirroring the
+`GenerationEngine`/`GenerateMojo` split in the codegen plugin — so the same scaffolding
+engine can back an Eclipse "New EModel Version" wizard with no logic duplicated.
