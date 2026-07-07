@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archetype-descriptor
+    xmlns="https://maven.apache.org/plugins/maven-archetype-plugin/archetype-descriptor/1.1.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="https://maven.apache.org/plugins/maven-archetype-plugin/archetype-descriptor/1.1.0 https://maven.apache.org/xsd/archetype-descriptor-1.1.0.xsd"
+    name="emodel-starter">
+
+  <requiredProperties>
+    <!-- The model this project owns and evolves. -->
+    <requiredProperty key="modelName">
+      <defaultValue>MyModel</defaultValue>
+    </requiredProperty>
+    <!-- First version of the model, major.minor.patch. -->
+    <requiredProperty key="initialVersion">
+      <defaultValue>1.0.0</defaultValue>
+    </requiredProperty>
+    <!-- nsURI base; the model's nsURI is <nsUriBase>/<modelName>/<version>. -->
+    <requiredProperty key="nsUriBase">
+      <defaultValue>http://www.example.com</defaultValue>
+    </requiredProperty>
+    <!-- Host directory under model/ (the host segment of nsUriBase). -->
+    <requiredProperty key="host">
+      <defaultValue>www.example.com</defaultValue>
+    </requiredProperty>
+    <!-- Ecore/genmodel file base name (giving <base>.ecore). -->
+    <requiredProperty key="modelFileBaseName">
+      <defaultValue>model</defaultValue>
+    </requiredProperty>
+    <!-- Version of the EModel framework this project depends on. -->
+    <requiredProperty key="emodelVersion">
+      <defaultValue>1.0.0-SNAPSHOT</defaultValue>
+    </requiredProperty>
+  </requiredProperties>
+
+  <fileSets>
+    <!-- Java sources: filtered (Velocity) and placed under the chosen package. -->
+    <fileSet filtered="true" packaged="true" encoding="UTF-8">
+      <directory>src/main/java</directory>
+      <includes>
+        <include>**/*.java</include>
+      </includes>
+    </fileSet>
+    <!-- The model corpus: filtered for nsURI etc., NOT under the Java package. -->
+    <fileSet filtered="true" packaged="false" encoding="UTF-8">
+      <directory>src/main/resources</directory>
+      <includes>
+        <include>**/*.ecore</include>
+      </includes>
+    </fileSet>
+    <!-- Top-level docs. -->
+    <fileSet filtered="true" packaged="false" encoding="UTF-8">
+      <directory></directory>
+      <includes>
+        <include>README.md</include>
+      </includes>
+    </fileSet>
+  </fileSets>
+</archetype-descriptor>

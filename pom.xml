@@ -16,6 +16,7 @@
     <module>emf-codegen-maven-plugin</module>
     <module>emodel-tools-core</module>
     <module>emodel-maven-plugin</module>
+    <module>emodel-archetype</module>
     <module>emodel</module>
     <module>projectmap.standalone</module>
     <module>projectmap</module>
