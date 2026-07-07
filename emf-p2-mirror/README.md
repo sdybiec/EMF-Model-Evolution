@@ -63,6 +63,29 @@ truststore, with retry/backoff). Everything downstream is offline. Java's
 single-file source launcher compiles each program in memory, so there is no
 separate build step.
 
+### Running from Eclipse
+
+This folder is **not** a reactor module (it's standalone tooling), so it ships
+its own Eclipse project metadata so the IDE will compile and run the tools:
+
+1. **Import once:** *File → Import… → General → Existing Projects into Workspace*,
+   select the `emf-p2-mirror` folder, Finish. (The top-level Maven import skips
+   this folder because it isn't a `<module>`.) Eclipse now compiles `Mirror.java`
+   and `Verify.java` as a plain Java project.
+2. **Run:** committed launch configurations appear under *Run → Run
+   Configurations… → Java Application*:
+   - **Mirror** — download + build the flat-file repo (needs network).
+   - **Verify** — offline smoke test.
+   - **Verify (with Maven check)** — adds `--maven` (needs `mvn` on the PATH;
+     degrades to a "skipped" note if absent).
+
+   Or right-click a `*.launch` file → *Run As*. Each launch sets the working
+   directory to the project root so `bundles.tsv` resolves.
+
+The `.project` / `.classpath` / `*.launch` files are committed; Eclipse's `bin/`
+output is git-ignored. Other IDEs (IntelliJ, VS Code) can open the folder as a
+plain Java project or just run `Mirror`/`Verify` `main` directly.
+
 ### Two ways to consume the mirror
 
 1. **As a repository** (non-offline builds) — point at the flat-file repo:
