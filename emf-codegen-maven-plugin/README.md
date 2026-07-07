@@ -78,6 +78,7 @@ types you actually request.)
 | `uriMappings` | — | — | extra `sourceURI → targetURI` entries for the global URI map (e.g. to resolve `platform:/plugin/...` references) |
 | `addCompileSourceRoot` | `emf.addCompileSourceRoot` | `true` | register each requested output directory as a compile source root |
 | `checkStaleness` | `emf.checkStaleness` | `true` | skip when every requested output is newer than the genmodel (+ sibling `.ecore`) |
+| `verbose` | `emf.verbose` | `false` | compact (default) logs the generated-file **count**; verbose lists **each** generated file. The list is always emitted at `-X` debug level. |
 | `isolatedClassLoader` | `emf.isolatedClassLoader` | `true` | run in a dedicated class loader |
 | `skip` | `emf.skip` | `false` | skip entirely |
 

@@ -82,6 +82,14 @@ public class GenerateMojo extends AbstractMojo {
 	private boolean checkStaleness;
 
 	/**
+	 * Verbose logging: when {@code true}, log every generated file. When {@code false}
+	 * (default, compact) only the file count is logged. The file list is always
+	 * available at debug level ({@code -X}).
+	 */
+	@Parameter(property = "emf.verbose", defaultValue = "false")
+	private boolean verbose;
+
+	/**
 	 * Run the generator in a dedicated class loader so its global EMF statics do not
 	 * leak between executions. Disable only to debug against the plugin class loader.
 	 */
@@ -123,8 +131,8 @@ public class GenerateMojo extends AbstractMojo {
 		getLog().info("Generating EMF model code from " + genmodel.getName() + " for " + outputs.keySet()
 				+ " into " + outputs.values());
 		try {
-			String summary = isolatedClassLoader ? runIsolated(outputs) : runInProcess(outputs);
-			getLog().info(summary);
+			List<String> generated = isolatedClassLoader ? runIsolated(outputs) : runInProcess(outputs);
+			logGenerated(generated, outputs.values());
 		} catch (GenerationException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		}
@@ -134,6 +142,36 @@ public class GenerateMojo extends AbstractMojo {
 				buildContext.refresh(new File(dir));
 			}
 		}
+	}
+
+	/**
+	 * Compact mode (default): log how many files were generated. Verbose mode
+	 * ({@code emf.verbose=true}): also list each generated file (relative to its
+	 * output directory). At debug level the list is always emitted.
+	 */
+	private void logGenerated(List<String> generated, Collection<String> outputDirs) {
+		getLog().info("Generated " + generated.size() + " file(s).");
+		if (verbose) {
+			for (String path : generated) {
+				getLog().info("  " + relativize(path, outputDirs));
+			}
+		} else if (getLog().isDebugEnabled()) {
+			for (String path : generated) {
+				getLog().debug("  " + relativize(path, outputDirs));
+			}
+		}
+	}
+
+	/** Strips the longest matching output-directory prefix for readable logging. */
+	private static String relativize(String path, Collection<String> outputDirs) {
+		String best = null;
+		for (String dir : outputDirs) {
+			String prefix = dir.endsWith(File.separator) ? dir : dir + File.separator;
+			if (path.startsWith(prefix) && (best == null || prefix.length() > best.length())) {
+				best = prefix;
+			}
+		}
+		return best == null ? path : path.substring(best.length());
 	}
 
 	/** The requested project types mapped to their (absolute) output directories. */
@@ -170,7 +208,7 @@ public class GenerateMojo extends AbstractMojo {
 		throw new MojoFailureException("Unknown projectType '" + type + "' (expected MODEL, EDIT, EDITOR or TESTS)");
 	}
 
-	private String runInProcess(Map<String, String> outputs) throws GenerationException {
+	private List<String> runInProcess(Map<String, String> outputs) throws GenerationException {
 		return GenerationEngine.run(genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
 	}
 
@@ -181,7 +219,7 @@ public class GenerateMojo extends AbstractMojo {
 	 * are discarded with the loader after each execution. Config crosses the loader
 	 * boundary as JDK types only, so there is no cast conflict.
 	 */
-	private String runIsolated(Map<String, String> outputs) throws GenerationException, MojoFailureException {
+	private List<String> runIsolated(Map<String, String> outputs) throws GenerationException, MojoFailureException {
 		ClassLoader pluginLoader = getClass().getClassLoader();
 		if (!(pluginLoader instanceof URLClassLoader)) {
 			getLog().warn("Plugin class loader is not a URLClassLoader; falling back to in-process generation.");
@@ -195,8 +233,11 @@ public class GenerateMojo extends AbstractMojo {
 			Thread.currentThread().setContextClassLoader(isolated);
 			Class<?> engine = isolated.loadClass(GenerationEngine.class.getName());
 			Method run = engine.getMethod("run", String.class, Map.class, boolean.class, Map.class);
-			Object summary = run.invoke(null, genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
-			return String.valueOf(summary);
+			Object result = run.invoke(null, genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
+			// List/String are JDK types shared with the isolated loader's parent, so this casts cleanly.
+			@SuppressWarnings("unchecked")
+			List<String> generated = (List<String>) result;
+			return generated;
 		} catch (InvocationTargetException e) {
 			Throwable cause = e.getCause() != null ? e.getCause() : e;
 			throw new GenerationException(cause.getMessage(), cause);

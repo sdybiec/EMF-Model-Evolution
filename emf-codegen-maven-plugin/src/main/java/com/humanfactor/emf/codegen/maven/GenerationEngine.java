@@ -3,6 +3,8 @@ package com.humanfactor.emf.codegen.maven;
 import java.io.File;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,11 +82,12 @@ public final class GenerationEngine {
 	 * @param uriMappings      extra {@code sourceURI -> targetURI} mappings applied
 	 *                         to the global URI map (e.g. to resolve referenced
 	 *                         models); may be null.
-	 * @return a human-readable summary line.
+	 * @return the absolute paths of the files written this run (created or modified),
+	 *         sorted. Uses only JDK types so it crosses the isolating class loader.
 	 * @throws GenerationException on a missing genmodel, an unknown project type,
 	 *                             consistency errors, or a generator ERROR diagnostic.
 	 */
-	public static String run(String genmodelPath, Map<String, String> outputDirsByType, boolean forceOverwrite,
+	public static List<String> run(String genmodelPath, Map<String, String> outputDirsByType, boolean forceOverwrite,
 			Map<String, String> uriMappings) throws GenerationException {
 
 		File genmodelFile = new File(genmodelPath).getAbsoluteFile();
@@ -168,6 +171,14 @@ public final class GenerationEngine {
 			generator.getOptions().resourceSet = resourceSet;
 			generator.getOptions().forceOverwrite = forceOverwrite;
 
+			// Snapshot the output tree so we can report exactly which files the
+			// generator wrote (created or modified) — the generator itself returns
+			// only a diagnostic, not a file list.
+			Map<String, Long> before = new HashMap<String, Long>();
+			for (File dir : outputs.values()) {
+				snapshot(dir, before);
+			}
+
 			for (String type : outputs.keySet()) {
 				Diagnostic result = generator.generate(genModel, projectTypeConstant(type),
 						new BasicMonitor());
@@ -177,10 +188,48 @@ public final class GenerationEngine {
 				}
 			}
 
-			return "Generated " + outputs.keySet() + " from " + genmodelFile.getName() + " into " + outputs.values();
+			List<String> generatedFiles = new ArrayList<String>();
+			for (File dir : outputs.values()) {
+				collectGenerated(dir, before, generatedFiles);
+			}
+			Collections.sort(generatedFiles);
+			return generatedFiles;
 		} finally {
 			for (URI key : addedKeys) {
 				uriMap.remove(key);
+			}
+		}
+	}
+
+	/** Records absolute path → lastModified for every file under {@code dir}. */
+	private static void snapshot(File dir, Map<String, Long> into) {
+		File[] children = dir.listFiles();
+		if (children == null) {
+			return;
+		}
+		for (File child : children) {
+			if (child.isDirectory()) {
+				snapshot(child, into);
+			} else {
+				into.put(child.getAbsolutePath(), Long.valueOf(child.lastModified()));
+			}
+		}
+	}
+
+	/** Collects files under {@code dir} that are new or whose mtime changed vs {@code before}. */
+	private static void collectGenerated(File dir, Map<String, Long> before, List<String> out) {
+		File[] children = dir.listFiles();
+		if (children == null) {
+			return;
+		}
+		for (File child : children) {
+			if (child.isDirectory()) {
+				collectGenerated(child, before, out);
+			} else {
+				Long previous = before.get(child.getAbsolutePath());
+				if (previous == null || previous.longValue() != child.lastModified()) {
+					out.add(child.getAbsolutePath());
+				}
 			}
 		}
 	}
