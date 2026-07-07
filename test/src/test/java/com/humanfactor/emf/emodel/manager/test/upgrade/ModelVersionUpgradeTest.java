@@ -399,7 +399,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 	 * Remove a step from this set once it reproduces the corpus. See docs/Library-Evolution-Test-Cases.md §5.
 	 */
 	private static final Set<String> PENDING_STANDALONE_STEPS = new HashSet<String>(Arrays.asList(
-			"2.0.0->2.1.0", "2.1.0->2.1.5", "2.1.5->2.2.0"));
+			"2.1.0->2.1.5", "2.1.5->2.2.0"));
 
 	public void testAllSingleStepModelUpgrades() throws VersionException, EPackageEvolutionFactoryException {
 		List<EModel> models = getAllUpgradableEModels();
