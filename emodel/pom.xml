@@ -87,7 +87,7 @@
             <Bundle-Localization>plugin</Bundle-Localization>
             <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
             <Automatic-Module-Name>com.humanfactor.emf.emodel</Automatic-Module-Name>
-            <Bundle-RequiredExecutionEnvironment>JavaSE-11</Bundle-RequiredExecutionEnvironment>
+            <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
             <_noee>true</_noee>
             <!-- Export the full public API (generated model + hand-written
                  instance/exception/registry classes) so RCP consumers can wire against it. -->

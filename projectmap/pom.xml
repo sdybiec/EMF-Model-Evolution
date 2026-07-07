@@ -57,7 +57,7 @@
             <Bundle-Activator>com.humanfactor.emf.util.projectmap.plugin.ProjectMapPlugin$Implementation</Bundle-Activator>
             <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
             <Automatic-Module-Name>com.humanfactor.emf.util.projectmap</Automatic-Module-Name>
-            <Bundle-RequiredExecutionEnvironment>JavaSE-11</Bundle-RequiredExecutionEnvironment>
+            <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
             <_noee>true</_noee>
             <Export-Package>com.humanfactor.emf.util.projectmap,com.humanfactor.emf.util.projectmap.plugin</Export-Package>
             <Import-Package>*</Import-Package>

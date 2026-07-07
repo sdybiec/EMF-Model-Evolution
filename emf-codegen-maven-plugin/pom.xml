@@ -18,8 +18,11 @@
     plain Maven build — no Eclipse/Tycho runtime — in an isolating class loader.</description>
 
   <properties>
-    <maven.api.version>3.1.0</maven.api.version>
-    <maven.plugin.tools.version>3.6.4</maven.plugin.tools.version>
+    <!-- maven-plugin-api/core stay 'provided' (supplied by the running Maven); these
+         are the minimum API level the mojo compiles against. maven-plugin-tools must
+         be new enough to read Java 17 mojo bytecode when generating the descriptor. -->
+    <maven.api.version>3.6.3</maven.api.version>
+    <maven.plugin.tools.version>3.13.1</maven.plugin.tools.version>
   </properties>
 
   <dependencies>
