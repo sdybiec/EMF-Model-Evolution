@@ -37,22 +37,47 @@ with a warning. Set `isolatedClassLoader=false` only to debug.
 
 ### Staleness check
 
-With `checkStaleness=true` (default) generation is skipped when the oldest
-generated `.java` under `outputDirectory` is newer than the genmodel **and** its
-sibling `.ecore`. Delete the output (or touch the genmodel/ecore) to force a
-regeneration.
+With `checkStaleness=true` (default) generation is skipped when every requested
+output directory holds `.java` files and the oldest of them (across all
+directories) is newer than the genmodel **and** its sibling `.ecore`. A missing or
+empty requested directory counts as stale, so adding a project type triggers a
+regeneration. Delete an output (or touch the genmodel/ecore) to force one.
+
+### Per-type output (split-module layout)
+
+Each requested project type is routed to its **own** directory
+(`MODEL`→`outputDirectory`, `EDIT`→`editOutputDirectory`, etc.), so you can
+generate the model, edit, editor, and tests code into separate locations from one
+invocation — or, more commonly, run the plugin once per module with a single
+`projectTypes` value and that module's `outputDirectory`:
+
+```xml
+<configuration>
+  <genmodel>${project.basedir}/../model/model/MyModel.genmodel</genmodel>
+  <projectTypes>
+    <projectType>EDIT</projectType>
+  </projectTypes>
+  <editOutputDirectory>${project.build.directory}/generated-sources/emf</editOutputDirectory>
+</configuration>
+```
+
+(`outputDirectory` always feeds `MODEL`; per-type overrides only apply to the
+types you actually request.)
 
 ## Goal & parameters — `emf-codegen:generate`
 
 | Parameter | Property | Default | Notes |
 |-----------|----------|---------|-------|
 | `genmodel` | `emf.genmodel` | — (required) | the `.genmodel` to generate from |
-| `outputDirectory` | `emf.outputDirectory` | `${project.build.directory}/generated-sources/emf` | where sources are written |
 | `projectTypes` | `emf.projectTypes` | `MODEL` | any of `MODEL`, `EDIT`, `EDITOR`, `TESTS` |
+| `outputDirectory` | `emf.outputDirectory` | `${project.build.directory}/generated-sources/emf` | where `MODEL` sources are written |
+| `editOutputDirectory` | `emf.editOutputDirectory` | `…/generated-sources/emf-edit` | where `EDIT` sources are written |
+| `editorOutputDirectory` | `emf.editorOutputDirectory` | `…/generated-sources/emf-editor` | where `EDITOR` sources are written |
+| `testsOutputDirectory` | `emf.testsOutputDirectory` | `…/generated-sources/emf-tests` | where `TESTS` sources are written |
 | `forceOverwrite` | `emf.forceOverwrite` | `true` | overwrite even where JMerge would skip |
 | `uriMappings` | — | — | extra `sourceURI → targetURI` entries for the global URI map (e.g. to resolve `platform:/plugin/...` references) |
-| `addCompileSourceRoot` | `emf.addCompileSourceRoot` | `true` | register the output as a compile source root |
-| `checkStaleness` | `emf.checkStaleness` | `true` | skip when outputs are newer than the genmodel (+ sibling `.ecore`) |
+| `addCompileSourceRoot` | `emf.addCompileSourceRoot` | `true` | register each requested output directory as a compile source root |
+| `checkStaleness` | `emf.checkStaleness` | `true` | skip when every requested output is newer than the genmodel (+ sibling `.ecore`) |
 | `isolatedClassLoader` | `emf.isolatedClassLoader` | `true` | run in a dedicated class loader |
 | `skip` | `emf.skip` | `false` | skip entirely |
 
@@ -114,12 +139,22 @@ Central offers, see the [`emf-p2-mirror`](../emf-p2-mirror) module (which mirror
 p2 release 2.46.0, including `codegen 2.28.0` / `codegen.ecore 2.46.0`) and bump
 the `emf.codegen*.version` properties.
 
+## IDE integration (m2e)
+
+The plugin ships an embedded m2e lifecycle mapping
+(`META-INF/m2e/lifecycle-mapping-metadata.xml` inside the plugin jar), so Eclipse
+users get a **frictionless mapping with no workspace configuration** — the
+`generate` goal is executed by m2e rather than flagged *"Plugin execution not
+covered by lifecycle configuration"*. It maps `generate` to `<execute>` with
+`runOnConfiguration=true` (runs on project import / configuration update, so the
+generated sources exist and the added compile source root resolves) and
+`runOnIncremental=true` (regenerates on incremental builds; the staleness check
+skips when the genmodel and sibling `.ecore` are unchanged, and the mojo refreshes
+the `BuildContext` as m2e requires). No project-level `<pluginManagement>` /
+`lifecycle-mapping` boilerplate is needed in consuming POMs.
+
 ## Known limitations / future hardening
 
 - **`fork`** — an out-of-process mode (separate JVM) would fully sidestep the
   static-state problem for extreme cases; the isolated class loader covers the
   common ones. Not yet implemented.
-- **m2e** — `BuildContext.refresh` is called, but a `lifecycle-mapping-metadata`
-  descriptor for a frictionless IDE mapping is not yet shipped.
-- **Multi-project output** — `EDIT`/`EDITOR`/`TESTS` route to the same
-  `outputDirectory`; split-module output would need per-type directories.

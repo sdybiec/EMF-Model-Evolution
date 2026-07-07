@@ -3,11 +3,9 @@ package com.humanfactor.emf.codegen.maven;
 import java.io.File;
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.eclipse.emf.codegen.ecore.generator.Generator;
 import org.eclipse.emf.codegen.ecore.genmodel.GenModel;
@@ -29,7 +27,7 @@ import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 /**
  * Standalone (headless, no Eclipse workbench) EMF code-generation engine. Given a
  * {@code .genmodel}, it regenerates the requested project types (MODEL / EDIT /
- * EDITOR / TESTS) into a single output directory, using JMerge so
+ * EDITOR / TESTS), each into its own output directory, using JMerge so
  * {@code @generated NOT} hand edits survive.
  *
  * <p>
@@ -69,39 +67,42 @@ public final class GenerationEngine {
 	}
 
 	/**
-	 * Generates the requested project types from a genmodel into an output
-	 * directory. Signature uses only JDK types so it can be invoked reflectively
-	 * across an isolating class loader.
+	 * Generates the requested project types from a genmodel, each into its own
+	 * output directory. Signature uses only JDK types so it can be invoked
+	 * reflectively across an isolating class loader.
 	 *
-	 * @param genmodelPath  path to the {@code .genmodel}.
-	 * @param outputDir     directory the generated sources are written to.
-	 * @param projectTypes  which project types to generate (MODEL / EDIT / EDITOR /
-	 *                      TESTS); MODEL if null/empty.
-	 * @param forceOverwrite overwrite even where JMerge would otherwise skip.
-	 * @param uriMappings   extra {@code sourceURI -> targetURI} mappings applied to
-	 *                      the global URI map (e.g. to resolve referenced models);
-	 *                      may be null.
+	 * @param genmodelPath     path to the {@code .genmodel}.
+	 * @param outputDirsByType project type ({@code MODEL} / {@code EDIT} /
+	 *                         {@code EDITOR} / {@code TESTS}) → the directory that
+	 *                         type's sources are written to. The key set selects
+	 *                         which types are generated; must be non-empty.
+	 * @param forceOverwrite   overwrite even where JMerge would otherwise skip.
+	 * @param uriMappings      extra {@code sourceURI -> targetURI} mappings applied
+	 *                         to the global URI map (e.g. to resolve referenced
+	 *                         models); may be null.
 	 * @return a human-readable summary line.
-	 * @throws GenerationException on a missing genmodel, consistency errors, or a
-	 *                             generator ERROR diagnostic.
+	 * @throws GenerationException on a missing genmodel, an unknown project type,
+	 *                             consistency errors, or a generator ERROR diagnostic.
 	 */
-	public static String run(String genmodelPath, String outputDir, String[] projectTypes, boolean forceOverwrite,
+	public static String run(String genmodelPath, Map<String, String> outputDirsByType, boolean forceOverwrite,
 			Map<String, String> uriMappings) throws GenerationException {
 
 		File genmodelFile = new File(genmodelPath).getAbsoluteFile();
 		if (!genmodelFile.isFile()) {
 			throw new GenerationException("GenModel not found: " + genmodelFile);
 		}
-		File outDir = new File(outputDir).getAbsoluteFile();
-		outDir.mkdirs();
+		if (outputDirsByType == null || outputDirsByType.isEmpty()) {
+			throw new GenerationException("No project types / output directories specified");
+		}
 
-		Set<String> types = new LinkedHashSet<String>();
-		if (projectTypes == null || projectTypes.length == 0) {
-			types.add(MODEL);
-		} else {
-			for (String t : projectTypes) {
-				types.add(t.trim().toUpperCase());
-			}
+		// Normalize: project type -> absolute output directory (created, validated).
+		Map<String, File> outputs = new LinkedHashMap<String, File>();
+		for (Map.Entry<String, String> e : outputDirsByType.entrySet()) {
+			String type = e.getKey().trim().toUpperCase();
+			projectTypeConstant(type); // validate the type up front
+			File dir = new File(e.getValue()).getAbsoluteFile();
+			dir.mkdirs();
+			outputs.put(type, dir);
 		}
 
 		// Register the metamodels used to read the genmodel/ecore.
@@ -133,29 +134,22 @@ public final class GenerationEngine {
 				}
 			}
 
-			// Route generated output: the genmodel directories are pointed at a sentinel
-			// which is mapped to the real output dir.
-			URI outputSentinel = URI.createURI("platform:/resource" + OUTPUT_SENTINEL + "/");
-			URI outputTarget = URI.createFileURI(outDir.getAbsolutePath() + File.separator);
-			uriMap.put(outputSentinel, outputTarget);
-			addedKeys.add(outputSentinel);
+			// Route each project type's output to its own directory: point the genmodel's
+			// per-type directory at a per-type sentinel, mapped to the real output dir.
+			for (Map.Entry<String, File> e : outputs.entrySet()) {
+				URI sentinel = URI.createURI("platform:/resource" + sentinelPath(e.getKey()) + "/");
+				URI target = URI.createFileURI(e.getValue().getAbsolutePath() + File.separator);
+				uriMap.put(sentinel, target);
+				addedKeys.add(sentinel);
+			}
 
 			Resource genResource = resourceSet.getResource(URI.createFileURI(genmodelFile.getAbsolutePath()), true);
 			GenModel genModel = (GenModel) genResource.getContents().get(0);
 			EcoreUtil.resolveAll(resourceSet);
 
-			// Override the Eclipse-workspace directories with our routed location.
-			if (types.contains(MODEL)) {
-				genModel.setModelDirectory(OUTPUT_SENTINEL);
-			}
-			if (types.contains(EDIT)) {
-				genModel.setEditDirectory(OUTPUT_SENTINEL);
-			}
-			if (types.contains(EDITOR)) {
-				genModel.setEditorDirectory(OUTPUT_SENTINEL);
-			}
-			if (types.contains(TESTS)) {
-				genModel.setTestsDirectory(OUTPUT_SENTINEL);
+			// Override the Eclipse-workspace directories with our routed per-type locations.
+			for (String type : outputs.keySet()) {
+				setDirectory(genModel, type, sentinelPath(type));
 			}
 			genModel.setCanGenerate(true);
 			genModel.setValidateModel(false);
@@ -174,7 +168,7 @@ public final class GenerationEngine {
 			generator.getOptions().resourceSet = resourceSet;
 			generator.getOptions().forceOverwrite = forceOverwrite;
 
-			for (String type : types) {
+			for (String type : outputs.keySet()) {
 				Diagnostic result = generator.generate(genModel, projectTypeConstant(type),
 						new BasicMonitor());
 				if (result.getSeverity() == Diagnostic.ERROR) {
@@ -183,11 +177,31 @@ public final class GenerationEngine {
 				}
 			}
 
-			return "Generated " + types + " from " + genmodelFile.getName() + " into " + outDir;
+			return "Generated " + outputs.keySet() + " from " + genmodelFile.getName() + " into " + outputs.values();
 		} finally {
 			for (URI key : addedKeys) {
 				uriMap.remove(key);
 			}
+		}
+	}
+
+	/** The per-type workspace sentinel path the genmodel's directory is pointed at. */
+	private static String sentinelPath(String type) {
+		return OUTPUT_SENTINEL + "-" + type.toLowerCase();
+	}
+
+	/** Points the genmodel's directory for {@code type} at {@code sentinelPath}. */
+	private static void setDirectory(GenModel genModel, String type, String sentinelPath) throws GenerationException {
+		if (MODEL.equals(type)) {
+			genModel.setModelDirectory(sentinelPath);
+		} else if (EDIT.equals(type)) {
+			genModel.setEditDirectory(sentinelPath);
+		} else if (EDITOR.equals(type)) {
+			genModel.setEditorDirectory(sentinelPath);
+		} else if (TESTS.equals(type)) {
+			genModel.setTestsDirectory(sentinelPath);
+		} else {
+			throw new GenerationException("Unknown project type '" + type + "' (expected MODEL, EDIT, EDITOR or TESTS)");
 		}
 	}
 
