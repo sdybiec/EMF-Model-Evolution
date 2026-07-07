@@ -16,7 +16,6 @@
     <module>emf-codegen-maven-plugin</module>
     <module>emodel-tools-core</module>
     <module>emodel-maven-plugin</module>
-    <module>emodel-archetype</module>
     <module>emodel</module>
     <module>projectmap.standalone</module>
     <module>projectmap</module>
@@ -25,6 +24,9 @@
     <module>test.model.library</module>
     <module>test.model</module>
     <module>test</module>
+    <!-- Last: its integration-test generates a sample project that depends on the
+         framework artifacts above, so they must be installed first. -->
+    <module>emodel-archetype</module>
   </modules>
 
   <properties>

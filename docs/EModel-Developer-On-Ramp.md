@@ -14,6 +14,11 @@ Maven goals today and an Eclipse wizard later.
 The goals live in `emodel-maven-plugin` (goal prefix `emodel`, `<goalPrefix>emodel</goalPrefix>`).
 Both run standalone (`requiresProject=false`) so they work in or out of a project checkout.
 
+**Interactive or scripted.** Omit any required input and, on an interactive build, the
+goal prompts for it. Under `-B`/`--batch-mode` (CI, scripts) it instead fails fast naming
+the exact `-Demf.*` property to pass — so the same goal is friendly at a terminal and
+deterministic in a pipeline.
+
 ---
 
 ## 1. Start a new project (archetype)
@@ -54,6 +59,13 @@ reference `ScanningLibraryEvolutionBuilder` uses; see its `getProjectNames()`.
 | `host` | `www.example.com` | first directory under `model/` (host segment of `nsUriBase`) |
 | `modelFileBaseName` | `model` | Ecore/genmodel base name → `<base>.ecore` |
 | `emodelVersion` | `1.0.0-SNAPSHOT` | framework version to depend on |
+
+> The archetype is self-tested: building it (`mvn verify`/`install`, run after the
+> framework artifacts are installed) generates a sample project from
+> `src/test/resources/projects/basic` and builds it via `archetype:integration-test`,
+> so a regression in the template or the generated starter fails the reactor. Because the
+> generated sample depends on the framework SNAPSHOTs, the archetype module builds **last**
+> in the reactor.
 
 ---
 

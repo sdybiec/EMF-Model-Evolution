@@ -48,6 +48,25 @@
       <artifactId>plexus-build-api</artifactId>
       <version>0.0.7</version>
     </dependency>
+    <!-- Console Prompter for interactive input when required params are omitted
+         (and the build is not in batch mode). Carries the DefaultPrompter component.
+         Exclude its ancient transitive DI container / utils — both are supplied by the
+         Maven runtime, and pulling the alpha container into the plugin realm is unwanted. -->
+    <dependency>
+      <groupId>org.codehaus.plexus</groupId>
+      <artifactId>plexus-interactivity-api</artifactId>
+      <version>1.1</version>
+      <exclusions>
+        <exclusion>
+          <groupId>org.codehaus.plexus</groupId>
+          <artifactId>plexus-container-default</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.codehaus.plexus</groupId>
+          <artifactId>plexus-component-api</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
 
     <!-- The scaffolding engine (carried by the plugin; consumers need none of it). -->
     <dependency>

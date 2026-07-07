@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -29,24 +28,30 @@ import com.humanfactor.emf.tools.ScaffoldException;
  *     -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
  *     -Demf.outputDirectory=test/src/test/java
  * }</pre>
+ *
+ * <p>Any of the four required inputs may be omitted; on an interactive build the goal
+ * prompts for them (under {@code -B}/{@code --batch-mode} it fails naming what to pass).
  */
 @Mojo(name = "new-migrator", requiresProject = false, threadSafe = true)
-public class NewMigratorMojo extends AbstractMojo {
+public class NewMigratorMojo extends AbstractScaffoldMojo {
 
-	/** Model name, e.g. {@code Library}. */
-	@Parameter(property = "emf.modelName", required = true)
+	/** Model name, e.g. {@code Library}. Prompted if omitted. */
+	@Parameter(property = "emf.modelName")
 	private String modelName;
 
-	/** Source version of the step, e.g. {@code 2.3.0}. */
-	@Parameter(property = "emf.sourceVersion", required = true)
+	/** Source version of the step, e.g. {@code 2.3.0}. Prompted if omitted. */
+	@Parameter(property = "emf.sourceVersion")
 	private String sourceVersion;
 
-	/** Target version of the step, e.g. {@code 2.4.0}. */
-	@Parameter(property = "emf.targetVersion", required = true)
+	/** Target version of the step, e.g. {@code 2.4.0}. Prompted if omitted. */
+	@Parameter(property = "emf.targetVersion")
 	private String targetVersion;
 
-	/** Base Java package; the copier/migrator packages default to {@code .upgrade}/{@code .migrator}. */
-	@Parameter(property = "emf.basePackage", required = true)
+	/**
+	 * Base Java package; the copier/migrator packages default to {@code .upgrade}/{@code .migrator}.
+	 * Prompted if omitted.
+	 */
+	@Parameter(property = "emf.basePackage")
 	private String basePackage;
 
 	/** Java source root the classes are written under. */
@@ -79,6 +84,11 @@ public class NewMigratorMojo extends AbstractMojo {
 	private BuildContext buildContext;
 
 	public void execute() throws MojoFailureException {
+		modelName = require(modelName, "modelName", "Model name (e.g. Library)");
+		sourceVersion = require(sourceVersion, "sourceVersion", "Source version (e.g. 2.3.0)");
+		targetVersion = require(targetVersion, "targetVersion", "Target version (e.g. 2.4.0)");
+		basePackage = require(basePackage, "basePackage", "Base Java package (e.g. com.humanfactor.emf.emodel.manager.test)");
+
 		MigratorSpec spec = new MigratorSpec()
 				.setModelName(modelName)
 				.setSourceVersion(sourceVersion)

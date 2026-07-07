@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -35,16 +34,20 @@ import com.humanfactor.emf.tools.VersionSpec;
  * scaffolds only the model files (steps 1-2). To wire the version into the migration
  * chain, run the {@code new-migrator} goal for the predecessor step, then follow the
  * remaining §4 steps (instance data, builder wiring, docs).
+ *
+ * <p>{@code modelName} and {@code version} (and {@code basePackage} for a generated
+ * version) may be omitted; on an interactive build the goal prompts for them (under
+ * {@code -B}/{@code --batch-mode} it fails naming what to pass).
  */
 @Mojo(name = "add-version", requiresProject = false, threadSafe = true)
-public class AddVersionMojo extends AbstractMojo {
+public class AddVersionMojo extends AbstractScaffoldMojo {
 
-	/** Model name, e.g. {@code Library}. */
-	@Parameter(property = "emf.modelName", required = true)
+	/** Model name, e.g. {@code Library}. Prompted if omitted. */
+	@Parameter(property = "emf.modelName")
 	private String modelName;
 
-	/** The new version, e.g. {@code 2.4.0}. */
-	@Parameter(property = "emf.version", required = true)
+	/** The new version, e.g. {@code 2.4.0}. Prompted if omitted. */
+	@Parameter(property = "emf.version")
 	private String version;
 
 	/** Also emit a {@code .genmodel} skeleton (generated versions). */
@@ -81,6 +84,13 @@ public class AddVersionMojo extends AbstractMojo {
 	private BuildContext buildContext;
 
 	public void execute() throws MojoFailureException {
+		modelName = require(modelName, "modelName", "Model name (e.g. Library)");
+		version = require(version, "version", "New version (e.g. 2.4.0)");
+		if (generated) {
+			basePackage = require(basePackage, "basePackage",
+					"Base Java package for the genmodel (e.g. com.humanfactor.emf.emodel.manager.test.model)");
+		}
+
 		VersionSpec spec = new VersionSpec()
 				.setModelName(modelName)
 				.setVersion(version)
