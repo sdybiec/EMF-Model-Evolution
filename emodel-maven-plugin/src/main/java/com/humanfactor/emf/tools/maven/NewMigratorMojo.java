@@ -1,0 +1,118 @@
+package com.humanfactor.emf.tools.maven;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Component;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+import org.sonatype.plexus.build.incremental.BuildContext;
+
+import com.humanfactor.emf.tools.MigratorScaffold;
+import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.ScaffoldException;
+
+/**
+ * Scaffolds a migrator + copier pair for one EModel version step — the
+ * "build a migrator" on-ramp. The generated classes follow the corpus conventions
+ * (see docs/Library-Evolution-Test-Cases.md §4) so a scanning evolution builder
+ * discovers them without further wiring.
+ *
+ * <p>Runs standalone (no project required):
+ * <pre>{@code
+ * mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
+ *     -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+ *     -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+ *     -Demf.outputDirectory=test/src/test/java
+ * }</pre>
+ */
+@Mojo(name = "new-migrator", requiresProject = false, threadSafe = true)
+public class NewMigratorMojo extends AbstractMojo {
+
+	/** Model name, e.g. {@code Library}. */
+	@Parameter(property = "emf.modelName", required = true)
+	private String modelName;
+
+	/** Source version of the step, e.g. {@code 2.3.0}. */
+	@Parameter(property = "emf.sourceVersion", required = true)
+	private String sourceVersion;
+
+	/** Target version of the step, e.g. {@code 2.4.0}. */
+	@Parameter(property = "emf.targetVersion", required = true)
+	private String targetVersion;
+
+	/** Base Java package; the copier/migrator packages default to {@code .upgrade}/{@code .migrator}. */
+	@Parameter(property = "emf.basePackage", required = true)
+	private String basePackage;
+
+	/** Java source root the classes are written under. */
+	@Parameter(property = "emf.outputDirectory", defaultValue = "src/main/java")
+	private File outputDirectory;
+
+	/** nsURI base; default {@code http://www.humanfactor.com}. */
+	@Parameter(property = "emf.nsUriBase")
+	private String nsUriBase;
+
+	// --- optional convention overrides ---
+	@Parameter(property = "emf.copierPackage")
+	private String copierPackage;
+	@Parameter(property = "emf.migratorPackage")
+	private String migratorPackage;
+	@Parameter(property = "emf.copierClassPrefix")
+	private String copierClassPrefix;
+	@Parameter(property = "emf.migratorClassPrefix")
+	private String migratorClassPrefix;
+	@Parameter(property = "emf.copierBaseClass")
+	private String copierBaseClass;
+	@Parameter(property = "emf.migratorBaseClass")
+	private String migratorBaseClass;
+
+	/** Overwrite existing files instead of skipping them. */
+	@Parameter(property = "emf.overwrite", defaultValue = "false")
+	private boolean overwrite;
+
+	@Component
+	private BuildContext buildContext;
+
+	public void execute() throws MojoFailureException {
+		MigratorSpec spec = new MigratorSpec()
+				.setModelName(modelName)
+				.setSourceVersion(sourceVersion)
+				.setTargetVersion(targetVersion)
+				.setBasePackage(basePackage)
+				.setNsUriBase(nsUriBase)
+				.setCopierPackage(copierPackage)
+				.setMigratorPackage(migratorPackage)
+				.setCopierClassPrefix(copierClassPrefix)
+				.setMigratorClassPrefix(migratorClassPrefix)
+				.setCopierBaseClass(copierBaseClass)
+				.setMigratorBaseClass(migratorBaseClass);
+
+		Path sourceRoot = outputDirectory.toPath();
+		getLog().info("Scaffolding " + modelName + " migrator for v" + sourceVersion + " -> v" + targetVersion
+				+ " into " + sourceRoot);
+		try {
+			List<Path> written = MigratorScaffold.generate(spec, sourceRoot, overwrite);
+			if (written.isEmpty()) {
+				getLog().info("Nothing written — the classes already exist (pass -Demf.overwrite=true to replace).");
+			} else {
+				for (Path p : written) {
+					getLog().info("  created " + p);
+					if (buildContext != null) {
+						buildContext.refresh(p.toFile());
+					}
+				}
+				getLog().info("Generated " + written.size() + " file(s). Next: implement the copier's migration "
+						+ "hooks, then let your scanning evolution builder pick up the new migrator.");
+			}
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		} catch (IOException e) {
+			throw new MojoFailureException("Failed to write scaffolding: " + e.getMessage(), e);
+		}
+	}
+}
