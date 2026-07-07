@@ -114,12 +114,24 @@ Central offers, see the [`emf-p2-mirror`](../emf-p2-mirror) module (which mirror
 p2 release 2.46.0, including `codegen 2.28.0` / `codegen.ecore 2.46.0`) and bump
 the `emf.codegen*.version` properties.
 
+## IDE integration (m2e)
+
+The plugin ships an embedded m2e lifecycle mapping
+(`META-INF/m2e/lifecycle-mapping-metadata.xml` inside the plugin jar), so Eclipse
+users get a **frictionless mapping with no workspace configuration** — the
+`generate` goal is executed by m2e rather than flagged *"Plugin execution not
+covered by lifecycle configuration"*. It maps `generate` to `<execute>` with
+`runOnConfiguration=true` (runs on project import / configuration update, so the
+generated sources exist and the added compile source root resolves) and
+`runOnIncremental=true` (regenerates on incremental builds; the staleness check
+skips when the genmodel and sibling `.ecore` are unchanged, and the mojo refreshes
+the `BuildContext` as m2e requires). No project-level `<pluginManagement>` /
+`lifecycle-mapping` boilerplate is needed in consuming POMs.
+
 ## Known limitations / future hardening
 
 - **`fork`** — an out-of-process mode (separate JVM) would fully sidestep the
   static-state problem for extreme cases; the isolated class loader covers the
   common ones. Not yet implemented.
-- **m2e** — `BuildContext.refresh` is called, but a `lifecycle-mapping-metadata`
-  descriptor for a frictionless IDE mapping is not yet shipped.
 - **Multi-project output** — `EDIT`/`EDITOR`/`TESTS` route to the same
   `outputDirectory`; split-module output would need per-type directories.
