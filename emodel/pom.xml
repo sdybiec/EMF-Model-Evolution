@@ -22,6 +22,19 @@
     <!-- Where the headless EMF generator writes the regenerated model code. -->
     <emf.gen.outputDir>${project.build.directory}/generated-sources/emodel</emf.gen.outputDir>
   </properties>
+  
+  <pluginRepositories>
+    <pluginRepository>
+        <id>local-cache</id>
+        <url>file://${user.home}/.m2/repository</url>
+        <releases>
+            <enabled>true</enabled>
+        </releases>
+        <snapshots>
+            <enabled>true</enabled>
+        </snapshots>
+    </pluginRepository>
+</pluginRepositories>
 
   <dependencies>
     <dependency>
@@ -159,3 +172,4 @@
     </profile>
   </profiles>
 </project>
+
