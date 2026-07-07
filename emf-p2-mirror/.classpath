@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<classpath>
+	<!-- The two tools live at the project root (default package), so the root is
+	     the source folder. Exclude the generated/sub-project folders. -->
+	<classpathentry kind="src" path="" excluding="smoke/|downloads/|repository/|target/|bin/"/>
+	<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>
+	<classpathentry kind="output" path="bin"/>
+</classpath>

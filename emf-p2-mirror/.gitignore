@@ -2,3 +2,10 @@
 /downloads/
 /repository/
 /smoke/target/
+# Eclipse compiler output (the .project/.classpath/*.launch files ARE committed).
+/bin/
+
+# The repo root ignores Eclipse metadata; re-include it here because this
+# standalone tool folder ships its project descriptor so the IDE can build/run it.
+!/.project
+!/.classpath
