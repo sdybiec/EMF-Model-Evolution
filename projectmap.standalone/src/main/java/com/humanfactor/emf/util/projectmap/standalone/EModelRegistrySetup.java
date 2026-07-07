@@ -47,10 +47,13 @@ public final class EModelRegistrySetup {
 		if (EModelPlugin.IS_ECLIPSE_RUNNING) {
 			EModelExtensionReader.readAll();
 		} else {
-			StandaloneProjectMap projectMap = new StandaloneProjectMap();
-			projectMap.initializeResourceSet(resourceSet);
-			projectMap.initializeMigratorRegistry();
-			projectMap.initializeEvolutionRegistry();
+			// findOrCreateProjectMap installs the map as a reusable adapter on the
+			// resourceSet and runs initializeResourceSet, which already populates the
+			// package, resource-factory, genmodel-location, migrator and evolution
+			// registries in one classpath scan. (Calling the migrator/evolution inits
+			// again here would be redundant, and a fresh, unattached map would re-scan
+			// the classpath and be invisible to StandaloneProjectMap.findProjectMap.)
+			StandaloneProjectMap.findOrCreateProjectMap(resourceSet);
 		}
 	}
 }
