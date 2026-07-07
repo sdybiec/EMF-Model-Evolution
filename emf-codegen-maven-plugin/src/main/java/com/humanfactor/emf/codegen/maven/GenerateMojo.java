@@ -5,7 +5,10 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.maven.plugin.AbstractMojo;
@@ -23,10 +26,13 @@ import org.sonatype.plexus.build.incremental.BuildContext;
  * using JMerge so {@code @generated NOT} hand edits survive regeneration.
  *
  * <p>
- * Bound to {@code generate-sources} by default and registers the output
- * directory as a compile source root. The generator mutates process-global EMF
- * statics; by default each execution runs in a fresh, isolated class loader so
- * repeated invocations in one reactor (or the Maven daemon) do not cross-talk.
+ * Bound to {@code generate-sources} by default and registers each output
+ * directory as a compile source root. Each requested project type
+ * ({@code MODEL} / {@code EDIT} / {@code EDITOR} / {@code TESTS}) is routed to its
+ * own directory, so a split-module layout is possible. The generator mutates
+ * process-global EMF statics; by default each execution runs in a fresh, isolated
+ * class loader so repeated invocations in one reactor (or the Maven daemon) do not
+ * cross-talk.
  * </p>
  */
 @Mojo(name = "generate", defaultPhase = LifecyclePhase.GENERATE_SOURCES, threadSafe = false, requiresProject = true)
@@ -36,9 +42,21 @@ public class GenerateMojo extends AbstractMojo {
 	@Parameter(property = "emf.genmodel", required = true)
 	private File genmodel;
 
-	/** Where generated sources are written. */
+	/** Where generated {@code MODEL} sources are written. */
 	@Parameter(property = "emf.outputDirectory", defaultValue = "${project.build.directory}/generated-sources/emf")
 	private File outputDirectory;
+
+	/** Where generated {@code EDIT} sources are written (when {@code EDIT} is requested). */
+	@Parameter(property = "emf.editOutputDirectory", defaultValue = "${project.build.directory}/generated-sources/emf-edit")
+	private File editOutputDirectory;
+
+	/** Where generated {@code EDITOR} sources are written (when {@code EDITOR} is requested). */
+	@Parameter(property = "emf.editorOutputDirectory", defaultValue = "${project.build.directory}/generated-sources/emf-editor")
+	private File editorOutputDirectory;
+
+	/** Where generated {@code TESTS} sources are written (when {@code TESTS} is requested). */
+	@Parameter(property = "emf.testsOutputDirectory", defaultValue = "${project.build.directory}/generated-sources/emf-tests")
+	private File testsOutputDirectory;
 
 	/** Project types to generate: MODEL, EDIT, EDITOR, TESTS. */
 	@Parameter(property = "emf.projectTypes", defaultValue = "MODEL")
@@ -89,31 +107,71 @@ public class GenerateMojo extends AbstractMojo {
 			throw new MojoFailureException("genmodel not found: " + genmodel);
 		}
 
+		Map<String, String> outputs = outputDirsByType();
+
 		if (addCompileSourceRoot) {
-			project.addCompileSourceRoot(outputDirectory.getAbsolutePath());
+			for (String dir : outputs.values()) {
+				project.addCompileSourceRoot(dir);
+			}
 		}
 
-		if (checkStaleness && isUpToDate()) {
+		if (checkStaleness && isUpToDate(outputs.values())) {
 			getLog().info("EMF model code is up to date (genmodel older than generated sources); skipping.");
 			return;
 		}
 
-		getLog().info("Generating EMF model code from " + genmodel.getName() + " into " + outputDirectory);
+		getLog().info("Generating EMF model code from " + genmodel.getName() + " for " + outputs.keySet()
+				+ " into " + outputs.values());
 		try {
-			String summary = isolatedClassLoader ? runIsolated() : runInProcess();
+			String summary = isolatedClassLoader ? runIsolated(outputs) : runInProcess(outputs);
 			getLog().info(summary);
 		} catch (GenerationException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		}
 
 		if (buildContext != null) {
-			buildContext.refresh(outputDirectory);
+			for (String dir : outputs.values()) {
+				buildContext.refresh(new File(dir));
+			}
 		}
 	}
 
-	private String runInProcess() throws GenerationException {
-		return GenerationEngine.run(genmodel.getAbsolutePath(), outputDirectory.getAbsolutePath(), projectTypes,
-				forceOverwrite, uriMappings());
+	/** The requested project types mapped to their (absolute) output directories. */
+	private Map<String, String> outputDirsByType() throws MojoFailureException {
+		Map<String, String> outputs = new LinkedHashMap<String, String>();
+		for (String type : requestedTypes()) {
+			outputs.put(type, outputDirectoryFor(type).getAbsolutePath());
+		}
+		return outputs;
+	}
+
+	private List<String> requestedTypes() {
+		List<String> types = new ArrayList<String>();
+		if (projectTypes == null || projectTypes.length == 0) {
+			types.add("MODEL");
+		} else {
+			for (String t : projectTypes) {
+				types.add(t.trim().toUpperCase());
+			}
+		}
+		return types;
+	}
+
+	private File outputDirectoryFor(String type) throws MojoFailureException {
+		if ("MODEL".equals(type)) {
+			return outputDirectory;
+		} else if ("EDIT".equals(type)) {
+			return editOutputDirectory;
+		} else if ("EDITOR".equals(type)) {
+			return editorOutputDirectory;
+		} else if ("TESTS".equals(type)) {
+			return testsOutputDirectory;
+		}
+		throw new MojoFailureException("Unknown projectType '" + type + "' (expected MODEL, EDIT, EDITOR or TESTS)");
+	}
+
+	private String runInProcess(Map<String, String> outputs) throws GenerationException {
+		return GenerationEngine.run(genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
 	}
 
 	/**
@@ -123,11 +181,11 @@ public class GenerateMojo extends AbstractMojo {
 	 * are discarded with the loader after each execution. Config crosses the loader
 	 * boundary as JDK types only, so there is no cast conflict.
 	 */
-	private String runIsolated() throws GenerationException, MojoFailureException {
+	private String runIsolated(Map<String, String> outputs) throws GenerationException, MojoFailureException {
 		ClassLoader pluginLoader = getClass().getClassLoader();
 		if (!(pluginLoader instanceof URLClassLoader)) {
 			getLog().warn("Plugin class loader is not a URLClassLoader; falling back to in-process generation.");
-			return runInProcess();
+			return runInProcess(outputs);
 		}
 		URL[] urls = ((URLClassLoader) pluginLoader).getURLs();
 		ClassLoader jdkOnlyParent = ClassLoader.getSystemClassLoader().getParent();
@@ -136,9 +194,8 @@ public class GenerateMojo extends AbstractMojo {
 		try {
 			Thread.currentThread().setContextClassLoader(isolated);
 			Class<?> engine = isolated.loadClass(GenerationEngine.class.getName());
-			Method run = engine.getMethod("run", String.class, String.class, String[].class, boolean.class, Map.class);
-			Object summary = run.invoke(null, genmodel.getAbsolutePath(), outputDirectory.getAbsolutePath(),
-					projectTypes, forceOverwrite, uriMappings());
+			Method run = engine.getMethod("run", String.class, Map.class, boolean.class, Map.class);
+			Object summary = run.invoke(null, genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
 			return String.valueOf(summary);
 		} catch (InvocationTargetException e) {
 			Throwable cause = e.getCause() != null ? e.getCause() : e;
@@ -160,17 +217,27 @@ public class GenerateMojo extends AbstractMojo {
 	}
 
 	/**
-	 * @return {@code true} if the output directory holds {@code .java} files and the
-	 *         oldest of them is newer than the genmodel (and its sibling ecore).
+	 * @return {@code true} if every requested output directory holds {@code .java}
+	 *         files and the oldest of them (across all directories) is newer than the
+	 *         genmodel (and its sibling ecore). A missing or empty requested directory
+	 *         means "stale" so a newly-added project type is generated.
 	 */
-	private boolean isUpToDate() {
-		if (!outputDirectory.isDirectory()) {
-			return false;
+	private boolean isUpToDate(Collection<String> outputDirs) {
+		long oldestOutput = Long.MAX_VALUE;
+		for (String d : outputDirs) {
+			File dir = new File(d);
+			if (!dir.isDirectory()) {
+				return false;
+			}
+			long[] oldest = { Long.MAX_VALUE };
+			boolean[] any = { false };
+			walk(dir, oldest, any);
+			if (!any[0]) {
+				return false;
+			}
+			oldestOutput = Math.min(oldestOutput, oldest[0]);
 		}
-		long[] oldestOutput = { Long.MAX_VALUE };
-		boolean[] any = { false };
-		walk(outputDirectory, oldestOutput, any);
-		if (!any[0]) {
+		if (oldestOutput == Long.MAX_VALUE) {
 			return false;
 		}
 		long newestInput = genmodel.lastModified();
@@ -178,7 +245,7 @@ public class GenerateMojo extends AbstractMojo {
 		if (ecore.isFile()) {
 			newestInput = Math.max(newestInput, ecore.lastModified());
 		}
-		return oldestOutput[0] > newestInput;
+		return oldestOutput > newestInput;
 	}
 
 	private void walk(File dir, long[] oldest, boolean[] any) {
