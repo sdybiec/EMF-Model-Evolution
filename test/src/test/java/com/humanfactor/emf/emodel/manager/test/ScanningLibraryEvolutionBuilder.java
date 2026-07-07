@@ -126,7 +126,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV2_2_0();
 		migrator.setNextEModel(eModelV2_3_0);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV2_2_0 = createEModel("Library", VERSION_2_2_0, EPackageDescriptorType.GENERATED);
+		EModel eModelV2_2_0 = createEModel("Library", VERSION_2_2_0, EPackageDescriptorType.GENERATED, eModelV2_3_0);
 
 		if (eModelV2_2_0 != null) {
 			VersionedEPackageDescriptor descriptor = eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_0,
@@ -138,7 +138,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV2_1_5();
 		migrator.setNextEModel(eModelV2_2_0);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV2_1_5 = createEModel("Library", VERSION_2_1_5, EPackageDescriptorType.GENERATED);
+		EModel eModelV2_1_5 = createEModel("Library", VERSION_2_1_5, EPackageDescriptorType.GENERATED, eModelV2_2_0);
 		if (eModelV2_1_5 != null) {
 			eModelEvolution.getModels().add(eModelV2_1_5);
 		}
@@ -146,7 +146,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV2_1_0();
 		migrator.setNextEModel(eModelV2_1_5);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV2_1_0 = createEModel("Library", VERSION_2_1_0, EPackageDescriptorType.GENERATED);
+		EModel eModelV2_1_0 = createEModel("Library", VERSION_2_1_0, EPackageDescriptorType.GENERATED, eModelV2_1_5);
 		if (eModelV2_1_0 != null) {
 			eModelEvolution.getModels().add(eModelV2_1_0);
 		}
@@ -154,7 +154,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV2_0_0();
 		migrator.setNextEModel(eModelV2_1_0);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV2_0_0 = createEModel("Library", VERSION_2_0_0, EPackageDescriptorType.GENERATED);
+		EModel eModelV2_0_0 = createEModel("Library", VERSION_2_0_0, EPackageDescriptorType.GENERATED, eModelV2_1_0);
 		if (eModelV2_0_0 != null) {
 			eModelEvolution.getModels().add(eModelV2_0_0);
 		}
@@ -162,7 +162,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV1_1_0();
 		migrator.setNextEModel(eModelV2_0_0);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV1_1_0 = createEModel("Library", VERSION_1_1_0, EPackageDescriptorType.GENERATED);
+		EModel eModelV1_1_0 = createEModel("Library", VERSION_1_1_0, EPackageDescriptorType.GENERATED, eModelV2_0_0);
 		if (eModelV1_1_0 != null) {
 			eModelEvolution.getModels().add(eModelV1_1_0);
 		}
@@ -170,7 +170,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV1_0_0();
 		migrator.setNextEModel(eModelV1_1_0);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV1_0_0 = createEModel("Library", VERSION_1_0_0, EPackageDescriptorType.DYNAMIC);
+		EModel eModelV1_0_0 = createEModel("Library", VERSION_1_0_0, EPackageDescriptorType.DYNAMIC, eModelV1_1_0);
 		if (eModelV1_0_0 != null) {
 			eModelEvolution.getModels().add(eModelV1_0_0);
 		}
@@ -178,7 +178,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV0_6_0();
 		migrator.setNextEModel(eModelV1_0_0);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV0_6_0 = createEModel("Library", VERSION_0_6_0, EPackageDescriptorType.DYNAMIC);
+		EModel eModelV0_6_0 = createEModel("Library", VERSION_0_6_0, EPackageDescriptorType.DYNAMIC, eModelV1_0_0);
 		if (eModelV0_6_0 != null) {
 			eModelEvolution.getModels().add(eModelV0_6_0);
 		}
@@ -186,7 +186,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 		migrator = new LibraryMigratorV0_5_0();
 		migrator.setNextEModel(eModelV0_6_0);
 		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
-		EModel eModelV0_5_0 = createEModel("Library", VERSION_0_5_0, EPackageDescriptorType.DYNAMIC);
+		EModel eModelV0_5_0 = createEModel("Library", VERSION_0_5_0, EPackageDescriptorType.DYNAMIC, eModelV0_6_0);
 		if (eModelV0_5_0 != null) {
 			eModelEvolution.getModels().add(eModelV0_5_0);
 		}
