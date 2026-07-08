@@ -55,6 +55,7 @@ import com.humanfactor.emf.emodel.epackage.util.ModelUtils;
 import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
 import com.humanfactor.emf.emodel.manager.test.model.library050.LibraryPackage;
 import com.humanfactor.emf.emodel.manager.test.model.library050.util.LibraryResourceFactoryImpl;
+import com.humanfactor.emf.emodel.manager.test.GeneratedLibraryFactory;
 import com.humanfactor.emf.emodel.manager.test.util.TestModelUtil;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
 import com.humanfactor.emf.emodel.registry.IMigrator;
@@ -90,6 +91,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 	public static VersionIdentifier VERSION_2_1_0;
 	public static VersionIdentifier VERSION_2_1_5;
 	public static VersionIdentifier VERSION_2_2_0;
+	public static VersionIdentifier VERSION_2_4_0;
 
 	ResourceSet resourceSet;
 	String instanceFileName = "gutenberg.library";
@@ -107,6 +109,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testStaticCopier"));
 		ts.addTest(new ModelVersionUpgradeTest("testDynamicCopier"));
 		ts.addTest(new ModelVersionUpgradeTest("testAllSingleStepModelUpgrades"));
+		ts.addTest(new ModelVersionUpgradeTest("testGeneratedInstancesRoundTripThrough2_4_0"));
 		return ts;
 	}
 
@@ -121,6 +124,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 			VERSION_2_1_0 = new VersionIdentifier(2, 1, 0);
 			VERSION_2_1_5 = new VersionIdentifier(2, 1, 5);
 			VERSION_2_2_0 = new VersionIdentifier(2, 2, 0);
+			VERSION_2_4_0 = new VersionIdentifier(2, 4, 0);
 			generatedLibraryVersions = new VersionIdentifier[] { VERSION_1_1_0, VERSION_2_0_0, VERSION_2_1_0 };
 			allVersions = new VersionIdentifier[] { VERSION_0_5_0, VERSION_0_6_0, VERSION_1_0_0, VERSION_1_1_0,
 					VERSION_2_0_0, VERSION_2_1_0, VERSION_2_1_5, VERSION_2_2_0 };
@@ -441,40 +445,9 @@ public class ModelVersionUpgradeTest extends TestCase {
 		// createVersionExtractor(VersionExtractorType.NAMESPACE);
 		// ContentHandler.Registry.INSTANCE.put(ContentHandler.Registry.HIGH_PRIORITY,
 		// contentHandler);
-		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
-		upgrader.setResourceSet(resourceSet);
-		UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
-		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.NAMESPACE));
-		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.MULTIPLE_ATTRIBUTE));
-		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.SINGLE_ATTRIBUTE));
-
-		logger.debug("Loading: " + sourceModelInstanceURI.toFileString());
+		logger.debug("Loading: " + sourceModelInstanceURI);
 		try {
-			Map<String, Object> options = new HashMap<String, Object>();
-			EModel targetEModel = eModelEvolution.findEModel(targetVID);
-			String nsURI = targetEModel.getResourceDescriptor().getContentType();
-			options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, nsURI);
-			options.put(UpgradingURIConverter.OPTION_PROGRESS_MONITOR, new Printing(System.out));
-			InputStream inputStream = upgradingConverter.createInputStream(sourceModelInstanceURI, options);
-
-			// The stream is now migrated to the target version. Resolve the target package
-			// from the (shared) registry — whichever descriptor type it was registered as
-			// — so the upgraded model is read into the right (dynamic or generated) EClasses.
-			EPackage targetVersionEPackage = resourceSet.getPackageRegistry().getEPackage(nsURI);
-			assertNotNull("No target EPackage registered for " + nsURI, targetVersionEPackage);
-
-			// Read the upgraded output into memory. Do NOT save over the corpus instance
-			// at targetModelInstanceURI — that on-disk file is the known-good reference we
-			// verify against below. (Use an in-memory URI; the factory is chosen by the
-			// content type, so the URI itself is immaterial.)
-			URI upgradedURI = URI.createURI("upgraded:/Library/" + targetVID + "/" + instanceFileName);
-			Resource upgradedResource = resourceSet.createResource(upgradedURI, nsURI);
-			upgradedResource.load(inputStream, null);
-			EcoreUtil.resolveAll(upgradedResource);
-			assertFalse("Upgrade " + sourceVID + " -> " + targetVID + " produced no root object",
-					upgradedResource.getContents().isEmpty());
-			EObject upgraded = upgradedResource.getContents().get(0);
-			logger.debug("Upgraded root EClass = " + upgraded.eClass().getName());
+			EObject upgraded = runUpgradePipeline(sourceModelInstanceURI, targetVID);
 
 			// Write the upgraded output to the build directory as a debugging artifact,
 			// leaving the source-tree corpus untouched.
@@ -485,6 +458,8 @@ public class ModelVersionUpgradeTest extends TestCase {
 			// package/EClass identity), not merely load without error. Skipped for the
 			// documented PENDING_STANDALONE_STEPS, which still run to exercise the pipeline.
 			if (verify) {
+				String nsURI = eModelEvolution.findEModel(targetVID).getResourceDescriptor().getContentType();
+				EPackage targetVersionEPackage = resourceSet.getPackageRegistry().getEPackage(nsURI);
 				EObject expected = loadReferenceInstance(targetVID, targetVersionEPackage);
 				assertModelsEqual(sourceVID, targetVID, expected, upgraded);
 			}
@@ -494,6 +469,71 @@ public class ModelVersionUpgradeTest extends TestCase {
 		} catch (ModelEvolutionException e) {
 			throw new AssertionError("Model-evolution error upgrading " + sourceVID + " -> " + targetVID, e);
 		}
+	}
+
+	private int upgradeSequence = 0;
+
+	/**
+	 * Runs the full upgrade pipeline for one source instance URI and returns the migrated root
+	 * object (the target version is detected/target-set exactly as the acceptance test does).
+	 */
+	private EObject runUpgradePipeline(URI sourceModelInstanceURI, VersionIdentifier targetVID)
+			throws IOException, ModelEvolutionException {
+		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		upgrader.setResourceSet(resourceSet);
+		UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.NAMESPACE));
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.MULTIPLE_ATTRIBUTE));
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.SINGLE_ATTRIBUTE));
+
+		Map<String, Object> options = new HashMap<String, Object>();
+		String nsURI = eModelEvolution.findEModel(targetVID).getResourceDescriptor().getContentType();
+		options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, nsURI);
+		options.put(UpgradingURIConverter.OPTION_PROGRESS_MONITOR, new Printing(System.out));
+		InputStream inputStream = upgradingConverter.createInputStream(sourceModelInstanceURI, options);
+
+		EPackage targetVersionEPackage = resourceSet.getPackageRegistry().getEPackage(nsURI);
+		assertNotNull("No target EPackage registered for " + nsURI, targetVersionEPackage);
+
+		// In-memory target URI (the factory is chosen by content type, so the URI is immaterial);
+		// unique per call so repeated pipeline runs in one test don't collide in the ResourceSet.
+		URI upgradedURI = URI.createURI("upgraded:/" + targetVID + "/" + (upgradeSequence++) + "/" + instanceFileName);
+		Resource upgradedResource = resourceSet.createResource(upgradedURI, nsURI);
+		upgradedResource.load(inputStream, null);
+		EcoreUtil.resolveAll(upgradedResource);
+		assertFalse("Upgrade to " + targetVID + " produced no root object",
+				upgradedResource.getContents().isEmpty());
+		return upgradedResource.getContents().get(0);
+	}
+
+	/**
+	 * Property-based confidence beyond the single golden {@code gutenberg.library}: generate many
+	 * random-but-valid current (2.3.0) Library instances, run each through the real upgrade
+	 * pipeline to 2.4.0, and assert the migration's invariants hold (the two book containments
+	 * merge without loss, pages carried across as strings, authors/writers/patrons preserved, the
+	 * result validates, no dangling references). See {@link GeneratedLibraryFactory}.
+	 */
+	public void testGeneratedInstancesRoundTripThrough2_4_0() throws Exception {
+		int iterations = 25;
+		for (int seed = 0; seed < iterations; seed++) {
+			EObject source = GeneratedLibraryFactory.generate(new java.util.Random(seed));
+
+			// Serialize as a 2.3.0 instance to a temp file so the pipeline detects its version.
+			File temp = File.createTempFile("generated-library-" + seed + "-", ".library");
+			temp.deleteOnExit();
+			URI sourceURI = URI.createFileURI(temp.getAbsolutePath());
+			Resource sourceResource = resourceSet.createResource(sourceURI, GeneratedLibraryFactory.currentNsUri());
+			sourceResource.getContents().add(source);
+			sourceResource.save(null);
+
+			EObject upgraded = runUpgradePipeline(sourceURI, VERSION_2_4_0);
+			GeneratedLibraryFactory.assertMigrated(seed, source, upgraded);
+
+			// Keep the ResourceSet from accumulating 25 instances' worth of state.
+			sourceResource.unload();
+			resourceSet.getResources().remove(sourceResource);
+		}
+		logger.info("Property round-trip: " + iterations + " generated instances migrated 2.3.0 -> 2.4.0 cleanly");
 	}
 
 	/**

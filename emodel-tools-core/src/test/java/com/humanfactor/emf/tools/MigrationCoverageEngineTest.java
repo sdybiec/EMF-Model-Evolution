@@ -101,21 +101,4 @@ class MigrationCoverageEngineTest {
 				"if (feature.getName().equals(\"sku\")) return target.getEStructuralFeature(\"isbn\");");
 		assertFalse(report.hasGaps());
 	}
-
-	/** The real corpus V2_3_0 copier must cover the real 2.3.0 -> 2.4.0 delta. */
-	@Test
-	void realCorpusCopierCoversItsStep() throws Exception {
-		Path source = Path.of("../test.model.library/src/main/resources/model/library.ecore");
-		Path target = Path.of(
-				"../test.model/src/main/resources/model/www.humanfactor.com/Library/2.4.0/library.ecore");
-		Path copier = Path.of("../test/src/test/java/com/humanfactor/emf/emodel/manager/test/"
-				+ "upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
-		org.junit.jupiter.api.Assumptions.assumeTrue(Files.isRegularFile(source) && Files.isRegularFile(target)
-				&& Files.isRegularFile(copier), "corpus files present (skipped if run outside the reactor)");
-
-		SchemaDelta delta = SchemaDiffEngine.diff(source, target, true);
-		CoverageReport report = MigrationCoverageEngine.check(delta,
-				new String(Files.readAllBytes(copier), StandardCharsets.UTF_8));
-		assertFalse(report.hasGaps(), "V2_3_0 should address every change of its step:\n" + report.render());
-	}
 }

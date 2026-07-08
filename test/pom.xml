@@ -61,6 +61,14 @@
       <version>5.10.2</version>
       <scope>test</scope>
     </dependency>
+    <!-- The model-evolution tooling engines, used by the in-reactor coverage /
+         lineage-doc guard tests below. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel-tools-core</artifactId>
+      <version>1.0.0-SNAPSHOT</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
