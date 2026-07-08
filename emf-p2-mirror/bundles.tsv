@@ -28,11 +28,11 @@ org.eclipse.emf.codegen.ecore	2.46.0.v20260311-1301	2.46.0
 #
 # ======================================================================================
 # Optional groups — uncomment the bundles you need, then re-run `java Mirror.java`.
-# Groups 1/2/4 are on the same EMF 2.46.0 site as the core above, pinned and ready to
-# uncomment (their curated POM deps are in Mirror.depsFor). Groups 5/6/7 live on their
-# own update sites: fill <osgi>/<maven>/<ver> from that project's site (they release on
-# independent trains; 5 and 6 are dormant MDT projects). Bundles with an .ui/editor part
-# are omitted — they pull the Eclipse Platform UI tree.
+# All groups below are pinned with curated POM deps in Mirror.depsFor; just uncomment.
+# Groups 1/2/4 are on the same EMF 2.46.0 site as the core above. Groups 5/6/7 are
+# satellites on their own update sites (given via the 4th column) and release on
+# independent trains. Group 5 also requires Group 1 (edit) uncommented. Bundles with an
+# .ui/editor part are omitted — they pull the Eclipse Platform UI tree.
 # ======================================================================================
 #
 # --- Group 1: EMF Edit — headless model-editing layer (item providers, EditingDomain,
@@ -65,9 +65,11 @@ org.eclipse.emf.codegen.ecore	2.46.0.v20260311-1301	2.46.0
 #org.eclipse.emf.transaction	1.10.0.202605251143	1.10.0	https://download.eclipse.org/modeling/emf/transaction/updates/releases/R202605251143/plugins
 #org.eclipse.emf.workspace	1.6.0.202605251143	1.6.0	https://download.eclipse.org/modeling/emf/transaction/updates/releases/R202605251143/plugins
 #
-# --- Group 6: EMF Query — declarative model queries. Separate MDT project (dormant).
-#org.eclipse.emf.query		<osgi>	<maven>	https://download.eclipse.org/modeling/emf/query/updates/releases/<ver>/plugins
-#org.eclipse.emf.query.ocl	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/query/updates/releases/<ver>/plugins
+# --- Group 6: EMF Query — declarative model queries. Separate MDT project; last released
+#     R202208101410 (Aug 2022). The core engine only needs ecore (curated in Mirror.depsFor).
+#     (org.eclipse.emf.query.ocl also exists but reexports org.eclipse.ocl — the separate
+#      MDT OCL runtime, not curated here — so it is intentionally omitted.)
+#org.eclipse.emf.query		1.7.0.202208101410	1.7.0	https://download.eclipse.org/modeling/emf/query/updates/releases/R202208101410/plugins
 #
 # --- Group 7: EMF Compare — headless model diff/merge (an alternative to
 #     EcoreUtil.equals for migration verification). Its own update site; pinned to the
