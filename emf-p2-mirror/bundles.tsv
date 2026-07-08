@@ -26,10 +26,48 @@ org.eclipse.emf.ecore.change	2.17.0.v20250910-1205	2.17.0
 org.eclipse.emf.codegen		2.28.0.v20251210-1145	2.28.0
 org.eclipse.emf.codegen.ecore	2.46.0.v20260311-1301	2.46.0
 #
-# --- EMF Edit: headless model-editing layer (same EMF-core site; uncomment + pin) ---
-#org.eclipse.emf.edit		<osgiVersion>	<mavenVersion>
-#org.eclipse.emf.ecore.edit	<osgiVersion>	<mavenVersion>
+# ======================================================================================
+# Optional groups — uncomment the bundles you need, then re-run `java Mirror.java`.
+# Groups 1/2/4 are on the same EMF 2.46.0 site as the core above, pinned and ready to
+# uncomment (their curated POM deps are in Mirror.depsFor). Groups 5/6/7 live on their
+# own update sites: fill <osgi>/<maven>/<ver> from that project's site (they release on
+# independent trains; 5 and 6 are dormant MDT projects). Bundles with an .ui/editor part
+# are omitted — they pull the Eclipse Platform UI tree.
+# ======================================================================================
 #
-# --- Satellite example: EMF Compare (its own site, via the 4th column) --------------
-# Replace <ver>/<osgiVersion>/<mavenVersion> with a compatible EMF Compare release.
-#org.eclipse.emf.compare		<osgiVersion>	<mavenVersion>	https://download.eclipse.org/modeling/emf/compare/updates/releases/<ver>/plugins
+# --- Group 1: EMF Edit — headless model-editing layer (item providers, EditingDomain,
+#     commands/undo). Generated *.edit code needs it. Same site.
+#org.eclipse.emf.edit		2.23.0.v20250910-1205	2.23.0
+#org.eclipse.emf.ecore.edit	2.15.0.v20250910-1205	2.15.0
+#org.eclipse.emf.ecore.change.edit	2.10.0.v20250910-1205	2.10.0
+#
+# --- Group 2: model importers / converters — build Ecore from annotated Java / XML /
+#     another model (the importerID your genmodels reference). Same site.
+#org.eclipse.emf.converter	2.15.0.v20250910-1205	2.15.0
+#org.eclipse.emf.importer	2.14.0.v20250910-1205	2.14.0
+#org.eclipse.emf.importer.ecore	2.12.0.v20250910-1205	2.12.0
+#org.eclipse.emf.importer.java	2.13.0.v20250910-1205	2.13.0
+#org.eclipse.emf.mapping.ecore2xml	2.13.0.v20250910-1205	2.13.0
+#
+# --- Group 4: XSD / XML-Schema interop — round-trip Ecore <-> XML Schema. Same site.
+#     (org.eclipse.emf.mapping.xsd2ecore also exists but needs org.eclipse.emf.mapping,
+#      which is not curated here — add both if you need XSD->Ecore mapping.)
+#org.eclipse.xsd			2.22.0.v20260311-1301	2.22.0
+#org.eclipse.xsd.edit		2.15.0.v20251026-1727	2.15.0
+#
+# --- Group 5: Validation & transactional integrity — constraints + transactional
+#     editing domains. Separate MDT projects (dormant); pin from their update sites.
+#org.eclipse.emf.validation	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/validation/updates/releases/<ver>/plugins
+#org.eclipse.emf.transaction	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/transaction/updates/releases/<ver>/plugins
+#org.eclipse.emf.workspace	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/transaction/updates/releases/<ver>/plugins
+#
+# --- Group 6: EMF Query — declarative model queries. Separate MDT project (dormant).
+#org.eclipse.emf.query		<osgi>	<maven>	https://download.eclipse.org/modeling/emf/query/updates/releases/<ver>/plugins
+#org.eclipse.emf.query.ocl	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/query/updates/releases/<ver>/plugins
+#
+# --- Group 7: EMF Compare — headless model diff/merge (an alternative to
+#     EcoreUtil.equals for migration verification). Its own update site; pinned to the
+#     latest 3.3.x maintenance build (R202401051648, Jan 2024). The core engine bundle
+#     is genuinely headless — Require-Bundle is just ecore + ecore.xmi, plus Guava from
+#     Central (curated in Mirror.depsFor). Uncomment to mirror it.
+#org.eclipse.emf.compare	3.5.3.202401051648	3.5.3	https://download.eclipse.org/modeling/emf/compare/updates/releases/3.3/R202401051648/core/plugins
