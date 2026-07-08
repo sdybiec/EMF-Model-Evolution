@@ -318,16 +318,150 @@ to the living `2.0.0` schema through the same `batch-upgrade` path and
 `BatchUpgradeConfigurer` described in
 [the main tutorial's §9](EModel-Tutorial.md#9-run-an-upgrade-batch-upgrade).
 
-The next version is the same one command again: when `3.0.0` is due, `freeze-and-bump`
-freezes today's living `2.0.0` into `acme.com/Widget/2.0.0/` (as `widget200`), bumps the
-living file to `3.0.0`, and scaffolds the `2.0.0 → 3.0.0` migrator. The living file keeps
-moving; the snapshots accumulate behind it.
+The next version is the same one command again — and running it a second time is what
+makes the snapshot pattern legible, so let's do it.
 
-> **Iterating within a version (`reconcile-migrator`).** As you refine the `2.0.0` schema
-> after scaffolding, re-run [`reconcile-migrator`](EModel-Tutorial.md#10-the-loop-from-here-on)
-> against the frozen source and living target (same explicit-path style as
-> `check-coverage` above). It refreshes the managed blocks and adds any newly-needed hook
-> stubs without touching the transform you wrote in step 3(c).
+---
+
+## 6. A second step: 2.0.0 → 3.0.0
+
+Say `3.0.0` renames `label → name` and adds `owner : EString`. Bump the living model
+again — same command, now against today's living `2.0.0`:
+
+```bash
+mvn com.humanfactor.emf:emodel-maven-plugin:freeze-and-bump \
+  -Demf.modelName=Widget -Demf.newVersion=3.0.0 \
+  -Demf.basePackage=com.acme.model \
+  -Demf.livingEcore=src/main/resources/model/widget.ecore \
+  -Demf.livingGenmodel=src/main/resources/model/widget.genmodel \
+  -Demf.scenario=attribute-transform
+```
+
+```text
+freeze-and-bump Widget: froze 2.0.0, bumped living model to 3.0.0
+  froze schema 2.0.0 into: .../model/acme.com/Widget/2.0.0/widget.ecore
+  froze schema 2.0.0 into: .../model/acme.com/Widget/2.0.0/widget.genmodel
+  bumped nsURI -> 3.0.0 in .../model/widget.ecore
+  scaffolded migrator: .../upgrade/WidgetUpgradeNameMatchingCopierV2_0_0.java
+  scaffolded migrator: .../migrator/WidgetMigratorV2_0_0.java
+```
+
+Now the shape is unmistakable: **one living model, one frozen snapshot per past version.**
+
+```
+src/main/resources/model/
+├── widget.ecore            nsURI = http://acme.com/Widget/3.0.0   ← living (current)
+├── widget.genmodel
+├── acme.com/Widget/1.0.0/                                          ← frozen 1.0.0
+│   ├── widget.ecore        (root package widget100)
+│   └── widget.genmodel
+└── acme.com/Widget/2.0.0/                                          ← frozen 2.0.0
+    ├── widget.ecore        (root package widget200)
+    └── widget.genmodel
+```
+
+Every snapshot's Ecore renamed its root package to `widget<digits>`, so once you codegen
+each one (step 3(b)), its generated classes land in a **version-stamped** Java package,
+while the living model's classes stay in the version-free one:
+
+```
+src/main/java/com/acme/model/
+├── widget/                 generated: the living 3.0.0 model     (version-free package)
+│   ├── Widget.java  WidgetFactory.java  WidgetPackage.java
+│   └── impl/…  util/…
+├── widget100/              generated: the frozen 1.0.0 snapshot  (codegen'd at the first bump)
+│   ├── Widget.java  WidgetFactory.java  WidgetPackage.java
+│   └── impl/…  util/…
+├── widget200/              generated: the frozen 2.0.0 snapshot  (codegen'd at this bump)
+│   ├── Widget.java  WidgetFactory.java  WidgetPackage.java
+│   └── impl/…  util/…
+├── upgrade/
+│   ├── BaseWidgetVersionCopier.java
+│   ├── WidgetUpgradeNameMatchingCopierV1_0_0.java   1.0.0 → 2.0.0
+│   └── WidgetUpgradeNameMatchingCopierV2_0_0.java   2.0.0 → 3.0.0   ← new
+└── migrator/
+    ├── WidgetMigratorV1_0_0.java
+    └── WidgetMigratorV2_0_0.java                    ← new (registers source nsURI .../2.0.0)
+```
+
+That's the whole point of the version-stamped names: `widget100`, `widget200`, and the
+living `widget` are three *distinct* generated packages that coexist on one classpath, so
+a migrator can hold a `1.0.0` object and a `2.0.0` object — different Java types — in the
+same method.
+
+### When to use a type-safe migrator
+
+The new copier casts to those concrete classes — its source is the frozen `widget200`,
+its target the living `widget`:
+
+```java
+import com.acme.model.widget200.Widget;   // frozen 2.0.0 source
+
+public class WidgetUpgradeNameMatchingCopierV2_0_0 extends BaseWidgetVersionCopier {
+    @Override
+    protected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject, EObject targetEObject) {
+        Widget source = (Widget) sourceEObject;                                 // widget200 (2.0.0)
+        com.acme.model.widget.Widget target = (com.acme.model.widget.Widget) targetEObject;  // living (3.0.0)
+        if (sourceEAttribute.getName().equals("label")) {
+            target.setName(source.getLabel());        // renamed label -> name, compiler-checked
+        } else {
+            super.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);  // dimension, archived carry over
+        }
+    }
+    …
+}
+```
+
+`freeze-and-bump` always makes the scaffolded copier **type-safe against the living
+package**, because the step it generates is the *terminal* one — the step that produces the
+model you're actively developing against. That's exactly where type-safe pays off:
+compiler-checked getters and setters for the classes your application already uses.
+
+But look at what the second bump did to the step you scaffolded *last* time.
+`WidgetUpgradeNameMatchingCopierV1_0_0` (the `1.0.0 → 2.0.0` step) still reads:
+
+```java
+com.acme.model.widget.Widget target = (com.acme.model.widget.Widget) targetEObject;
+```
+
+Its target cast names the living `widget` package — which just moved to `3.0.0`. But the
+`1.0.0 → 2.0.0` step must produce a **2.0.0** object, and 2.0.0's generated classes now
+live in the frozen `widget200`. At runtime the framework hands this copier a
+`widget200.Widget` and the cast to `widget.Widget` (3.0.0) throws `ClassCastException`. A
+type-safe copier is **pinned to a package name**, and the living package name is a moving
+target.
+
+That's the rule of thumb:
+
+- **The terminal step → type-safe.** It produces the current living model; you want the
+  compiler checking transforms against the classes you develop against. `freeze-and-bump`
+  gives you this for free.
+- **Every earlier step → prefer reflective.** A step whose target is a *frozen*
+  intermediate version is better as a reflective (name-matching) copier — `ReflectiveEMFUtils.eGet`/`eSet`,
+  no generated imports. Its target object comes from the target EModel's descriptor, so
+  it's never pinned to a generated package that will move on the next bump, and it works
+  even if that intermediate version was never codegen'd. This is precisely why every
+  intermediate step in the EModel test corpus is reflective and only the terminal step is
+  type-safe.
+
+So, each time you bump, reconcile yesterday's terminal copier — pick one:
+
+1. **Re-point it** (keep it type-safe): change its target cast from the living package to
+   the freshly-frozen snapshot — one line, `com.acme.model.widget.Widget` →
+   `com.acme.model.widget200.Widget` (its source `widget100` was already frozen and needs
+   no change). Now it's type-safe against a package that won't move.
+2. **Demote it to reflective**: swap the typed accessors for `ReflectiveEMFUtils`, matching
+   the corpus's intermediate steps. More edits now, but it never needs touching on future
+   bumps.
+
+Re-pointing is fine for a short lineage; the corpus's convention — reflective everywhere
+except the terminal step — is the lower-maintenance path for a long one.
+
+> **Iterating within a version (`reconcile-migrator`).** While you refine the `3.0.0`
+> schema after scaffolding, re-run [`reconcile-migrator`](EModel-Tutorial.md#10-the-loop-from-here-on)
+> against the frozen source and living target (the explicit-path style from §4). It
+> refreshes the managed blocks and adds any newly-needed hook stubs without touching the
+> transform you wrote by hand.
 
 ---
 
