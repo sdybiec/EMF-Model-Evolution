@@ -1,7 +1,7 @@
-# Pinned EMF runtime + codegen bundles to mirror from the Eclipse p2 site into a
+# Pinned EMF bundles to mirror from the Eclipse p2 site(s) into a
 # Maven-Central-shaped local repository.
 #
-# Source p2 repo (see P2_RELEASE in mirror.sh):
+# Default source p2 repo (P2_RELEASE / P2_BASE in Mirror.java):
 #   https://download.eclipse.org/modeling/emf/emf/builds/release/<P2_RELEASE>/plugins/
 #
 # These are the newest EMF builds (release 2.46.0, 2026-03/04) that are NOT yet
@@ -10,11 +10,26 @@
 # stripping the OSGi ".v<qualifier>" so consumers use plain 3-part versions,
 # exactly as Central does.
 #
-# Columns (tab-separated): bundleId   osgiVersion   mavenVersion
+# Columns (tab-separated): bundleId   osgiVersion   mavenVersion   [sourceBase]
 #
+# The optional 4th column is the p2 plugins/ URL to fetch that bundle from. Omit it to
+# use the default EMF-core site above; give it a value to pin a bundle from a *satellite*
+# project on its own update site (EMF Compare, Validation, Transaction, Query, XSD, ...)
+# without hard-coding a second global site. Satellite projects release independently, so
+# pick a version compatible with the EMF-core version below.
+#
+# --- EMF core: runtime + codegen (default source) -----------------------------------
 org.eclipse.emf.common		2.45.0.v20260311-1301	2.45.0
 org.eclipse.emf.ecore		2.42.0.v20251210-1145	2.42.0
 org.eclipse.emf.ecore.xmi	2.40.0.v20251210-1145	2.40.0
 org.eclipse.emf.ecore.change	2.17.0.v20250910-1205	2.17.0
 org.eclipse.emf.codegen		2.28.0.v20251210-1145	2.28.0
 org.eclipse.emf.codegen.ecore	2.46.0.v20260311-1301	2.46.0
+#
+# --- EMF Edit: headless model-editing layer (same EMF-core site; uncomment + pin) ---
+#org.eclipse.emf.edit		<osgiVersion>	<mavenVersion>
+#org.eclipse.emf.ecore.edit	<osgiVersion>	<mavenVersion>
+#
+# --- Satellite example: EMF Compare (its own site, via the 4th column) --------------
+# Replace <ver>/<osgiVersion>/<mavenVersion> with a compatible EMF Compare release.
+#org.eclipse.emf.compare		<osgiVersion>	<mavenVersion>	https://download.eclipse.org/modeling/emf/compare/updates/releases/<ver>/plugins
