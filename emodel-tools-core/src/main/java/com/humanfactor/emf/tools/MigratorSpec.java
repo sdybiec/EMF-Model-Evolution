@@ -25,6 +25,15 @@ public final class MigratorSpec {
 	private String copierBaseClass;
 	private String migratorBaseClass;
 
+	// Type-safe (generated-model) inputs. When either side is generated, the copier is
+	// rendered with typed casts against the compiled model classes instead of reflectively.
+	private boolean generatedSource;
+	private boolean generatedTarget;
+	private String generatedBasePackage;
+	private String sourceGeneratedPackage;
+	private String targetGeneratedPackage;
+	private String generatedClassName;
+
 	// --- required inputs ---
 
 	public String getModelName() {
@@ -141,6 +150,93 @@ public final class MigratorSpec {
 	public MigratorSpec setMigratorBaseClass(String migratorBaseClass) {
 		this.migratorBaseClass = migratorBaseClass;
 		return this;
+	}
+
+	// --- type-safe (generated-model) inputs ---
+
+	/** Whether the source version's model is generated (type-safe) rather than dynamic. */
+	public boolean isGeneratedSource() {
+		return generatedSource;
+	}
+
+	public MigratorSpec setGeneratedSource(boolean generatedSource) {
+		this.generatedSource = generatedSource;
+		return this;
+	}
+
+	/** Whether the target version's model is generated (type-safe) rather than dynamic. */
+	public boolean isGeneratedTarget() {
+		return generatedTarget;
+	}
+
+	public MigratorSpec setGeneratedTarget(boolean generatedTarget) {
+		this.generatedTarget = generatedTarget;
+		return this;
+	}
+
+	/** True when the copier should be rendered type-safe (either side is generated). */
+	public boolean isTypeSafe() {
+		return generatedSource || generatedTarget;
+	}
+
+	/** Base Java package the generated model classes live under (their leaf package adds the version). */
+	public String getGeneratedBasePackage() {
+		return generatedBasePackage;
+	}
+
+	public MigratorSpec setGeneratedBasePackage(String generatedBasePackage) {
+		this.generatedBasePackage = generatedBasePackage;
+		return this;
+	}
+
+	/** Root generated class simple name; default {@code <ModelName>} (e.g. {@code Library}). */
+	public String getGeneratedClassName() {
+		return orElse(generatedClassName, modelName);
+	}
+
+	public MigratorSpec setGeneratedClassName(String generatedClassName) {
+		this.generatedClassName = generatedClassName;
+		return this;
+	}
+
+	/**
+	 * Java package of the <b>source</b> version's generated model; default
+	 * {@code <generatedBasePackage>.<modelname><digits>} (e.g. {@code ….model.library110}).
+	 */
+	public String getSourceGeneratedPackage() {
+		return orElse(sourceGeneratedPackage, generatedPackageFor(sourceVersion));
+	}
+
+	public MigratorSpec setSourceGeneratedPackage(String sourceGeneratedPackage) {
+		this.sourceGeneratedPackage = sourceGeneratedPackage;
+		return this;
+	}
+
+	/** Java package of the <b>target</b> version's generated model; same convention as the source. */
+	public String getTargetGeneratedPackage() {
+		return orElse(targetGeneratedPackage, generatedPackageFor(targetVersion));
+	}
+
+	public MigratorSpec setTargetGeneratedPackage(String targetGeneratedPackage) {
+		this.targetGeneratedPackage = targetGeneratedPackage;
+		return this;
+	}
+
+	/**
+	 * The conventional generated package for a version, or null if it cannot be derived
+	 * (no {@code generatedBasePackage}, or a malformed version). Callers that require it
+	 * validate up front; this stays null-tolerant so the getters compose.
+	 */
+	private String generatedPackageFor(String version) {
+		if (generatedBasePackage == null || generatedBasePackage.trim().isEmpty() || modelName == null
+				|| version == null) {
+			return null;
+		}
+		try {
+			return generatedBasePackage + "." + modelName.toLowerCase() + Version.parse(version).compact();
+		} catch (ScaffoldException e) {
+			return null;
+		}
 	}
 
 	private static String orElse(String value, String fallback) {

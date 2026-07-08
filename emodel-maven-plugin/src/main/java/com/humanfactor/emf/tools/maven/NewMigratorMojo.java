@@ -31,6 +31,12 @@ import com.humanfactor.emf.tools.ScaffoldException;
  *
  * <p>Any of the four required inputs may be omitted; on an interactive build the goal
  * prompts for them (under {@code -B}/{@code --batch-mode} it fails naming what to pass).
+ *
+ * <p>For a <b>type-safe</b> copier against generated models, add
+ * {@code -Demf.generatedSource=true} and/or {@code -Demf.generatedTarget=true} with
+ * {@code -Demf.generatedBasePackage=<pkg>}; the copier then casts the source/target to
+ * their compiled classes (e.g. {@code library110.Library} → {@code library200.Library})
+ * instead of using reflective {@code eGet}/{@code eSet}.
  */
 @Mojo(name = "new-migrator", requiresProject = false, threadSafe = true)
 public class NewMigratorMojo extends AbstractScaffoldMojo {
@@ -76,6 +82,24 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.migratorBaseClass")
 	private String migratorBaseClass;
 
+	// --- type-safe (generated-model) options ---
+	/** The source version's model is generated: cast the source to its typed class. */
+	@Parameter(property = "emf.generatedSource", defaultValue = "false")
+	private boolean generatedSource;
+	/** The target version's model is generated: cast the target to its typed class. */
+	@Parameter(property = "emf.generatedTarget", defaultValue = "false")
+	private boolean generatedTarget;
+	/** Base package the generated model classes live under (required for a type-safe copier). */
+	@Parameter(property = "emf.generatedBasePackage")
+	private String generatedBasePackage;
+	/** Root generated class simple name; default {@code <modelName>}. */
+	@Parameter(property = "emf.generatedClassName")
+	private String generatedClassName;
+	@Parameter(property = "emf.sourceGeneratedPackage")
+	private String sourceGeneratedPackage;
+	@Parameter(property = "emf.targetGeneratedPackage")
+	private String targetGeneratedPackage;
+
 	/** Overwrite existing files instead of skipping them. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
@@ -89,6 +113,13 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 		targetVersion = require(targetVersion, "targetVersion", "Target version (e.g. 2.4.0)");
 		basePackage = require(basePackage, "basePackage", "Base Java package (e.g. com.humanfactor.emf.emodel.manager.test)");
 
+		// A type-safe copier needs the generated model's base package; prompt for it only
+		// when the developer opted into a generated source or target.
+		if (generatedSource || generatedTarget) {
+			generatedBasePackage = require(generatedBasePackage, "generatedBasePackage",
+					"Base package of the generated model classes (e.g. com.humanfactor.emf.emodel.manager.test.model)");
+		}
+
 		MigratorSpec spec = new MigratorSpec()
 				.setModelName(modelName)
 				.setSourceVersion(sourceVersion)
@@ -100,7 +131,13 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				.setCopierClassPrefix(copierClassPrefix)
 				.setMigratorClassPrefix(migratorClassPrefix)
 				.setCopierBaseClass(copierBaseClass)
-				.setMigratorBaseClass(migratorBaseClass);
+				.setMigratorBaseClass(migratorBaseClass)
+				.setGeneratedSource(generatedSource)
+				.setGeneratedTarget(generatedTarget)
+				.setGeneratedBasePackage(generatedBasePackage)
+				.setGeneratedClassName(generatedClassName)
+				.setSourceGeneratedPackage(sourceGeneratedPackage)
+				.setTargetGeneratedPackage(targetGeneratedPackage);
 
 		Path sourceRoot = outputDirectory.toPath();
 		getLog().info("Scaffolding " + modelName + " migrator for v" + sourceVersion + " -> v" + targetVersion
