@@ -57,6 +57,37 @@ already at the target version pass through unchanged. `report.render()` summaris
 `N/total succeeded, K failed`. Combined with a `STRICT` policy, an invalid migration becomes
 an isolated per-file failure — exactly what a bulk data migration needs.
 
+#### Batch-upgrade entry point (`BatchUpgradeCli` + `BatchUpgradeConfigurer`)
+
+`BatchUpgrader` needs an `UpgradingURIConverter` that is *already wired* to the application's
+evolution — its resource set knows the model's packages and resource factories, its content
+handlers know how the version is stamped in each file. That bootstrap is the app's own, so a
+generic entry point cannot reconstruct it. The seam is a one-method-plus hook the app implements:
+
+- **`BatchUpgradeConfigurer`** (`com.humanfactor.emf.upgrade`) — `createConverter(ValidationPolicy)`
+  returns the fully-wired converter, `getTargetContentType()` the version to upgrade to, and
+  `getFileExtension()` the app's default extension. An implementation does the same bootstrap the
+  app's interactive upgrade path does, then hands back the converter.
+- **`BatchUpgradeCli`** (`com.humanfactor.emf.upgrade`) — a thin `main` that loads a configurer by
+  fully-qualified class name and drives the batch:
+
+  ```
+  java com.humanfactor.emf.upgrade.BatchUpgradeCli \
+      --configurer com.acme.AcmeBatchUpgradeConfigurer \
+      --input ./instances-old --output ./instances-new [--ext library] [--strict]
+  ```
+
+  `--strict` selects `ValidationPolicy.STRICT` (an invalid migration becomes an isolated per-file
+  failure). Exit code is `0` when every matched file upgraded, `1` if any failed (composes into a
+  script), `2` on a usage/configuration error. `main` is a shell over `run(Args, PrintStream)`,
+  which returns the `BatchUpgradeReport` + exit code so it is driven from a test without spawning a
+  process or trapping `System.exit`.
+
+The corpus proves the seam: **`LibraryBatchUpgradeConfigurer`** (test module) reproduces the
+acceptance test's standalone bootstrap and upgrades Library instances to `2.4.0`, and
+`BatchUpgradeCliTest` drives `BatchUpgradeCli` end-to-end over a directory of generated 2.3.0
+instances plus a corrupt file (5 upgraded, 1 isolated, exit `1`).
+
 New support types created to their call-site contracts: `ProgressMonitorInputStream`,
 `EMFUtil.removeDanglingReferences`, `TempURIHandler`, and **`CopierMigratorOrig`**
 (the metamodel-`Migrator` copier: `extends MigratorImpl`, drives a `VersionCopier`).
