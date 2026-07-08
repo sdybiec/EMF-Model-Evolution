@@ -59,18 +59,28 @@ public class BatchUpgradeCli {
 	}
 
 	public static void main(String[] args) {
+		System.exit(execute(args, System.out));
+	}
+
+	/**
+	 * Parses {@code argv}, runs the batch upgrade, and returns the process exit code — <b>without</b>
+	 * calling {@link System#exit}. This is the embeddable entry point: {@link #main(String[])} is a
+	 * shell that adds {@code System.exit}, and an in-process caller (e.g. a Maven mojo loading this
+	 * class from the project's runtime classpath) invokes this directly so it does not kill the host
+	 * JVM. Never throws for an expected error; the reason is printed to {@code out} and reflected in
+	 * the returned code ({@link #EXIT_OK}, {@link #EXIT_FAILURES}, or {@link #EXIT_USAGE}).
+	 */
+	public static int execute(String[] argv, PrintStream out) {
 		Args parsed;
 		try {
-			parsed = parse(args);
+			parsed = parse(argv);
 		} catch (IllegalArgumentException e) {
-			System.err.println("error: " + e.getMessage());
-			System.err.println();
-			printUsage(System.err);
-			System.exit(EXIT_USAGE);
-			return;
+			out.println("error: " + e.getMessage());
+			out.println();
+			printUsage(out);
+			return EXIT_USAGE;
 		}
-		Result result = run(parsed, System.out);
-		System.exit(result.exitCode);
+		return run(parsed, out).exitCode;
 	}
 
 	/**

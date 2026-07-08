@@ -83,10 +83,27 @@ generic entry point cannot reconstruct it. The seam is a one-method-plus hook th
   which returns the `BatchUpgradeReport` + exit code so it is driven from a test without spawning a
   process or trapping `System.exit`.
 
+The same seam is exposed as a **Maven goal** for driving a batch upgrade from a build:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:batch-upgrade \
+    -Demf.configurer=com.acme.AcmeBatchUpgradeConfigurer \
+    -Demf.input=./instances-old -Demf.output=./instances-new [-Demf.strict=true]
+```
+
+`BatchUpgradeMojo` needs no compile-time dependency on `emodel`: the configurer, the app's model
+classes, and the `emodel` runtime all live on the *project's* runtime classpath, so the goal loads
+`BatchUpgradeCli` from an isolated child classloader built over
+`MavenProject.getRuntimeClasspathElements()` and invokes its `System.exit`-free
+`execute(String[], PrintStream)` reflectively (switching the thread context classloader so the
+framework's classpath scan sees the project's model contributions). `-Demf.failOnError` (default
+`true`) turns a non-zero exit into a `MojoFailureException`.
+
 The corpus proves the seam: **`LibraryBatchUpgradeConfigurer`** (test module) reproduces the
 acceptance test's standalone bootstrap and upgrades Library instances to `2.4.0`, and
 `BatchUpgradeCliTest` drives `BatchUpgradeCli` end-to-end over a directory of generated 2.3.0
-instances plus a corrupt file (5 upgraded, 1 isolated, exit `1`).
+instances plus a corrupt file (5 upgraded, 1 isolated, exit `1`). The goal's own reflective path was
+exercised against that classpath (2 curated instances + 1 corrupt → 2/3 upgraded, exit `1`).
 
 New support types created to their call-site contracts: `ProgressMonitorInputStream`,
 `EMFUtil.removeDanglingReferences`, `TempURIHandler`, and **`CopierMigratorOrig`**

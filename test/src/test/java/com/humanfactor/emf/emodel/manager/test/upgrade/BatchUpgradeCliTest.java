@@ -93,6 +93,23 @@ public class BatchUpgradeCliTest extends TestCase {
 		assertTrue("the report is printed", captured.toString("UTF-8").contains("succeeded"));
 	}
 
+	/**
+	 * The {@code execute(String[], PrintStream)} entry point — the one a Maven mojo invokes
+	 * reflectively — parses argv, runs, and returns the exit code without {@code System.exit}.
+	 */
+	public void testExecuteEntryPointReturnsExitCode() throws Exception {
+		String[] argv = {
+				"--configurer", CONFIGURER,
+				"--input", inputDir.getAbsolutePath(),
+				"--output", outputDir.getAbsolutePath() };
+		int exitCode = BatchUpgradeCli.execute(argv, quietStream());
+		assertEquals("partial failure (the corrupt file) -> exit 1", BatchUpgradeCli.EXIT_FAILURES, exitCode);
+
+		// A parse error routes through the same entry point as a usage exit, not an exception.
+		int usage = BatchUpgradeCli.execute(new String[] { "--input", "x" }, quietStream());
+		assertEquals("missing --configurer -> usage exit", BatchUpgradeCli.EXIT_USAGE, usage);
+	}
+
 	/** A clean run (only good instances) exits zero. */
 	public void testCleanRunExitsZero() throws Exception {
 		new File(inputDir, "corrupt.library").delete();
