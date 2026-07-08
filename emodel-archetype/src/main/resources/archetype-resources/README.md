@@ -10,7 +10,7 @@ which migrates persisted model instances from any older version up to the curren
 src/main/resources/model/${host}/${modelName}/${initialVersion}/${modelFileBaseName}.ecore
                                         the first version of the model (nsURI
                                         ${nsUriBase}/${modelName}/${initialVersion})
-src/main/java/.../upgrade/${modelName}BaseVersionCopier.java
+src/main/java/.../upgrade/Base${modelName}VersionCopier.java
                                         base copier: matches features by name, reads the
                                         version from the nsURI; per-step copiers extend it
 src/main/java/.../builder/${modelName}EvolutionBuilder.java
