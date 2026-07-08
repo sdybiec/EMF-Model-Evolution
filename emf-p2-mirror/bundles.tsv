@@ -56,10 +56,14 @@ org.eclipse.emf.codegen.ecore	2.46.0.v20260311-1301	2.46.0
 #org.eclipse.xsd.edit		2.15.0.v20251026-1727	2.15.0
 #
 # --- Group 5: Validation & transactional integrity — constraints + transactional
-#     editing domains. Separate MDT projects (dormant); pin from their update sites.
-#org.eclipse.emf.validation	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/validation/updates/releases/<ver>/plugins
-#org.eclipse.emf.transaction	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/transaction/updates/releases/<ver>/plugins
-#org.eclipse.emf.workspace	<osgi>	<maven>	https://download.eclipse.org/modeling/emf/transaction/updates/releases/<ver>/plugins
+#     editing domains. Separate MDT projects, but still maintained: pinned to the latest
+#     builds (R202605251143, May 2026). These bundles reexport EMF Edit, so ALSO uncomment
+#     Group 1 (edit) to use them. validation needs edit; transaction needs validation;
+#     workspace needs transaction. Curated deps are in Mirror.depsFor. Platform deps
+#     (core.runtime/resources/expressions/commands/filesystem) resolve from Central.
+#org.eclipse.emf.validation	1.9.1.202605251143	1.9.1	https://download.eclipse.org/modeling/emf/validation/updates/releases/R202605251143/plugins
+#org.eclipse.emf.transaction	1.10.0.202605251143	1.10.0	https://download.eclipse.org/modeling/emf/transaction/updates/releases/R202605251143/plugins
+#org.eclipse.emf.workspace	1.6.0.202605251143	1.6.0	https://download.eclipse.org/modeling/emf/transaction/updates/releases/R202605251143/plugins
 #
 # --- Group 6: EMF Query — declarative model queries. Separate MDT project (dormant).
 #org.eclipse.emf.query		<osgi>	<maven>	https://download.eclipse.org/modeling/emf/query/updates/releases/<ver>/plugins

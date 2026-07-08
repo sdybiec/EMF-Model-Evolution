@@ -60,6 +60,9 @@ public class Mirror {
     static final String JDT_LAUNCHING_RANGE = "[3.5.0,4.0.0)";
     static final String DEBUG_CORE_RANGE = "[3.6.0,4.0.0)";
     static final String TEXT_RANGE = "[3.5.0,4.0.0)";
+    static final String EXPRESSIONS_RANGE = "[3.6.0,4.0.0)";
+    static final String COMMANDS_RANGE = "[3.6.0,4.0.0)";
+    static final String FILESYSTEM_RANGE = "[1.7.0,2.0.0)";
 
     static final String PLATFORM = "org.eclipse.platform";
     static final String JDT = "org.eclipse.jdt";
@@ -325,6 +328,31 @@ public class Mirror {
                 d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
                 d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.xmi", "[2.40.0,3.0.0)", false));
                 d.add(new Dep(GUAVA, "guava", GUAVA_VERSION, false));
+                break;
+
+            // --- Group 5: Validation & transactional integrity -----------------------
+            // These reexport EMF Edit (Group 1), so mirroring Group 5 requires Group 1
+            // uncommented too. Their Platform deps (core.runtime/resources/... ) resolve
+            // from Central. transaction needs validation; workspace needs transaction.
+            case "org.eclipse.emf.validation":
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.edit", "[2.23.0,3.0.0)", false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.expressions", EXPRESSIONS_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                break;
+            case "org.eclipse.emf.transaction":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.edit", "[2.23.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.change", "[2.17.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.validation", "[1.9.1,2.0.0)", false));
+                break;
+            case "org.eclipse.emf.workspace":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.commands", COMMANDS_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.transaction", "[1.10.0,2.0.0)", false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.filesystem", FILESYSTEM_RANGE, false));
                 break;
 
             default:

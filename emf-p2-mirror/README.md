@@ -160,7 +160,7 @@ the common needs beyond runtime + codegen:
 | 1 — Edit (headless) | `edit`, `ecore.edit`, `ecore.change.edit` | EMF-core site | pinned, uncomment |
 | 2 — Importers / converters | `converter`, `importer`, `importer.ecore`, `importer.java`, `mapping.ecore2xml` | EMF-core site | pinned, uncomment |
 | 4 — XSD interop | `org.eclipse.xsd`, `xsd.edit` | EMF-core site | pinned, uncomment |
-| 5 — Validation / Transaction | `validation`, `transaction`, `workspace` | own sites (dormant) | template, fill version |
+| 5 — Validation / Transaction | `validation`, `transaction`, `workspace` | own sites (satellite) | pinned, uncomment (+ Group 1) |
 | 6 — Query | `query`, `query.ocl` | own site (dormant) | template, fill version |
 | 7 — Compare (diff/merge) | `compare` | own site (satellite) | pinned, uncomment |
 
@@ -177,9 +177,17 @@ the common needs beyond runtime + codegen:
     is mirrored — the `.rcp`/`.ide`/`.ui`/`.diagram` bundles pull the Platform UI tree and
     are excluded. (Compare's own p2 layout is a composite of dated builds, each split into
     `core`/`extras`; the 4th-column URL points at the `core` child's `plugins/`.)
-  - **Groups 5 and 6 are still templates** — fill `<osgi>`/`<maven>`/`<ver>` from that
-    project's site (5 and 6 are dormant MDT projects on independent trains). A satellite
-    bundle gets an uncurated (dependency-less) POM unless you add a `depsFor` case.
+  - **Group 5 (Validation / Transaction) is pinned live** to the latest `R202605251143`
+    (May 2026) builds: `org.eclipse.emf.validation` `1.9.1`, `org.eclipse.emf.transaction`
+    `1.10.0`, `org.eclipse.emf.workspace` `1.6.0` (validation and transaction on their own
+    update sites, workspace alongside transaction). Curated deps are in `Mirror.depsFor`.
+    These bundles **reexport EMF Edit**, so **also uncomment Group 1** (`edit`) — validation
+    needs edit, transaction needs validation, workspace needs transaction. Their Platform
+    deps (`core.runtime`/`resources`/`expressions`/`commands`/`filesystem`) resolve from
+    Central. Only the headless core bundles are pinned; the `.ui` variants are excluded.
+  - **Group 6 (Query) is still a template** — fill `<osgi>`/`<maven>`/`<ver>` from that
+    project's site (a dormant MDT project on an independent train). A satellite bundle gets
+    an uncurated (dependency-less) POM unless you add a `depsFor` case.
 
 UI/editor bundles (the `.ui`/editor variants) are intentionally excluded — they pull the
 Eclipse Platform UI tree, which defeats the lightweight-Maven purpose.
