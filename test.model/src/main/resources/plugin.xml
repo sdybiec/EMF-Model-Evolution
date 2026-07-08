@@ -146,6 +146,22 @@
       </parser>
    </extension>
    <extension
+         id="library-2.4.0"
+         name="Library v2.4.0"
+         point="org.eclipse.emf.ecore.dynamic_package">
+      <resource
+            location="model/www.humanfactor.com/Library/2.4.0/library.ecore"
+            uri="http://www.humanfactor.com/Library/2.4.0">
+      </resource>
+   </extension>
+   <extension
+         point="org.eclipse.emf.ecore.content_parser">
+      <parser
+            class="com.humanfactor.emf.emodel.manager.test.model.library240.util.LibraryResourceFactoryImpl"
+            contentTypeIdentifier="http://www.humanfactor.com/Library/2.4.0">
+      </parser>
+   </extension>
+   <extension
          id="person-1.1.0"
          name="Person v1.1.0"
          point="org.eclipse.emf.ecore.dynamic_package">
@@ -204,6 +220,12 @@
             uri="http://www.humanfactor.com/Library/2.2.0"
             class="com.humanfactor.emf.emodel.manager.test.model.library220.LibraryPackage"
             genModel="model/www.humanfactor.com/Library/2.2.0/library.genmodel"/>
+   </extension>
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <package
+            uri="http://www.humanfactor.com/Library/2.4.0"
+            class="com.humanfactor.emf.emodel.manager.test.model.library240.LibraryPackage"
+            genModel="model/www.humanfactor.com/Library/2.4.0/library.genmodel"/>
    </extension>
    <extension point="org.eclipse.emf.ecore.generated_package">
       <package

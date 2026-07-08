@@ -24,7 +24,7 @@ public class LibraryEvolutionLineageDocTest extends TestCase {
 
 	/** The Library versions documented in docs/Library-Evolution-Test-Cases.md (&sect;1). */
 	private static final Set<String> DOCUMENTED = new TreeSet<String>(Arrays.asList(
-			"0.5.0", "0.6.0", "1.0.0", "1.1.0", "2.0.0", "2.1.0", "2.1.5", "2.2.0", "2.3.0"));
+			"0.5.0", "0.6.0", "1.0.0", "1.1.0", "2.0.0", "2.1.0", "2.1.5", "2.2.0", "2.3.0", "2.4.0"));
 
 	public void testDocumentedLineageMatchesEvolutionModel() throws Exception {
 		Path evolution = locateEvolutionFile();
