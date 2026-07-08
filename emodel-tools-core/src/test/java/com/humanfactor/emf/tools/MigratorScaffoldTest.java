@@ -147,6 +147,94 @@ class MigratorScaffoldTest {
 	 * the two goals' conventions together without running codegen.
 	 */
 	@Test
+	void containmentRestructureStubsTypedCopyContainment(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0")
+				.setGeneratedSource(true).setGeneratedTarget(true)
+				.setGeneratedBasePackage("com.humanfactor.emf.emodel.manager.test.model")
+				.setScenario(MigrationScenario.CONTAINMENT_RESTRUCTURE);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java"));
+		assertTrue(src.contains("import org.eclipse.emf.ecore.EReference;"), "imports EReference");
+		assertTrue(src.contains(
+				"protected void copyContainment(EReference reference, EObject object, EObject copyEObject)"),
+				"stubs copyContainment with the EcoreUtil.Copier signature");
+		assertTrue(src.contains("object.eClass().getName().equals(\"Library\")"), "guards on the owning class");
+		assertTrue(src.contains("Library source = (Library) object;"), "typed source cast on the object param");
+		assertTrue(src.contains(
+				"com.humanfactor.emf.emodel.manager.test.model.library200.Library target = "
+						+ "(com.humanfactor.emf.emodel.manager.test.model.library200.Library) copyEObject;"),
+				"typed target cast (FQN) on the copyEObject param");
+		assertTrue(src.contains("super.copyContainment(reference, object, copyEObject);"), "delegates the rest");
+		// finalize is abstract in VersionCopier, so it must still be implemented — as a no-op here.
+		assertTrue(src.contains("public void finalize(EObject sourceEObject, EObject copiedEObject)"),
+				"still implements the abstract finalize");
+		assertTrue(src.contains("Required override"), "finalize is the required no-op, not the substantive hook");
+	}
+
+	@Test
+	void attributeTransformStubsReflectiveCopyAttribute(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("0.5.0", "0.6.0").setScenario(MigrationScenario.ATTRIBUTE_TRANSFORM);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV0_5_0.java"));
+		assertTrue(src.contains("import org.eclipse.emf.ecore.EAttribute;"), "imports EAttribute");
+		assertTrue(src.contains("protected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject,"
+				+ " EObject targetEObject)"), "stubs copyAttribute with the framework signature");
+		assertTrue(src.contains("super.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);"),
+				"delegates unchanged attributes");
+		assertFalse(src.contains("source = (Library)"), "no typed cast when neither side is generated");
+	}
+
+	@Test
+	void typeRelocationStubsGetTargetEPackage(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("2.1.5", "2.2.0").setScenario(MigrationScenario.TYPE_RELOCATION);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV2_1_5.java"));
+		assertTrue(src.contains("import org.eclipse.emf.ecore.EClass;"), "imports EClass");
+		assertTrue(src.contains("import org.eclipse.emf.ecore.EPackage;"), "imports EPackage");
+		assertTrue(src.contains("protected EPackage getTargetEPackage(EClass sourceEClass)"),
+				"stubs getTargetEPackage with the framework signature");
+		assertTrue(src.contains("return super.getTargetEPackage(sourceEClass);"), "delegates the rest");
+	}
+
+	@Test
+	void postCopyFixupStubsFinalizeWithTypedTarget(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.0.0", "1.1.0").setGeneratedTarget(true)
+				.setGeneratedBasePackage("com.humanfactor.emf.emodel.manager.test.model")
+				.setScenario(MigrationScenario.POST_COPY_FIXUP);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_0_0.java"));
+		assertTrue(src.contains("public void finalize(EObject sourceEObject, EObject copiedEObject)"),
+				"stubs finalize");
+		assertTrue(src.contains(
+				"com.humanfactor.emf.emodel.manager.test.model.library110.Library target ="),
+				"typed target cast for the generated target");
+		assertFalse(src.contains("Library source ="), "no typed source cast when source is dynamic");
+		assertFalse(src.contains("copyContainment"), "post-copy-fixup stubs only finalize");
+	}
+
+	@Test
+	void scenarioParseIsTolerantAndValidated() throws Exception {
+		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse(null));
+		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse("  "));
+		assertEquals(MigrationScenario.CONTAINMENT_RESTRUCTURE, MigrationScenario.parse("containment-restructure"));
+		assertEquals(MigrationScenario.TYPE_RELOCATION, MigrationScenario.parse("Type_Relocation"));
+		assertThrows(ScaffoldException.class, () -> MigrationScenario.parse("no-such-scenario"));
+	}
+
+	@Test
+	void unspecifiedScenarioIsTheDefault(@TempDir Path root) throws Exception {
+		assertEquals(MigrationScenario.UNSPECIFIED, librarySpec("2.3.0", "2.4.0").getScenario());
+	}
+
+	@Test
 	void generatedPackageMatchesVersionScaffoldConvention() throws Exception {
 		String generatedBasePackage = "com.acme.model";
 		String ecorePackageName = new VersionSpec().setModelName("Library").setVersion("2.4.0").getPackageName();

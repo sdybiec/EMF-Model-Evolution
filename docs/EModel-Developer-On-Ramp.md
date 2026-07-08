@@ -121,6 +121,34 @@ Produces:
 `overwrite` (default false). Convention overrides: `copierPackage`, `migratorPackage`,
 `copierClassPrefix`, `migratorClassPrefix`, `copierBaseClass`, `migratorBaseClass`.
 
+### Pre-stub the hook your change needs (`-Demf.scenario`)
+
+By default the copier stubs `finalize` and lists the hooks you might override. If you know
+the *kind* of schema change, name it and the scaffold pre-stubs the one hook that scenario
+uses — with the corpus exemplar referenced in the class comment. For a type-safe step
+(below) the stub also casts the hook's `EObject` parameters to the generated classes.
+
+| `-Demf.scenario=` | Pre-stubs | Change it fits | Corpus exemplar |
+|---|---|---|---|
+| `attribute-transform` | `copyAttribute` | split / parse / retype an attribute | V0_5_0, V1_0_0 |
+| `containment-restructure` | `copyContainment` | split / merge / route a containment | V1_1_0 |
+| `type-relocation` | `getTargetEPackage` | move a type to a new/relocated package | V2_1_5 |
+| `post-copy-fixup` | `finalize` | populate a new ref, assign ids, de-dup | V2_0_0, V2_1_0 |
+| *(omitted)* / `unspecified` | `finalize` + a TODO menu | anything / not yet decided | — |
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=1.1.0 -Demf.targetVersion=2.0.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.generatedSource=true -Demf.generatedTarget=true \
+    -Demf.generatedBasePackage=com.humanfactor.emf.emodel.manager.test.model \
+    -Demf.scenario=containment-restructure -Demf.outputDirectory=test/src/test/java
+```
+
+That step generates a `copyContainment` override already casting `object`/`copyEObject` to
+`library110.Library`/`library200.Library` — the exact idiom the hand-written corpus
+`…CopierV1_1_0` uses — so you fill in the routing, not the boilerplate.
+
 ### Type-safe copiers against generated models
 
 When a version's model is generated (compiled Java classes, not a dynamic `.ecore`), a

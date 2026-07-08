@@ -75,9 +75,173 @@ public final class MigratorScaffold {
 	// --- templates ---
 
 	private static String renderCopier(MigratorSpec spec, Version source, Version target, String copierClass) {
+		if (spec.getScenario() != MigrationScenario.UNSPECIFIED) {
+			return renderScenarioCopier(spec, source, target, copierClass);
+		}
 		return spec.isTypeSafe()
 				? renderTypeSafeCopier(spec, source, target, copierClass)
 				: renderReflectiveCopier(spec, source, target, copierClass);
+	}
+
+	/**
+	 * Renders a copier that pre-stubs the one hook the {@link MigrationScenario} needs
+	 * (copyAttribute / copyContainment / getTargetEPackage / finalize), rather than the
+	 * generic {@code UNSPECIFIED} skeleton. For a type-safe step the object parameters are
+	 * cast to the concrete generated classes so the developer edits typed accessors.
+	 */
+	private static String renderScenarioCopier(MigratorSpec spec, Version source, Version target, String copierClass) {
+		MigrationScenario scenario = spec.getScenario();
+		String base = spec.getCopierBaseClass();
+		String rootClass = spec.getGeneratedClassName();
+		String targetFqn = spec.getTargetGeneratedPackage() + "." + rootClass;
+
+		// EMF imports this hook needs, in addition to EObject.
+		List<String> ecoreTypes = new ArrayList<String>();
+		switch (scenario) {
+			case ATTRIBUTE_TRANSFORM:
+				ecoreTypes.add("EAttribute");
+				break;
+			case CONTAINMENT_RESTRUCTURE:
+				ecoreTypes.add("EReference");
+				break;
+			case TYPE_RELOCATION:
+				ecoreTypes.add("EClass");
+				ecoreTypes.add("EPackage");
+				break;
+			default: // POST_COPY_FIXUP — finalize only needs EObject
+				break;
+		}
+
+		StringBuilder sb = new StringBuilder();
+		sb.append("package ").append(spec.getCopierPackage()).append(";\n\n");
+		sb.append("import org.eclipse.emf.ecore.EObject;\n");
+		for (String t : ecoreTypes) {
+			sb.append("import org.eclipse.emf.ecore.").append(t).append(";\n");
+		}
+		sb.append("\n");
+		sb.append("import com.humanfactor.emf.emodel.EModel;\n");
+		if (spec.isGeneratedSource()) {
+			sb.append("import ").append(spec.getSourceGeneratedPackage()).append('.').append(rootClass).append(";\n");
+		}
+		String baseImport = importFor(base, spec.getCopierPackage());
+		if (baseImport != null) {
+			sb.append("import ").append(baseImport).append(";\n");
+		}
+		sb.append("\n");
+
+		sb.append("/**\n");
+		sb.append(" * Upgrades ").append(spec.getModelName()).append(" instances from v").append(source)
+				.append(" to v").append(target).append(".\n");
+		sb.append(" *\n");
+		sb.append(" * <p>Scenario: ").append(scenario.name().toLowerCase().replace('_', '-'))
+				.append(" — pre-stubs ").append(scenario.hook()).append("; see the corpus ")
+				.append(scenario.corpusExemplar()).append(" copier.\n");
+		if (spec.isTypeSafe()) {
+			sb.append(" * Type-safe: the ").append(bothOrSide(spec.isGeneratedSource(), spec.isGeneratedTarget()))
+					.append(" model is generated, so the object parameters are cast to the concrete\n");
+			sb.append(" * classes for typed accessors instead of reflective eGet/eSet.\n");
+		}
+		sb.append(" */\n");
+		sb.append("public class ").append(copierClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
+		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
+		sb.append("\tpublic ").append(copierClass).append("(EModel targetEModel) {\n");
+		sb.append("\t\tsuper(targetEModel);\n");
+		sb.append("\t}\n\n");
+		sb.append(renderHook(spec, source, target, scenario, rootClass, targetFqn));
+		sb.append("}\n");
+		return sb.toString();
+	}
+
+	/**
+	 * The pre-stubbed hook(s) for the scenario. {@code VersionCopier.finalize} is abstract,
+	 * so every concrete copier must implement it: {@code POST_COPY_FIXUP} makes it the
+	 * substantive stub, the others add it as a required no-op alongside their real hook.
+	 */
+	private static String renderHook(MigratorSpec spec, Version source, Version target, MigrationScenario scenario,
+			String rootClass, String targetFqn) {
+		String delta = "v" + source + " -> v" + target;
+		StringBuilder sb = new StringBuilder();
+		switch (scenario) {
+			case ATTRIBUTE_TRANSFORM:
+				sb.append("\t@Override\n");
+				sb.append("\tprotected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject,"
+						+ " EObject targetEObject) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "sourceEObject", "targetEObject"));
+				sb.append("\t\t// TODO transform the changed attribute for the ").append(delta).append(" delta.\n");
+				sb.append("\t\t// if (sourceEAttribute.getName().equals(\"...\")) { /* eSet the new value */ }\n");
+				sb.append("\t\t// else copy it unchanged:\n");
+				sb.append("\t\tsuper.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);\n");
+				sb.append("\t}\n\n");
+				sb.append(requiredNoOpFinalize());
+				break;
+			case CONTAINMENT_RESTRUCTURE:
+				sb.append("\t@Override\n");
+				sb.append("\tprotected void copyContainment(EReference reference, EObject object,"
+						+ " EObject copyEObject) {\n");
+				sb.append("\t\t// TODO restructure the changed containment for the ").append(delta).append(" delta.\n");
+				sb.append("\t\tif (object.eClass().getName().equals(\"").append(rootClass)
+						.append("\") && reference.getName().equals(\"...\")) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "object", "copyEObject", "\t\t\t"));
+				sb.append("\t\t\t// route the source children into the new containment(s), e.g.\n");
+				sb.append("\t\t\t//   target.getNewList().add((TargetChild) copy(child));\n");
+				sb.append("\t\t} else {\n");
+				sb.append("\t\t\tsuper.copyContainment(reference, object, copyEObject);\n");
+				sb.append("\t\t}\n");
+				sb.append("\t}\n\n");
+				sb.append(requiredNoOpFinalize());
+				break;
+			case TYPE_RELOCATION:
+				sb.append("\t@Override\n");
+				sb.append("\tprotected EPackage getTargetEPackage(EClass sourceEClass) {\n");
+				sb.append("\t\t// TODO redirect classes from the moved/nested source package to their new\n");
+				sb.append("\t\t// target package for the ").append(delta).append(" delta (see corpus V2_1_5).\n");
+				sb.append("\t\t// if (sourceEClass.getEPackage().getNsURI().equals(SOURCE_NS_URI)) {\n");
+				sb.append("\t\t//     return findDescriptor(TARGET_NS_URI).getEPackage();\n");
+				sb.append("\t\t// }\n");
+				sb.append("\t\treturn super.getTargetEPackage(sourceEClass);\n");
+				sb.append("\t}\n\n");
+				sb.append(requiredNoOpFinalize());
+				break;
+			default: // POST_COPY_FIXUP
+				sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "sourceEObject", "copiedEObject"));
+				sb.append("\t\t// TODO post-copy fixups for the ").append(delta)
+						.append(" delta (populate a new reference, assign ids, de-dup).\n");
+				sb.append("\t}\n");
+				break;
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * {@code finalize} is abstract in {@code VersionCopier}, so a scenario whose real hook
+	 * is something else still has to implement it. A no-op is correct — the step's work is
+	 * done in its own hook.
+	 */
+	private static String requiredNoOpFinalize() {
+		return "\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n"
+				+ "\t\t// Required override; this step's work is done in the hook above.\n"
+				+ "\t}\n";
+	}
+
+	/** Typed cast declarations ({@code source}/{@code target}) for whichever side is generated. */
+	private static String typedCasts(MigratorSpec spec, String rootClass, String targetFqn, String sourceParam,
+			String targetParam) {
+		return typedCasts(spec, rootClass, targetFqn, sourceParam, targetParam, "\t\t");
+	}
+
+	private static String typedCasts(MigratorSpec spec, String rootClass, String targetFqn, String sourceParam,
+			String targetParam, String indent) {
+		StringBuilder sb = new StringBuilder();
+		if (spec.isGeneratedSource()) {
+			sb.append(indent).append(rootClass).append(" source = (").append(rootClass).append(") ")
+					.append(sourceParam).append(";\n");
+		}
+		if (spec.isGeneratedTarget()) {
+			sb.append(indent).append(targetFqn).append(" target = (").append(targetFqn).append(") ")
+					.append(targetParam).append(";\n");
+		}
+		return sb.toString();
 	}
 
 	private static String renderReflectiveCopier(MigratorSpec spec, Version source, Version target,
