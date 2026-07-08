@@ -157,12 +157,22 @@ Entry point: `ModelVersionUpgradeTest` (JUnit 3, `suite()` runs three methods).
    each step instantiates a `LibraryMigratorVX_Y_Z`, links it with `setNextEModel`,
    and registers it in `IMigrator.Registry.INSTANCE` **keyed by the source nsURI**;
    each migrator's `createCopier` returns the matching `…CopierVX_Y_Z`.
-2. A fresh `ResourceSet` is populated: each `VersionedEPackageDescriptor` goes into
-   the package registry (the descriptor *is* the `EPackage.Descriptor`, so packages
-   load lazily), and each `ResourceDescriptor`'s factory is registered by content
-   type.
+2. A fresh `ResourceSet` is bootstrapped with `EModelRegistrySetup.initialize(resourceSet)`,
+   which (standalone) runs one `StandaloneProjectMap` classpath scan of the `plugin.xml`
+   contributions — the same ones Eclipse reads — to register the compiled **generated**
+   `EPackage`s, the genmodel-location map, resource factories, and the migrator/evolution
+   registries. (This replaced hand-touching each generated package's `eINSTANCE`.) Each
+   `VersionedEPackageDescriptor` is then put into the package registry (the descriptor
+   *is* the `EPackage.Descriptor`, so packages load lazily), and each `ResourceDescriptor`'s
+   factory is registered by content type.
 3. An `UpgradingURIConverter` wrapping an `EModelEvolutionModelUpgrader(evolution)` is
    installed, with a `NAMESPACE` `VersionExtractorContentHandler`.
+
+> **Generated-vs-dynamic resolution.** `plugin.xml` registers *both* a `generated_package`
+> and a `dynamic_package` for every nsURI; the scan resolves each to the **generated**
+> compiled package (the type-safe copiers depend on this — a dynamic package would fail
+> their casts). `GeneratedVersusDynamicResolutionTest` asserts this directly and fast,
+> independently of the full upgrade harness.
 
 **Version detection.** Instances are XMI whose root nsURI carries the version; the
 content handler's regex `http://www.humanfactor.com/Library/\d+\.\d+\.\d+$` extracts

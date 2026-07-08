@@ -67,6 +67,7 @@ import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigratorOrig;
 import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
 import com.humanfactor.emf.emodel.util.EModelResourceFactoryImpl;
+import com.humanfactor.emf.util.projectmap.standalone.EModelRegistrySetup;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.upgrade.UpgradingURIConverter;
@@ -645,15 +646,17 @@ public class ModelVersionUpgradeTest extends TestCase {
 
 		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
 
-		// Standalone bootstrap: force the generated per-version EPackages to self-register
-		// in EPackage.Registry.INSTANCE (by touching their eINSTANCE) BEFORE the evolution is
-		// built, so the GeneratedEPackageDescriptors resolve to the compiled Java packages.
-		// In Eclipse this is done by plugin.xml; there is no equivalent standalone.
-		registerGeneratedPackages();
+		resourceSet = new ResourceSetImpl();
+
+		// Standalone bootstrap: a single classpath scan of the plugin.xml contributions
+		// (the same ones Eclipse reads) populates this ResourceSet's package/resource-factory
+		// registries, the genmodel-location map, and the global migrator/evolution registries
+		// — including registering the compiled generated EPackages so the
+		// GeneratedEPackageDescriptors resolve to them. Replaces hand-touching each
+		// generated package's eINSTANCE.
+		EModelRegistrySetup.initialize(resourceSet);
 
 		eModelEvolution = TestModelUtil.createLibraryEModelEvolution();
-
-		resourceSet = new ResourceSetImpl();
 
 		// Populate the registries the ResourceSet so it can read and write all
 		// the model formats.
@@ -696,23 +699,6 @@ public class ModelVersionUpgradeTest extends TestCase {
 		saveEModelEvolution(eModelEvolution);
 
 		super.setUp();
-	}
-
-	/**
-	 * Touches the generated per-version {@code EPackage} singletons so they register
-	 * themselves (by nsURI) in {@code EPackage.Registry.INSTANCE}. The generated
-	 * descriptors then resolve to these compiled packages in standalone mode.
-	 */
-	private void registerGeneratedPackages() {
-		com.humanfactor.emf.emodel.manager.test.model.library110.LibraryPackage.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.manager.test.model.library200.LibraryPackage.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.manager.test.model.library210.LibraryPackage.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.manager.test.model.library210.person100.PersonPackage.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.manager.test.model.library215.LibraryPackage.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.manager.test.model.library215.person105.Person105Package.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.manager.test.model.library220.LibraryPackage.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.manager.test.model.person110.PersonPackage.eINSTANCE.eClass();
-		com.humanfactor.emf.emodel.test.model.library.LibraryPackage.eINSTANCE.eClass();
 	}
 
 	public EModel createEModel(VersionIdentifier rootVersionId, EPackageDescriptorType descriptorType,
