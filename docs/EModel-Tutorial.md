@@ -130,10 +130,14 @@ dynamic otherwise), so you don't maintain that distinction by hand.
 
 > **Level-up — generate code for a version.** When you want a version to be a
 > *generated* package (type-safe `Task` interfaces instead of reflective `EObject`
-> access), run codegen on its Ecore. The `freeze-and-bump` goal can snapshot the living
-> Ecore *and* run codegen in one step; see the On-Ramp's §5. Nothing else in this
-> tutorial changes — the migrator and builder work the same against dynamic or
-> generated versions.
+> access), run codegen on its Ecore. Nothing else in this tutorial changes — the migrator
+> and builder work the same against dynamic or generated versions.
+>
+> **Level-up — the live-model shape.** This tutorial uses the *snapshot-ahead* shape:
+> every version is its own frozen versioned folder. Shipping apps often prefer the
+> *live-model* shape instead — a single unversioned Ecore your code compiles against,
+> advanced one version at a time by the `freeze-and-bump` goal. That's a whole worked
+> example of its own: see the [Live-Model Tutorial](EModel-Live-Model-Tutorial.md).
 
 ---
 
@@ -501,6 +505,9 @@ That's what makes iterating on a version safe: keep editing the Ecore, keep re-r
 
 ## Where to go next
 
+- **[Live-Model Tutorial](EModel-Live-Model-Tutorial.md)** — the same lifecycle in the
+  *other* shape: one unversioned living model advanced by `freeze-and-bump`, the way most
+  shipping apps evolve. A full worked example, companion to this one.
 - **[Developer On-Ramp](EModel-Developer-On-Ramp.md)** — the goal-by-goal reference,
   including the migration-scenario catalog, the rename-detector matchers, type-safe
   copiers against generated models, `lineage-doc`, and `freeze-and-bump`.
