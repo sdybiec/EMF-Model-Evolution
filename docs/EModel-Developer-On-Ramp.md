@@ -10,6 +10,7 @@ Maven goals today and an Eclipse wizard later.
 | Start a brand-new EModel project | archetype `emodel-archetype` | a compilable starter project (first Ecore version, base copier, evolution builder, README) |
 | Add a version to an existing model | goal `emodel:add-version` | the versioned `.ecore` (+ `.genmodel` for generated versions) in the corpus layout |
 | Build a migrator for a version step | goal `emodel:new-migrator` | the copier + migrator Java pair for that step |
+| Evolve a **live** model to a new version | goal `emodel:bump-and-freeze` | freezes the current schema as a snapshot, bumps the living model's nsURI, and scaffolds the migrator — in one command |
 
 The goals live in `emodel-maven-plugin` (goal prefix `emodel`, `<goalPrefix>emodel</goalPrefix>`).
 Both run standalone (`requiresProject=false`) so they work in or out of a project checkout.
@@ -202,6 +203,59 @@ resolve to their compiled packages at runtime, which the standalone bootstrap an
 
 ---
 
+## 4. Evolve a live model in one step (`bump-and-freeze`)
+
+There are two shapes for adding a version, and they place the "current" model differently:
+
+- **Snapshot-ahead** — leave the living model where it is and add the new version as
+  another frozen versioned package. This is what the Library **test corpus** does (its
+  `test.model.library` stays at 2.3.0 while 2.4.0 is a new frozen `library240`). Convenient
+  for a fixed corpus; unusual for a shipping app, where "current" should be the newest.
+- **Bump-and-freeze** — the live-application shape: the newest schema is the *unversioned
+  living model* your code compiles against, and each older version is preserved as a
+  frozen, version-suffixed snapshot a migrator can still read.
+
+Done by hand, bump-and-freeze has three order-sensitive steps, and two are easy to get
+wrong: you must **freeze the old schema before you edit it** (freeze afterward and the
+snapshot silently captures the *new* shape), and you must **bump the living nsURI** (forget
+it and two schemas claim one nsURI — version identity is the nsURI, so this collides at
+runtime). The goal does all three atomically-in-intent:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:bump-and-freeze \
+    -Demf.modelName=Widget -Demf.newVersion=2.0.0 \
+    -Demf.basePackage=com.acme.model \
+    -Demf.livingEcore=src/main/resources/model/widget.ecore \
+    -Demf.livingGenmodel=src/main/resources/model/widget.genmodel \
+    -Demf.scenario=attribute-transform
+```
+
+**What the framework does**, given only the living `.ecore` (it reads the outgoing version,
+nsURI base, and living package name from it):
+
+1. **Freeze** — reads the living Ecore into memory *first*, then writes a snapshot under the
+   corpus layout `<host>/<Model>/<oldVersion>/`, renaming **only** the root package to the
+   version-suffixed `<model><digits>` (e.g. `widget100`) so it coexists with the living
+   package on one classpath. The snapshot's nsURI stays the *outgoing* version; the living
+   `.genmodel` is copied beside it. Because the snapshot is taken from the pre-bump content,
+   it can never capture a half-edited new schema.
+2. **Bump** — rewrites the living Ecore's root nsURI in place to the new version (a targeted
+   edit, so the diff is just the nsURI). The living package name is left unversioned.
+3. **Scaffold the migrator** — a type-safe copier/migrator pair from the frozen snapshot
+   (`<basePackage>.<model><digits>`, source) to the living package (`<basePackage>.<name>`,
+   target), carrying the old→new nsURIs, honouring `-Demf.scenario` exactly like
+   `new-migrator`.
+
+**What's left to you** (the creative work the tool can't do): edit the living `.ecore` to
+the real new-version schema and regenerate it; run [codegen](./EMF-Codegen-Maven-Plugin.md)
+on the frozen snapshot's genmodel to produce its Java; and implement the copier's migration
+hooks. The `LibraryLineageInvariantsTest` guard (nsURI uniqueness, monotonic steps, single
+terminal) then backs the result against exactly the slips this goal was built to prevent.
+
+**Key parameters** (all `-Demf.*`): `modelName`, `newVersion`, `basePackage`, `livingEcore`
+(required); `livingGenmodel`, `modelDirectory` (default `src/main/resources/model`),
+`outputDirectory` (default `src/main/java`), `scenario`, `overwrite` (default false).
+
 ## How it fits together
 
 The full "add a version to the corpus" recipe is documented step-by-step in
@@ -214,7 +268,9 @@ leave to you, and the reference `ScanningLibraryEvolutionBuilder` shows exactly 
 ## Design note
 
 `emodel-tools-core` is plain Java with no Maven or Eclipse dependency: `Version`,
-`MigratorSpec`/`MigratorScaffold`, `VersionSpec`/`VersionScaffold`. The Maven mojos
-(`NewMigratorMojo`, `AddVersionMojo`) are thin adapters over it, mirroring the
-`GenerationEngine`/`GenerateMojo` split in the codegen plugin — so the same scaffolding
-engine can back an Eclipse "New EModel Version" wizard with no logic duplicated.
+`MigrationScenario`, `MigratorSpec`/`MigratorScaffold`, `VersionSpec`/`VersionScaffold`,
+and `BumpAndFreezeSpec`/`BumpAndFreezeEngine` (which composes the scaffolds and does the
+Ecore freeze/bump with JDK DOM). The Maven mojos (`NewMigratorMojo`, `AddVersionMojo`,
+`BumpAndFreezeMojo`) are thin adapters over it, mirroring the `GenerationEngine`/
+`GenerateMojo` split in the codegen plugin — so the same engines can back an Eclipse
+"New EModel Version" wizard with no logic duplicated.

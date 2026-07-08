@@ -1,0 +1,117 @@
+package com.humanfactor.emf.tools;
+
+import java.nio.file.Path;
+
+/**
+ * Inputs for a composite <b>bump-and-freeze</b> version add (see
+ * {@link BumpAndFreezeEngine}). This is the "live application" version workflow: the
+ * newest schema is the unversioned <i>living</i> model your code compiles against, and
+ * each older version is preserved as a frozen, version-suffixed snapshot a migrator can
+ * still read.
+ *
+ * <p>Only {@link #modelName}, {@link #newVersion}, {@link #basePackage} and
+ * {@link #livingEcore} are required; the outgoing version, nsURI base and living package
+ * name are read from the living Ecore, and everything else has a convention default.
+ */
+public final class BumpAndFreezeSpec {
+
+	private String modelName;
+	private String newVersion;
+	private String basePackage;
+	private Path livingEcore;
+
+	// Optional.
+	private Path livingGenmodel;
+	private Path modelDirectory;   // corpus root the frozen snapshot is written under
+	private Path outputDirectory;  // Java source root the migrator pair is written under
+	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
+	private boolean overwrite;
+
+	public String getModelName() {
+		return modelName;
+	}
+
+	public BumpAndFreezeSpec setModelName(String modelName) {
+		this.modelName = modelName;
+		return this;
+	}
+
+	/** The new version the living model is bumped to (must exceed the outgoing version). */
+	public String getNewVersion() {
+		return newVersion;
+	}
+
+	public BumpAndFreezeSpec setNewVersion(String newVersion) {
+		this.newVersion = newVersion;
+		return this;
+	}
+
+	/** The Java base package shared by the living package and the frozen snapshots. */
+	public String getBasePackage() {
+		return basePackage;
+	}
+
+	public BumpAndFreezeSpec setBasePackage(String basePackage) {
+		this.basePackage = basePackage;
+		return this;
+	}
+
+	/** The living model's {@code .ecore}: it is snapshotted, then its nsURI is bumped in place. */
+	public Path getLivingEcore() {
+		return livingEcore;
+	}
+
+	public BumpAndFreezeSpec setLivingEcore(Path livingEcore) {
+		this.livingEcore = livingEcore;
+		return this;
+	}
+
+	/** The living model's {@code .genmodel}; copied alongside the frozen Ecore when present. */
+	public Path getLivingGenmodel() {
+		return livingGenmodel;
+	}
+
+	public BumpAndFreezeSpec setLivingGenmodel(Path livingGenmodel) {
+		this.livingGenmodel = livingGenmodel;
+		return this;
+	}
+
+	/** Corpus model root the frozen {@code <host>/<Model>/<oldVersion>/} snapshot goes under. */
+	public Path getModelDirectory() {
+		return modelDirectory;
+	}
+
+	public BumpAndFreezeSpec setModelDirectory(Path modelDirectory) {
+		this.modelDirectory = modelDirectory;
+		return this;
+	}
+
+	/** Java source root the copier/migrator pair is written under. */
+	public Path getOutputDirectory() {
+		return outputDirectory;
+	}
+
+	public BumpAndFreezeSpec setOutputDirectory(Path outputDirectory) {
+		this.outputDirectory = outputDirectory;
+		return this;
+	}
+
+	/** Scenario passed through to the scaffolded migrator's copier; never null. */
+	public MigrationScenario getScenario() {
+		return scenario == null ? MigrationScenario.UNSPECIFIED : scenario;
+	}
+
+	public BumpAndFreezeSpec setScenario(MigrationScenario scenario) {
+		this.scenario = scenario;
+		return this;
+	}
+
+	public boolean isOverwrite() {
+		return overwrite;
+	}
+
+	public BumpAndFreezeSpec setOverwrite(boolean overwrite) {
+		this.overwrite = overwrite;
+		return this;
+	}
+}
