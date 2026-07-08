@@ -135,8 +135,8 @@ dynamic otherwise), so you don't maintain that distinction by hand.
 >
 > **Level-up — the live-model shape.** This tutorial uses the *snapshot-ahead* shape:
 > every version is its own frozen versioned folder. Shipping apps often prefer the
-> *live-model* shape instead — a single unversioned Ecore your code compiles against,
-> advanced one version at a time by the `freeze-and-bump` goal. That's a whole worked
+> *live-model* shape instead — a single living Ecore your code compiles against (kept at
+> a fixed, version-free path), advanced one version at a time by the `freeze-and-bump` goal. That's a whole worked
 > example of its own: see the [Live-Model Tutorial](EModel-Live-Model-Tutorial.md).
 
 ---
@@ -506,8 +506,9 @@ That's what makes iterating on a version safe: keep editing the Ecore, keep re-r
 ## Where to go next
 
 - **[Live-Model Tutorial](EModel-Live-Model-Tutorial.md)** — the same lifecycle in the
-  *other* shape: one unversioned living model advanced by `freeze-and-bump`, the way most
-  shipping apps evolve. A full worked example, companion to this one.
+  *other* shape: one living model (fixed path, version in its `nsURI`) advanced by
+  `freeze-and-bump`, the way most shipping apps evolve. A full worked example, companion
+  to this one.
 - **[Developer On-Ramp](EModel-Developer-On-Ramp.md)** — the goal-by-goal reference,
   including the migration-scenario catalog, the rename-detector matchers, type-safe
   copiers against generated models, `lineage-doc`, and `freeze-and-bump`.

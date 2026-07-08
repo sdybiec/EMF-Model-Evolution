@@ -421,9 +421,10 @@ There are two shapes for adding a version, and they place the "current" model di
   another frozen versioned package. This is what the Library **test corpus** does (its
   `test.model.library` stays at 2.3.0 while 2.4.0 is a new frozen `library240`). Convenient
   for a fixed corpus; unusual for a shipping app, where "current" should be the newest.
-- **Freeze-and-bump** — the live-application shape: the newest schema is the *unversioned
-  living model* your code compiles against, and each older version is preserved as a
-  frozen, version-suffixed snapshot a migrator can still read.
+- **Freeze-and-bump** — the live-application shape: the newest schema is the *living
+  model* your code compiles against — always the current version, kept at a version-free
+  path (its version lives in its `nsURI`, not its path or package name) — and each older
+  version is preserved as a frozen, version-suffixed snapshot a migrator can still read.
 
 Done by hand, freeze-and-bump has three order-sensitive steps, and two are easy to get
 wrong: you must **freeze the old schema before you edit it** (freeze afterward and the
@@ -450,7 +451,7 @@ nsURI base, and living package name from it):
    `.genmodel` is copied beside it. Because the snapshot is taken from the pre-bump content,
    it can never capture a half-edited new schema.
 2. **Bump** — rewrites the living Ecore's root nsURI in place to the new version (a targeted
-   edit, so the diff is just the nsURI). The living package name is left unversioned.
+   edit, so the diff is just the nsURI). The living package name is left version-free (unsuffixed).
 3. **Scaffold the migrator** — a type-safe copier/migrator pair from the frozen snapshot
    (`<basePackage>.<model><digits>`, source) to the living package (`<basePackage>.<name>`,
    target), carrying the old→new nsURIs, honouring `-Demf.scenario` exactly like

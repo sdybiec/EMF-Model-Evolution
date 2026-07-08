@@ -4,9 +4,16 @@ This is a companion to the [main tutorial](EModel-Tutorial.md). That one walks t
 **snapshot-ahead** shape: every version is its own frozen versioned folder, and
 `add-version` grows the tree by adding another one. This one walks the other shape — the
 **live-model** shape most shipping applications actually use — where the newest schema is
-a single *unversioned living model* your code compiles against, and every older version
-is preserved as a frozen snapshot behind it. The one command that moves a live model
-forward is `freeze-and-bump`.
+a single *living model* — always the current version — your code compiles against, and
+every older version is preserved as a frozen snapshot behind it. The one command that
+moves a live model forward is `freeze-and-bump`.
+
+A word on the name. The living model is *not* unversioned — its `nsURI` carries a version
+like any EMF package, and `freeze-and-bump` advances exactly that. What makes it "living"
+is that its **path and package name are version-free**: it stays at one fixed location
+(`model/widget.ecore`, package `widget`) as versions roll, with only its `nsURI` moving.
+The frozen snapshots are the opposite — **version-stamped** in both path
+(`acme.com/Widget/1.0.0/`) and package name (`widget100`).
 
 Read the main tutorial first; this document assumes it (and EMF generally), and it reuses
 the same goals — `diff-versions`, `check-coverage`, `reconcile-migrator` — without
@@ -36,8 +43,9 @@ Both shapes place "the current model" differently:
   (`test.model.library` stays at 2.3.0 while 2.4.0 is a new frozen `library240`).
   Convenient for a fixed corpus.
 - **Live-model / freeze-and-bump** (this tutorial) — the newest schema is the
-  *unversioned living* `.ecore` (and generated Java) your application compiles against;
-  each older version is a frozen, version-suffixed snapshot a migrator can still read.
+  *living* `.ecore` (and generated Java) your application compiles against — always the
+  current version, kept at a fixed, version-free path; each older version is a frozen,
+  version-stamped snapshot a migrator can still read.
   This is the natural shape for a shipping app, where "current" should always be the
   newest and your code shouldn't have to name a version to use the model.
 
@@ -48,8 +56,8 @@ from, you're in the live-model shape. Read on.
 
 ## 0. The starting point
 
-A live-model project has one **unversioned** living model — the `.ecore` and its
-`.genmodel` — under a flat model directory, plus the generated Java the app compiles
+A live-model project has one **living** model — the `.ecore` and its `.genmodel` — at a
+fixed, version-free path under a flat model directory, plus the generated Java the app compiles
 against and the standard EModel scaffolding (a base copier and an evolution builder, as
 the [archetype](EModel-Tutorial.md#1-create-the-project-archetypegenerate) produces):
 
@@ -149,7 +157,7 @@ The three numbered steps:
    beside it, with its relative references (`foreignModel`, `ecorePackage`) intact — so it
    still points at the frozen `widget.ecore` next to it.
 2. **Bump** — the living Ecore's root `nsURI` is rewritten in place to `2.0.0`. It's a
-   targeted edit: the file stays where it is, keeps its unversioned `widget` package name,
+   targeted edit: the file stays where it is, keeps its version-free `widget` package name,
    and the only change is the `nsURI` line.
 3. **Scaffold** — a copier/migrator pair for the `1.0.0 → 2.0.0` step, exactly like
    `new-migrator` (and honouring `-Demf.scenario` the same way).
@@ -269,8 +277,8 @@ protected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject,
 ## 4. Verify the step (`check-coverage`)
 
 Point `check-coverage` at the frozen source, the living target, and your copier. The live
-layout isn't the corpus convention (the target is the *unversioned* living file), so pass
-the paths explicitly rather than by `modelName`/`version`:
+layout isn't the corpus convention (the target is the living file at its fixed,
+version-free path), so pass the paths explicitly rather than by `modelName`/`version`:
 
 ```bash
 mvn com.humanfactor.emf:emodel-maven-plugin:check-coverage \
