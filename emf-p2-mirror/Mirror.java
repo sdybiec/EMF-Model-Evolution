@@ -253,6 +253,65 @@ public class Mirror {
                 d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.xmi", "[2.40.0,3.0.0)", false));
                 d.add(new Dep(PLATFORM, "org.eclipse.text", TEXT_RANGE, false));
                 break;
+
+            // --- Group 1: EMF Edit (headless model-editing layer) --------------------
+            case "org.eclipse.emf.edit":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.common", "[2.45.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.change", "[2.17.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.ecore.edit":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.edit", "[2.23.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.ecore.change.edit":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.change", "[2.17.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.edit", "[2.15.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.edit", "[2.23.0,3.0.0)", false));
+                break;
+
+            // --- Group 2: model importers / converters -------------------------------
+            case "org.eclipse.emf.converter":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.codegen.ecore", "[2.46.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.importer":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.converter", "[2.15.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.importer.ecore":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.importer", "[2.14.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.importer.java":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, false));
+                d.add(new Dep(PLATFORM, "org.eclipse.core.resources", RESOURCES_RANGE, false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.importer", "[2.14.0,3.0.0)", false));
+                d.add(new Dep(JDT, "org.eclipse.jdt.core", JDT_CORE_RANGE, false));
+                break;
+            case "org.eclipse.emf.mapping.ecore2xml":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.xmi", "[2.40.0,3.0.0)", false));
+                break;
+
+            // --- Group 4: XSD / XML-Schema interop -----------------------------------
+            case "org.eclipse.xsd":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                break;
+            case "org.eclipse.xsd.edit":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.xsd", "[2.22.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.edit", "[2.23.0,3.0.0)", false));
+                break;
+
             default:
                 break;
         }

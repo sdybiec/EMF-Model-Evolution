@@ -151,21 +151,30 @@ To bump the EMF version: pick a release from
 
 ## Adding more bundles
 
-`bundles.tsv` is tab-separated: `bundleId  osgiVersion  mavenVersion  [sourceBase]`.
+`bundles.tsv` is tab-separated: `bundleId  osgiVersion  mavenVersion  [sourceBase]`. It
+ships the 6 core bundles active, plus **commented, ready-to-uncomment groups** covering
+the common needs beyond runtime + codegen:
 
-- **More EMF-core bundles** (the Edit layer, importers, …) live on the default site — add
-  a 3-column row and re-run.
-- **Satellite projects** (EMF Compare, Validation, Transaction, Query, XSD, …) live on
-  their own update sites. Give the row a **4th column** — the p2 `plugins/` URL to fetch
-  it from — and it's mirrored without hard-coding a second global site:
+| Group | Bundles | Source | State in `bundles.tsv` |
+|---|---|---|---|
+| 1 — Edit (headless) | `edit`, `ecore.edit`, `ecore.change.edit` | EMF-core site | pinned, uncomment |
+| 2 — Importers / converters | `converter`, `importer`, `importer.ecore`, `importer.java`, `mapping.ecore2xml` | EMF-core site | pinned, uncomment |
+| 4 — XSD interop | `org.eclipse.xsd`, `xsd.edit` | EMF-core site | pinned, uncomment |
+| 5 — Validation / Transaction | `validation`, `transaction`, `workspace` | own sites (dormant) | template, fill version |
+| 6 — Query | `query`, `query.ocl` | own site (dormant) | template, fill version |
+| 7 — Compare (diff/merge) | `compare` | own site | template, fill version |
 
-  ```
-  org.eclipse.emf.compare  <osgi>  <maven>  https://download.eclipse.org/modeling/emf/compare/updates/releases/<ver>/plugins
-  ```
+- **Same-site groups (1, 2, 4)** are pinned to the EMF `2.46.0` release and their curated
+  POM deps are in `Mirror.depsFor` — just uncomment the rows and re-run `java Mirror.java`.
+- **Satellite groups (5, 6, 7)** live on their own update sites. Their rows carry a **4th
+  column** — the p2 `plugins/` URL to fetch from — so they mirror without a second global
+  site. Fill `<osgi>`/`<maven>`/`<ver>` from that project's site (they release on
+  independent trains; 5 and 6 are dormant MDT projects). Satellite bundles get an
+  uncurated (dependency-less) POM unless you add a `depsFor` case. When a bundle uses an
+  override source, `Mirror.java` prints it (`… from <sourceBase>`).
 
-  Satellite projects release on their own trains, so pin a version compatible with the
-  EMF-core version above. `bundles.tsv` ships commented Edit and Compare examples. When a
-  bundle uses an override source, `Mirror.java` prints it (`… from <sourceBase>`).
+UI/editor bundles (the `.ui`/editor variants) are intentionally excluded — they pull the
+Eclipse Platform UI tree, which defeats the lightweight-Maven purpose.
 
 ## Notes & limits
 
