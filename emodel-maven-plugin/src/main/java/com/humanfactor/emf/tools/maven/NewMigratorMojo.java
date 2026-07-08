@@ -103,9 +103,10 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 
 	/**
 	 * The migration scenario, which pre-stubs the copier hook that change actually needs:
-	 * {@code attribute-transform} (copyAttribute), {@code containment-restructure}
-	 * (copyContainment), {@code type-relocation} (getTargetEPackage), {@code post-copy-fixup}
-	 * (finalize). Omit for the generic {@code unspecified} skeleton.
+	 * {@code attribute-transform} / {@code enum-literal-remap} / {@code multiplicity-change}
+	 * (copyAttribute), {@code containment-restructure} (copyContainment), {@code type-relocation}
+	 * (getTargetEPackage), {@code post-copy-fixup} / {@code superclass-extraction} /
+	 * {@code feature-move} (finalize). Omit for the generic {@code unspecified} skeleton.
 	 */
 	@Parameter(property = "emf.scenario")
 	private String scenario;

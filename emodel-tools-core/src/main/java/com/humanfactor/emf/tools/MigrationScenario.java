@@ -3,8 +3,8 @@ package com.humanfactor.emf.tools;
 /**
  * The kind of schema change a migration step performs, used to pre-stub the copier hook
  * that scenario actually needs instead of a generic skeleton. Each value maps to one
- * {@code NameMatchingVersionCopier} override and points at the Library-corpus exemplar
- * that demonstrates it (see docs/Library-Evolution-Test-Cases.md §1).
+ * {@code NameMatchingVersionCopier} override and, where one exists, points at the Library-corpus
+ * exemplar that demonstrates it (see docs/Library-Evolution-Test-Cases.md §1).
  *
  * <p>For a type-safe step (a generated source and/or target), the stub casts the copier's
  * {@code EObject} parameters to the concrete generated classes so the developer fills in
@@ -44,7 +44,38 @@ public enum MigrationScenario {
 	 * de-duplicate objects after a field refactor. Stubs {@code finalize}. Corpus:
 	 * V2_0_0 (build {@code patrons}), V2_1_0 (assign {@code memberId}).
 	 */
-	POST_COPY_FIXUP("finalize", "V2_0_0 / V2_1_0");
+	POST_COPY_FIXUP("finalize", "V2_0_0 / V2_1_0"),
+
+	/**
+	 * Remap an enumeration's literals — a literal was renamed, removed, or split, so its old
+	 * serialized value no longer resolves in the target enum. The base copier translates a literal
+	 * via {@code convertToString}/{@code createFromString}, which fails on a renamed literal, so
+	 * this stubs {@code copyAttribute} to translate the value. No corpus exemplar.
+	 */
+	ENUM_LITERAL_REMAP("copyAttribute", null),
+
+	/**
+	 * Change a feature's multiplicity — single-valued to many-valued or back. Stubs
+	 * {@code copyAttribute} to wrap the scalar into the target's list (single → many) or pick a
+	 * representative value (many → single). No corpus exemplar.
+	 */
+	MULTIPLICITY_CHANGE("copyAttribute", null),
+
+	/**
+	 * Extract a superclass — pull common features up into a new (usually abstract) supertype the
+	 * existing classes now extend. Name-matching copies the pulled-up features transparently (they
+	 * resolve as inherited members), so this stubs {@code finalize} for any post-extraction fixup
+	 * (e.g. set a discriminator the new supertype introduced). No corpus exemplar.
+	 */
+	SUPERCLASS_EXTRACTION("finalize", null),
+
+	/**
+	 * Move a feature along the hierarchy — pull it up to a superclass or push it down to
+	 * subclasses. When the name is preserved, name-matching resolves the relocated feature
+	 * automatically (declare a rename if it was also renamed); this stubs {@code finalize} for the
+	 * case where the value must be redistributed across the new owners. No corpus exemplar.
+	 */
+	FEATURE_MOVE("finalize", null);
 
 	private final String hook;
 	private final String corpusExemplar;

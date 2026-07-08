@@ -139,10 +139,21 @@ uses — with the corpus exemplar referenced in the class comment. For a type-sa
 | `-Demf.scenario=` | Pre-stubs | Change it fits | Corpus exemplar |
 |---|---|---|---|
 | `attribute-transform` | `copyAttribute` | split / parse / retype an attribute | V0_5_0, V1_0_0 |
+| `enum-literal-remap` | `copyAttribute` | translate a renamed / removed enum literal | — |
+| `multiplicity-change` | `copyAttribute` | an attribute went single ↔ many | — |
 | `containment-restructure` | `copyContainment` | split / merge / route a containment | V1_1_0 |
 | `type-relocation` | `getTargetEPackage` | move a type to a new/relocated package | V2_1_5 |
 | `post-copy-fixup` | `finalize` | populate a new ref, assign ids, de-dup | V2_0_0, V2_1_0 |
+| `superclass-extraction` | `finalize` | pull common features up into a new supertype | — |
+| `feature-move` | `finalize` | pull a feature up / push it down the hierarchy | — |
 | *(omitted)* / `unspecified` | `finalize` + a TODO menu | anything / not yet decided | — |
+
+The last four have no corpus exemplar yet. `superclass-extraction` and `feature-move` stub
+`finalize` because name-matching already copies inherited/relocated features transparently when
+their names are preserved (declare a rename if a moved feature was *also* renamed) — the hook is
+only for a residual fixup. `diff-versions` suggests the fitting scenario automatically: an attribute
+multiplicity change → `multiplicity-change`, a removed enum literal → `enum-literal-remap`, a
+supertype change → `superclass-extraction`, a detected feature move → `feature-move`.
 
 ```
 mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \

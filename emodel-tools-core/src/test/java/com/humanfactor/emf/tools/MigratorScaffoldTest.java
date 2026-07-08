@@ -263,11 +263,89 @@ class MigratorScaffoldTest {
 	}
 
 	@Test
+	void enumLiteralRemapStubsReflectiveCopyAttribute(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("0.5.0", "0.6.0").setScenario(MigrationScenario.ENUM_LITERAL_REMAP);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV0_5_0.java"));
+		assertTrue(src.contains("import org.eclipse.emf.ecore.EAttribute;"), "imports EAttribute");
+		assertTrue(src.contains("protected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject,"
+				+ " EObject targetEObject)"), "stubs copyAttribute");
+		assertTrue(src.contains("remap the renamed/removed enum literal"), "guidance names the enum remap");
+		assertTrue(src.contains("Required override"), "finalize is the required no-op, not the substantive hook");
+	}
+
+	@Test
+	void multiplicityChangeStubsReflectiveCopyAttribute(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("0.5.0", "0.6.0").setScenario(MigrationScenario.MULTIPLICITY_CHANGE);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV0_5_0.java"));
+		assertTrue(src.contains("protected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject,"
+				+ " EObject targetEObject)"), "stubs copyAttribute");
+		assertTrue(src.contains("single -> many"), "guidance names the multiplicity adjustment");
+		assertTrue(src.contains("Required override"), "finalize is the required no-op");
+	}
+
+	@Test
+	void superclassExtractionStubsFinalize(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0").setScenario(MigrationScenario.SUPERCLASS_EXTRACTION);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java"));
+		assertTrue(src.contains("public void finalize(EObject sourceEObject, EObject copiedEObject)"),
+				"stubs finalize as the substantive hook");
+		assertTrue(src.contains("Superclass extraction: name-matching already copied the pulled-up features"),
+				"guidance explains the inherited-feature transparency");
+		assertFalse(src.contains("Required override"), "finalize is the real hook here, not a required no-op");
+		assertFalse(src.contains("copyAttribute"), "superclass-extraction stubs only finalize");
+	}
+
+	@Test
+	void featureMoveStubsFinalizeAndPointsAtRenames(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0").setScenario(MigrationScenario.FEATURE_MOVE);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java"));
+		assertTrue(src.contains("public void finalize(EObject sourceEObject, EObject copiedEObject)"),
+				"stubs finalize as the substantive hook");
+		assertTrue(src.contains("pull-up / push-down"), "guidance names the move directions");
+		assertTrue(src.contains("declare a rename if it was also"), "points at the rename-map mechanism");
+		assertFalse(src.contains("Required override"), "finalize is the real hook here");
+	}
+
+	@Test
+	void newScenarioStubsCastTypedParamsWhenGenerated(@TempDir Path root) throws Exception {
+		// A type-safe enum-remap step casts the copyAttribute params to the generated classes.
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0")
+				.setGeneratedSource(true).setGeneratedTarget(true)
+				.setGeneratedBasePackage("com.humanfactor.emf.emodel.manager.test.model")
+				.setScenario(MigrationScenario.ENUM_LITERAL_REMAP);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java"));
+		assertTrue(src.contains("Library source = (Library) sourceEObject;"), "typed source cast in the hook");
+		assertTrue(src.contains(
+				"com.humanfactor.emf.emodel.manager.test.model.library200.Library target = "
+						+ "(com.humanfactor.emf.emodel.manager.test.model.library200.Library) targetEObject;"),
+				"typed target cast (FQN) in the hook");
+	}
+
+	@Test
 	void scenarioParseIsTolerantAndValidated() throws Exception {
 		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse(null));
 		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse("  "));
 		assertEquals(MigrationScenario.CONTAINMENT_RESTRUCTURE, MigrationScenario.parse("containment-restructure"));
 		assertEquals(MigrationScenario.TYPE_RELOCATION, MigrationScenario.parse("Type_Relocation"));
+		assertEquals(MigrationScenario.ENUM_LITERAL_REMAP, MigrationScenario.parse("enum-literal-remap"));
+		assertEquals(MigrationScenario.MULTIPLICITY_CHANGE, MigrationScenario.parse("multiplicity-change"));
+		assertEquals(MigrationScenario.SUPERCLASS_EXTRACTION, MigrationScenario.parse("Superclass_Extraction"));
+		assertEquals(MigrationScenario.FEATURE_MOVE, MigrationScenario.parse("feature-move"));
 		assertThrows(ScaffoldException.class, () -> MigrationScenario.parse("no-such-scenario"));
 	}
 

@@ -112,7 +112,7 @@ class SchemaDiffEngineTest {
 		assertEquals(1, count(delta, ChangeKind.ENUM_LITERAL_ADDED));   // SciFi
 		assertEquals(1, count(delta, ChangeKind.ENUM_LITERAL_REMOVED)); // Pulp
 		// A removed literal that instances use needs remapping.
-		assertTrue(scenarios(delta).contains(MigrationScenario.ATTRIBUTE_TRANSFORM));
+		assertTrue(scenarios(delta).contains(MigrationScenario.ENUM_LITERAL_REMAP));
 	}
 
 	@Test
@@ -127,6 +127,9 @@ class SchemaDiffEngineTest {
 						+ "</eClassifiers>");
 		Change change = single(delta, ChangeKind.FEATURE_MULTIPLICITY_CHANGED);
 		assertEquals("[0..1] -> [0..*]", change.getDetail());
+		// An attribute single<->many change suggests the multiplicity-change scenario.
+		assertEquals(MigrationScenario.MULTIPLICITY_CHANGE, change.getScenario());
+		assertTrue(scenarios(delta).contains(MigrationScenario.MULTIPLICITY_CHANGE));
 	}
 
 	@Test
@@ -196,6 +199,9 @@ class SchemaDiffEngineTest {
 		assertEquals("Person", move.getClassifier());
 		assertEquals("email", move.getMember());
 		assertEquals("moved from Writer", move.getDetail());
+		// A detected move suggests the feature-move scenario.
+		assertEquals(MigrationScenario.FEATURE_MOVE, move.getScenario());
+		assertTrue(scenarios(delta).contains(MigrationScenario.FEATURE_MOVE));
 	}
 
 	@Test
@@ -212,6 +218,18 @@ class SchemaDiffEngineTest {
 		assertEquals("renamed from Author", rename.getDetail());
 		assertEquals(0, count(delta, ChangeKind.CLASS_ADDED));
 		assertEquals(0, count(delta, ChangeKind.CLASS_REMOVED));
+	}
+
+	@Test
+	void supertypeChangeSuggestsSuperclassExtraction(@TempDir Path root) throws Exception {
+		SchemaDelta delta = diff(root,
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\"/>",
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Publication\"/>"
+						+ "<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\" eSuperTypes=\"#//Publication\"/>");
+		Change change = single(delta, ChangeKind.SUPERTYPE_CHANGED);
+		assertEquals("Book", change.getClassifier());
+		assertEquals(MigrationScenario.SUPERCLASS_EXTRACTION, change.getScenario());
+		assertTrue(scenarios(delta).contains(MigrationScenario.SUPERCLASS_EXTRACTION));
 	}
 
 	@Test

@@ -133,6 +133,8 @@ public final class MigratorScaffold {
 		List<String> ecoreTypes = new ArrayList<String>();
 		switch (scenario) {
 			case ATTRIBUTE_TRANSFORM:
+			case ENUM_LITERAL_REMAP:
+			case MULTIPLICITY_CHANGE:
 				ecoreTypes.add("EAttribute");
 				break;
 			case CONTAINMENT_RESTRUCTURE:
@@ -142,7 +144,7 @@ public final class MigratorScaffold {
 				ecoreTypes.add("EClass");
 				ecoreTypes.add("EPackage");
 				break;
-			default: // POST_COPY_FIXUP — finalize only needs EObject
+			default: // POST_COPY_FIXUP / SUPERCLASS_EXTRACTION / FEATURE_MOVE — finalize only needs EObject
 				break;
 		}
 
@@ -168,8 +170,11 @@ public final class MigratorScaffold {
 				.append(" to v").append(target).append(".\n");
 		sb.append(" *\n");
 		sb.append(" * <p>Scenario: ").append(scenario.name().toLowerCase().replace('_', '-'))
-				.append(" — pre-stubs ").append(scenario.hook()).append("; see the corpus ")
-				.append(scenario.corpusExemplar()).append(" copier.\n");
+				.append(" — pre-stubs ").append(scenario.hook());
+		if (scenario.corpusExemplar() != null) {
+			sb.append("; see the corpus ").append(scenario.corpusExemplar()).append(" copier");
+		}
+		sb.append(".\n");
 		if (spec.isTypeSafe()) {
 			sb.append(" * Type-safe: the ").append(bothOrSide(spec.isGeneratedSource(), spec.isGeneratedTarget()))
 					.append(" model is generated, so the object parameters are cast to the concrete\n");
@@ -233,6 +238,57 @@ public final class MigratorScaffold {
 				sb.append("\t\treturn super.getTargetEPackage(sourceEClass);\n");
 				sb.append("\t}\n\n");
 				sb.append(requiredNoOpFinalize());
+				break;
+			case ENUM_LITERAL_REMAP:
+				sb.append("\t@Override\n");
+				sb.append("\tprotected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject,"
+						+ " EObject targetEObject) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "sourceEObject", "targetEObject"));
+				sb.append("\t\t// TODO remap the renamed/removed enum literal(s) for the ").append(delta)
+						.append(" delta.\n");
+				sb.append("\t\t// The base copier translates a literal via convertToString/createFromString, which\n");
+				sb.append("\t\t// fails when a literal was renamed — intercept and translate the value here, e.g.:\n");
+				sb.append("\t\t// if (sourceEAttribute.getName().equals(\"...\") && sourceEObject.eIsSet(sourceEAttribute)) {\n");
+				sb.append("\t\t//     // map the old literal to the new one, then eSet(getTarget(sourceEAttribute), ...);\n");
+				sb.append("\t\t//     return;\n");
+				sb.append("\t\t// }\n");
+				sb.append("\t\tsuper.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);\n");
+				sb.append("\t}\n\n");
+				sb.append(requiredNoOpFinalize());
+				break;
+			case MULTIPLICITY_CHANGE:
+				sb.append("\t@Override\n");
+				sb.append("\tprotected void copyAttribute(EAttribute sourceEAttribute, EObject sourceEObject,"
+						+ " EObject targetEObject) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "sourceEObject", "targetEObject"));
+				sb.append("\t\t// TODO adjust the changed multiplicity for the ").append(delta).append(" delta.\n");
+				sb.append("\t\t// single -> many: wrap the scalar into the target's list; many -> single: pick one, e.g.:\n");
+				sb.append("\t\t// if (sourceEAttribute.getName().equals(\"...\") && sourceEObject.eIsSet(sourceEAttribute)) {\n");
+				sb.append("\t\t//     Object value = sourceEObject.eGet(sourceEAttribute);\n");
+				sb.append("\t\t//     // ((java.util.List<Object>) targetEObject.eGet(getTarget(sourceEAttribute))).add(value);\n");
+				sb.append("\t\t//     return;\n");
+				sb.append("\t\t// }\n");
+				sb.append("\t\tsuper.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);\n");
+				sb.append("\t}\n\n");
+				sb.append(requiredNoOpFinalize());
+				break;
+			case SUPERCLASS_EXTRACTION:
+				sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "sourceEObject", "copiedEObject"));
+				sb.append("\t\t// Superclass extraction: name-matching already copied the pulled-up features (they\n");
+				sb.append("\t\t// resolve as inherited members on the target class). Use this hook only for a\n");
+				sb.append("\t\t// post-extraction fixup the copy can't do — e.g. set a discriminator the new supertype\n");
+				sb.append("\t\t// introduced — for the ").append(delta).append(" delta.\n");
+				sb.append("\t}\n");
+				break;
+			case FEATURE_MOVE:
+				sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "sourceEObject", "copiedEObject"));
+				sb.append("\t\t// Feature move (pull-up / push-down): when the name is preserved, name-matching\n");
+				sb.append("\t\t// resolves the relocated feature automatically (declare a rename if it was also\n");
+				sb.append("\t\t// renamed). Use this hook only to redistribute a value across the new owners for\n");
+				sb.append("\t\t// the ").append(delta).append(" delta.\n");
+				sb.append("\t}\n");
 				break;
 			default: // POST_COPY_FIXUP
 				sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
