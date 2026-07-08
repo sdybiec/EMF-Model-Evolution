@@ -320,6 +320,24 @@ public class Mirror {
                 d.add(new Dep(GROUP_ID, "org.eclipse.emf.edit", "[2.23.0,3.0.0)", false));
                 break;
 
+            // --- Group 4 (cont.): Ecore<->XSD mapping. mapping is the shared mapping
+            // infrastructure; xsd2ecore builds on it plus xsd/xsd.edit (Group 4) and
+            // edit/ecore.edit (Group 1) — so uncommenting these also needs Group 1.
+            case "org.eclipse.emf.mapping":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.edit", "[2.23.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.edit", "[2.15.0,3.0.0)", false));
+                break;
+            case "org.eclipse.emf.mapping.xsd2ecore":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.xmi", "[2.40.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore.edit", "[2.15.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.mapping", "[2.14.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.xsd", "[2.22.0,3.0.0)", false));
+                d.add(new Dep(GROUP_ID, "org.eclipse.xsd.edit", "[2.15.0,3.0.0)", false));
+                break;
+
             // --- Group 7: EMF Compare — headless model diff/merge engine -------------
             // Require-Bundle: ecore (reexport) + ecore.xmi; Import-Package: Guava (Central).
             // Genuinely headless — no core.runtime, no UI — so it drops onto the mirrored
@@ -353,6 +371,16 @@ public class Mirror {
                 d.add(new Dep(PLATFORM, "org.eclipse.core.commands", COMMANDS_RANGE, false));
                 d.add(new Dep(GROUP_ID, "org.eclipse.emf.transaction", "[1.10.0,2.0.0)", false));
                 d.add(new Dep(PLATFORM, "org.eclipse.core.filesystem", FILESYSTEM_RANGE, false));
+                break;
+
+            // --- Group 6: EMF Query — declarative model queries ----------------------
+            // The core engine only needs ecore; core.runtime is optional (headless-capable,
+            // as with ecore). The .ocl companion is intentionally NOT mirrored — it
+            // reexports org.eclipse.ocl (the separate MDT OCL runtime), which is outside
+            // this mirror's EMF scope.
+            case "org.eclipse.emf.query":
+                d.add(new Dep(PLATFORM, "org.eclipse.core.runtime", RUNTIME_RANGE, true));
+                d.add(new Dep(GROUP_ID, "org.eclipse.emf.ecore", "[2.42.0,3.0.0)", false));
                 break;
 
             default:

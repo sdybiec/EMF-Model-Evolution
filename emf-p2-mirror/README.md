@@ -159,9 +159,9 @@ the common needs beyond runtime + codegen:
 |---|---|---|---|
 | 1 — Edit (headless) | `edit`, `ecore.edit`, `ecore.change.edit` | EMF-core site | pinned, uncomment |
 | 2 — Importers / converters | `converter`, `importer`, `importer.ecore`, `importer.java`, `mapping.ecore2xml` | EMF-core site | pinned, uncomment |
-| 4 — XSD interop | `org.eclipse.xsd`, `xsd.edit` | EMF-core site | pinned, uncomment |
+| 4 — XSD interop | `org.eclipse.xsd`, `xsd.edit`, `mapping`, `mapping.xsd2ecore` | EMF-core site | pinned, uncomment (mapping needs Group 1) |
 | 5 — Validation / Transaction | `validation`, `transaction`, `workspace` | own sites (satellite) | pinned, uncomment (+ Group 1) |
-| 6 — Query | `query`, `query.ocl` | own site (dormant) | template, fill version |
+| 6 — Query | `query` (not `query.ocl`) | own site (satellite) | pinned, uncomment |
 | 7 — Compare (diff/merge) | `compare` | own site (satellite) | pinned, uncomment |
 
 - **Same-site groups (1, 2, 4)** are pinned to the EMF `2.46.0` release and their curated
@@ -185,9 +185,12 @@ the common needs beyond runtime + codegen:
     needs edit, transaction needs validation, workspace needs transaction. Their Platform
     deps (`core.runtime`/`resources`/`expressions`/`commands`/`filesystem`) resolve from
     Central. Only the headless core bundles are pinned; the `.ui` variants are excluded.
-  - **Group 6 (Query) is still a template** — fill `<osgi>`/`<maven>`/`<ver>` from that
-    project's site (a dormant MDT project on an independent train). A satellite bundle gets
-    an uncurated (dependency-less) POM unless you add a `depsFor` case.
+  - **Group 6 (Query) is pinned live** to `org.eclipse.emf.query` `1.7.0` — the core
+    declarative-query engine from the last release (`R202208101410`, Aug 2022; the project
+    is semi-dormant but still consumable). It only needs `ecore` (curated in
+    `Mirror.depsFor`), so it's uncomment-and-run. The `.ocl` companion is **omitted** — it
+    reexports `org.eclipse.ocl`, the separate MDT OCL runtime that lives outside this
+    mirror's EMF scope.
 
 UI/editor bundles (the `.ui`/editor variants) are intentionally excluded — they pull the
 Eclipse Platform UI tree, which defeats the lightweight-Maven purpose.
