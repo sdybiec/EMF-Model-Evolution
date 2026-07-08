@@ -12,7 +12,7 @@ upgrade subsystem the harness is written against.
 | Module | Role |
 |--------|------|
 | `test.model.library` | current (2.3.0) generated Library + Person model |
-| `test.model` | versioned corpus: `libraryNNN`/`personNNN` generated packages + per-version `ecore`/`genmodel`/`gutenberg.library` |
+| `test.model` | versioned corpus: `libraryNNN`/`personNNN` generated packages + per-version `ecore`/`genmodel`/`gutenberg.library` (terminal version `2.4.0` = `library240`) |
 | `test` | the acceptance harness (migrators, copiers, evolution builders, JUnit tests) — **compiles and the acceptance tests pass** (see below) |
 
 ## Authoritative upgrade subsystem (replaced the Phase-5 reconstructions)
@@ -80,9 +80,13 @@ scanned descriptor yields a live `EPackage` standalone without an enclosing reso
 set having to load it first. This greened `testDynamicCopier`.
 
 **The gate:** `testAllSingleStepModelUpgrades` upgrades a `gutenberg.library`
-across **every** step of the `0.5.0 → 2.3.0` lineage through the full
+across **every** step of the `0.5.0 → 2.4.0` lineage through the full
 `UpgradingURIConverter` + `EModelEvolutionModelUpgrader` pipeline (content-handler
 version detection, per-step `Migrator`/`VersionCopier`, serialization options) and
-asserts each result. With `testStaticCopier` (load + copy a versioned instance) and
-`testDynamicCopier` (resolve + copy a dynamically-loaded package) it is the
-framework's end-to-end proof. 9-module reactor green (emodel 29 tests, harness 3 tests).
+asserts each result. The terminal `2.3.0 → 2.4.0` step exercises a **containment
+merge** (the FeatureMap `borrowedBooks`/`returnedBooks` group collapses into a single
+plain `books` containment) plus an **attribute type change** (`Book.pages` `EInt` →
+`EString`) — see [Library-Evolution-Test-Cases.md §2](./Library-Evolution-Test-Cases.md).
+With `testStaticCopier` (load + copy a versioned instance) and `testDynamicCopier`
+(resolve + copy a dynamically-loaded package) it is the framework's end-to-end proof.
+9-module reactor green; the harness now content-verifies all **nine** lineage steps.
