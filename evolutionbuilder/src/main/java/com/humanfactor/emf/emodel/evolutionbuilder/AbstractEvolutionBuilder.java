@@ -27,6 +27,8 @@ import com.humanfactor.emf.emodel.SerializationOption;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
+import com.humanfactor.emf.emodel.registry.ClasspathMigratorScanner;
+import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 
@@ -227,6 +229,41 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 		}
 
 		return eModel;
+	}
+
+	/**
+	 * Discovers every {@link IMigrator} in {@code migratorPackage} on the classpath, registers each
+	 * in the global {@link IMigrator.Registry} (keyed by its source nsURI — the key the runtime looks
+	 * migrators up by), and links its {@code nextEModel} to the target {@link EModel} by nsURI. This
+	 * replaces the hand-written, drift-prone {@code new XMigrator(); setNextEModel(); registry.put()}
+	 * list: a migrator joins the evolution simply by existing in the scanned package. Call it from
+	 * {@link #buildEModels()} <em>after</em> the EModels are created (so the targets resolve). Because
+	 * the scan is authoritative, it also repairs a stale {@code plugin.xml} that omits a step.
+	 *
+	 * @return the number of migrators wired to a target EModel.
+	 */
+	protected int autoWireScannedMigrators(String migratorPackage) {
+		List<IMigrator> migrators = ClasspathMigratorScanner.scan(migratorPackage);
+		int wired = 0;
+		for (IMigrator migrator : migrators) {
+			IMigrator.Registry.INSTANCE.put(migrator.getSourceEModelPackageURI(), migrator);
+			try {
+				EModel target = eModelEvolution.findEModel(migrator.getTargetEModelPackageURI());
+				if (target != null) {
+					migrator.setNextEModel(target);
+					wired++;
+				} else {
+					logger.warn("Scanned migrator " + migrator.getClass().getName() + " targets an unknown EModel: "
+							+ migrator.getTargetEModelPackageURI());
+				}
+			} catch (ModelEvolutionException e) {
+				logger.warn("Could not resolve target EModel for " + migrator.getClass().getName() + ": "
+						+ e.getMessage());
+			}
+		}
+		logger.info("Auto-wired " + wired + " of " + migrators.size() + " scanned migrator(s) from '"
+				+ migratorPackage + "'");
+		return wired;
 	}
 
 	protected abstract String getFileExtension(VersionedEPackageDescriptor descriptor);

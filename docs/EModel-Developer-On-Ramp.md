@@ -147,9 +147,16 @@ and it does the registration for you:
 It adds the `<migrator>` element (id / class / source+target nsURIs derived from the same
 conventions the scaffold uses) and bumps the `emodel_evolution` uri to the target when it is newer.
 The edit is **textual, minimal-diff, and idempotent** (keyed by `source-package-uri`), so re-running
-is a no-op and the rest of the file is untouched; the file is created if absent. (Wiring the
-programmatic `<Model>EvolutionBuilder` is still yours — but the `plugin.xml`/registry side, where the
-drift bites, is now automatic.)
+is a no-op and the rest of the file is untouched; the file is created if absent.
+
+**And the code-side builder discovers migrators too.** `AbstractEvolutionBuilder.autoWireScannedMigrators(migratorPackage)`
+scans the classpath for `CopierMigrator` subclasses, registers each in the `IMigrator.Registry` by its
+own source nsURI, and links it to its target `EModel` — so a migrator joins the chain simply by
+existing in the package, with no hand-written `new XMigrator(); setNextEModel(); registry.put()`. The
+generated `<Model>EvolutionBuilder` calls it (and the corpus `ScanningLibraryEvolutionBuilder` now
+does too, dropping its nine hand-listed migrators). Because the scan is authoritative, it even
+repairs a stale `plugin.xml`. What remains yours in `buildEModels()` is only the per-version *node*
+metadata a scan can't derive — GENERATED vs DYNAMIC, and any cross-package (dependent) descriptors.
 
 ### Pre-stub the hook your change needs (`-Demf.scenario`)
 

@@ -33,8 +33,9 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
  *       {@code mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator
  *       -Demf.modelName=${modelName} -Demf.sourceVersion=P.Q.R -Demf.targetVersion=X.Y.Z
  *       -Demf.basePackage=${package}}</li>
- *   <li>In {@link #buildEModels()} below, create the new EModel and link the P.Q.R
- *       migrator to it (see the commented pattern).</li>
+ *   <li>In {@link #buildEModels()} below, create the new EModel node. You do <b>not</b> wire
+ *       the migrator: {@code autoWireScannedMigrators} discovers it by scanning the migrator
+ *       package, so it joins the chain simply by existing.</li>
  * </ol>
  * The framework's {@code ScanningLibraryEvolutionBuilder} in the EModel test corpus is
  * the fully-worked multi-version reference for this class.
@@ -108,15 +109,19 @@ public class ${modelName}EvolutionBuilder extends BaseEvolutionBuilder {
 			eModelEvolution.getModels().add(initialModel);
 		}
 
-		// As you add versions, insert a block per step, newest first, e.g.:
+		// As you add versions, create each new EModel node here, newest first, e.g.:
 		//
-		//   IMigrator migrator = new ${modelName}MigratorVP_Q_R();
-		//   migrator.setNextEModel(newerModel);
-		//   IMigratorRegistry.INSTANCE.put(migrator.getSourceEModelPackageURI(), migrator);
-		//   EModel olderModel = createEModel(MODEL_NAME, VERSION_P_Q_R, EPackageDescriptorType.DYNAMIC);
+		//   EModel newerModel = createEModel(MODEL_NAME, VERSION_X_Y_Z, EPackageDescriptorType.GENERATED);
+		//   if (newerModel != null) { eModelEvolution.getModels().add(newerModel); }
+		//   EModel olderModel = createEModel(MODEL_NAME, VERSION_P_Q_R, EPackageDescriptorType.GENERATED, newerModel);
 		//   if (olderModel != null) { eModelEvolution.getModels().add(olderModel); }
 		//
 		// (Use EPackageDescriptorType.GENERATED once a version has generated Java classes.)
+
+		// Discover the migrator chain by scanning the migrator package: every CopierMigrator
+		// new-migrator generates is registered and linked to its target EModel by its own
+		// source/target nsURIs — so you never hand-wire migrators or drift from plugin.xml.
+		autoWireScannedMigrators("${package}.migrator");
 	}
 
 	@Override
