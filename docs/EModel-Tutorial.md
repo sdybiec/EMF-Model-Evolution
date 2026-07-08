@@ -168,8 +168,24 @@ starting point, not a copy of `1.0.0`; you shape it into the new schema. Edit it
 </ecore:EPackage>
 ```
 
-You now have two versions on disk. Nothing connects them yet — an old `Task` instance
-can't become a new one until there's a migrator for the step.
+You now have two versions on disk — the model tree has grown a second version folder,
+and nothing else changed:
+
+```
+task-model/
+├── pom.xml
+├── README.md
+└── src/main/
+    ├── java/com/acme/tasks/
+    │   ├── builder/TaskEvolutionBuilder.java
+    │   └── upgrade/BaseTaskVersionCopier.java
+    └── resources/model/www.acme.com/Task/
+        ├── 1.0.0/task.ecore
+        └── 1.1.0/task.ecore                        ← new: added, then shaped into the 1.1.0 schema
+```
+
+Nothing connects the two versions yet — an old `Task` instance can't become a new one
+until there's a migrator for the step.
 
 ---
 
@@ -241,7 +257,27 @@ Scaffolding Task migrator for v1.0.0 -> v1.1.0 into .../src/main/java
   created .../com/acme/tasks/migrator/TaskMigratorV1_0_0.java
 ```
 
-Two files. The **migrator** is boilerplate you won't edit — it declares the step by its
+Two new files under `src/main/java`, in a new `migrator/` package and alongside the base
+copier in `upgrade/`:
+
+```
+task-model/
+├── pom.xml
+├── README.md
+└── src/main/
+    ├── java/com/acme/tasks/
+    │   ├── builder/TaskEvolutionBuilder.java
+    │   ├── migrator/
+    │   │   └── TaskMigratorV1_0_0.java                   ← new: declares the 1.0.0 → 1.1.0 step
+    │   └── upgrade/
+    │       ├── BaseTaskVersionCopier.java
+    │       └── TaskUpgradeNameMatchingCopierV1_0_0.java  ← new: the step's copier (your logic goes here)
+    └── resources/model/www.acme.com/Task/
+        ├── 1.0.0/task.ecore
+        └── 1.1.0/task.ecore
+```
+
+The **migrator** is boilerplate you won't edit — it declares the step by its
 source and target `nsURI`s and hands back a copier:
 
 ```java
