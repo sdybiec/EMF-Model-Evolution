@@ -156,6 +156,14 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
 
+	/**
+	 * When set, also register the migrator in this {@code plugin.xml} — add the {@code <migrator>}
+	 * element and bump the terminal {@code emodel_evolution} uri — so the runtime evolution stays in
+	 * sync without a manual edit. Created if absent; idempotent.
+	 */
+	@Parameter(property = "emf.pluginXml")
+	private File pluginXml;
+
 	@Component
 	private BuildContext buildContext;
 
@@ -220,6 +228,9 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				}
 				getLog().info("Generated " + written.size() + " file(s). Next: implement the copier's migration "
 						+ "hooks, then let your scanning evolution builder pick up the new migrator.");
+			}
+			if (pluginXml != null) {
+				wirePluginXml(pluginXml, spec);
 			}
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);

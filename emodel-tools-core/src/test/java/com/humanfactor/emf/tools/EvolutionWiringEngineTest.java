@@ -1,0 +1,119 @@
+package com.humanfactor.emf.tools;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class EvolutionWiringEngineTest {
+
+	private static final String NS = "http://www.humanfactor.com/Library/";
+
+	/** A corpus-like plugin.xml whose migrator list + terminal uri stop at 2.3.0 (the real drift). */
+	private static final String DRIFTED =
+			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+			+ "<?eclipse version=\"3.0\"?>\n"
+			+ "<plugin>\n"
+			+ "   <extension\n"
+			+ "          point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+			+ "       <resource\n"
+			+ "             location=\"library.evolution\"\n"
+			+ "             uri=\"" + NS + "2.3.0\">\n"
+			+ "       </resource>\n"
+			+ "    </extension>\n"
+			+ "   <extension\n"
+			+ "         point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+			+ "      <migrator\n"
+			+ "            id=\"…test.library_migratorV2_2_0\"\n"
+			+ "            migrator=\"….migrator.LibraryMigratorV2_2_0\"\n"
+			+ "            source-package-uri=\"" + NS + "2.2.0\"\n"
+			+ "            target-package-uri=\"" + NS + "2.3.0\">\n"
+			+ "      </migrator>\n"
+			+ "   </extension>\n"
+			+ "</plugin>\n";
+
+	private EvolutionWiringSpec step(String source, String target) {
+		return new EvolutionWiringSpec()
+				.setMigratorId("com.acme.library_migratorV" + source.replace('.', '_'))
+				.setMigratorClass("com.acme.migrator.LibraryMigratorV" + source.replace('.', '_'))
+				.setSourcePackageUri(NS + source)
+				.setTargetPackageUri(NS + target);
+	}
+
+	@Test
+	void addsMigratorAndBumpsTerminal(@TempDir Path dir) throws Exception {
+		Path plugin = write(dir, DRIFTED);
+		EvolutionWiringEngine.Result result = EvolutionWiringEngine.wire(plugin, step("2.3.0", "2.4.0"));
+
+		assertEquals(EvolutionWiringEngine.MigratorState.ADDED, result.getMigratorState());
+		assertTrue(result.isTerminalBumped());
+		assertEquals(NS + "2.3.0", result.getPreviousTerminalUri());
+		assertEquals(NS + "2.4.0", result.getNewTerminalUri());
+
+		String out = read(plugin);
+		assertTrue(out.contains("source-package-uri=\"" + NS + "2.3.0\""), "new migrator element present");
+		assertTrue(out.contains("target-package-uri=\"" + NS + "2.4.0\""));
+		// The evolution resource's uri (not a migrator's) is now the terminal 2.4.0.
+		assertTrue(out.contains("location=\"library.evolution\""));
+		assertTrue(out.replaceAll("\\s+", " ").contains("location=\"library.evolution\" uri=\"" + NS + "2.4.0\">"),
+				"the evolution resource uri is bumped to the terminal");
+		// The pre-existing migrator is untouched.
+		assertTrue(out.contains("source-package-uri=\"" + NS + "2.2.0\""));
+	}
+
+	@Test
+	void isIdempotent(@TempDir Path dir) throws Exception {
+		Path plugin = write(dir, DRIFTED);
+		EvolutionWiringEngine.wire(plugin, step("2.3.0", "2.4.0"));
+		String afterFirst = read(plugin);
+
+		EvolutionWiringEngine.Result second = EvolutionWiringEngine.wire(plugin, step("2.3.0", "2.4.0"));
+		assertEquals(EvolutionWiringEngine.MigratorState.ALREADY_PRESENT, second.getMigratorState());
+		assertFalse(second.isChanged(), "a second run changes nothing");
+		assertEquals(afterFirst, read(plugin), "file is byte-identical after a re-run");
+	}
+
+	@Test
+	void doesNotBumpWhenTargetIsNotNewer(@TempDir Path dir) throws Exception {
+		Path plugin = write(dir, DRIFTED);
+		// An older step: target 2.3.0 is not newer than the current terminal 2.3.0.
+		EvolutionWiringEngine.Result result = EvolutionWiringEngine.wire(plugin, step("2.2.5", "2.3.0"));
+		assertEquals(EvolutionWiringEngine.MigratorState.ADDED, result.getMigratorState());
+		assertFalse(result.isTerminalBumped(), "terminal stays at 2.3.0");
+		assertTrue(read(plugin).contains("uri=\"" + NS + "2.3.0\">"));
+	}
+
+	@Test
+	void createsPluginXmlWhenAbsent(@TempDir Path dir) throws Exception {
+		Path plugin = dir.resolve("plugin.xml");
+		EvolutionWiringEngine.Result result = EvolutionWiringEngine.wire(plugin,
+				step("1.0.0", "1.1.0").setEvolutionLocation("widget.evolution"));
+
+		assertTrue(result.isFileCreated());
+		assertEquals(EvolutionWiringEngine.MigratorState.ADDED, result.getMigratorState());
+		String out = read(plugin);
+		assertTrue(out.contains("<plugin>"));
+		assertTrue(out.contains(EvolutionWiringEngine.MIGRATOR_POINT));
+		assertTrue(out.contains("source-package-uri=\"" + NS + "1.0.0\""));
+		assertTrue(out.contains(EvolutionWiringEngine.EVOLUTION_POINT));
+		assertTrue(out.contains("location=\"widget.evolution\""));
+		assertTrue(out.contains("uri=\"" + NS + "1.1.0\""), "terminal uri seeded to the target");
+	}
+
+	private static Path write(Path dir, String content) throws IOException {
+		Path file = dir.resolve("plugin.xml");
+		Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+		return file;
+	}
+
+	private static String read(Path p) throws IOException {
+		return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+	}
+}

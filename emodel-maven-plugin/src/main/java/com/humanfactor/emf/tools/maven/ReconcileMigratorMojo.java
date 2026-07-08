@@ -94,6 +94,14 @@ public class ReconcileMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
 
+	/**
+	 * When set, also register the migrator in this {@code plugin.xml} (add the {@code <migrator>}
+	 * element and bump the terminal {@code emodel_evolution} uri) so the runtime evolution stays in
+	 * sync. Created if absent; idempotent.
+	 */
+	@Parameter(property = "emf.pluginXml")
+	private File pluginXml;
+
 	public void execute() throws MojoFailureException {
 		modelName = require(modelName, "modelName", "Model name (e.g. Library)");
 		sourceVersion = require(sourceVersion, "sourceVersion", "Source (frozen) version (e.g. 2.3.0)");
@@ -151,6 +159,9 @@ public class ReconcileMigratorMojo extends AbstractScaffoldMojo {
 			getLog().info(result.render());
 			for (Path p : result.getWritten()) {
 				getLog().info("  created " + p);
+			}
+			if (pluginXml != null) {
+				wirePluginXml(pluginXml, spec);
 			}
 			getLog().info("Next: fill in the stubbed hook(s), then run check-coverage.");
 		} catch (ScaffoldException e) {

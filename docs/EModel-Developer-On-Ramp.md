@@ -126,9 +126,30 @@ Produces:
 
 **Key parameters** (all `-Demf.*`): `modelName`, `sourceVersion`, `targetVersion`,
 `basePackage` (required); `outputDirectory` (default `src/main/java`), `nsUriBase`,
-`overwrite` (default false); `classRenames`, `featureRenames` (declared renames, below).
-Convention overrides: `copierPackage`, `migratorPackage`, `copierClassPrefix`,
-`migratorClassPrefix`, `copierBaseClass`, `migratorBaseClass`.
+`overwrite` (default false); `classRenames`, `featureRenames` (declared renames, below);
+`pluginXml` (register the migrator — see below). Convention overrides: `copierPackage`,
+`migratorPackage`, `copierClassPrefix`, `migratorClassPrefix`, `copierBaseClass`,
+`migratorBaseClass`.
+
+#### Register the migrator in the evolution (`-Demf.pluginXml`)
+
+Scaffolding the migrator class is only half of adding a version — the runtime finds it through a
+`<migrator>` entry in `plugin.xml` (consumed by the Eclipse registry and the standalone ProjectMap
+scan), and the terminal `emodel_evolution` uri must point at the newest version. Maintained by hand,
+that list drifts from the code-side evolution builder (the corpus `plugin.xml` is a live example —
+its list trails a version behind). Point either `new-migrator` or `reconcile-migrator` at the file
+and it does the registration for you:
+
+```
+… new-migrator … -Demf.pluginXml=test/src/test/resources/plugin.xml
+```
+
+It adds the `<migrator>` element (id / class / source+target nsURIs derived from the same
+conventions the scaffold uses) and bumps the `emodel_evolution` uri to the target when it is newer.
+The edit is **textual, minimal-diff, and idempotent** (keyed by `source-package-uri`), so re-running
+is a no-op and the rest of the file is untouched; the file is created if absent. (Wiring the
+programmatic `<Model>EvolutionBuilder` is still yours — but the `plugin.xml`/registry side, where the
+drift bites, is now automatic.)
 
 ### Pre-stub the hook your change needs (`-Demf.scenario`)
 
