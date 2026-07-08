@@ -11,7 +11,9 @@ Maven goals today and an Eclipse wizard later.
 | Add a version to an existing model | goal `emodel:add-version` | the versioned `.ecore` (+ `.genmodel` for generated versions) in the corpus layout |
 | Build a migrator for a version step | goal `emodel:new-migrator` | the copier + migrator Java pair for that step |
 | Evolve a **live** model to a new version | goal `emodel:bump-and-freeze` | freezes the current schema as a snapshot, bumps the living model's nsURI, and scaffolds the migrator — in one command |
-| See what changed between two versions | goal `emodel:diff-versions` | a structural delta (added/removed/changed classifiers & features) and the migration scenario(s) it implies |
+| See what changed between two versions | goal `emodel:diff-versions` | a structural delta (added/removed/changed/renamed/moved classifiers & features) and the migration scenario(s) it implies |
+| Check a copier addresses its step's changes | goal `emodel:check-coverage` | the delta's changes that the copier doesn't appear to handle (optionally fails the build) |
+| Generate lineage documentation | goal `emodel:lineage-doc` | a Mermaid version graph + per-step delta table, generated from the version Ecores |
 
 The goals live in `emodel-maven-plugin` (goal prefix `emodel`, `<goalPrefix>emodel</goalPrefix>`).
 Both run standalone (`requiresProject=false`) so they work in or out of a project checkout.
@@ -223,10 +225,47 @@ On the corpus's 2.3.0 → 2.4.0 step this prints, correctly, that `Book.pages` r
 `borrowedBooks`/`returnedBooks` were removed, and suggests **attribute-transform,
 containment-restructure** — the two scenarios that step's hand-written copier actually uses.
 
-It matches classifiers and features by name (JDK-only, no EMF dependency), so a rename shows
-as a remove + an add — still actionable; deeper rename/move detection is where the mirrored
-EMF Compare could plug in later. Pass `-Demf.sourceEcore`/`-Demf.targetEcore` to diff two
-Ecore files directly instead of resolving by version.
+It matches classifiers and features by name (JDK-only, no EMF dependency). A **rename/move
+pass** (on by default; `-Demf.detectRenames=false` to disable) then pairs unambiguous
+remove/add sets into renames (`Author -> Writer`, `sku -> isbn`) and moves (a feature pulled
+up/pushed down to another class). It is conservative — a 1:1 match only — so a containment
+*merge* (two removed, one added of the same signature) is left as a merge, not mistaken for a
+rename. Pass `-Demf.sourceEcore`/`-Demf.targetEcore` to diff two Ecore files directly instead
+of resolving by version. (Even deeper structural similarity is where the mirrored EMF Compare
+could plug in later.)
+
+### Guard that a copier handles its step (`check-coverage`)
+
+After writing the copier, check it against the delta: `check-coverage` reports the changes
+that need hand-written migration but that the copier's source doesn't mention — "you added
+`isbn` but the copier never sets it". It's a textual heuristic, so an *unaddressed* result is
+a real gap and *addressed* means "probably handled — verify". `-Demf.failOnGap=true` turns a
+gap into a build failure (a CI guard for a step).
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-coverage \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model -Demf.outputDirectory=test/src/test/java
+```
+
+It locates the copier by convention from `basePackage`/`sourceVersion`/`outputDirectory`, or
+takes it directly with `-Demf.copierSource`. On the corpus 2.3.0 → 2.4.0 step it reports the
+hand-written `V2_3_0` copier addresses all four change points; against a do-nothing copier it
+flags `Book.pages`, `Library.books` (×2), and the containment change as unaddressed.
+
+### Generate the lineage doc (`lineage-doc`)
+
+`lineage-doc` writes the whole version lineage — a Mermaid graph plus a per-step table of what
+each step changed and its scenario(s) — straight from the version Ecores, so the doc can't
+drift from the models. It discovers the versions under the corpus layout, orders them, and
+diffs consecutive pairs:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:lineage-doc \
+    -Demf.modelName=Library -Demf.modelDirectory=test.model/src/main/resources/model \
+    -Demf.outputFile=docs/Library-Lineage.generated.md
+```
 
 ## 5. Evolve a live model in one step (`bump-and-freeze`)
 
@@ -308,8 +347,10 @@ leave to you, and the reference `ScanningLibraryEvolutionBuilder` shows exactly 
 `emodel-tools-core` is plain Java with no Maven or Eclipse dependency: `Version`,
 `MigrationScenario`, `MigratorSpec`/`MigratorScaffold`, `VersionSpec`/`VersionScaffold`,
 `BumpAndFreezeSpec`/`BumpAndFreezeEngine` (which composes the scaffolds and does the Ecore
-freeze/bump with JDK DOM), and `SchemaDelta`/`SchemaDiffEngine` (the version diff, DOM-based).
-The Maven mojos (`NewMigratorMojo`, `AddVersionMojo`, `BumpAndFreezeMojo`, `DiffVersionsMojo`)
+freeze/bump with JDK DOM), `SchemaDelta`/`SchemaDiffEngine` (the version diff with rename/move
+detection, DOM-based), `MigrationCoverageEngine` (delta-vs-copier coverage), and
+`LineageDocEngine` (generated lineage docs). The Maven mojos (`NewMigratorMojo`,
+`AddVersionMojo`, `BumpAndFreezeMojo`, `DiffVersionsMojo`, `CheckCoverageMojo`, `LineageDocMojo`)
 are thin adapters over it, mirroring the `GenerationEngine`/`GenerateMojo` split in the codegen
 plugin — so the same engines can back an Eclipse "New EModel Version" wizard with no logic
 duplicated.

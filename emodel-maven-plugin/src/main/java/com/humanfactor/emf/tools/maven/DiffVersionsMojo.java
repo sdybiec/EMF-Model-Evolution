@@ -67,6 +67,10 @@ public class DiffVersionsMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.modelFileBaseName")
 	private String modelFileBaseName;
 
+	/** Pair unambiguous remove/add sets into renames and moves rather than reporting them separately. */
+	@Parameter(property = "emf.detectRenames", defaultValue = "true")
+	private boolean detectRenames;
+
 	public void execute() throws MojoFailureException {
 		Path source;
 		Path target;
@@ -82,7 +86,7 @@ public class DiffVersionsMojo extends AbstractScaffoldMojo {
 		}
 
 		try {
-			SchemaDelta delta = SchemaDiffEngine.diff(source, target);
+			SchemaDelta delta = SchemaDiffEngine.diff(source, target, detectRenames);
 			for (String line : delta.render().split("\n", -1)) {
 				getLog().info(line);
 			}
