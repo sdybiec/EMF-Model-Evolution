@@ -201,7 +201,7 @@ those two legacy shapes are additionally detectable via the `SINGLE_ATTRIBUTE` /
 matching `resourceDescriptor`, which is how a loaded instance is mapped to its
 `EModel` and migrator chain.
 
-**The three suite methods:**
+**The four suite methods:**
 - `testStaticCopier` — smoke test: load the 0.5.0 instance via the **generated**
   package and copy it with a plain `EcoreUtil.Copier`.
 - `testDynamicCopier` — smoke test: load the 0.5.0 instance via the **dynamic**
@@ -216,6 +216,15 @@ matching `resourceDescriptor`, which is how a loaded instance is mapped to its
   The chain is discovered through `IMigrator.Registry.INSTANCE` (keyed by source
   package nsURI), which is how the upgrader itself finds migrators — the EModels are
   linked through it, not via a hand-maintained list.
+- `testGeneratedInstancesRoundTripThrough2_4_0` — **property-based** confidence beyond
+  the single golden: it generates 25 random-but-valid current (2.3.0) Library instances
+  (`GeneratedLibraryFactory` — varied writer/book/patron counts, empty strings, XML-special
+  characters), serializes each, runs it through the same pipeline to 2.4.0, and asserts the
+  step's **invariants** on every result — the two book containments merge without loss
+  (count preserved), `pages` is carried across as its string form (value multiset
+  unchanged), titles round-trip, every book keeps its required author, the model **validates**
+  (`Diagnostician`), and **no reference dangles**. This exercises the migrator on shapes the
+  one hand-authored `gutenberg.library` never covers (empty libraries, escaping edge cases).
 
 **Instance/resource location** is handled by `TestModelUtil`: a system property
 `emodel.test.model.dir` (set by the `test` module's Surefire config to the
@@ -319,6 +328,15 @@ belong:
   reaches. Because version identity is the nsURI, this catches the "bump-and-freeze"
   slip where a new schema is frozen but the version isn't bumped — two schemas under
   one nsURI — which would otherwise surface only as a runtime mis-detection.
+- **Migration coverage guard.** `MigrationCoverageGuardTest` diffs the 2.3.0 → 2.4.0
+  Ecores (`SchemaDiffEngine`) and asserts the hand-written `…CopierV2_3_0` addresses
+  every change of the step (`MigrationCoverageEngine`) — the `emodel:check-coverage`
+  goal wired into `mvn test`. Editing the 2.4.0 schema to add a change without updating
+  the copier fails it.
+- **Lineage-doc guard.** `LineageDocGuardTest` generates the version lineage doc from
+  the corpus Ecores (`LineageDocEngine`, the `emodel:lineage-doc` goal) and asserts it
+  reflects the models (the Mermaid graph, the terminal step's containment merge + `pages`
+  retype). Generated, not hand-maintained, so it can't drift.
 - **Per-step logic lives in the copiers.** The authoritative description of *what a
   step does* is the copier source and its comments; this document summarizes and
   links to them. When you change a copier, update the matching §2 section.
