@@ -11,6 +11,7 @@ Maven goals today and an Eclipse wizard later.
 | Add a version to an existing model | goal `emodel:add-version` | the versioned `.ecore` (+ `.genmodel` for generated versions) in the corpus layout |
 | Build a migrator for a version step | goal `emodel:new-migrator` | the copier + migrator Java pair for that step |
 | Evolve a **live** model to a new version | goal `emodel:bump-and-freeze` | freezes the current schema as a snapshot, bumps the living model's nsURI, and scaffolds the migrator — in one command |
+| See what changed between two versions | goal `emodel:diff-versions` | a structural delta (added/removed/changed classifiers & features) and the migration scenario(s) it implies |
 
 The goals live in `emodel-maven-plugin` (goal prefix `emodel`, `<goalPrefix>emodel</goalPrefix>`).
 Both run standalone (`requiresProject=false`) so they work in or out of a project checkout.
@@ -203,7 +204,31 @@ resolve to their compiled packages at runtime, which the standalone bootstrap an
 
 ---
 
-## 4. Evolve a live model in one step (`bump-and-freeze`)
+## 4. See what changed between two versions (`diff-versions`)
+
+Before you write a migrator, ask the model what the step actually changed. Given two
+versions' Ecores — by path or by version against the corpus layout — `diff-versions` reports
+the structural delta (classifiers and features added, removed, retyped, re-multiplicity'd,
+containment- or kind-changed; enum literals added/removed) and the `MigrationScenario`(s) the
+changes imply, so you know which `-Demf.scenario` to pass `new-migrator`.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:diff-versions \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.modelDirectory=test.model/src/main/resources/model
+```
+
+On the corpus's 2.3.0 → 2.4.0 step this prints, correctly, that `Book.pages` retyped
+`EInt -> EString`, that `Library.books` became a containment reference while
+`borrowedBooks`/`returnedBooks` were removed, and suggests **attribute-transform,
+containment-restructure** — the two scenarios that step's hand-written copier actually uses.
+
+It matches classifiers and features by name (JDK-only, no EMF dependency), so a rename shows
+as a remove + an add — still actionable; deeper rename/move detection is where the mirrored
+EMF Compare could plug in later. Pass `-Demf.sourceEcore`/`-Demf.targetEcore` to diff two
+Ecore files directly instead of resolving by version.
+
+## 5. Evolve a live model in one step (`bump-and-freeze`)
 
 There are two shapes for adding a version, and they place the "current" model differently:
 
@@ -282,8 +307,9 @@ leave to you, and the reference `ScanningLibraryEvolutionBuilder` shows exactly 
 
 `emodel-tools-core` is plain Java with no Maven or Eclipse dependency: `Version`,
 `MigrationScenario`, `MigratorSpec`/`MigratorScaffold`, `VersionSpec`/`VersionScaffold`,
-and `BumpAndFreezeSpec`/`BumpAndFreezeEngine` (which composes the scaffolds and does the
-Ecore freeze/bump with JDK DOM). The Maven mojos (`NewMigratorMojo`, `AddVersionMojo`,
-`BumpAndFreezeMojo`) are thin adapters over it, mirroring the `GenerationEngine`/
-`GenerateMojo` split in the codegen plugin — so the same engines can back an Eclipse
-"New EModel Version" wizard with no logic duplicated.
+`BumpAndFreezeSpec`/`BumpAndFreezeEngine` (which composes the scaffolds and does the Ecore
+freeze/bump with JDK DOM), and `SchemaDelta`/`SchemaDiffEngine` (the version diff, DOM-based).
+The Maven mojos (`NewMigratorMojo`, `AddVersionMojo`, `BumpAndFreezeMojo`, `DiffVersionsMojo`)
+are thin adapters over it, mirroring the `GenerationEngine`/`GenerateMojo` split in the codegen
+plugin — so the same engines can back an Eclipse "New EModel Version" wizard with no logic
+duplicated.
