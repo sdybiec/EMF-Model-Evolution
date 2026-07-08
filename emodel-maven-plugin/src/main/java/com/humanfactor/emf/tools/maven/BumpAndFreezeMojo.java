@@ -1,0 +1,141 @@
+package com.humanfactor.emf.tools.maven;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Component;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+import org.sonatype.plexus.build.incremental.BuildContext;
+
+import com.humanfactor.emf.tools.BumpAndFreezeEngine;
+import com.humanfactor.emf.tools.BumpAndFreezeSpec;
+import com.humanfactor.emf.tools.MigrationScenario;
+import com.humanfactor.emf.tools.ScaffoldException;
+
+/**
+ * Composite <b>bump-and-freeze</b> version add for a live-application model — one command
+ * that does the three order-sensitive steps a hand-run bump gets wrong (see
+ * docs/EModel-Developer-On-Ramp.md):
+ *
+ * <ol>
+ * <li>freeze the living model's <i>current</i> schema into a version-suffixed snapshot in
+ * the corpus (so old instances stay readable);</li>
+ * <li>bump the living {@code .ecore}'s nsURI to the new version;</li>
+ * <li>scaffold the copier/migrator pair from the frozen snapshot to the living model.</li>
+ * </ol>
+ *
+ * <p>The freeze is taken from the living Ecore read <i>before</i> the bump, so it can never
+ * capture a half-edited new schema. Runs standalone:
+ * <pre>{@code
+ * mvn com.humanfactor.emf:emodel-maven-plugin:bump-and-freeze \
+ *     -Demf.modelName=Widget -Demf.newVersion=2.0.0 \
+ *     -Demf.basePackage=com.acme.model \
+ *     -Demf.livingEcore=src/main/resources/model/widget.ecore \
+ *     -Demf.livingGenmodel=src/main/resources/model/widget.genmodel
+ * }</pre>
+ */
+@Mojo(name = "bump-and-freeze", requiresProject = false, threadSafe = true)
+public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
+
+	/** Model name, e.g. {@code Widget}. Prompted if omitted. */
+	@Parameter(property = "emf.modelName")
+	private String modelName;
+
+	/** The new version to bump the living model to, e.g. {@code 2.0.0}. Prompted if omitted. */
+	@Parameter(property = "emf.newVersion")
+	private String newVersion;
+
+	/** Java base package shared by the living package and the frozen snapshots. Prompted if omitted. */
+	@Parameter(property = "emf.basePackage")
+	private String basePackage;
+
+	/** The living model's {@code .ecore} — snapshotted, then bumped in place. Prompted if omitted. */
+	@Parameter(property = "emf.livingEcore")
+	private File livingEcore;
+
+	/** The living model's {@code .genmodel}; copied into the snapshot when present. */
+	@Parameter(property = "emf.livingGenmodel")
+	private File livingGenmodel;
+
+	/** Corpus model root the frozen snapshot is written under. */
+	@Parameter(property = "emf.modelDirectory", defaultValue = "src/main/resources/model")
+	private File modelDirectory;
+
+	/** Java source root the copier/migrator pair is written under. */
+	@Parameter(property = "emf.outputDirectory", defaultValue = "src/main/java")
+	private File outputDirectory;
+
+	/** Migration scenario for the scaffolded copier (see {@code new-migrator}); default unspecified. */
+	@Parameter(property = "emf.scenario")
+	private String scenario;
+
+	/** Overwrite an existing frozen snapshot / migrator instead of skipping. */
+	@Parameter(property = "emf.overwrite", defaultValue = "false")
+	private boolean overwrite;
+
+	@Component
+	private BuildContext buildContext;
+
+	public void execute() throws MojoFailureException {
+		modelName = require(modelName, "modelName", "Model name (e.g. Widget)");
+		newVersion = require(newVersion, "newVersion", "New version to bump to (e.g. 2.0.0)");
+		basePackage = require(basePackage, "basePackage", "Java base package (e.g. com.acme.model)");
+		String livingEcorePath = require(livingEcore == null ? null : livingEcore.getPath(), "livingEcore",
+				"Path to the living model's .ecore (e.g. src/main/resources/model/widget.ecore)");
+		livingEcore = new File(livingEcorePath);
+
+		MigrationScenario migrationScenario;
+		try {
+			migrationScenario = MigrationScenario.parse(scenario);
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		}
+
+		BumpAndFreezeSpec spec = new BumpAndFreezeSpec()
+				.setModelName(modelName)
+				.setNewVersion(newVersion)
+				.setBasePackage(basePackage)
+				.setLivingEcore(livingEcore.toPath())
+				.setLivingGenmodel(livingGenmodel == null ? null : livingGenmodel.toPath())
+				.setModelDirectory(modelDirectory.toPath())
+				.setOutputDirectory(outputDirectory.toPath())
+				.setScenario(migrationScenario)
+				.setOverwrite(overwrite);
+
+		try {
+			BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec);
+			getLog().info("bump-and-freeze " + modelName + ": froze " + result.getOutgoingVersion()
+					+ ", bumped living model to " + newVersion);
+			report("froze schema " + result.getOutgoingVersion() + " into", result.getFrozenFiles());
+			if (result.isBumpApplied()) {
+				getLog().info("  bumped nsURI -> " + newVersion + " in " + result.getBumpedEcore());
+			} else {
+				getLog().info("  living model was already at " + newVersion + " (nsURI unchanged)");
+			}
+			report("scaffolded migrator", result.getMigratorFiles());
+			getLog().info("Next: (1) edit the living .ecore to the new " + newVersion + " schema and regenerate it; "
+					+ "(2) run codegen on the frozen " + result.getOutgoingVersion() + " genmodel to produce the "
+					+ "snapshot's Java; (3) implement the copier's migration hooks.");
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		} catch (IOException e) {
+			throw new MojoFailureException("bump-and-freeze failed: " + e.getMessage(), e);
+		}
+	}
+
+	private void report(String label, java.util.List<Path> files) {
+		if (files.isEmpty()) {
+			getLog().info("  " + label + ": nothing written (already exists — pass -Demf.overwrite=true to replace)");
+			return;
+		}
+		for (Path p : files) {
+			getLog().info("  " + label + ": " + p);
+			if (buildContext != null) {
+				buildContext.refresh(p.toFile());
+			}
+		}
+	}
+}
