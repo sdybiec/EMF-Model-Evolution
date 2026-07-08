@@ -110,6 +110,22 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.scenario")
 	private String scenario;
 
+	/**
+	 * Class renames, comma-separated {@code Old:New} pairs (e.g. {@code Patron:Member,Book:Publication}).
+	 * Each is baked into the copier as a {@code declareClassRename} call, so a renamed class maps to
+	 * its new name instead of being dropped — no hand-written override.
+	 */
+	@Parameter(property = "emf.classRenames")
+	private String classRenames;
+
+	/**
+	 * Feature renames, comma-separated {@code Class/old:new} entries (e.g.
+	 * {@code Book/isbn:isbnNumber,Writer/name:fullName}). {@code Class} is the source (old) class
+	 * name. Each is baked into the copier as a {@code declareFeatureRename} call.
+	 */
+	@Parameter(property = "emf.featureRenames")
+	private String featureRenames;
+
 	/** Overwrite existing files instead of skipping them. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
@@ -157,6 +173,8 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				.setTargetGeneratedPackage(targetGeneratedPackage)
 				.setScenario(migrationScenario);
 
+		applyRenames(spec);
+
 		Path sourceRoot = outputDirectory.toPath();
 		getLog().info("Scaffolding " + modelName + " migrator for v" + sourceVersion + " -> v" + targetVersion
 				+ " into " + sourceRoot);
@@ -178,6 +196,42 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {
 			throw new MojoFailureException("Failed to write scaffolding: " + e.getMessage(), e);
+		}
+	}
+
+	/** Parses the {@code classRenames}/{@code featureRenames} CLI strings into the spec. */
+	private void applyRenames(MigratorSpec spec) throws MojoFailureException {
+		if (classRenames != null && !classRenames.trim().isEmpty()) {
+			for (String entry : classRenames.split(",")) {
+				entry = entry.trim();
+				if (entry.isEmpty()) {
+					continue;
+				}
+				String[] pair = entry.split(":");
+				if (pair.length != 2) {
+					throw new MojoFailureException("Malformed -Demf.classRenames entry '" + entry
+							+ "'; expected Old:New (e.g. Patron:Member).");
+				}
+				spec.addClassRename(pair[0].trim(), pair[1].trim());
+			}
+		}
+		if (featureRenames != null && !featureRenames.trim().isEmpty()) {
+			for (String entry : featureRenames.split(",")) {
+				entry = entry.trim();
+				if (entry.isEmpty()) {
+					continue;
+				}
+				int slash = entry.indexOf('/');
+				int colon = entry.indexOf(':');
+				if (slash < 0 || colon < slash + 2) {
+					throw new MojoFailureException("Malformed -Demf.featureRenames entry '" + entry
+							+ "'; expected Class/old:new (e.g. Book/isbn:isbnNumber).");
+				}
+				String className = entry.substring(0, slash).trim();
+				String oldName = entry.substring(slash + 1, colon).trim();
+				String newName = entry.substring(colon + 1).trim();
+				spec.addFeatureRename(className, oldName, newName);
+			}
 		}
 	}
 }

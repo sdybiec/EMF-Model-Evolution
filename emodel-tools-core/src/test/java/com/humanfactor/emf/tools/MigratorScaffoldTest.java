@@ -221,6 +221,48 @@ class MigratorScaffoldTest {
 	}
 
 	@Test
+	void declaredRenamesAreBakedIntoTheConstructor(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("2.3.0", "2.4.0")
+				.addClassRename("Patron", "Member")
+				.addFeatureRename("Book", "isbn", "isbnNumber");
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV2_3_0.java"));
+		assertTrue(src.contains("declareClassRename(\"Patron\", \"Member\");"), "class rename declared in ctor");
+		assertTrue(src.contains("declareFeatureRename(\"Book\", \"isbn\", \"isbnNumber\");"),
+				"feature rename declared in ctor");
+		// Declared inside the constructor, after the super(...) call.
+		assertTrue(src.indexOf("super(targetEModel);") < src.indexOf("declareClassRename"),
+				"renames are declared after super()");
+	}
+
+	@Test
+	void renamesComposeWithAScenario(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("2.3.0", "2.4.0")
+				.setScenario(MigrationScenario.POST_COPY_FIXUP)
+				.addFeatureRename("Book", "isbn", "isbnNumber");
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV2_3_0.java"));
+		assertTrue(src.contains("declareFeatureRename(\"Book\", \"isbn\", \"isbnNumber\");"),
+				"rename declared even in a scenario copier");
+		assertTrue(src.contains("public void finalize(EObject sourceEObject, EObject copiedEObject)"),
+				"the scenario hook is still stubbed alongside the rename");
+	}
+
+	@Test
+	void rejectsRenameWithBlankName(@TempDir Path root) {
+		assertThrows(ScaffoldException.class,
+				() -> MigratorScaffold.generate(librarySpec("2.3.0", "2.4.0").addFeatureRename("Book", "", "isbnNumber"),
+						root, false));
+		assertThrows(ScaffoldException.class,
+				() -> MigratorScaffold.generate(librarySpec("2.3.0", "2.4.0").addClassRename("Patron", "a b"),
+						root, false));
+	}
+
+	@Test
 	void scenarioParseIsTolerantAndValidated() throws Exception {
 		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse(null));
 		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse("  "));

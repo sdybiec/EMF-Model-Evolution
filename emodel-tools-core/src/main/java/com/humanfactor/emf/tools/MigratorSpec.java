@@ -1,5 +1,8 @@
 package com.humanfactor.emf.tools;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The inputs for scaffolding a migrator + copier pair for one version step.
  *
@@ -36,6 +39,11 @@ public final class MigratorSpec {
 
 	// Which copier hook to pre-stub for the step's schema change; default UNSPECIFIED.
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
+
+	// Declared renames baked into the generated copier as declareClassRename/declareFeatureRename
+	// calls, so a name change is a declaration rather than a hand-written mapToDifferent* override.
+	private final List<ClassRename> classRenames = new ArrayList<ClassRename>();
+	private final List<FeatureRename> featureRenames = new ArrayList<FeatureRename>();
 
 	// --- required inputs ---
 
@@ -254,5 +262,83 @@ public final class MigratorSpec {
 
 	private static String orElse(String value, String fallback) {
 		return (value == null || value.trim().isEmpty()) ? fallback : value;
+	}
+
+	// --- declared renames ---
+
+	/**
+	 * Declares that the class {@code oldName} was renamed to {@code newName} in the target version.
+	 * Baked into the generated copier as a {@code declareClassRename(...)} call.
+	 */
+	public MigratorSpec addClassRename(String oldName, String newName) {
+		classRenames.add(new ClassRename(oldName, newName));
+		return this;
+	}
+
+	/**
+	 * Declares that the feature {@code oldName} on source class {@code eClassName} was renamed to
+	 * {@code newName} in the target version. Baked into the generated copier as a
+	 * {@code declareFeatureRename(...)} call. The class name is the source (old) name.
+	 */
+	public MigratorSpec addFeatureRename(String eClassName, String oldName, String newName) {
+		featureRenames.add(new FeatureRename(eClassName, oldName, newName));
+		return this;
+	}
+
+	public List<ClassRename> getClassRenames() {
+		return classRenames;
+	}
+
+	public List<FeatureRename> getFeatureRenames() {
+		return featureRenames;
+	}
+
+	/** True when any class or feature rename has been declared. */
+	public boolean hasRenames() {
+		return !classRenames.isEmpty() || !featureRenames.isEmpty();
+	}
+
+	/** A declared class rename: {@code oldName} → {@code newName}. */
+	public static final class ClassRename {
+		private final String oldName;
+		private final String newName;
+
+		public ClassRename(String oldName, String newName) {
+			this.oldName = oldName;
+			this.newName = newName;
+		}
+
+		public String getOldName() {
+			return oldName;
+		}
+
+		public String getNewName() {
+			return newName;
+		}
+	}
+
+	/** A declared feature rename on a source class: {@code eClassName.oldName} → {@code newName}. */
+	public static final class FeatureRename {
+		private final String eClassName;
+		private final String oldName;
+		private final String newName;
+
+		public FeatureRename(String eClassName, String oldName, String newName) {
+			this.eClassName = eClassName;
+			this.oldName = oldName;
+			this.newName = newName;
+		}
+
+		public String getEClassName() {
+			return eClassName;
+		}
+
+		public String getOldName() {
+			return oldName;
+		}
+
+		public String getNewName() {
+			return newName;
+		}
 	}
 }

@@ -24,8 +24,10 @@ import com.humanfactor.emf.emodel.Migrator;
 import com.humanfactor.emf.emodel.SerializationOption;
 import com.humanfactor.emf.emodel.epackage.util.EModelEvolutionResourceSet;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
+import com.humanfactor.emf.upgrade.MigrationValidator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.upgrade.ResourceLoadException;
+import com.humanfactor.emf.upgrade.ValidationPolicy;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 import com.humanfactor.emf.util.EMFUtil;
 import com.humanfactor.emf.util.progress.SubMonitor;
@@ -39,6 +41,9 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	private int upgradedFileSize;
 	private ResourceSet resourceSet;
 	private EModelEvolution eModelEvolution;
+
+	/** Post-migration validation stage; defaults to {@link ValidationPolicy#WARN}. */
+	private final MigrationValidator migrationValidator = new MigrationValidator();
 
 	public EModelEvolutionModelUpgrader(EModelEvolution eModelEvolution) {
 		super();
@@ -185,6 +190,11 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 				// TODO preserve the original URI?
 				Resource resource = resourceSet.createResource(URI.createURI("modelInstance.xml"), targetContentType);
 				resource.getContents().add(upgradedEObject);
+
+				// Post-migration validation: the migration produced a structurally valid model
+				// (required features set, bounds/enums legal, generated constraints). STRICT
+				// throws here; WARN logs; OFF skips.
+				migrationValidator.validate(upgradedEObject);
 
 				Map<String, Object> options = getSaveOptions(eModel);
 				ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -358,6 +368,16 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	 */
 	public int getUpgradedFileSize() {
 		return upgradedFileSize;
+	}
+
+	/** The post-migration validation stage (configure its {@link ValidationPolicy}). */
+	public MigrationValidator getMigrationValidator() {
+		return migrationValidator;
+	}
+
+	/** Shorthand for {@code getMigrationValidator().setPolicy(policy)}. */
+	public void setValidationPolicy(ValidationPolicy policy) {
+		migrationValidator.setPolicy(policy);
 	}
 
 	public ResourceSet getResourceSet() {

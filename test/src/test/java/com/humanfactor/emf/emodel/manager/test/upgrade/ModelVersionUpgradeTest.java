@@ -57,6 +57,8 @@ import com.humanfactor.emf.emodel.manager.test.model.library050.LibraryPackage;
 import com.humanfactor.emf.emodel.manager.test.model.library050.util.LibraryResourceFactoryImpl;
 import com.humanfactor.emf.emodel.manager.test.GeneratedLibraryFactory;
 import com.humanfactor.emf.emodel.manager.test.util.TestModelUtil;
+import com.humanfactor.emf.upgrade.BatchUpgradeReport;
+import com.humanfactor.emf.upgrade.BatchUpgrader;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
@@ -110,6 +112,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testDynamicCopier"));
 		ts.addTest(new ModelVersionUpgradeTest("testAllSingleStepModelUpgrades"));
 		ts.addTest(new ModelVersionUpgradeTest("testGeneratedInstancesRoundTripThrough2_4_0"));
+		ts.addTest(new ModelVersionUpgradeTest("testBatchUpgradeIsolatesFailures"));
 		return ts;
 	}
 
@@ -471,7 +474,67 @@ public class ModelVersionUpgradeTest extends TestCase {
 		}
 	}
 
+	/** Builds the upgrade pipeline converter (upgrader + version content-handlers) over the evolution. */
+	private UpgradingURIConverter buildUpgradingConverter() {
+		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		upgrader.setResourceSet(resourceSet);
+		UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.NAMESPACE));
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.MULTIPLE_ATTRIBUTE));
+		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.SINGLE_ATTRIBUTE));
+		return upgradingConverter;
+	}
+
 	private int upgradeSequence = 0;
+
+	/**
+	 * Batch upgrade with error isolation: a directory of generated 2.3.0 instances plus a
+	 * deliberately-corrupt file is upgraded to 2.4.0; the corrupt file is isolated as a failure
+	 * (never aborting the run) and every good file produces an output. Exercises
+	 * {@link BatchUpgrader}.
+	 */
+	public void testBatchUpgradeIsolatesFailures() throws Exception {
+		File inputDir = java.nio.file.Files.createTempDirectory("batch-in-").toFile();
+		File outputDir = java.nio.file.Files.createTempDirectory("batch-out-").toFile();
+
+		int goodCount = 5;
+		for (int seed = 0; seed < goodCount; seed++) {
+			EObject library = GeneratedLibraryFactory.generate(new java.util.Random(100 + seed));
+			File file = new File(inputDir, "library-" + seed + ".library");
+			Resource resource = resourceSet.createResource(URI.createFileURI(file.getAbsolutePath()),
+					GeneratedLibraryFactory.currentNsUri());
+			resource.getContents().add(library);
+			resource.save(null);
+			resource.unload();
+			resourceSet.getResources().remove(resource);
+		}
+		// A corrupt instance (isolated as a failure) and a non-matching file (ignored).
+		java.nio.file.Files.write(new File(inputDir, "corrupt.library").toPath(),
+				"<not-valid-xml".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		java.nio.file.Files.write(new File(inputDir, "notes.txt").toPath(),
+				"ignore me".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+		String targetContentType = eModelEvolution.findEModel(VERSION_2_4_0).getResourceDescriptor().getContentType();
+		BatchUpgrader batchUpgrader = new BatchUpgrader(buildUpgradingConverter(), targetContentType);
+		BatchUpgradeReport report = batchUpgrader.upgrade(inputDir, outputDir, "library");
+
+		assertEquals("5 good + 1 corrupt (.txt ignored)", 6, report.total());
+		assertEquals("all good instances upgraded", goodCount, report.successCount());
+		assertEquals("only the corrupt instance failed", 1, report.failureCount());
+		assertTrue("the corrupt file is isolated with a reason",
+				report.getFailed().containsKey("corrupt.library"));
+
+		File[] outputs = outputDir.listFiles(new java.io.FilenameFilter() {
+			public boolean accept(File dir, String name) {
+				return name.endsWith(".library");
+			}
+		});
+		assertEquals("one upgraded output per good input", goodCount, outputs.length);
+		for (File output : outputs) {
+			assertTrue("upgraded output " + output.getName() + " is non-empty", output.length() > 0);
+		}
+		logger.info(report.render().trim());
+	}
 
 	/**
 	 * Runs the full upgrade pipeline for one source instance URI and returns the migrated root
@@ -479,12 +542,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 	 */
 	private EObject runUpgradePipeline(URI sourceModelInstanceURI, VersionIdentifier targetVID)
 			throws IOException, ModelEvolutionException {
-		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
-		upgrader.setResourceSet(resourceSet);
-		UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
-		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.NAMESPACE));
-		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.MULTIPLE_ATTRIBUTE));
-		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.SINGLE_ATTRIBUTE));
+		UpgradingURIConverter upgradingConverter = buildUpgradingConverter();
 
 		Map<String, Object> options = new HashMap<String, Object>();
 		String nsURI = eModelEvolution.findEModel(targetVID).getResourceDescriptor().getContentType();
