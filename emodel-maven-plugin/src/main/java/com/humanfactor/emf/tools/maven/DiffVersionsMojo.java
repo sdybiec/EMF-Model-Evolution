@@ -8,6 +8,8 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
+import com.humanfactor.emf.tools.DetectedRenames;
+import com.humanfactor.emf.tools.RenameDetector;
 import com.humanfactor.emf.tools.SchemaDelta;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
@@ -71,6 +73,15 @@ public class DiffVersionsMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.detectRenames", defaultValue = "true")
 	private boolean detectRenames;
 
+	/**
+	 * The rename detector to also report renames as ready-to-declare pairs: {@code heuristic}
+	 * (built-in, and what the delta above already uses), {@code compare} (EMF Compare proximity —
+	 * needs the {@code emodel-tools-compare} module), or {@code all} (both, merged). The delta itself
+	 * always uses the heuristic; this adds a copy-paste rename block from the chosen matcher.
+	 */
+	@Parameter(property = "emf.matcher", defaultValue = "heuristic")
+	private String matcher;
+
 	public void execute() throws MojoFailureException {
 		Path source;
 		Path target;
@@ -90,11 +101,39 @@ public class DiffVersionsMojo extends AbstractScaffoldMojo {
 			for (String line : delta.render().split("\n", -1)) {
 				getLog().info(line);
 			}
+			reportRenames(source, target);
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {
 			throw new MojoFailureException("diff-versions failed: " + e.getMessage(), e);
 		}
+	}
+
+	/**
+	 * Runs the selected {@link RenameDetector} and prints its renames as ready-to-declare pairs plus
+	 * the {@code new-migrator} command to bake them in — so the diff feeds the migrator directly.
+	 */
+	private void reportRenames(Path source, Path target) throws MojoFailureException, IOException {
+		DetectedRenames detected;
+		RenameDetector detector;
+		try {
+			detector = RenameDetector.forName(matcher);
+			detected = detector.detect(source, target);
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		}
+		getLog().info("");
+		if (detected.isEmpty()) {
+			getLog().info("Renames (" + detector.name() + " matcher): none detected.");
+			return;
+		}
+		getLog().info("Renames (" + detector.name() + " matcher) — declare these in the copier:");
+		for (String line : detected.render().split("\n", -1)) {
+			if (!line.isEmpty()) {
+				getLog().info(line);
+			}
+		}
+		getLog().info("  -> new-migrator -Demf.autoRenames=true -Demf.matcher=" + matcher + " ...");
 	}
 
 	/** {@code <modelDirectory>/<host>/<Model>/<version>/<base>.ecore} via the corpus convention. */

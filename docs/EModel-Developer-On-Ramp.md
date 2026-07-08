@@ -225,10 +225,12 @@ mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
 |---|---|---|---|
 | `heuristic` (default) | DOM, exact-signature 1:1 pairing | class rename by identical feature set; feature rename with an unchanged signature | nothing (built-in) |
 | `compare` | EMF Compare proximity/similarity matcher | renames the exact rule misses — notably a feature renamed **and** retyped | `emodel-tools-compare` on the plugin classpath (below) |
+| `all` | runs both and **unions** the results | everything either finds (deduped; first wins a conflict) | same as `compare` |
 
-They are **complementary** — each catches renames the other misses — so review the printed list and
-re-run with the other matcher if a rename was missed. Detected renames compose with any you passed
-manually via `-Demf.classRenames`/`-Demf.featureRenames`.
+`heuristic` and `compare` are **complementary** — each catches renames the other misses — so `all`
+is the most thorough: it picks up a class rename by identical feature set (heuristic's strength)
+*and* a renamed-and-retyped feature (compare's strength) in one pass. Detected renames compose with
+any you passed manually via `-Demf.classRenames`/`-Demf.featureRenames`.
 
 **Enabling the `compare` matcher.** EMF Compare is mirrored from the Eclipse p2 site (not on Maven
 Central), so it lives behind the `emf-compare` Maven profile in a separate module. Mirror it once
@@ -314,8 +316,14 @@ remove/add sets into renames (`Author -> Writer`, `sku -> isbn`) and moves (a fe
 up/pushed down to another class). It is conservative — a 1:1 match only — so a containment
 *merge* (two removed, one added of the same signature) is left as a merge, not mistaken for a
 rename. Pass `-Demf.sourceEcore`/`-Demf.targetEcore` to diff two Ecore files directly instead
-of resolving by version. (Even deeper structural similarity is where the mirrored EMF Compare
-could plug in later.)
+of resolving by version.
+
+After the delta, `diff-versions` prints a **ready-to-declare rename block** from the
+`-Demf.matcher` you choose (`heuristic` / `compare` / `all` — see §3's matcher table), ending
+with the exact `new-migrator -Demf.autoRenames=true -Demf.matcher=… ` command to bake those
+renames into the copier — so the diff feeds the migrator directly. `-Demf.matcher=all` runs the
+built-in heuristic and the EMF Compare proximity matcher and unions them, catching renames
+either alone would miss.
 
 ### Guard that a copier handles its step (`check-coverage`)
 

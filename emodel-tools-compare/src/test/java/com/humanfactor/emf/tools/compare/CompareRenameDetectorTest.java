@@ -78,6 +78,42 @@ class CompareRenameDetectorTest {
 		assertEquals(CompareRenameDetector.class, detector.getClass());
 	}
 
+	/**
+	 * The {@code all} merge is genuinely more thorough than either alone: it picks up the class
+	 * rename by identical feature set (the heuristic's strength — compare's proximity misses it here)
+	 * <em>and</em> the renamed-and-retyped feature (compare's strength — the exact heuristic misses).
+	 */
+	@Test
+	void mergeUnionsWhatEachDetectorAloneMisses(@TempDir Path root) throws Exception {
+		// Patron -> Member: identical feature set {name} — heuristic catches, compare's proximity may not.
+		// Book.pages(EInt) -> pageCount(EString): renamed+retyped — compare catches, heuristic cannot.
+		Path source = ecore(root, "s.ecore",
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Patron\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"name\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>"
+						+ "<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"title\" eType=\"" + E + "\"/>"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"pages\" eType=\"" + I + "\"/>"
+						+ "</eClassifiers>");
+		Path target = ecore(root, "t.ecore",
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Member\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"name\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>"
+						+ "<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"title\" eType=\"" + E + "\"/>"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"pageCount\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>");
+
+		DetectedRenames merged = RenameDetector.forName("all").detect(source, target);
+
+		assertTrue(merged.getClassRenames().stream()
+				.anyMatch(r -> "Patron".equals(r.getOldName()) && "Member".equals(r.getNewName())),
+				"merge includes the heuristic's identical-feature-set class rename");
+		assertTrue(merged.getFeatureRenames().stream()
+				.anyMatch(r -> "pages".equals(r.getOldName()) && "pageCount".equals(r.getNewName())),
+				"merge includes compare's renamed-and-retyped feature");
+	}
+
 	private static Path ecore(Path dir, String name, String classifiers) throws IOException {
 		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
 				+ "<ecore:EPackage xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\""

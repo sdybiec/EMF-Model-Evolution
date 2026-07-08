@@ -2,6 +2,8 @@ package com.humanfactor.emf.tools;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.ServiceLoader;
 
 /**
@@ -17,9 +19,11 @@ import java.util.ServiceLoader;
  *   <li><b>{@code compare}</b> — an EMF Compare proximity matcher (in {@code emodel-tools-compare}),
  *       which pairs renamed-and-retyped members the exact heuristic misses. Available only when that
  *       module is on the classpath.
+ *   <li><b>{@code all}</b> — runs every registered detector and unions the results
+ *       ({@link MergingRenameDetector}); the most thorough option.
  * </ul>
- * The two are complementary — each catches renames the other misses — so the selector lets a
- * developer pick, or run both.
+ * The two strategies are complementary — each catches renames the other misses — so the selector
+ * lets a developer pick one, or {@code all} to run both.
  */
 public interface RenameDetector {
 
@@ -37,6 +41,20 @@ public interface RenameDetector {
 	 */
 	static RenameDetector forName(String name) throws ScaffoldException {
 		String wanted = (name == null || name.trim().isEmpty()) ? "heuristic" : name.trim().toLowerCase();
+
+		// "all" (aka merge/both): run every registered detector and union their results.
+		if (wanted.equals("all") || wanted.equals("merge") || wanted.equals("both")) {
+			List<RenameDetector> detectors = new ArrayList<RenameDetector>();
+			for (RenameDetector detector : ServiceLoader.load(RenameDetector.class,
+					RenameDetector.class.getClassLoader())) {
+				detectors.add(detector);
+			}
+			if (detectors.isEmpty()) {
+				throw new ScaffoldException("no rename detectors on the classpath to merge");
+			}
+			return new MergingRenameDetector(detectors);
+		}
+
 		StringBuilder available = new StringBuilder();
 		for (RenameDetector detector : ServiceLoader.load(RenameDetector.class,
 				RenameDetector.class.getClassLoader())) {
@@ -49,7 +67,7 @@ public interface RenameDetector {
 			available.append(detector.name());
 		}
 		throw new ScaffoldException("no rename detector named '" + wanted + "' on the classpath; available: "
-				+ (available.length() == 0 ? "(none)" : available)
+				+ (available.length() == 0 ? "(none)" : available) + ", all"
 				+ (wanted.equals("compare") ? " — the compare detector needs the emodel-tools-compare module "
 						+ "(build with -Pemf-compare)" : ""));
 	}
