@@ -1,0 +1,56 @@
+package com.humanfactor.emf.tools;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ServiceLoader;
+
+/**
+ * Detects the classes and features renamed between two Ecore versions, so a migrator can
+ * <em>declare</em> the renames instead of the developer hand-coding them (see
+ * {@link MigratorSpec#addFeatureRename} and the copier's declared rename map).
+ *
+ * <p>Implementations are discovered by name via {@link ServiceLoader}, so a heavier strategy can be
+ * dropped onto the classpath without a hard dependency:
+ * <ul>
+ *   <li><b>{@code heuristic}</b> — the built-in DOM diff's conservative, exact-signature 1:1
+ *       pairing ({@link HeuristicRenameDetector}). Always available; no extra dependency.
+ *   <li><b>{@code compare}</b> — an EMF Compare proximity matcher (in {@code emodel-tools-compare}),
+ *       which pairs renamed-and-retyped members the exact heuristic misses. Available only when that
+ *       module is on the classpath.
+ * </ul>
+ * The two are complementary — each catches renames the other misses — so the selector lets a
+ * developer pick, or run both.
+ */
+public interface RenameDetector {
+
+	/** The selector name, e.g. {@code "heuristic"} or {@code "compare"}. */
+	String name();
+
+	/** The class and feature renames between the two Ecores. */
+	DetectedRenames detect(Path sourceEcore, Path targetEcore) throws ScaffoldException, IOException;
+
+	/**
+	 * Loads the detector whose {@link #name()} equals {@code name} (case-insensitive) from the
+	 * classpath via {@link ServiceLoader}.
+	 *
+	 * @throws ScaffoldException if no registered detector matches, listing the available names.
+	 */
+	static RenameDetector forName(String name) throws ScaffoldException {
+		String wanted = (name == null || name.trim().isEmpty()) ? "heuristic" : name.trim().toLowerCase();
+		StringBuilder available = new StringBuilder();
+		for (RenameDetector detector : ServiceLoader.load(RenameDetector.class,
+				RenameDetector.class.getClassLoader())) {
+			if (detector.name().equalsIgnoreCase(wanted)) {
+				return detector;
+			}
+			if (available.length() > 0) {
+				available.append(", ");
+			}
+			available.append(detector.name());
+		}
+		throw new ScaffoldException("no rename detector named '" + wanted + "' on the classpath; available: "
+				+ (available.length() == 0 ? "(none)" : available)
+				+ (wanted.equals("compare") ? " — the compare detector needs the emodel-tools-compare module "
+						+ "(build with -Pemf-compare)" : ""));
+	}
+}

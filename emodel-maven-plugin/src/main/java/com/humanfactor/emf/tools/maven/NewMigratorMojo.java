@@ -11,10 +11,13 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
+import com.humanfactor.emf.tools.DetectedRenames;
 import com.humanfactor.emf.tools.MigrationScenario;
 import com.humanfactor.emf.tools.MigratorScaffold;
 import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.RenameDetector;
 import com.humanfactor.emf.tools.ScaffoldException;
+import com.humanfactor.emf.tools.VersionSpec;
 
 /**
  * Scaffolds a migrator + copier pair for one EModel version step — the
@@ -127,6 +130,28 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.featureRenames")
 	private String featureRenames;
 
+	/**
+	 * Auto-detect renames between the source and target Ecores and bake the detected
+	 * {@code declareClassRename}/{@code declareFeatureRename} calls into the copier (they are still
+	 * shown for review). Needs the Ecores under {@code modelDirectory}.
+	 */
+	@Parameter(property = "emf.autoRenames", defaultValue = "false")
+	private boolean autoRenames;
+
+	/**
+	 * The rename detector for {@code autoRenames}: {@code heuristic} (built-in, exact-signature) or
+	 * {@code compare} (EMF Compare proximity, catches renamed-and-retyped members — requires the
+	 * {@code emodel-tools-compare} module on the plugin's classpath).
+	 */
+	@Parameter(property = "emf.matcher", defaultValue = "heuristic")
+	private String matcher;
+
+	/** Where the versioned Ecores live (for {@code autoRenames}); corpus layout {@code <host>/<Model>/<version>/}. */
+	@Parameter(property = "emf.modelDirectory", defaultValue = "src/main/resources/model")
+	private File modelDirectory;
+	@Parameter(property = "emf.modelFileBaseName")
+	private String modelFileBaseName;
+
 	/** Overwrite existing files instead of skipping them. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
@@ -175,6 +200,9 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				.setScenario(migrationScenario);
 
 		applyRenames(spec);
+		if (autoRenames) {
+			applyDetectedRenames(spec);
+		}
 
 		Path sourceRoot = outputDirectory.toPath();
 		getLog().info("Scaffolding " + modelName + " migrator for v" + sourceVersion + " -> v" + targetVersion
@@ -198,6 +226,39 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 		} catch (IOException e) {
 			throw new MojoFailureException("Failed to write scaffolding: " + e.getMessage(), e);
 		}
+	}
+
+	/** Runs the selected rename detector over the two Ecores and declares what it finds on the spec. */
+	private void applyDetectedRenames(MigratorSpec spec) throws MojoFailureException {
+		Path source = resolveEcore(sourceVersion);
+		Path target = resolveEcore(targetVersion);
+		try {
+			RenameDetector detector = RenameDetector.forName(matcher);
+			DetectedRenames detected = detector.detect(source, target);
+			if (detected.isEmpty()) {
+				getLog().info("No renames detected by the '" + detector.name() + "' matcher.");
+				return;
+			}
+			getLog().info("Detected " + detected.size() + " rename(s) with the '" + detector.name()
+					+ "' matcher — baked in as declarations (review them):");
+			for (String line : detected.render().split("\n", -1)) {
+				if (!line.isEmpty()) {
+					getLog().info(line);
+				}
+			}
+			detected.applyTo(spec);
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		} catch (IOException e) {
+			throw new MojoFailureException("auto-rename detection failed reading Ecores: " + e.getMessage(), e);
+		}
+	}
+
+	private Path resolveEcore(String version) {
+		VersionSpec spec = new VersionSpec().setModelName(modelName).setVersion(version).setNsUriBase(nsUriBase)
+				.setModelFileBaseName(modelFileBaseName);
+		return modelDirectory.toPath().resolve(spec.getHost()).resolve(modelName).resolve(version)
+				.resolve(spec.getModelFileBaseName() + ".ecore");
 	}
 
 	/** Parses the {@code classRenames}/{@code featureRenames} CLI strings into the spec. */

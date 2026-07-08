@@ -203,8 +203,38 @@ public LibraryUpgradeNameMatchingCopierV2_3_0(EModel targetEModel) {
 At migration time the copier copies `Book.isbn`'s value into the target's `isbnNumber` and maps
 `Patron` instances to `Member`, instead of dropping them. The `mapToDifferent*` hooks remain for
 what a flat map can't express — a split, a computed target, a cross-package move. Renames compose
-with a `-Demf.scenario` too: the scenario hook is still stubbed alongside the declarations. (This is
-also the mechanism EMF Compare's rename detection will populate — see the design note.)
+with a `-Demf.scenario` too: the scenario hook is still stubbed alongside the declarations.
+
+#### Detect the renames for you (`-Demf.autoRenames`)
+
+You don't have to type the map. `-Demf.autoRenames=true` diffs the source and target Ecores, detects
+the renames, prints them for review, and bakes them into the copier:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model \
+    -Demf.autoRenames=true -Demf.matcher=heuristic \
+    -Demf.outputDirectory=test/src/test/java
+```
+
+`-Demf.matcher` picks the detector (a `RenameDetector` found by `ServiceLoader`):
+
+| `-Demf.matcher=` | Strategy | Catches | Needs |
+|---|---|---|---|
+| `heuristic` (default) | DOM, exact-signature 1:1 pairing | class rename by identical feature set; feature rename with an unchanged signature | nothing (built-in) |
+| `compare` | EMF Compare proximity/similarity matcher | renames the exact rule misses — notably a feature renamed **and** retyped | `emodel-tools-compare` on the plugin classpath (below) |
+
+They are **complementary** — each catches renames the other misses — so review the printed list and
+re-run with the other matcher if a rename was missed. Detected renames compose with any you passed
+manually via `-Demf.classRenames`/`-Demf.featureRenames`.
+
+**Enabling the `compare` matcher.** EMF Compare is mirrored from the Eclipse p2 site (not on Maven
+Central), so it lives behind the `emf-compare` Maven profile in a separate module. Mirror it once
+(see [`emodel-tools-compare/README.md`](../emodel-tools-compare/README.md)), then add that module to
+the plugin's `<dependencies>` so the `compare` detector is on the goal's classpath. Without it,
+`-Demf.matcher=compare` fails with a message pointing there; `heuristic` always works.
 
 ### Type-safe copiers against generated models
 

@@ -1,0 +1,2 @@
+# The EMF Compare proximity rename detector (selected with -Demf.matcher=compare).
+com.humanfactor.emf.tools.compare.CompareRenameDetector

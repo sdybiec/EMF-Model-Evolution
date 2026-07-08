@@ -1,0 +1,4 @@
+# Rename detectors discovered by RenameDetector.forName(...).
+# The heuristic (DOM, exact-signature 1:1) detector ships in this module.
+# The EMF Compare proximity detector is contributed by emodel-tools-compare when present.
+com.humanfactor.emf.tools.HeuristicRenameDetector
