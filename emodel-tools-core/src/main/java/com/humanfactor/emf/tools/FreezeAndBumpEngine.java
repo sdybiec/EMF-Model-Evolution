@@ -22,7 +22,7 @@ import org.w3c.dom.Element;
  * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,
  * removing the manual, order-sensitive steps that a hand-run version bump gets wrong.
  *
- * <p>Given the living (newest, unversioned) model's {@code .ecore}, it:
+ * <p>Given the living (newest, version-free) model's {@code .ecore}, it:
  * <ol>
  * <li><b>Freezes</b> the <i>current</i> schema into a version-suffixed snapshot under the
  * corpus layout ({@code <host>/<Model>/<oldVersion>/}), renaming only the root package to

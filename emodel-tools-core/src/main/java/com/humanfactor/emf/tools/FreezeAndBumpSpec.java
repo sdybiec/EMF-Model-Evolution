@@ -7,9 +7,10 @@ import java.util.List;
 /**
  * Inputs for a composite <b>freeze-and-bump</b> version add (see
  * {@link FreezeAndBumpEngine}). This is the "live application" version workflow: the
- * newest schema is the unversioned <i>living</i> model your code compiles against, and
- * each older version is preserved as a frozen, version-suffixed snapshot a migrator can
- * still read.
+ * newest schema is the <i>living</i> model your code compiles against — always the current
+ * version, kept version-free in its path and package name (its version carried by its
+ * nsURI, which the bump advances) — and each older version is preserved as a frozen,
+ * version-suffixed snapshot a migrator can still read.
  *
  * <p>Only {@link #modelName}, {@link #newVersion}, {@link #basePackage} and
  * {@link #livingEcore} are required; the outgoing version, nsURI base and living package

@@ -17,7 +17,7 @@ import com.humanfactor.emf.emodel.test.model.library.Writer;
 /**
  * Upgrades Library instances from v2.3.0 to v2.4.0.
  *
- * <p>Type-safe copier over generated models (source = the "current" unversioned model,
+ * <p>Type-safe copier over generated models (source = the "current" version-free model,
  * target = {@code library240}). It exercises two schema-change kinds not covered earlier
  * in the lineage:
  * <ul>

@@ -67,7 +67,7 @@ class FreezeAndBumpEngineTest {
 		String livingXml = read(spec.getLivingEcore());
 		assertTrue(livingXml.contains("nsURI=\"http://www.humanfactor.com/Library/2.4.0\""), "living nsURI bumped");
 		assertFalse(livingXml.contains("Library/2.3.0"), "no stale old nsURI remains in the living model");
-		assertTrue(livingXml.contains("name=\"library\""), "living package name is left unversioned");
+		assertTrue(livingXml.contains("name=\"library\""), "living package name is left version-free");
 
 		// Migrator pair: source = frozen snapshot (library230), target = living package.
 		Path copier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
@@ -77,7 +77,7 @@ class FreezeAndBumpEngineTest {
 		String copierSrc = read(copier);
 		assertTrue(copierSrc.contains("import com.acme.model.library230.Library;"), "source imports the frozen package");
 		assertTrue(copierSrc.contains("com.acme.model.library.Library target ="),
-				"target casts to the living (unversioned) package by fully-qualified name");
+				"target casts to the living (version-free) package by fully-qualified name");
 		assertTrue(read(migrator).contains(
 				"super(\"http://www.humanfactor.com/Library/2.3.0\", \"http://www.humanfactor.com/Library/2.4.0\")"),
 				"migrator carries the old->new nsURIs");
