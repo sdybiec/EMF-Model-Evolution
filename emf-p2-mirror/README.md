@@ -159,7 +159,7 @@ the common needs beyond runtime + codegen:
 |---|---|---|---|
 | 1 — Edit (headless) | `edit`, `ecore.edit`, `ecore.change.edit` | EMF-core site | pinned, uncomment |
 | 2 — Importers / converters | `converter`, `importer`, `importer.ecore`, `importer.java`, `mapping.ecore2xml` | EMF-core site | pinned, uncomment |
-| 4 — XSD interop | `org.eclipse.xsd`, `xsd.edit` | EMF-core site | pinned, uncomment |
+| 4 — XSD interop | `org.eclipse.xsd`, `xsd.edit`, `mapping`, `mapping.xsd2ecore` | EMF-core site | pinned, uncomment (mapping needs Group 1) |
 | 5 — Validation / Transaction | `validation`, `transaction`, `workspace` | own sites (satellite) | pinned, uncomment (+ Group 1) |
 | 6 — Query | `query` (not `query.ocl`) | own site (satellite) | pinned, uncomment |
 | 7 — Compare (diff/merge) | `compare` | own site (satellite) | pinned, uncomment |
@@ -190,7 +190,7 @@ the common needs beyond runtime + codegen:
     is semi-dormant but still consumable). It only needs `ecore` (curated in
     `Mirror.depsFor`), so it's uncomment-and-run. The `.ocl` companion is **omitted** — it
     reexports `org.eclipse.ocl`, the separate MDT OCL runtime that lives outside this
-    mirror's EMF scope (the same reason Group 4 drops `mapping.xsd2ecore`).
+    mirror's EMF scope.
 
 UI/editor bundles (the `.ui`/editor variants) are intentionally excluded — they pull the
 Eclipse Platform UI tree, which defeats the lightweight-Maven purpose.

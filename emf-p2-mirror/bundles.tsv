@@ -50,10 +50,13 @@ org.eclipse.emf.codegen.ecore	2.46.0.v20260311-1301	2.46.0
 #org.eclipse.emf.mapping.ecore2xml	2.13.0.v20250910-1205	2.13.0
 #
 # --- Group 4: XSD / XML-Schema interop — round-trip Ecore <-> XML Schema. Same site.
-#     (org.eclipse.emf.mapping.xsd2ecore also exists but needs org.eclipse.emf.mapping,
-#      which is not curated here — add both if you need XSD->Ecore mapping.)
+#     mapping + mapping.xsd2ecore add the XSD->Ecore *mapping* layer; they reexport EMF
+#     Edit (edit + ecore.edit), so uncommenting them also needs Group 1. Plain XSD<->Ecore
+#     (xsd, xsd.edit) works without them.
 #org.eclipse.xsd			2.22.0.v20260311-1301	2.22.0
 #org.eclipse.xsd.edit		2.15.0.v20251026-1727	2.15.0
+#org.eclipse.emf.mapping		2.14.0.v20250910-1205	2.14.0
+#org.eclipse.emf.mapping.xsd2ecore	2.11.0.v20250910-1205	2.11.0
 #
 # --- Group 5: Validation & transactional integrity — constraints + transactional
 #     editing domains. Separate MDT projects, but still maintained: pinned to the latest
