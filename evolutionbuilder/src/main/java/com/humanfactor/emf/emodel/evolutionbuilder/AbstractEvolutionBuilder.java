@@ -1,7 +1,11 @@
 package com.humanfactor.emf.emodel.evolutionbuilder;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.apache.log4j.LogManager;
@@ -13,6 +17,7 @@ import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.EModelFactory;
 import com.humanfactor.emf.emodel.EPackageDescriptorType;
+import com.humanfactor.emf.emodel.EPackageEvolution;
 import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
 import com.humanfactor.emf.emodel.GeneratedResourceDescriptor;
 import com.humanfactor.emf.emodel.LoadOptionKeyType;
@@ -243,7 +248,11 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 	 * @return the number of migrators wired to a target EModel.
 	 */
 	protected int autoWireScannedMigrators(String migratorPackage) {
-		List<IMigrator> migrators = ClasspathMigratorScanner.scan(migratorPackage);
+		return autoWireScannedMigrators(ClasspathMigratorScanner.scan(migratorPackage));
+	}
+
+	/** As {@link #autoWireScannedMigrators(String)}, over an already-scanned migrator list. */
+	protected int autoWireScannedMigrators(List<IMigrator> migrators) {
 		int wired = 0;
 		for (IMigrator migrator : migrators) {
 			IMigrator.Registry.INSTANCE.put(migrator.getSourceEModelPackageURI(), migrator);
@@ -261,9 +270,95 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 						+ e.getMessage());
 			}
 		}
-		logger.info("Auto-wired " + wired + " of " + migrators.size() + " scanned migrator(s) from '"
-				+ migratorPackage + "'");
+		logger.info("Auto-wired " + wired + " of " + migrators.size() + " scanned migrator(s)");
 		return wired;
+	}
+
+	/**
+	 * Creates an EModel for {@code versionId}, <b>auto-detecting</b> its descriptor type: a generated
+	 * descriptor is preferred when one exists (compiled Java classes), else the dynamic
+	 * ({@code .ecore}-only) descriptor. This lets a builder create a version node without stating
+	 * GENERATED vs DYNAMIC — the packaging decides. Returns null (with a warning) if neither exists.
+	 */
+	public EModel createEModelAutoDetect(String packageId, VersionIdentifier versionId, EModel nextEModel)
+			throws VersionedEPackageException {
+		if (hasDescriptor(packageId, versionId, EPackageDescriptorType.GENERATED)) {
+			return createEModel(packageId, versionId, EPackageDescriptorType.GENERATED, nextEModel);
+		}
+		if (hasDescriptor(packageId, versionId, EPackageDescriptorType.DYNAMIC)) {
+			return createEModel(packageId, versionId, EPackageDescriptorType.DYNAMIC, nextEModel);
+		}
+		logger.warn("No generated or dynamic package descriptor for " + packageId + " " + versionId + "; skipping.");
+		return null;
+	}
+
+	private boolean hasDescriptor(String packageId, VersionIdentifier versionId, EPackageDescriptorType type) {
+		try {
+			return eModelEvolution.findEPackageDescriptor(packageId, versionId, type) != null;
+		} catch (VersionedEPackageException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * A fully <b>scan-derived</b> {@code buildEModels} for a single-package model: it enumerates every
+	 * version from the discovered package descriptors, creates an EModel per version with its
+	 * descriptor type {@linkplain #createEModelAutoDetect auto-detected}, links the chain from the
+	 * migrators discovered in {@code migratorPackage} (newest-first so each successor exists before
+	 * its predecessor), and registers/wires those migrators. A version with no migrator (e.g. the
+	 * initial one) is still created; the migrators supply the ordering. Multi-package models keep an
+	 * explicit {@code buildEModels} because a scan can't derive cross-package dependencies.
+	 */
+	protected void buildEModelsFromScan(String packageId, String migratorPackage) throws VersionedEPackageException {
+		List<IMigrator> migrators = ClasspathMigratorScanner.scan(migratorPackage);
+
+		// Migrator edges (source package nsURI -> target package nsURI) give the chain order.
+		final Map<String, String> successorNsUri = new HashMap<String, String>();
+		for (IMigrator migrator : migrators) {
+			successorNsUri.put(migrator.getSourceEModelPackageURI(), migrator.getTargetEModelPackageURI());
+		}
+
+		// Every version of this package that has a descriptor, keyed by its package nsURI.
+		final Map<String, VersionIdentifier> versionByNsUri = new HashMap<String, VersionIdentifier>();
+		EPackageEvolution packageEvolution = findPackageEvolution(packageId);
+		if (packageEvolution != null) {
+			for (GeneratedEPackageDescriptor descriptor : packageEvolution.getGeneratedEPackageDescriptors()) {
+				versionByNsUri.put(descriptor.getNsURI(), descriptor.getVersionId());
+			}
+			for (DynamicEPackageDescriptor descriptor : packageEvolution.getDynamicEPackageDescriptors()) {
+				versionByNsUri.put(descriptor.getNsURI(), descriptor.getVersionId());
+			}
+		}
+
+		// Newest-first, so a version's successor EModel is created before the version itself.
+		List<String> nsUris = new ArrayList<String>(versionByNsUri.keySet());
+		Collections.sort(nsUris, new Comparator<String>() {
+			public int compare(String a, String b) {
+				return versionByNsUri.get(b).compareTo(versionByNsUri.get(a));
+			}
+		});
+
+		Map<String, EModel> createdByNsUri = new HashMap<String, EModel>();
+		for (String nsUri : nsUris) {
+			String targetNsUri = successorNsUri.get(nsUri);
+			EModel successor = (targetNsUri != null) ? createdByNsUri.get(targetNsUri) : null;
+			EModel eModel = createEModelAutoDetect(packageId, versionByNsUri.get(nsUri), successor);
+			if (eModel != null) {
+				createdByNsUri.put(nsUri, eModel);
+				eModelEvolution.getModels().add(eModel);
+			}
+		}
+
+		autoWireScannedMigrators(migrators);
+	}
+
+	private EPackageEvolution findPackageEvolution(String packageId) {
+		for (EPackageEvolution packageEvolution : eModelEvolution.getPackageEvolutions()) {
+			if (packageId.equals(packageEvolution.getPackageId())) {
+				return packageEvolution;
+			}
+		}
+		return null;
 	}
 
 	protected abstract String getFileExtension(VersionedEPackageDescriptor descriptor);
