@@ -121,6 +121,34 @@ Produces:
 `overwrite` (default false). Convention overrides: `copierPackage`, `migratorPackage`,
 `copierClassPrefix`, `migratorClassPrefix`, `copierBaseClass`, `migratorBaseClass`.
 
+### Type-safe copiers against generated models
+
+When a version's model is generated (compiled Java classes, not a dynamic `.ecore`), a
+migrator can be **type-safe** — casting the source/target to their concrete classes and
+using typed getters/setters instead of reflective `eGet`/`eSet`. This is easier for
+complex restructurings (splitting a containment, de-duplicating). Opt in per side:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=1.1.0 -Demf.targetVersion=2.0.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.generatedSource=true -Demf.generatedTarget=true \
+    -Demf.generatedBasePackage=com.humanfactor.emf.emodel.manager.test.model \
+    -Demf.outputDirectory=test/src/test/java
+```
+
+The copier then imports the source root class and casts both ends — e.g.
+`library110.Library source = (library110.Library) sourceEObject;` and the target by
+fully-qualified name (the version-suffixed leaf packages, `library110`/`library200`, let
+both versions coexist on one classpath). Additional `-Demf.*` params:
+`generatedSource`/`generatedTarget` (default false), `generatedBasePackage` (required
+when either is true), and overrides `generatedClassName`, `sourceGeneratedPackage`,
+`targetGeneratedPackage`.
+
+> The generated model classes must exist (via `add-version --generated` + codegen) and
+> resolve to their compiled packages at runtime — which the standalone bootstrap and
+> `GeneratedVersusDynamicResolutionTest` confirm (see Library-Evolution-Test-Cases.md §3).
+
 ---
 
 ## How it fits together

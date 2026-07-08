@@ -97,6 +97,49 @@ class MigratorScaffoldTest {
 		assertTrue(read(migrator).contains("http://example.org/models/Library/2.0.0"));
 	}
 
+	@Test
+	void generatesTypeSafeCopierForGeneratedToGeneratedStep(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0")
+				.setGeneratedSource(true)
+				.setGeneratedTarget(true)
+				.setGeneratedBasePackage("com.humanfactor.emf.emodel.manager.test.model");
+		MigratorScaffold.generate(spec, root, false);
+
+		Path copier = root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java");
+		String src = read(copier);
+		// Source root imported (versioned generated package), target referenced by FQN.
+		assertTrue(src.contains("import com.humanfactor.emf.emodel.manager.test.model.library110.Library;"),
+				"source generated package imported");
+		assertTrue(src.contains("Library source = (Library) sourceEObject;"), "typed source cast");
+		assertTrue(src.contains(
+				"com.humanfactor.emf.emodel.manager.test.model.library200.Library target = "
+						+ "(com.humanfactor.emf.emodel.manager.test.model.library200.Library) copiedEObject;"),
+				"typed target cast by fully-qualified name");
+		assertTrue(src.contains("Type-safe copier"), "documents the type-safe rationale");
+	}
+
+	@Test
+	void generatesTypeSafeCopierForDynamicToGeneratedStep(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.0.0", "1.1.0")
+				.setGeneratedTarget(true) // source stays dynamic/reflective
+				.setGeneratedBasePackage("com.humanfactor.emf.emodel.manager.test.model");
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_0_0.java"));
+		assertFalse(src.contains("Library source ="), "no typed source cast when source is dynamic");
+		assertTrue(src.contains(
+				"com.humanfactor.emf.emodel.manager.test.model.library110.Library target ="),
+				"typed target cast for the generated target");
+	}
+
+	@Test
+	void typeSafeRequiresGeneratedBasePackage(@TempDir Path root) {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0").setGeneratedTarget(true); // no generatedBasePackage
+		assertThrows(ScaffoldException.class, () -> MigratorScaffold.generate(spec, root, false));
+	}
+
 	private static String read(Path p) throws IOException {
 		return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
 	}
