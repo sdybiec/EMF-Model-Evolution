@@ -38,7 +38,9 @@ import java.util.zip.ZipFile;
  * <p>Configuration (all overridable via environment variables):
  * <ul>
  *   <li>{@code P2_RELEASE}   — EMF p2 release to mirror (default 2.46.0)</li>
- *   <li>{@code P2_BASE}      — p2 {@code plugins/} base URL</li>
+ *   <li>{@code P2_BASE}      — default p2 {@code plugins/} base URL (EMF core). A bundle
+ *       may override this with an optional 4th column in bundles.tsv, so satellite
+ *       projects (e.g. EMF Compare) can be mirrored without a second global site.</li>
  *   <li>{@code REPO_DIR}     — output flat-file repo (default ./repository)</li>
  *   <li>{@code DOWNLOAD_DIR} — jar download cache (default ./downloads)</li>
  *   <li>{@code MIRROR_HOME}  — module dir holding bundles.tsv (auto-detected)</li>
@@ -69,16 +71,23 @@ public class Mirror {
         Dep(String g, String a, String v, boolean o) { groupId = g; artifactId = a; version = v; optional = o; }
     }
 
-    /** A pinned bundle from bundles.tsv. */
+    /**
+     * A pinned bundle from bundles.tsv. {@code sourceBase} is the optional p2
+     * {@code plugins/} URL to fetch this bundle from (for satellite projects such as
+     * EMF Compare that live on a different update site); null means use the default
+     * EMF-core release site.
+     */
     static final class Bundle {
-        final String id, osgiVersion, mavenVersion;
-        Bundle(String id, String osgi, String maven) { this.id = id; osgiVersion = osgi; mavenVersion = maven; }
+        final String id, osgiVersion, mavenVersion, sourceBase;
+        Bundle(String id, String osgi, String maven, String sourceBase) {
+            this.id = id; osgiVersion = osgi; mavenVersion = maven; this.sourceBase = sourceBase;
+        }
     }
 
     public static void main(String[] args) throws Exception {
         Path home = resolveHome();
         String release = env("P2_RELEASE", "2.46.0");
-        String base = env("P2_BASE",
+        String defaultBase = env("P2_BASE",
                 "https://download.eclipse.org/modeling/emf/emf/builds/release/" + release + "/plugins");
         Path downloadDir = pathEnv("DOWNLOAD_DIR", home.resolve("downloads"));
         Path repoDir = pathEnv("REPO_DIR", home.resolve("repository"));
@@ -93,14 +102,16 @@ public class Mirror {
         List<Bundle> bundles = readManifest(manifest);
         HttpClient client = buildClient();
 
-        System.out.println("Mirroring EMF " + release + " bundles");
-        System.out.println("  from: " + base);
+        System.out.println("Mirroring " + bundles.size() + " bundle(s)");
+        System.out.println("  default source: " + defaultBase + "  (EMF core " + release + ")");
         System.out.println("  into: " + repoDir);
         System.out.println();
 
         int count = 0;
         for (Bundle b : bundles) {
-            System.out.println("  - " + b.id + " " + b.mavenVersion + "  (osgi " + b.osgiVersion + ")");
+            String base = b.sourceBase != null ? b.sourceBase : defaultBase;
+            System.out.println("  - " + b.id + " " + b.mavenVersion + "  (osgi " + b.osgiVersion + ")"
+                    + (b.sourceBase != null ? "   from " + b.sourceBase : ""));
             String jarName = b.id + "_" + b.osgiVersion + ".jar";
             Path jar = downloadDir.resolve(jarName);
             if (Files.isRegularFile(jar) && isValidJar(jar)) {
@@ -366,7 +377,8 @@ public class Mirror {
             if (t.isEmpty() || t.startsWith("#")) continue;
             String[] f = t.split("\\s+");
             if (f.length < 3) fail("malformed manifest line: " + line);
-            out.add(new Bundle(f[0], f[1], f[2]));
+            String sourceBase = f.length >= 4 ? f[3] : null; // optional per-bundle p2 plugins/ URL
+            out.add(new Bundle(f[0], f[1], f[2], sourceBase));
         }
         if (out.isEmpty()) fail("no bundles found in manifest");
         return out;

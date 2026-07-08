@@ -137,7 +137,7 @@ All overridable via environment variables:
 | Var | Default | Meaning |
 |---|---|---|
 | `P2_RELEASE` | `2.46.0` | Eclipse EMF p2 release to mirror |
-| `P2_BASE` | `…/builds/release/${P2_RELEASE}/plugins` | p2 `plugins/` base URL |
+| `P2_BASE` | `…/builds/release/${P2_RELEASE}/plugins` | **default** p2 `plugins/` base URL; a bundle can override it via the `bundles.tsv` 4th column |
 | `REPO_DIR` | `./repository` | output flat-file repo |
 | `DOWNLOAD_DIR` | `./downloads` | jar download cache |
 | `LOCAL_CACHE` | `~/.m2/repository` | local repo `--maven` verify installs into |
@@ -148,6 +148,24 @@ To bump the EMF version: pick a release from
 `https://download.eclipse.org/modeling/emf/emf/builds/release/`, read its
 `artifacts.jar` for the exact `id_version` of each bundle, update
 [`bundles.tsv`](bundles.tsv) and `P2_RELEASE`, then re-run `java Mirror.java`.
+
+## Adding more bundles
+
+`bundles.tsv` is tab-separated: `bundleId  osgiVersion  mavenVersion  [sourceBase]`.
+
+- **More EMF-core bundles** (the Edit layer, importers, …) live on the default site — add
+  a 3-column row and re-run.
+- **Satellite projects** (EMF Compare, Validation, Transaction, Query, XSD, …) live on
+  their own update sites. Give the row a **4th column** — the p2 `plugins/` URL to fetch
+  it from — and it's mirrored without hard-coding a second global site:
+
+  ```
+  org.eclipse.emf.compare  <osgi>  <maven>  https://download.eclipse.org/modeling/emf/compare/updates/releases/<ver>/plugins
+  ```
+
+  Satellite projects release on their own trains, so pin a version compatible with the
+  EMF-core version above. `bundles.tsv` ships commented Edit and Compare examples. When a
+  bundle uses an override source, `Mirror.java` prints it (`… from <sourceBase>`).
 
 ## Notes & limits
 
