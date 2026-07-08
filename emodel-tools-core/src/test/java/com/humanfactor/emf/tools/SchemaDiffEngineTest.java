@@ -139,6 +139,81 @@ class SchemaDiffEngineTest {
 		assertTrue(delta.render().contains("no structural changes"));
 	}
 
+	private SchemaDelta diffRenames(Path root, String sourceBody, String targetBody) throws Exception {
+		Path s = write(root, "s.ecore", ecore("library230", "2.3.0", sourceBody));
+		Path t = write(root, "t.ecore", ecore("library240", "2.4.0", targetBody));
+		return SchemaDiffEngine.diff(s, t, true);
+	}
+
+	@Test
+	void detectsFeatureRenameWithinAClass(@TempDir Path root) throws Exception {
+		SchemaDelta delta = diffRenames(root,
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"sku\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>",
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"isbn\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>");
+		Change rename = single(delta, ChangeKind.FEATURE_RENAMED);
+		assertEquals("Book", rename.getClassifier());
+		assertEquals("isbn", rename.getMember());
+		assertEquals("renamed from sku", rename.getDetail());
+		assertEquals(0, count(delta, ChangeKind.FEATURE_ADDED));
+		assertEquals(0, count(delta, ChangeKind.FEATURE_REMOVED));
+	}
+
+	@Test
+	void doesNotMistakeAContainmentMergeForARename(@TempDir Path root) throws Exception {
+		// Two removed + one added of the same signature is a merge, not a 1:1 rename.
+		SchemaDelta delta = diffRenames(root,
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Library\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EReference\" name=\"borrowedBooks\" upperBound=\"-1\""
+						+ " eType=\"#//Book\" containment=\"true\"/>"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EReference\" name=\"returnedBooks\" upperBound=\"-1\""
+						+ " eType=\"#//Book\" containment=\"true\"/></eClassifiers>"
+						+ "<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\"/>",
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Library\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EReference\" name=\"books\" upperBound=\"-1\""
+						+ " eType=\"#//Book\" containment=\"true\"/></eClassifiers>"
+						+ "<eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\"/>");
+		assertEquals(0, count(delta, ChangeKind.FEATURE_RENAMED), "ambiguous merge is not a rename");
+		assertEquals(2, count(delta, ChangeKind.FEATURE_REMOVED));
+		assertEquals(1, count(delta, ChangeKind.FEATURE_ADDED));
+	}
+
+	@Test
+	void detectsFeatureMoveBetweenClasses(@TempDir Path root) throws Exception {
+		SchemaDelta delta = diffRenames(root,
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Writer\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"email\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>"
+						+ "<eClassifiers xsi:type=\"ecore:EClass\" name=\"Person\"/>",
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Writer\"/>"
+						+ "<eClassifiers xsi:type=\"ecore:EClass\" name=\"Person\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"email\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>");
+		Change move = single(delta, ChangeKind.FEATURE_MOVED);
+		assertEquals("Person", move.getClassifier());
+		assertEquals("email", move.getMember());
+		assertEquals("moved from Writer", move.getDetail());
+	}
+
+	@Test
+	void detectsClassRenameByIdenticalFeatureSet(@TempDir Path root) throws Exception {
+		SchemaDelta delta = diffRenames(root,
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Author\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"name\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>",
+				"<eClassifiers xsi:type=\"ecore:EClass\" name=\"Writer\">"
+						+ "<eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"name\" eType=\"" + E + "\"/>"
+						+ "</eClassifiers>");
+		Change rename = single(delta, ChangeKind.CLASS_RENAMED);
+		assertEquals("Writer", rename.getClassifier());
+		assertEquals("renamed from Author", rename.getDetail());
+		assertEquals(0, count(delta, ChangeKind.CLASS_ADDED));
+		assertEquals(0, count(delta, ChangeKind.CLASS_REMOVED));
+	}
+
 	@Test
 	void rejectsMissingEcore(@TempDir Path root) {
 		assertThrows(ScaffoldException.class,

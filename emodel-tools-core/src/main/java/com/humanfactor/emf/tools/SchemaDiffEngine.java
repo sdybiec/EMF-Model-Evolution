@@ -41,28 +41,170 @@ public final class SchemaDiffEngine {
 	private SchemaDiffEngine() {
 	}
 
+	/** Name-matching diff (renames appear as remove + add). */
 	public static SchemaDelta diff(Path sourceEcore, Path targetEcore) throws ScaffoldException, IOException {
+		return diff(sourceEcore, targetEcore, false);
+	}
+
+	/**
+	 * @param detectRenames when true, a post-pass pairs unambiguous remove/add sets into
+	 *        renames (a class or feature renamed in place) and moves (a feature relocated to
+	 *        another class), so the report shows {@code Author -> Writer} rather than an
+	 *        unrelated add and remove.
+	 */
+	public static SchemaDelta diff(Path sourceEcore, Path targetEcore, boolean detectRenames)
+			throws ScaffoldException, IOException {
 		Schema source = read(sourceEcore);
 		Schema target = read(targetEcore);
 		SchemaDelta delta = new SchemaDelta(source.nsUri, target.nsUri);
 
+		List<Change> raw = new ArrayList<Change>();
 		for (String name : union(source.classifiers.keySet(), target.classifiers.keySet())) {
 			Classifier s = source.classifiers.get(name);
 			Classifier t = target.classifiers.get(name);
 			if (s == null) {
-				delta.add(added(t));
+				raw.add(added(t));
 			} else if (t == null) {
-				delta.add(removed(s));
+				raw.add(removed(s));
 			} else if (!s.kind.equals(t.kind)) {
-				delta.add(new Change(ChangeKind.CLASSIFIER_KIND_CHANGED, name, null, s.kind + " -> " + t.kind,
+				raw.add(new Change(ChangeKind.CLASSIFIER_KIND_CHANGED, name, null, s.kind + " -> " + t.kind,
 						MigrationScenario.POST_COPY_FIXUP));
 			} else if ("EClass".equals(s.kind)) {
-				diffClass(name, s, t, delta);
+				diffClass(name, s, t, raw);
 			} else if ("EEnum".equals(s.kind)) {
-				diffEnum(name, s, t, delta);
+				diffEnum(name, s, t, raw);
 			}
 		}
+
+		for (Change change : detectRenames ? detectRenamesAndMoves(raw, source, target) : raw) {
+			delta.add(change);
+		}
 		return delta;
+	}
+
+	/**
+	 * Reclassifies unambiguous remove/add pairs into renames and moves. Conservative: it only
+	 * pairs when the match is 1:1 (so a containment <i>merge</i> — two removed, one added of the
+	 * same signature — stays a merge, not a rename). Feature signature = its {@code describe()}
+	 * (type + multiplicity + containment).
+	 */
+	private static List<Change> detectRenamesAndMoves(List<Change> raw, Schema source, Schema target) {
+		Set<Change> consumed = new java.util.HashSet<Change>();
+		List<Change> extra = new ArrayList<Change>();
+
+		List<Change> removedFeatures = byKind(raw, ChangeKind.FEATURE_REMOVED);
+		List<Change> addedFeatures = byKind(raw, ChangeKind.FEATURE_ADDED);
+
+		// Feature MOVE: same feature name + signature, different owning class (pull-up / push-down).
+		for (Change removed : removedFeatures) {
+			for (Change added : addedFeatures) {
+				if (consumed.contains(removed) || consumed.contains(added)) {
+					continue;
+				}
+				if (!removed.getClassifier().equals(added.getClassifier())
+						&& removed.getMember().equals(added.getMember())
+						&& removed.getDetail().equals(added.getDetail())) {
+					consumed.add(removed);
+					consumed.add(added);
+					extra.add(new Change(ChangeKind.FEATURE_MOVED, added.getClassifier(), added.getMember(),
+							"moved from " + removed.getClassifier(), null));
+					break;
+				}
+			}
+		}
+
+		// Feature RENAME: within one class, exactly one removed and one added of the same
+		// signature (class + type/multiplicity/containment). Keyed so a merge (two removed, one
+		// added of one signature) has count 2 vs 1 and is left alone.
+		Map<String, List<Change>> removedBySignature = groupBySignature(removedFeatures, consumed);
+		Map<String, List<Change>> addedBySignature = groupBySignature(addedFeatures, consumed);
+		for (Map.Entry<String, List<Change>> entry : removedBySignature.entrySet()) {
+			List<Change> removedForSig = entry.getValue();
+			List<Change> addedForSig = addedBySignature.get(entry.getKey());
+			if (removedForSig.size() == 1 && addedForSig != null && addedForSig.size() == 1) {
+				Change removed = removedForSig.get(0);
+				Change added = addedForSig.get(0);
+				if (!removed.getMember().equals(added.getMember())) {
+					consumed.add(removed);
+					consumed.add(added);
+					extra.add(new Change(ChangeKind.FEATURE_RENAMED, added.getClassifier(), added.getMember(),
+							"renamed from " + removed.getMember(), null));
+				}
+			}
+		}
+
+		// Class RENAME: a removed class and an added class with an identical, non-empty feature set.
+		for (Change removed : byKind(raw, ChangeKind.CLASS_REMOVED)) {
+			if (consumed.contains(removed)) {
+				continue;
+			}
+			for (Change added : byKind(raw, ChangeKind.CLASS_ADDED)) {
+				if (consumed.contains(added)) {
+					continue;
+				}
+				if (sameFeatureSet(source.classifiers.get(removed.getClassifier()),
+						target.classifiers.get(added.getClassifier()))) {
+					consumed.add(removed);
+					consumed.add(added);
+					extra.add(new Change(ChangeKind.CLASS_RENAMED, added.getClassifier(), null,
+							"renamed from " + removed.getClassifier(), null));
+					break;
+				}
+			}
+		}
+
+		List<Change> result = new ArrayList<Change>();
+		for (Change change : raw) {
+			if (!consumed.contains(change)) {
+				result.add(change);
+			}
+		}
+		result.addAll(extra);
+		return result;
+	}
+
+	/** Groups feature changes by {@code classifier|signature}, skipping any already consumed. */
+	private static Map<String, List<Change>> groupBySignature(List<Change> changes, Set<Change> consumed) {
+		Map<String, List<Change>> out = new LinkedHashMap<String, List<Change>>();
+		for (Change change : changes) {
+			if (consumed.contains(change)) {
+				continue;
+			}
+			String key = change.getClassifier() + "|" + change.getDetail();
+			List<Change> list = out.get(key);
+			if (list == null) {
+				list = new ArrayList<Change>();
+				out.put(key, list);
+			}
+			list.add(change);
+		}
+		return out;
+	}
+
+	private static boolean sameFeatureSet(Classifier a, Classifier b) {
+		if (a == null || b == null || a.features.isEmpty() || !"EClass".equals(a.kind) || !"EClass".equals(b.kind)) {
+			return false;
+		}
+		if (a.features.size() != b.features.size()) {
+			return false;
+		}
+		for (Map.Entry<String, Feature> entry : a.features.entrySet()) {
+			Feature other = b.features.get(entry.getKey());
+			if (other == null || !entry.getValue().describe().equals(other.describe())) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static List<Change> byKind(List<Change> changes, ChangeKind kind) {
+		List<Change> out = new ArrayList<Change>();
+		for (Change change : changes) {
+			if (change.getKind() == kind) {
+				out.add(change);
+			}
+		}
+		return out;
 	}
 
 	private static Change added(Classifier c) {
@@ -83,55 +225,55 @@ public final class SchemaDiffEngine {
 		return new Change(kind, c.name, null, "removed", null);
 	}
 
-	private static void diffClass(String className, Classifier s, Classifier t, SchemaDelta delta) {
+	private static void diffClass(String className, Classifier s, Classifier t, List<Change> out) {
 		if (!s.superTypes.equals(t.superTypes)) {
-			delta.add(new Change(ChangeKind.SUPERTYPE_CHANGED, className, null, s.superTypes + " -> " + t.superTypes,
+			out.add(new Change(ChangeKind.SUPERTYPE_CHANGED, className, null, s.superTypes + " -> " + t.superTypes,
 					MigrationScenario.POST_COPY_FIXUP));
 		}
 		for (String featureName : union(s.features.keySet(), t.features.keySet())) {
 			Feature sf = s.features.get(featureName);
 			Feature tf = t.features.get(featureName);
 			if (sf == null) {
-				delta.add(new Change(ChangeKind.FEATURE_ADDED, className, featureName, tf.describe(),
+				out.add(new Change(ChangeKind.FEATURE_ADDED, className, featureName, tf.describe(),
 						MigrationScenario.POST_COPY_FIXUP));
 			} else if (tf == null) {
-				delta.add(new Change(ChangeKind.FEATURE_REMOVED, className, featureName, sf.describe(), null));
+				out.add(new Change(ChangeKind.FEATURE_REMOVED, className, featureName, sf.describe(), null));
 			} else {
-				diffFeature(className, featureName, sf, tf, delta);
+				diffFeature(className, featureName, sf, tf, out);
 			}
 		}
 	}
 
-	private static void diffFeature(String className, String featureName, Feature s, Feature t, SchemaDelta delta) {
+	private static void diffFeature(String className, String featureName, Feature s, Feature t, List<Change> out) {
 		if (!s.kind.equals(t.kind)) {
-			delta.add(new Change(ChangeKind.FEATURE_KIND_CHANGED, className, featureName, s.kind + " -> " + t.kind,
+			out.add(new Change(ChangeKind.FEATURE_KIND_CHANGED, className, featureName, s.kind + " -> " + t.kind,
 					MigrationScenario.ATTRIBUTE_TRANSFORM));
 		}
 		if (!s.type.equals(t.type)) {
-			delta.add(new Change(ChangeKind.FEATURE_TYPE_CHANGED, className, featureName, s.type + " -> " + t.type,
+			out.add(new Change(ChangeKind.FEATURE_TYPE_CHANGED, className, featureName, s.type + " -> " + t.type,
 					MigrationScenario.ATTRIBUTE_TRANSFORM));
 		}
 		if (!s.multiplicity().equals(t.multiplicity())) {
 			MigrationScenario scenario = "reference".equals(t.kind) ? MigrationScenario.CONTAINMENT_RESTRUCTURE
 					: MigrationScenario.ATTRIBUTE_TRANSFORM;
-			delta.add(new Change(ChangeKind.FEATURE_MULTIPLICITY_CHANGED, className, featureName,
+			out.add(new Change(ChangeKind.FEATURE_MULTIPLICITY_CHANGED, className, featureName,
 					s.multiplicity() + " -> " + t.multiplicity(), scenario));
 		}
 		if (s.containment != t.containment) {
-			delta.add(new Change(ChangeKind.FEATURE_CONTAINMENT_CHANGED, className, featureName,
+			out.add(new Change(ChangeKind.FEATURE_CONTAINMENT_CHANGED, className, featureName,
 					"containment " + s.containment + " -> " + t.containment, MigrationScenario.CONTAINMENT_RESTRUCTURE));
 		}
 	}
 
-	private static void diffEnum(String enumName, Classifier s, Classifier t, SchemaDelta delta) {
+	private static void diffEnum(String enumName, Classifier s, Classifier t, List<Change> out) {
 		for (String literal : union(s.literals, t.literals)) {
 			boolean inSource = s.literals.contains(literal);
 			boolean inTarget = t.literals.contains(literal);
 			if (!inSource) {
-				delta.add(new Change(ChangeKind.ENUM_LITERAL_ADDED, enumName, literal, null, null));
+				out.add(new Change(ChangeKind.ENUM_LITERAL_ADDED, enumName, literal, null, null));
 			} else if (!inTarget) {
 				// A removed literal that instances still use needs remapping.
-				delta.add(new Change(ChangeKind.ENUM_LITERAL_REMOVED, enumName, literal, null,
+				out.add(new Change(ChangeKind.ENUM_LITERAL_REMOVED, enumName, literal, null,
 						MigrationScenario.ATTRIBUTE_TRANSFORM));
 			}
 		}

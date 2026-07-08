@@ -19,6 +19,9 @@ public final class SchemaDelta {
 	public enum ChangeKind {
 		CLASS_ADDED("+ class"),
 		CLASS_REMOVED("- class"),
+		CLASS_RENAMED("~ class renamed"),
+		FEATURE_RENAMED("~ feature renamed"),
+		FEATURE_MOVED("~ feature moved"),
 		ENUM_ADDED("+ enum"),
 		ENUM_REMOVED("- enum"),
 		DATATYPE_ADDED("+ datatype"),
