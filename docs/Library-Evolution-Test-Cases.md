@@ -312,6 +312,13 @@ belong:
   asserts that the set of `<models>` `versionId`s in `test/library.evolution` equals
   the version list documented in §1. Adding or removing a version fails this test
   until the doc (and the test's expected list) are updated.
+- **Lineage invariants test.** `LibraryLineageInvariantsTest` asserts the assembled
+  lineage is internally consistent: every version resolves to a distinct,
+  version-carrying nsURI; every migrator joins two distinct, present versions and
+  strictly increases; and the chain has exactly one terminal that every version
+  reaches. Because version identity is the nsURI, this catches the "bump-and-freeze"
+  slip where a new schema is frozen but the version isn't bumped — two schemas under
+  one nsURI — which would otherwise surface only as a runtime mis-detection.
 - **Per-step logic lives in the copiers.** The authoritative description of *what a
   step does* is the copier source and its comments; this document summarizes and
   links to them. When you change a copier, update the matching §2 section.
