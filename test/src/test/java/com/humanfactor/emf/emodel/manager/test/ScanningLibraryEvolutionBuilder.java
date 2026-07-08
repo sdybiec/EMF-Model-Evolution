@@ -24,6 +24,7 @@ import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_0_0;
 import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_1_0;
 import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_1_5;
 import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_2_0;
+import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_3_0;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
 import com.humanfactor.emf.emodel.packageevolution.factory.VersionedEPackageEvolutionBuilder;
 import com.humanfactor.emf.emodel.packageevolution.factory.directory.EPackageEvolutionBuilderFactory;
@@ -51,6 +52,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 	public static VersionIdentifier VERSION_2_1_5;
 	public static VersionIdentifier VERSION_2_2_0;
 	public static VersionIdentifier VERSION_2_3_0;
+	public static VersionIdentifier VERSION_2_4_0;
 
 	public ScanningLibraryEvolutionBuilder() {
 		try {
@@ -64,6 +66,7 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 			VERSION_2_1_5 = new VersionIdentifier(2, 1, 5);
 			VERSION_2_2_0 = new VersionIdentifier(2, 2, 0);
 			VERSION_2_3_0 = new VersionIdentifier(2, 3, 0);
+			VERSION_2_4_0 = new VersionIdentifier(2, 4, 0);
 		} catch (VersionException e) {
 			e.printStackTrace();
 		}
@@ -113,15 +116,29 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 
 		IMigrator.Registry migratorRegistry = IMigratorRegistry.INSTANCE;
 
-		EModel eModelV2_3_0 = createEModel("Library", VERSION_2_3_0, EPackageDescriptorType.GENERATED);
+		// Terminal version 2.4.0 (generated, library240). It depends on Person 1.1.0 (the
+		// person110 package library240 is generated against).
+		EModel eModelV2_4_0 = createEModel("Library", VERSION_2_4_0, EPackageDescriptorType.GENERATED);
+		if (eModelV2_4_0 != null) {
+			VersionedEPackageDescriptor descriptor = eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_0,
+					EPackageDescriptorType.GENERATED);
+			eModelV2_4_0.getDependentEPackages().add(descriptor);
+			eModelEvolution.getModels().add(eModelV2_4_0);
+		}
+
+		IMigrator migrator;
+
+		// 2.3.0 -> 2.4.0: containment merge (borrowed/returned -> books) + Book.pages retype.
+		migrator = new LibraryMigratorV2_3_0();
+		migrator.setNextEModel(eModelV2_4_0);
+		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
+		EModel eModelV2_3_0 = createEModel("Library", VERSION_2_3_0, EPackageDescriptorType.GENERATED, eModelV2_4_0);
 		if (eModelV2_3_0 != null) {
 			VersionedEPackageDescriptor descriptor = eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_1,
 					EPackageDescriptorType.GENERATED);
 			eModelV2_3_0.getDependentEPackages().add(descriptor);
 			eModelEvolution.getModels().add(eModelV2_3_0);
 		}
-
-		IMigrator migrator;
 
 		migrator = new LibraryMigratorV2_2_0();
 		migrator.setNextEModel(eModelV2_3_0);

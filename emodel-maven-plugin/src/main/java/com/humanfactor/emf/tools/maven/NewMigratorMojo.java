@@ -11,6 +11,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
+import com.humanfactor.emf.tools.MigrationScenario;
 import com.humanfactor.emf.tools.MigratorScaffold;
 import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.ScaffoldException;
@@ -100,6 +101,15 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.targetGeneratedPackage")
 	private String targetGeneratedPackage;
 
+	/**
+	 * The migration scenario, which pre-stubs the copier hook that change actually needs:
+	 * {@code attribute-transform} (copyAttribute), {@code containment-restructure}
+	 * (copyContainment), {@code type-relocation} (getTargetEPackage), {@code post-copy-fixup}
+	 * (finalize). Omit for the generic {@code unspecified} skeleton.
+	 */
+	@Parameter(property = "emf.scenario")
+	private String scenario;
+
 	/** Overwrite existing files instead of skipping them. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
@@ -120,6 +130,13 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 					"Base package of the generated model classes (e.g. com.humanfactor.emf.emodel.manager.test.model)");
 		}
 
+		MigrationScenario migrationScenario;
+		try {
+			migrationScenario = MigrationScenario.parse(scenario);
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		}
+
 		MigratorSpec spec = new MigratorSpec()
 				.setModelName(modelName)
 				.setSourceVersion(sourceVersion)
@@ -137,7 +154,8 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				.setGeneratedBasePackage(generatedBasePackage)
 				.setGeneratedClassName(generatedClassName)
 				.setSourceGeneratedPackage(sourceGeneratedPackage)
-				.setTargetGeneratedPackage(targetGeneratedPackage);
+				.setTargetGeneratedPackage(targetGeneratedPackage)
+				.setScenario(migrationScenario);
 
 		Path sourceRoot = outputDirectory.toPath();
 		getLog().info("Scaffolding " + modelName + " migrator for v" + sourceVersion + " -> v" + targetVersion

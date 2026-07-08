@@ -34,6 +34,9 @@ public final class MigratorSpec {
 	private String targetGeneratedPackage;
 	private String generatedClassName;
 
+	// Which copier hook to pre-stub for the step's schema change; default UNSPECIFIED.
+	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
+
 	// --- required inputs ---
 
 	public String getModelName() {
@@ -177,6 +180,16 @@ public final class MigratorSpec {
 	/** True when the copier should be rendered type-safe (either side is generated). */
 	public boolean isTypeSafe() {
 		return generatedSource || generatedTarget;
+	}
+
+	/** The migration scenario that selects which copier hook is pre-stubbed; never null. */
+	public MigrationScenario getScenario() {
+		return scenario == null ? MigrationScenario.UNSPECIFIED : scenario;
+	}
+
+	public MigratorSpec setScenario(MigrationScenario scenario) {
+		this.scenario = scenario;
+		return this;
 	}
 
 	/** Base Java package the generated model classes live under (their leaf package adds the version). */

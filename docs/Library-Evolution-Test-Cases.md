@@ -1,7 +1,7 @@
 # Library Evolution Test Cases
 
 The **Library** model is the EModel framework's end-to-end acceptance corpus. It is
-a deliberately-designed sequence of nine model versions, each introducing a
+a deliberately-designed sequence of ten model versions, each introducing a
 *different kind* of schema change, so that migrating a single instance
 (`gutenberg.library`) across the whole lineage exercises every migration mechanism
 the framework supports.
@@ -12,6 +12,7 @@ it is designed to test, how the harness runs, and how to add a new version.
 - **Corpus** (per-version `.ecore`/`.genmodel` + `gutenberg.library` instance):
   `test.model` module, under `src/main/resources/model/www.humanfactor.com/Library/<v>/`.
 - **Current (2.3.0) generated model:** `test.model.library` module.
+- **Terminal (2.4.0) generated model:** the versioned `library240` package in `test.model`.
 - **Harness** (tests, copiers, migrators, wiring): `test` module.
 - **Lineage/descriptors model:** [`test/library.evolution`](../test/library.evolution).
 
@@ -29,6 +30,7 @@ flowchart LR
   V210 -->|CopierV2_1_0| V215["2.1.5<br/>generated"]
   V215 -->|CopierV2_1_5| V220["2.2.0<br/>generated"]
   V220 -->|CopierV2_2_0| V230["2.3.0<br/>generated"]
+  V230 -->|CopierV2_3_0| V240["2.4.0<br/>generated"]
 ```
 
 Every version's namespace URI is `http://www.humanfactor.com/Library/<version>`; the
@@ -47,6 +49,7 @@ package (`GeneratedEPackageDescriptor`).
 | 2.1.0 → 2.1.5 | generated | `Person` subpackage nsURI `1.0.0 → 1.0.5`; new `Person.memberId` | **subpackage version change** (nested package nsURI bump) migrates correctly | `…CopierV2_1_0` |
 | 2.1.5 → 2.2.0 | generated | `Person` moves from a **subpackage** to an **external** package (`Person/1.0.5 → 1.1.0`) | cross-package **relocation** of a type (nested → top-level) | `…CopierV2_1_5` |
 | 2.2.0 → 2.3.0 | generated | to the current/unversioned generated model (`test.model.library`) | terminal **passthrough** onto the generated "current" package | `…CopierV2_2_0` |
+| 2.3.0 → 2.4.0 | generated | `borrowedBooks`+`returnedBooks` → one `books` containment; `Book.pages` `EInt` → `EString` | **containment merge** (the inverse of the 1.1.0→2.0.0 split) + **attribute type change** | `…CopierV2_3_0` |
 
 (A parallel `Person` sub-model versions `1.0.0 → 1.0.5 → 1.1.0 → 1.1.1`; it is only
 ever consumed as a dependent package of the Library versions above.)
@@ -142,8 +145,24 @@ overrides only what the delta requires:
   unversioned `com.humanfactor.emf.emodel.test.model.library` (the `test.model.library`
   module). `Person` is `1.1.0 → 1.1.1`.
 - **Migration:** name-matching copy only (`finalize` is a no-op beyond logging).
-- **Exercises:** landing the chain on the "current" generated package that real
-  consumers would use, closing the loop with `GeneratedEPackagePathTest`.
+- **Exercises:** landing on the "current" generated package that real consumers would use.
+
+### 2.3.0 → 2.4.0 — containment merge + attribute type change (`…CopierV2_3_0`)
+- **Change:** the two book containments are **merged** — 2.3.0 keeps books in a FeatureMap
+  group split across `borrowedBooks`/`returnedBooks`; 2.4.0 (`library240`) has a single
+  plain `books` containment. Independently, `Book.pages` changes type from `EInt` to
+  `EString`. `Person` stays `1.1.0` (the `person110` package `library240` is generated
+  against).
+- **Migration:** three hooks cooperate against the source FeatureMap. `copyAttribute` skips
+  the FeatureMap `books` attribute (its target counterpart is a reference, not an
+  attribute) and renders `pages` to its string form; `copyReferences` is overridden to
+  skip FeatureMap features (the target has none) while still linking ordinary
+  cross-references; `finalize` copies every source book from both sub-lists into the target
+  `books` and re-sets each book's `author`, which restores the `Writer.books` opposite.
+- **Exercises:** the **inverse** of the 1.1.0→2.0.0 split — collapsing two containments
+  into one — and an attribute whose datatype changes across the step, both against
+  type-safe generated models. This is now the terminal version; `…CopierV2_2_0` (2.2.0→
+  2.3.0) is no longer the last step.
 
 ---
 
@@ -212,7 +231,7 @@ matching `resourceDescriptor`, which is how a loaded instance is mapped to its
 > both serializations; the upgraded output is also written under `target/upgraded/` for
 > inspection.
 >
-> **Standalone coverage.** All eight steps reproduce the corpus and are asserted, so
+> **Standalone coverage.** All nine steps reproduce the corpus and are asserted, so
 > `PENDING_STANDALONE_STEPS` is empty (the mechanism remains for a future version that
 > isn't yet reproducible standalone). Getting there required restoring pieces the
 > standalone runtime was missing versus Eclipse:
@@ -298,7 +317,7 @@ belong:
   links to them. When you change a copier, update the matching §2 section.
 
 - **Content-verifying acceptance test.** `testAllSingleStepModelUpgrades` asserts the
-  upgraded output equals the committed target `gutenberg.library` for **all eight steps**
+  upgraded output equals the committed target `gutenberg.library` for **all nine steps**
   (structural, package-aware, order-insensitive for reference sets — see §3), turning the
   corpus into a real regression suite. It runs the full chain end-to-end (this is why the
   `test` module now takes a few minutes).
