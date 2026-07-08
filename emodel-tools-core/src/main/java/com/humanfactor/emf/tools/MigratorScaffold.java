@@ -53,6 +53,128 @@ public final class MigratorScaffold {
 		return written;
 	}
 
+	/** The outcome of {@link #reconcile}: whether the copier was created fresh or merged into. */
+	public static final class ReconcileResult {
+		/** How the reconcile resolved. */
+		public enum Kind { CREATED, MERGED, UNCHANGED }
+
+		private final Kind kind;
+		private final List<Path> written;
+		private final Path copier;
+		private final List<String> addedHooks;
+		private final boolean renamesRefreshed;
+
+		ReconcileResult(Kind kind, List<Path> written, Path copier, List<String> addedHooks,
+				boolean renamesRefreshed) {
+			this.kind = kind;
+			this.written = written;
+			this.copier = copier;
+			this.addedHooks = addedHooks;
+			this.renamesRefreshed = renamesRefreshed;
+		}
+
+		public Kind getKind() {
+			return kind;
+		}
+
+		/** Files written when a copier/migrator pair was created fresh. */
+		public List<Path> getWritten() {
+			return written;
+		}
+
+		/** The existing copier that was merged into (null when CREATED). */
+		public Path getCopier() {
+			return copier;
+		}
+
+		/** Hook methods appended to an existing copier (e.g. {@code copyContainment}). */
+		public List<String> getAddedHooks() {
+			return addedHooks;
+		}
+
+		/** True when the machine-managed rename block was (re)written in an existing copier. */
+		public boolean isRenamesRefreshed() {
+			return renamesRefreshed;
+		}
+
+		public String render() {
+			switch (kind) {
+				case CREATED:
+					return "Created delta-shaped copier + migrator (" + written.size() + " file(s)).";
+				case MERGED:
+					StringBuilder sb = new StringBuilder("Merged into " + copier.getFileName() + ": ");
+					sb.append(renamesRefreshed ? "renames refreshed" : "renames unchanged");
+					sb.append(addedHooks.isEmpty() ? ", no hooks added" : ", added hook(s) " + String.join(", ", addedHooks));
+					return sb.toString();
+				default:
+					return "No change — the copier already covers this delta (" + copier.getFileName() + ").";
+			}
+		}
+	}
+
+	/**
+	 * Reconciles the copier with the current schema delta, re-runnably and without clobbering
+	 * hand-written migration logic:
+	 * <ul>
+	 *   <li><b>Absent</b> copier → generates it <i>delta-shaped</i>: a hook stubbed for every
+	 *       {@link MigratorSpec#getScenarios() scenario} the delta implies, plus the declared
+	 *       renames. (Ordinary {@link #generate}.)</li>
+	 *   <li><b>Existing</b> copier → a <i>safe additive merge</i>: the machine-managed rename block
+	 *       (between markers) is regenerated to match the current detection, and a hook stub is
+	 *       appended for any implied scenario whose method is not already present. Existing method
+	 *       bodies are never touched.</li>
+	 * </ul>
+	 * This lets the copier be re-synced to the schema as it evolves, which the create-if-absent
+	 * {@link #generate} cannot do.
+	 *
+	 * @param overwrite when true, an existing copier is regenerated fresh instead of merged.
+	 */
+	public static ReconcileResult reconcile(MigratorSpec spec, Path sourceRoot, boolean overwrite)
+			throws ScaffoldException, IOException {
+		Version source = Version.parse(spec.getSourceVersion());
+		Version target = Version.parse(spec.getTargetVersion());
+		validate(spec, source, target);
+
+		String copierClass = spec.getCopierClassPrefix() + source.classSuffix();
+		Path copierFile = sourceRoot.resolve(spec.getCopierPackage().replace('.', '/')).resolve(copierClass + ".java");
+
+		if (!Files.exists(copierFile) || overwrite) {
+			List<Path> written = generate(spec, sourceRoot, overwrite);
+			return new ReconcileResult(ReconcileResult.Kind.CREATED, written, null, new ArrayList<String>(), false);
+		}
+
+		String original = new String(Files.readAllBytes(copierFile), StandardCharsets.UTF_8);
+
+		// 1. Refresh the machine-managed rename block (between markers), or insert one if absent.
+		String content = refreshRenamesBlock(original, spec);
+		boolean renamesRefreshed = !content.equals(original);
+
+		// 2. Append a hook stub for each implied scenario whose method isn't already in the copier.
+		List<String> addedHooks = new ArrayList<String>();
+		java.util.LinkedHashMap<String, MigrationScenario> byHook =
+				new java.util.LinkedHashMap<String, MigrationScenario>();
+		for (MigrationScenario s : spec.getScenarios()) {
+			String method = hookMethodName(s);
+			// finalize is abstract, so an existing copier always has it — never append it.
+			if (!method.equals("finalize") && !byHook.containsKey(method) && !content.contains(method + "(")) {
+				byHook.put(method, s);
+			}
+		}
+		for (java.util.Map.Entry<String, MigrationScenario> entry : byHook.entrySet()) {
+			content = appendHook(content, spec, source, target, entry.getValue());
+			addedHooks.add(entry.getKey());
+		}
+
+		boolean changed = !content.equals(original);
+		if (changed) {
+			Files.write(copierFile, content.getBytes(StandardCharsets.UTF_8));
+			return new ReconcileResult(ReconcileResult.Kind.MERGED, new ArrayList<Path>(), copierFile, addedHooks,
+					renamesRefreshed);
+		}
+		return new ReconcileResult(ReconcileResult.Kind.UNCHANGED, new ArrayList<Path>(), copierFile,
+				addedHooks, false);
+	}
+
 	private static void validate(MigratorSpec spec, Version source, Version target) throws ScaffoldException {
 		requireIdentifierish("modelName", spec.getModelName());
 		requirePackage("basePackage", spec.getBasePackage());
@@ -89,22 +211,40 @@ public final class MigratorScaffold {
 	 * {@code NameMatchingVersionCopier}). A rename is thus a one-line declaration in the generated
 	 * copier rather than a hand-written {@code mapToDifferent*} override.
 	 */
+	/** Start marker of the machine-managed rename block, so {@code reconcile} can refresh just it. */
+	static final String RENAMES_BEGIN = "\t\t// >>> declared renames (managed by reconcile-migrator)\n";
+	/** End marker of the machine-managed rename block. */
+	static final String RENAMES_END = "\t\t// <<< declared renames\n";
+
 	private static String renderConstructor(MigratorSpec spec, String copierClass) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("\tpublic ").append(copierClass).append("(EModel targetEModel) {\n");
 		sb.append("\t\tsuper(targetEModel);\n");
-		if (spec.hasRenames()) {
-			sb.append("\t\t// Declared renames — a name change handled as a declaration, not hand-code.\n");
-			for (MigratorSpec.ClassRename rename : spec.getClassRenames()) {
-				sb.append("\t\tdeclareClassRename(\"").append(rename.getOldName()).append("\", \"")
-						.append(rename.getNewName()).append("\");\n");
-			}
-			for (MigratorSpec.FeatureRename rename : spec.getFeatureRenames()) {
-				sb.append("\t\tdeclareFeatureRename(\"").append(rename.getEClassName()).append("\", \"")
-						.append(rename.getOldName()).append("\", \"").append(rename.getNewName()).append("\");\n");
-			}
-		}
+		sb.append(renderRenamesBlock(spec));
 		sb.append("\t}\n\n");
+		return sb.toString();
+	}
+
+	/**
+	 * The machine-managed rename declarations, wrapped in markers so {@code reconcile} can regenerate
+	 * exactly this block in an existing copier without touching hand-written code. Empty when there
+	 * are no renames.
+	 */
+	private static String renderRenamesBlock(MigratorSpec spec) {
+		if (!spec.hasRenames()) {
+			return "";
+		}
+		StringBuilder sb = new StringBuilder();
+		sb.append(RENAMES_BEGIN);
+		for (MigratorSpec.ClassRename rename : spec.getClassRenames()) {
+			sb.append("\t\tdeclareClassRename(\"").append(rename.getOldName()).append("\", \"")
+					.append(rename.getNewName()).append("\");\n");
+		}
+		for (MigratorSpec.FeatureRename rename : spec.getFeatureRenames()) {
+			sb.append("\t\tdeclareFeatureRename(\"").append(rename.getEClassName()).append("\", \"")
+					.append(rename.getOldName()).append("\", \"").append(rename.getNewName()).append("\");\n");
+		}
+		sb.append(RENAMES_END);
 		return sb.toString();
 	}
 
@@ -124,28 +264,20 @@ public final class MigratorScaffold {
 	 * cast to the concrete generated classes so the developer edits typed accessors.
 	 */
 	private static String renderScenarioCopier(MigratorSpec spec, Version source, Version target, String copierClass) {
-		MigrationScenario scenario = spec.getScenario();
+		java.util.Set<MigrationScenario> scenarios = spec.getScenarios();
+		MigrationScenario primary = spec.getScenario();
 		String base = spec.getCopierBaseClass();
 		String rootClass = spec.getGeneratedClassName();
 		String targetFqn = spec.getTargetGeneratedPackage() + "." + rootClass;
 
-		// EMF imports this hook needs, in addition to EObject.
+		// EMF imports the pre-stubbed hooks need, in addition to EObject (union across scenarios).
 		List<String> ecoreTypes = new ArrayList<String>();
-		switch (scenario) {
-			case ATTRIBUTE_TRANSFORM:
-			case ENUM_LITERAL_REMAP:
-			case MULTIPLICITY_CHANGE:
-				ecoreTypes.add("EAttribute");
-				break;
-			case CONTAINMENT_RESTRUCTURE:
-				ecoreTypes.add("EReference");
-				break;
-			case TYPE_RELOCATION:
-				ecoreTypes.add("EClass");
-				ecoreTypes.add("EPackage");
-				break;
-			default: // POST_COPY_FIXUP / SUPERCLASS_EXTRACTION / FEATURE_MOVE — finalize only needs EObject
-				break;
+		for (MigrationScenario s : scenarios) {
+			for (String t : ecoreTypesFor(s)) {
+				if (!ecoreTypes.contains(t)) {
+					ecoreTypes.add(t);
+				}
+			}
 		}
 
 		StringBuilder sb = new StringBuilder();
@@ -169,12 +301,17 @@ public final class MigratorScaffold {
 		sb.append(" * Upgrades ").append(spec.getModelName()).append(" instances from v").append(source)
 				.append(" to v").append(target).append(".\n");
 		sb.append(" *\n");
-		sb.append(" * <p>Scenario: ").append(scenario.name().toLowerCase().replace('_', '-'))
-				.append(" — pre-stubs ").append(scenario.hook());
-		if (scenario.corpusExemplar() != null) {
-			sb.append("; see the corpus ").append(scenario.corpusExemplar()).append(" copier");
+		if (scenarios.size() == 1) {
+			sb.append(" * <p>Scenario: ").append(primary.name().toLowerCase().replace('_', '-'))
+					.append(" — pre-stubs ").append(primary.hook());
+			if (primary.corpusExemplar() != null) {
+				sb.append("; see the corpus ").append(primary.corpusExemplar()).append(" copier");
+			}
+			sb.append(".\n");
+		} else {
+			sb.append(" * <p>Scenarios (delta-shaped): ").append(scenarioNames(scenarios))
+					.append(" — pre-stubs ").append(hookNames(scenarios)).append(".\n");
 		}
-		sb.append(".\n");
 		if (spec.isTypeSafe()) {
 			sb.append(" * Type-safe: the ").append(bothOrSide(spec.isGeneratedSource(), spec.isGeneratedTarget()))
 					.append(" model is generated, so the object parameters are cast to the concrete\n");
@@ -184,9 +321,95 @@ public final class MigratorScaffold {
 		sb.append("public class ").append(copierClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
 		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
 		sb.append(renderConstructor(spec, copierClass));
-		sb.append(renderHook(spec, source, target, scenario, rootClass, targetFqn));
+		sb.append(renderScenarioHooks(spec, source, target, scenarios, rootClass, targetFqn));
 		sb.append("}\n");
 		return sb.toString();
+	}
+
+	/**
+	 * Renders one hook per distinct method the scenarios imply (deduped — three attribute scenarios
+	 * share {@code copyAttribute}), plus exactly one {@code finalize}: the substantive one if a
+	 * finalize-scenario is present, else the required no-op.
+	 */
+	private static String renderScenarioHooks(MigratorSpec spec, Version source, Version target,
+			java.util.Set<MigrationScenario> scenarios, String rootClass, String targetFqn) {
+		java.util.LinkedHashMap<String, MigrationScenario> byHook =
+				new java.util.LinkedHashMap<String, MigrationScenario>();
+		for (MigrationScenario s : scenarios) {
+			String method = hookMethodName(s);
+			if (!byHook.containsKey(method)) {
+				byHook.put(method, s);
+			}
+		}
+		StringBuilder sb = new StringBuilder();
+		for (java.util.Map.Entry<String, MigrationScenario> entry : byHook.entrySet()) {
+			if (!entry.getKey().equals("finalize")) {
+				sb.append(renderHook(spec, source, target, entry.getValue(), rootClass, targetFqn));
+			}
+		}
+		if (byHook.containsKey("finalize")) {
+			sb.append(renderHook(spec, source, target, byHook.get("finalize"), rootClass, targetFqn));
+		} else {
+			sb.append(requiredNoOpFinalize());
+		}
+		return sb.toString();
+	}
+
+	private static String scenarioNames(java.util.Set<MigrationScenario> scenarios) {
+		StringBuilder sb = new StringBuilder();
+		for (MigrationScenario s : scenarios) {
+			if (sb.length() > 0) {
+				sb.append(", ");
+			}
+			sb.append(s.name().toLowerCase().replace('_', '-'));
+		}
+		return sb.toString();
+	}
+
+	private static String hookNames(java.util.Set<MigrationScenario> scenarios) {
+		java.util.LinkedHashSet<String> hooks = new java.util.LinkedHashSet<String>();
+		for (MigrationScenario s : scenarios) {
+			hooks.add(hookMethodName(s));
+		}
+		return String.join(", ", hooks);
+	}
+
+	/** The single copier method a scenario pre-stubs. */
+	static String hookMethodName(MigrationScenario scenario) {
+		switch (scenario) {
+			case ATTRIBUTE_TRANSFORM:
+			case ENUM_LITERAL_REMAP:
+			case MULTIPLICITY_CHANGE:
+				return "copyAttribute";
+			case CONTAINMENT_RESTRUCTURE:
+				return "copyContainment";
+			case TYPE_RELOCATION:
+				return "getTargetEPackage";
+			default: // POST_COPY_FIXUP / SUPERCLASS_EXTRACTION / FEATURE_MOVE
+				return "finalize";
+		}
+	}
+
+	/** The EMF ecore types (beyond {@code EObject}) the scenario's hook signature references. */
+	private static List<String> ecoreTypesFor(MigrationScenario scenario) {
+		List<String> types = new ArrayList<String>();
+		switch (scenario) {
+			case ATTRIBUTE_TRANSFORM:
+			case ENUM_LITERAL_REMAP:
+			case MULTIPLICITY_CHANGE:
+				types.add("EAttribute");
+				break;
+			case CONTAINMENT_RESTRUCTURE:
+				types.add("EReference");
+				break;
+			case TYPE_RELOCATION:
+				types.add("EClass");
+				types.add("EPackage");
+				break;
+			default: // finalize scenarios need only EObject
+				break;
+		}
+		return types;
 	}
 
 	/**
@@ -209,7 +432,6 @@ public final class MigratorScaffold {
 				sb.append("\t\t// else copy it unchanged:\n");
 				sb.append("\t\tsuper.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);\n");
 				sb.append("\t}\n\n");
-				sb.append(requiredNoOpFinalize());
 				break;
 			case CONTAINMENT_RESTRUCTURE:
 				sb.append("\t@Override\n");
@@ -225,7 +447,6 @@ public final class MigratorScaffold {
 				sb.append("\t\t\tsuper.copyContainment(reference, object, copyEObject);\n");
 				sb.append("\t\t}\n");
 				sb.append("\t}\n\n");
-				sb.append(requiredNoOpFinalize());
 				break;
 			case TYPE_RELOCATION:
 				sb.append("\t@Override\n");
@@ -237,7 +458,6 @@ public final class MigratorScaffold {
 				sb.append("\t\t// }\n");
 				sb.append("\t\treturn super.getTargetEPackage(sourceEClass);\n");
 				sb.append("\t}\n\n");
-				sb.append(requiredNoOpFinalize());
 				break;
 			case ENUM_LITERAL_REMAP:
 				sb.append("\t@Override\n");
@@ -254,7 +474,6 @@ public final class MigratorScaffold {
 				sb.append("\t\t// }\n");
 				sb.append("\t\tsuper.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);\n");
 				sb.append("\t}\n\n");
-				sb.append(requiredNoOpFinalize());
 				break;
 			case MULTIPLICITY_CHANGE:
 				sb.append("\t@Override\n");
@@ -270,7 +489,6 @@ public final class MigratorScaffold {
 				sb.append("\t\t// }\n");
 				sb.append("\t\tsuper.copyAttribute(sourceEAttribute, sourceEObject, targetEObject);\n");
 				sb.append("\t}\n\n");
-				sb.append(requiredNoOpFinalize());
 				break;
 			case SUPERCLASS_EXTRACTION:
 				sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
@@ -310,6 +528,71 @@ public final class MigratorScaffold {
 		return "\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n"
 				+ "\t\t// Required override; this step's work is done in the hook above.\n"
 				+ "\t}\n";
+	}
+
+	// --- reconcile (merge into an existing copier) helpers ---
+
+	/**
+	 * Replaces the machine-managed rename block (between {@link #RENAMES_BEGIN}/{@link #RENAMES_END})
+	 * with the spec's current renames, or inserts a fresh block after {@code super(targetEModel);} if
+	 * none exists yet. Only this block is touched — hand-written constructor code is untouched.
+	 */
+	private static String refreshRenamesBlock(String content, MigratorSpec spec) {
+		String newBlock = renderRenamesBlock(spec); // "" when no renames
+		int begin = content.indexOf(RENAMES_BEGIN);
+		if (begin >= 0) {
+			int end = content.indexOf(RENAMES_END, begin);
+			if (end >= 0) {
+				end += RENAMES_END.length();
+				return content.substring(0, begin) + newBlock + content.substring(end);
+			}
+		}
+		if (newBlock.isEmpty()) {
+			return content;
+		}
+		String anchor = "\t\tsuper(targetEModel);\n";
+		int at = content.indexOf(anchor);
+		if (at < 0) {
+			return content; // unrecognised constructor — leave it alone
+		}
+		int insert = at + anchor.length();
+		return content.substring(0, insert) + newBlock + content.substring(insert);
+	}
+
+	/**
+	 * Appends the scenario's hook method to an existing copier (before the class's closing brace),
+	 * inserting any EMF imports the signature needs. Never modifies existing methods.
+	 */
+	private static String appendHook(String content, MigratorSpec spec, Version source, Version target,
+			MigrationScenario scenario) {
+		String rootClass = spec.getGeneratedClassName();
+		String targetFqn = spec.getTargetGeneratedPackage() + "." + rootClass;
+		for (String type : ecoreTypesFor(scenario)) {
+			content = ensureImport(content, "org.eclipse.emf.ecore." + type);
+		}
+		String hook = renderHook(spec, source, target, scenario, rootClass, targetFqn);
+		int lastBrace = content.lastIndexOf('}');
+		if (lastBrace < 0) {
+			return content;
+		}
+		return content.substring(0, lastBrace) + "\n" + hook + content.substring(lastBrace);
+	}
+
+	/** Ensures {@code import <fqName>;} is present, inserting it after the last existing import. */
+	private static String ensureImport(String content, String fqName) {
+		String statement = "import " + fqName + ";";
+		if (content.contains(statement)) {
+			return content;
+		}
+		int last = content.lastIndexOf("\nimport ");
+		if (last < 0) {
+			return content;
+		}
+		int eol = content.indexOf('\n', last + 1);
+		if (eol < 0) {
+			return content;
+		}
+		return content.substring(0, eol + 1) + statement + "\n" + content.substring(eol + 1);
 	}
 
 	/** Typed cast declarations ({@code source}/{@code target}) for whichever side is generated. */

@@ -10,6 +10,7 @@ Maven goals today and an Eclipse wizard later.
 | Start a brand-new EModel project | archetype `emodel-archetype` | a compilable starter project (first Ecore version, base copier, evolution builder, README) |
 | Add a version to an existing model | goal `emodel:add-version` | the versioned `.ecore` (+ `.genmodel` for generated versions) in the corpus layout |
 | Build a migrator for a version step | goal `emodel:new-migrator` | the copier + migrator Java pair for that step |
+| Re-sync a copier to the evolved schema | goal `emodel:reconcile-migrator` | a delta-shaped copier (all implied hooks + detected renames), created or safely merged into an existing one |
 | Evolve a **live** model to a new version | goal `emodel:freeze-and-bump` | freezes the current schema as a snapshot, bumps the living model's nsURI, and scaffolds the migrator — in one command |
 | See what changed between two versions | goal `emodel:diff-versions` | a structural delta (added/removed/changed/renamed/moved classifiers & features) and the migration scenario(s) it implies |
 | Check a copier addresses its step's changes | goal `emodel:check-coverage` | the delta's changes that the copier doesn't appear to handle (optionally fails the build) |
@@ -288,6 +289,32 @@ The leaf package the codegen produces — `<basePackage>.<model><digits>` (e.g.
 derives and imports, so the two goals line up by construction. The classes must also
 resolve to their compiled packages at runtime, which the standalone bootstrap and
 `GeneratedVersusDynamicResolutionTest` confirm (see Library-Evolution-Test-Cases.md §3).
+
+### Re-sync the copier as the schema evolves (`reconcile-migrator`)
+
+`new-migrator` scaffolds **once** (create-if-absent), and it runs before you've edited the living
+Ecore — so at that point there is no delta, and the copier it writes is a blank skeleton. As you
+then evolve the schema, nothing flows that delta back into the copier. `reconcile-migrator` closes
+that gap: it reads the frozen↔living delta *each time you run it* and keeps the copier in step.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:reconcile-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model \
+    -Demf.matcher=all -Demf.outputDirectory=test/src/test/java
+```
+
+- **Copier absent** → generated **delta-shaped**: a hook stubbed for *every* scenario the delta
+  implies (not one `-Demf.scenario`), with the detected renames (`-Demf.matcher`) declared.
+- **Copier present** → a **safe additive merge**: the machine-managed rename block (between
+  `// >>> declared renames` markers) is regenerated to the current detection, and a stub is appended
+  for any newly-implied hook. **Your hand-written method bodies are never touched** (pass
+  `-Demf.overwrite=true` to regenerate from scratch).
+
+So the iterative loop becomes: edit the living Ecore → regenerate its Java → `reconcile-migrator` →
+fill in the (now delta-shaped) hooks → `check-coverage` → run the migration. It takes the same inputs
+as `new-migrator` plus the Ecore-resolution params of `diff-versions`/`check-coverage`.
 
 ---
 
