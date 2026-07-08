@@ -29,6 +29,34 @@ interim registry design. Adopted verbatim from the original attachments:
 - `UpgradingResourceSet` / `BaseResourceSet` / `EModelEvolutionResourceSet` —
   content-type-scoped resource sets.
 
+### Post-migration validation (a first-class pipeline stage)
+
+After the migrator chain produces the target model — and before it is serialized —
+`EModelEvolutionModelUpgrader` runs a **`MigrationValidator`** over it: EMF's
+`Diagnostician` checks the migrated model is structurally valid (required features set,
+bounds/enums legal, generated `EValidator` constraints), turning "the migration ran" into
+"the migration produced a valid model". A `ValidationPolicy` governs the outcome:
+
+| Policy | Effect |
+|---|---|
+| `OFF` | skip validation |
+| `WARN` (default) | validate and log the diagnostic summary; never fail |
+| `STRICT` | throw `ModelValidationException` (a `ModelEvolutionException`) on an error-level diagnostic |
+
+Configure it with `upgrader.setValidationPolicy(...)`; the last diagnostic is available via
+`getMigrationValidator().getLastDiagnostic()`. The default `WARN` keeps existing behaviour
+(nothing fails) while making validation a real, always-on step.
+
+### Batch upgrade with error isolation
+
+`BatchUpgrader(UpgradingURIConverter, targetContentType)` upgrades a directory of instances
+to a target version through the same pipeline, isolating failures: each file is upgraded
+independently, and one that fails to parse, migrate, or (under `STRICT`) validate is recorded
+in a `BatchUpgradeReport` (file → reason) and skipped rather than aborting the run. Files
+already at the target version pass through unchanged. `report.render()` summarises
+`N/total succeeded, K failed`. Combined with a `STRICT` policy, an invalid migration becomes
+an isolated per-file failure — exactly what a bulk data migration needs.
+
 New support types created to their call-site contracts: `ProgressMonitorInputStream`,
 `EMFUtil.removeDanglingReferences`, `TempURIHandler`, and **`CopierMigratorOrig`**
 (the metamodel-`Migrator` copier: `extends MigratorImpl`, drives a `VersionCopier`).
