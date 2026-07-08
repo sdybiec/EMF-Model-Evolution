@@ -70,9 +70,43 @@ public final class MigratorScaffold {
 				requirePackage("targetGeneratedPackage", spec.getTargetGeneratedPackage());
 			}
 		}
+		for (MigratorSpec.ClassRename rename : spec.getClassRenames()) {
+			requireIdentifierish("class rename source", rename.getOldName());
+			requireIdentifierish("class rename target", rename.getNewName());
+		}
+		for (MigratorSpec.FeatureRename rename : spec.getFeatureRenames()) {
+			requireIdentifierish("feature rename class", rename.getEClassName());
+			requireIdentifierish("feature rename source", rename.getOldName());
+			requireIdentifierish("feature rename target", rename.getNewName());
+		}
 	}
 
 	// --- templates ---
+
+	/**
+	 * The copier constructor: {@code super(targetEModel)} plus any declared renames baked in as
+	 * {@code declareClassRename}/{@code declareFeatureRename} calls (inherited from
+	 * {@code NameMatchingVersionCopier}). A rename is thus a one-line declaration in the generated
+	 * copier rather than a hand-written {@code mapToDifferent*} override.
+	 */
+	private static String renderConstructor(MigratorSpec spec, String copierClass) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("\tpublic ").append(copierClass).append("(EModel targetEModel) {\n");
+		sb.append("\t\tsuper(targetEModel);\n");
+		if (spec.hasRenames()) {
+			sb.append("\t\t// Declared renames — a name change handled as a declaration, not hand-code.\n");
+			for (MigratorSpec.ClassRename rename : spec.getClassRenames()) {
+				sb.append("\t\tdeclareClassRename(\"").append(rename.getOldName()).append("\", \"")
+						.append(rename.getNewName()).append("\");\n");
+			}
+			for (MigratorSpec.FeatureRename rename : spec.getFeatureRenames()) {
+				sb.append("\t\tdeclareFeatureRename(\"").append(rename.getEClassName()).append("\", \"")
+						.append(rename.getOldName()).append("\", \"").append(rename.getNewName()).append("\");\n");
+			}
+		}
+		sb.append("\t}\n\n");
+		return sb.toString();
+	}
 
 	private static String renderCopier(MigratorSpec spec, Version source, Version target, String copierClass) {
 		if (spec.getScenario() != MigrationScenario.UNSPECIFIED) {
@@ -144,9 +178,7 @@ public final class MigratorScaffold {
 		sb.append(" */\n");
 		sb.append("public class ").append(copierClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
 		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
-		sb.append("\tpublic ").append(copierClass).append("(EModel targetEModel) {\n");
-		sb.append("\t\tsuper(targetEModel);\n");
-		sb.append("\t}\n\n");
+		sb.append(renderConstructor(spec, copierClass));
 		sb.append(renderHook(spec, source, target, scenario, rootClass, targetFqn));
 		sb.append("}\n");
 		return sb.toString();
@@ -268,9 +300,7 @@ public final class MigratorScaffold {
 		sb.append(" */\n");
 		sb.append("public class ").append(copierClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
 		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
-		sb.append("\tpublic ").append(copierClass).append("(EModel targetEModel) {\n");
-		sb.append("\t\tsuper(targetEModel);\n");
-		sb.append("\t}\n\n");
+		sb.append(renderConstructor(spec, copierClass));
 		sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
 		sb.append("\t\t// TODO post-copy fixups for the v").append(source).append(" -> v").append(target)
 				.append(" delta.\n");
@@ -318,9 +348,7 @@ public final class MigratorScaffold {
 		sb.append(" */\n");
 		sb.append("public class ").append(copierClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
 		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
-		sb.append("\tpublic ").append(copierClass).append("(EModel targetEModel) {\n");
-		sb.append("\t\tsuper(targetEModel);\n");
-		sb.append("\t}\n\n");
+		sb.append(renderConstructor(spec, copierClass));
 		sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
 		if (spec.isGeneratedSource()) {
 			sb.append("\t\t").append(rootClass).append(" source = (").append(rootClass)

@@ -125,8 +125,9 @@ Produces:
 
 **Key parameters** (all `-Demf.*`): `modelName`, `sourceVersion`, `targetVersion`,
 `basePackage` (required); `outputDirectory` (default `src/main/java`), `nsUriBase`,
-`overwrite` (default false). Convention overrides: `copierPackage`, `migratorPackage`,
-`copierClassPrefix`, `migratorClassPrefix`, `copierBaseClass`, `migratorBaseClass`.
+`overwrite` (default false); `classRenames`, `featureRenames` (declared renames, below).
+Convention overrides: `copierPackage`, `migratorPackage`, `copierClassPrefix`,
+`migratorClassPrefix`, `copierBaseClass`, `migratorBaseClass`.
 
 ### Pre-stub the hook your change needs (`-Demf.scenario`)
 
@@ -155,6 +156,44 @@ mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
 That step generates a `copyContainment` override already casting `object`/`copyEObject` to
 `library110.Library`/`library200.Library` — the exact idiom the hand-written corpus
 `…CopierV1_1_0` uses — so you fill in the routing, not the boilerplate.
+
+### Declare renames instead of hand-coding them (`-Demf.classRenames` / `-Demf.featureRenames`)
+
+Renaming a feature or class is one of the most common evolution edits, and pure name-matching
+silently *drops* the renamed member (it has no by-name match on the target). The base copier now
+carries a **declarative rename map**: rather than hand-writing a `mapToDifferentFeature` /
+`mapToDifferentEClass` override, you declare the rename and the copier consults it automatically —
+between the by-name lookup and the imperative hook.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.classRenames=Patron:Member \
+    -Demf.featureRenames=Book/isbn:isbnNumber,Writer/name:fullName \
+    -Demf.outputDirectory=test/src/test/java
+```
+
+- `-Demf.classRenames` — comma-separated `Old:New` pairs.
+- `-Demf.featureRenames` — comma-separated `Class/old:new` entries, where `Class` is the **source**
+  (old) class name (combine with a class rename when the class was also renamed).
+
+The generated copier's constructor gets the declarations baked in:
+
+```java
+public LibraryUpgradeNameMatchingCopierV2_3_0(EModel targetEModel) {
+    super(targetEModel);
+    // Declared renames — a name change handled as a declaration, not hand-code.
+    declareClassRename("Patron", "Member");
+    declareFeatureRename("Book", "isbn", "isbnNumber");
+}
+```
+
+At migration time the copier copies `Book.isbn`'s value into the target's `isbnNumber` and maps
+`Patron` instances to `Member`, instead of dropping them. The `mapToDifferent*` hooks remain for
+what a flat map can't express — a split, a computed target, a cross-package move. Renames compose
+with a `-Demf.scenario` too: the scenario hook is still stubbed alongside the declarations. (This is
+also the mechanism EMF Compare's rename detection will populate — see the design note.)
 
 ### Type-safe copiers against generated models
 

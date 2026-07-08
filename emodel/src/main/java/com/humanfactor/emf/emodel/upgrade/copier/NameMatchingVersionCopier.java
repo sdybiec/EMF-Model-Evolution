@@ -1,7 +1,9 @@
 package com.humanfactor.emf.emodel.upgrade.copier;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.log4j.Logger;
 import org.eclipse.emf.common.util.Enumerator;
@@ -22,7 +24,16 @@ import com.humanfactor.emf.emodel.EModel;
  * with its own package. The default behavior maps the classes and features
  * between the two models by name, assuming they are the same.
  *
- * Override copyAttribute, copyReference, copyContainment,
+ * <p>A feature or class whose <b>name changed</b> between versions is the most common
+ * evolution edit, and pure name-matching would drop it. Rather than hand-coding a
+ * {@link #mapToDifferentFeature}/{@link #mapToDifferentEClass} override for it, a subclass
+ * can <b>declare</b> the rename in its constructor — {@link #declareFeatureRename} /
+ * {@link #declareClassRename} — and the base copier consults that map automatically,
+ * between the by-name lookup and the imperative hook. A rename becomes a one-line
+ * declaration; the hooks stay for the cases a map can't express (a split, a computed
+ * target, a cross-package move).
+ *
+ * <p>Override copyAttribute, copyReference, copyContainment,
  * mapToDifferentFeature, and mapToDifferentEClass to provide the version
  * upgrade logic for attributes, classes or references that have changed from
  * one version to the next.
@@ -33,6 +44,11 @@ public abstract class NameMatchingVersionCopier extends VersionCopier {
 
 	private static Logger logger = Logger.getLogger(NameMatchingVersionCopier.class);
 
+	/** Declared feature renames, keyed by {@code sourceEClassName#oldFeatureName} → new feature name. */
+	private final Map<String, String> featureRenames = new HashMap<String, String>();
+	/** Declared class renames, keyed by source (old) EClass name → new EClass name. */
+	private final Map<String, String> classRenames = new HashMap<String, String>();
+
 	// public NameMatchingVersionCopier(IEPackageFactory targetEPackageFactory)
 	// {
 	// super(targetEPackageFactory);
@@ -40,6 +56,30 @@ public abstract class NameMatchingVersionCopier extends VersionCopier {
 
 	public NameMatchingVersionCopier(EModel targetEModel) {
 		super(targetEModel);
+	}
+
+	/**
+	 * Declares that the feature {@code oldFeatureName} on source class {@code eClassName} was
+	 * renamed to {@code newFeatureName} in the target version. The copier will then copy its value
+	 * into the renamed target feature instead of dropping it as unmatched. The class name is the
+	 * <em>source</em> (old) name; combine with {@link #declareClassRename} when the class was also
+	 * renamed. Call from the subclass constructor.
+	 */
+	protected final void declareFeatureRename(String eClassName, String oldFeatureName, String newFeatureName) {
+		featureRenames.put(featureKey(eClassName, oldFeatureName), newFeatureName);
+	}
+
+	/**
+	 * Declares that the source class {@code oldClassName} was renamed to {@code newClassName} in the
+	 * target version, so instances of it map to the renamed target class. Call from the subclass
+	 * constructor.
+	 */
+	protected final void declareClassRename(String oldClassName, String newClassName) {
+		classRenames.put(oldClassName, newClassName);
+	}
+
+	private static String featureKey(String eClassName, String featureName) {
+		return eClassName + "#" + featureName;
 	}
 
 	@Override
@@ -53,6 +93,14 @@ public abstract class NameMatchingVersionCopier extends VersionCopier {
 
 			if (targetEClass != null) {
 				targetEStructuralFeature = findTargetFeatureByName(targetEClass, sourceEStructuralFeature);
+
+				/*
+				 * Failing that, honour a declared rename before asking the imperative hook.
+				 */
+				if (targetEStructuralFeature == null) {
+					targetEStructuralFeature = resolveRenamedFeature(targetEClass, sourceEClass,
+							sourceEStructuralFeature);
+				}
 
 				/*
 				 * Failing that, see if we've defined a mapping to another field
@@ -98,13 +146,87 @@ public abstract class NameMatchingVersionCopier extends VersionCopier {
 
 	@Override
 	protected EClass getMatchingTargetEClass(EPackage targetEPackage, EClass sourceEClass) {
-		EClass targetEClass;
-		targetEClass = findTargetEClassByName(targetEPackage, sourceEClass);
+		String sourceName = sourceEClass.getName();
+
+		// 1. by name
+		EClass targetEClass = findTargetEClassByNameQuietly(targetEPackage, sourceName);
+
+		// 2. declared rename — before any "not found" warning, so a renamed class is not noise
+		if (targetEClass == null) {
+			String renamedTo = classRenames.get(sourceName);
+			if (renamedTo != null) {
+				targetEClass = findTargetEClassByNameQuietly(targetEPackage, renamedTo);
+				if (targetEClass != null) {
+					logger.debug("Applied declared class rename '" + sourceName + "' -> '" + renamedTo + "'");
+				} else {
+					String message = "Declared class rename '" + sourceName + "' -> '" + renamedTo
+							+ "' but target package '" + targetEPackage.getName() + "' has no EClass named '"
+							+ renamedTo + "'";
+					logger.warn(message);
+					warning(new UpgradeProblem(message, targetEModel));
+				}
+			}
+		}
+
+		// 3. imperative hook
 		if (targetEClass == null) {
 			targetEClass = mapToDifferentEClass(sourceEClass);
 		}
 
+		// 4. genuinely unresolved
+		if (targetEClass == null) {
+			logger.warn("Couldn't find a corresponding name in the target package (" + targetEPackage.getName()
+					+ ") for class '" + sourceName + "'");
+			warning(new UpgradeProblem("Couldn't find a corresponding name in the target package ("
+					+ targetEPackage.getName() + ") for class '" + sourceName + "'", targetEModel));
+		}
+
 		return targetEClass;
+	}
+
+	/**
+	 * Resolves a source feature whose name has no by-name match on the target class through a
+	 * declared {@link #declareFeatureRename rename}. Returns the renamed target feature, or null if
+	 * no rename is declared for it. A declared rename that points at a non-existent target feature
+	 * is a real mistake, so it is warned about rather than silently ignored.
+	 */
+	private EStructuralFeature resolveRenamedFeature(EClass targetEClass, EClass sourceEClass,
+			EStructuralFeature sourceEStructuralFeature) {
+		String renamedTo = featureRenames.get(featureKey(sourceEClass.getName(), sourceEStructuralFeature.getName()));
+		if (renamedTo == null) {
+			return null;
+		}
+		EStructuralFeature targetEStructuralFeature = targetEClass.getEStructuralFeature(renamedTo);
+		if (targetEStructuralFeature != null) {
+			logger.debug("Applied declared feature rename '" + sourceEClass.getName() + "#"
+					+ sourceEStructuralFeature.getName() + "' -> '" + renamedTo + "'");
+		} else {
+			String message = "Declared feature rename '" + sourceEClass.getName() + "#"
+					+ sourceEStructuralFeature.getName() + "' -> '" + renamedTo + "' but target eClass '"
+					+ targetEClass.getName() + "' has no such feature";
+			logger.warn(message);
+			warning(new UpgradeProblem(message, targetEModel));
+		}
+		return targetEStructuralFeature;
+	}
+
+	/**
+	 * A by-name target class lookup that is quiet on a plain miss (a declared rename or the
+	 * imperative hook may still resolve it), but still flags the genuine error of a name that
+	 * resolves to a non-{@link EClass} classifier.
+	 */
+	private EClass findTargetEClassByNameQuietly(EPackage targetEPackage, String eClassName) {
+		EClassifier eClassifier = targetEPackage.getEClassifier(eClassName);
+		if (eClassifier == null) {
+			return null;
+		}
+		if (eClassifier instanceof EClass) {
+			return (EClass) eClassifier;
+		}
+		logger.error("EClassifier for class '" + eClassName + "' not an instance of eClass");
+		error(new UpgradeProblem("EClassifier for class '" + eClassName + "' not an instance of eClass",
+				targetEModel));
+		return null;
 	}
 
 	/*
