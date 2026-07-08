@@ -140,6 +140,22 @@ class MigratorScaffoldTest {
 		assertThrows(ScaffoldException.class, () -> MigratorScaffold.generate(spec, root, false));
 	}
 
+	/**
+	 * The package a type-safe copier imports must equal what codegen produces: add-version
+	 * names the Ecore package {@code <model><digits>} (VersionScaffold), and codegen puts it
+	 * under {@code <basePackage>.<that name>}. new-migrator must derive the same. This locks
+	 * the two goals' conventions together without running codegen.
+	 */
+	@Test
+	void generatedPackageMatchesVersionScaffoldConvention() throws Exception {
+		String generatedBasePackage = "com.acme.model";
+		String ecorePackageName = new VersionSpec().setModelName("Library").setVersion("2.4.0").getPackageName();
+		String importedPackage = new MigratorSpec().setModelName("Library").setSourceVersion("2.3.0")
+				.setTargetVersion("2.4.0").setGeneratedTarget(true).setGeneratedBasePackage(generatedBasePackage)
+				.getTargetGeneratedPackage();
+		assertEquals(generatedBasePackage + "." + ecorePackageName, importedPackage);
+	}
+
 	private static String read(Path p) throws IOException {
 		return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
 	}

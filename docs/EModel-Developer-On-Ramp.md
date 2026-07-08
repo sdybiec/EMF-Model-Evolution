@@ -145,9 +145,32 @@ both versions coexist on one classpath). Additional `-Demf.*` params:
 when either is true), and overrides `generatedClassName`, `sourceGeneratedPackage`,
 `targetGeneratedPackage`.
 
-> The generated model classes must exist (via `add-version --generated` + codegen) and
-> resolve to their compiled packages at runtime — which the standalone bootstrap and
-> `GeneratedVersusDynamicResolutionTest` confirm (see Library-Evolution-Test-Cases.md §3).
+The generated model classes a type-safe copier imports must actually exist. Produce them
+from the version's `.genmodel` with the [emf-codegen-maven-plugin](./EMF-Codegen-Maven-Plugin.md):
+
+1. **Scaffold the model** with a genmodel: `add-version --generated` (§2 above) writes the
+   `.ecore` with a version-suffixed package `name` (`library240` for 2.4.0) and a matching
+   `.genmodel` whose `basePackage` you set with `-Demf.basePackage`.
+2. **Edit the Ecore** to add the real schema, then reload the genmodel.
+3. **Generate the Java** — point the codegen plugin at that genmodel:
+   ```xml
+   <plugin>
+     <groupId>com.humanfactor.emf</groupId>
+     <artifactId>emf-codegen-maven-plugin</artifactId>
+     <configuration>
+       <genmodel>model/www.humanfactor.com/Library/2.4.0/library.genmodel</genmodel>
+       <outputDirectory>${project.basedir}/src/main/java</outputDirectory>
+     </configuration>
+   </plugin>
+   ```
+   `mvn generate-sources` then produces `<basePackage>.library240.*` (`Library`,
+   `LibraryPackage`, `LibraryFactory`, `impl/`, `util/`).
+
+The leaf package the codegen produces — `<basePackage>.<model><digits>` (e.g.
+`com.acme.model.library240`) — is **exactly** what `new-migrator`'s `generatedBasePackage`
+derives and imports, so the two goals line up by construction. The classes must also
+resolve to their compiled packages at runtime, which the standalone bootstrap and
+`GeneratedVersusDynamicResolutionTest` confirm (see Library-Evolution-Test-Cases.md §3).
 
 ---
 

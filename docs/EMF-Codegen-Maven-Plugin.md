@@ -45,3 +45,12 @@ inside the plugin. To generate against a **newer** EMF codegen than Maven Centra
 publishes, use the [`emf-p2-mirror`](./EMF-Maven-Mirror.md) module (p2 release
 2.46.0 ships `codegen 2.28.0` / `codegen.ecore 2.46.0`) and bump the
 `emf.codegen*.version` properties.
+
+## Generating a versioned model for a migrator
+
+The EModel developer on-ramp uses this plugin to produce the generated model a
+**type-safe migrator** imports. `emodel:add-version --generated` writes a `.ecore`
+(package `name` = `<model><digits>`, e.g. `library240`) plus a matching `.genmodel`;
+running `generate` on that genmodel yields `<basePackage>.library240.*`, which is exactly
+what `emodel:new-migrator -Demf.generatedBasePackage=<basePackage>` imports. See
+[EModel-Developer-On-Ramp.md](./EModel-Developer-On-Ramp.md#type-safe-copiers-against-generated-models).
