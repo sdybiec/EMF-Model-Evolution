@@ -162,16 +162,24 @@ the common needs beyond runtime + codegen:
 | 4 — XSD interop | `org.eclipse.xsd`, `xsd.edit` | EMF-core site | pinned, uncomment |
 | 5 — Validation / Transaction | `validation`, `transaction`, `workspace` | own sites (dormant) | template, fill version |
 | 6 — Query | `query`, `query.ocl` | own site (dormant) | template, fill version |
-| 7 — Compare (diff/merge) | `compare` | own site | template, fill version |
+| 7 — Compare (diff/merge) | `compare` | own site (satellite) | pinned, uncomment |
 
 - **Same-site groups (1, 2, 4)** are pinned to the EMF `2.46.0` release and their curated
   POM deps are in `Mirror.depsFor` — just uncomment the rows and re-run `java Mirror.java`.
 - **Satellite groups (5, 6, 7)** live on their own update sites. Their rows carry a **4th
   column** — the p2 `plugins/` URL to fetch from — so they mirror without a second global
-  site. Fill `<osgi>`/`<maven>`/`<ver>` from that project's site (they release on
-  independent trains; 5 and 6 are dormant MDT projects). Satellite bundles get an
-  uncurated (dependency-less) POM unless you add a `depsFor` case. When a bundle uses an
-  override source, `Mirror.java` prints it (`… from <sourceBase>`).
+  site. When a bundle uses an override source, `Mirror.java` prints it (`… from <sourceBase>`).
+  - **Group 7 (Compare) is pinned live** to `org.eclipse.emf.compare` `3.5.3` — the
+    headless diff/merge engine from the latest 3.3.x maintenance build
+    (`releases/3.3/R202401051648/core`). Its `Require-Bundle` is just `ecore` + `ecore.xmi`
+    (both mirrored) and it Import-Packages Guava (pulled from Central); those curated deps
+    are in `Mirror.depsFor`, so it's uncomment-and-run like 1/2/4. Only the **core** engine
+    is mirrored — the `.rcp`/`.ide`/`.ui`/`.diagram` bundles pull the Platform UI tree and
+    are excluded. (Compare's own p2 layout is a composite of dated builds, each split into
+    `core`/`extras`; the 4th-column URL points at the `core` child's `plugins/`.)
+  - **Groups 5 and 6 are still templates** — fill `<osgi>`/`<maven>`/`<ver>` from that
+    project's site (5 and 6 are dormant MDT projects on independent trains). A satellite
+    bundle gets an uncurated (dependency-less) POM unless you add a `depsFor` case.
 
 UI/editor bundles (the `.ui`/editor variants) are intentionally excluded — they pull the
 Eclipse Platform UI tree, which defeats the lightweight-Maven purpose.
