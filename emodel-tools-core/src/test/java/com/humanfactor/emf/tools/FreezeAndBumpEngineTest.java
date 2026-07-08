@@ -13,7 +13,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class BumpAndFreezeEngineTest {
+class FreezeAndBumpEngineTest {
 
 	/** A small but realistic living Ecore: nsURI at 2.3.0, root package name "library". */
 	private static final String LIVING_ECORE =
@@ -33,11 +33,11 @@ class BumpAndFreezeEngineTest {
 			+ "  </eClassifiers>\n"
 			+ "</ecore:EPackage>\n";
 
-	private BumpAndFreezeSpec spec(Path root) throws IOException {
+	private FreezeAndBumpSpec spec(Path root) throws IOException {
 		Path living = root.resolve("living/library.ecore");
 		Files.createDirectories(living.getParent());
 		Files.write(living, LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
-		return new BumpAndFreezeSpec()
+		return new FreezeAndBumpSpec()
 				.setModelName("Library")
 				.setNewVersion("2.4.0")
 				.setBasePackage("com.acme.model")
@@ -48,8 +48,8 @@ class BumpAndFreezeEngineTest {
 
 	@Test
 	void freezesSnapshotBumpsLivingAndScaffoldsMigrator(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
-		BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
 
 		assertEquals("2.3.0", result.getOutgoingVersion());
 		assertTrue(result.isBumpApplied());
@@ -87,7 +87,7 @@ class BumpAndFreezeEngineTest {
 	void freezeCapturesPreBumpSchemaEvenThoughItReadsTheLivingFile(@TempDir Path root) throws Exception {
 		// The whole point: the snapshot is taken from the living file's content read before the
 		// bump, so it can never carry the new version's nsURI.
-		BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec(root));
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
 		String frozenXml = read(result.getFrozenFiles().get(0));
 		assertFalse(frozenXml.contains("Library/2.4.0"), "frozen snapshot must not carry the new version");
 	}
@@ -115,14 +115,14 @@ class BumpAndFreezeEngineTest {
 
 	@Test
 	void freezesEachPackageOfAMultiPackageModelAndRetargetsTheGenmodel(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
+		FreezeAndBumpSpec spec = spec(root);
 		Path person = spec.getLivingEcore().getParent().resolve("person.ecore");
 		Path genmodel = spec.getLivingEcore().getParent().resolve("library.genmodel");
 		Files.write(person, PERSON_ECORE.getBytes(StandardCharsets.UTF_8));
 		Files.write(genmodel, SHARED_GENMODEL.getBytes(StandardCharsets.UTF_8));
 		spec.setLivingGenmodel(genmodel).addAdditionalEcore(person);
 
-		BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpEngine.run(spec);
 
 		// Dependent package frozen at ITS current version, into its own segment dir, not bumped.
 		Path frozenPerson = root.resolve("corpus/www.humanfactor.com/Person/1.1.1/person.ecore");
@@ -151,51 +151,51 @@ class BumpAndFreezeEngineTest {
 
 	@Test
 	void copiesGenmodelIntoTheSnapshotWhenSupplied(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
+		FreezeAndBumpSpec spec = spec(root);
 		Path genmodel = spec.getLivingEcore().getParent().resolve("library.genmodel");
 		Files.write(genmodel, "<genmodel/>".getBytes(StandardCharsets.UTF_8));
 		spec.setLivingGenmodel(genmodel);
 
-		BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpEngine.run(spec);
 		assertTrue(Files.isRegularFile(root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.genmodel")),
 				"living genmodel copied alongside the frozen ecore");
 	}
 
 	@Test
 	void bumpIsIdempotentWhenAlreadyAtTheNewVersion(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
-		BumpAndFreezeEngine.run(spec); // living now at 2.4.0
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec); // living now at 2.4.0
 
 		// Re-running with the living already at 2.4.0 but asking to go to 2.5.0 still works;
 		// asking to "bump" to the current version is rejected as non-increasing.
 		spec.setNewVersion("2.4.0").setOverwrite(true);
-		assertThrows(ScaffoldException.class, () -> BumpAndFreezeEngine.run(spec));
+		assertThrows(ScaffoldException.class, () -> FreezeAndBumpEngine.run(spec));
 	}
 
 	@Test
 	void rejectsNonIncreasingNewVersion(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root).setNewVersion("2.2.0");
-		assertThrows(ScaffoldException.class, () -> BumpAndFreezeEngine.run(spec));
+		FreezeAndBumpSpec spec = spec(root).setNewVersion("2.2.0");
+		assertThrows(ScaffoldException.class, () -> FreezeAndBumpEngine.run(spec));
 	}
 
 	@Test
 	void rejectsMissingLivingEcore(@TempDir Path root) {
-		BumpAndFreezeSpec spec = new BumpAndFreezeSpec().setModelName("Library").setNewVersion("2.4.0")
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec().setModelName("Library").setNewVersion("2.4.0")
 				.setBasePackage("com.acme.model").setLivingEcore(root.resolve("nope.ecore"))
 				.setModelDirectory(root).setOutputDirectory(root);
-		assertThrows(ScaffoldException.class, () -> BumpAndFreezeEngine.run(spec));
+		assertThrows(ScaffoldException.class, () -> FreezeAndBumpEngine.run(spec));
 	}
 
 	@Test
 	void doesNotClobberAnExistingSnapshotWithoutOverwrite(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
-		BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec);
 		Path frozen = root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.ecore");
 		Files.write(frozen, "// hand-edited".getBytes(StandardCharsets.UTF_8));
 
 		// Re-run from a fresh living model at 2.3.0 → the existing snapshot is preserved.
 		Files.write(spec.getLivingEcore(), LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
-		BumpAndFreezeEngine.Result second = BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpEngine.Result second = FreezeAndBumpEngine.run(spec);
 		assertFalse(second.getFrozenFiles().contains(frozen.toAbsolutePath()), "existing snapshot not rewritten");
 		assertEquals("// hand-edited", read(frozen));
 	}

@@ -19,7 +19,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 /**
- * Runs a composite <b>bump-and-freeze</b> version add in one atomic-in-intent operation,
+ * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,
  * removing the manual, order-sensitive steps that a hand-run version bump gets wrong.
  *
  * <p>Given the living (newest, unversioned) model's {@code .ecore}, it:
@@ -42,9 +42,9 @@ import org.w3c.dom.Element;
  *
  * <p>UI-agnostic: JDK-only (DOM for the Ecore rewrites), no Maven or Eclipse dependency.
  */
-public final class BumpAndFreezeEngine {
+public final class FreezeAndBumpEngine {
 
-	private BumpAndFreezeEngine() {
+	private FreezeAndBumpEngine() {
 	}
 
 	/** What the run did — for reporting and testing. */
@@ -89,7 +89,7 @@ public final class BumpAndFreezeEngine {
 		}
 	}
 
-	public static Result run(BumpAndFreezeSpec spec) throws ScaffoldException, IOException {
+	public static Result run(FreezeAndBumpSpec spec) throws ScaffoldException, IOException {
 		requireIdentifierish("modelName", spec.getModelName());
 		requirePackage("basePackage", spec.getBasePackage());
 		if (spec.getLivingEcore() == null || !Files.isRegularFile(spec.getLivingEcore())) {

@@ -5,8 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Inputs for a composite <b>bump-and-freeze</b> version add (see
- * {@link BumpAndFreezeEngine}). This is the "live application" version workflow: the
+ * Inputs for a composite <b>freeze-and-bump</b> version add (see
+ * {@link FreezeAndBumpEngine}). This is the "live application" version workflow: the
  * newest schema is the unversioned <i>living</i> model your code compiles against, and
  * each older version is preserved as a frozen, version-suffixed snapshot a migrator can
  * still read.
@@ -15,7 +15,7 @@ import java.util.List;
  * {@link #livingEcore} are required; the outgoing version, nsURI base and living package
  * name are read from the living Ecore, and everything else has a convention default.
  */
-public final class BumpAndFreezeSpec {
+public final class FreezeAndBumpSpec {
 
 	private String modelName;
 	private String newVersion;
@@ -34,7 +34,7 @@ public final class BumpAndFreezeSpec {
 		return modelName;
 	}
 
-	public BumpAndFreezeSpec setModelName(String modelName) {
+	public FreezeAndBumpSpec setModelName(String modelName) {
 		this.modelName = modelName;
 		return this;
 	}
@@ -44,7 +44,7 @@ public final class BumpAndFreezeSpec {
 		return newVersion;
 	}
 
-	public BumpAndFreezeSpec setNewVersion(String newVersion) {
+	public FreezeAndBumpSpec setNewVersion(String newVersion) {
 		this.newVersion = newVersion;
 		return this;
 	}
@@ -54,7 +54,7 @@ public final class BumpAndFreezeSpec {
 		return basePackage;
 	}
 
-	public BumpAndFreezeSpec setBasePackage(String basePackage) {
+	public FreezeAndBumpSpec setBasePackage(String basePackage) {
 		this.basePackage = basePackage;
 		return this;
 	}
@@ -64,7 +64,7 @@ public final class BumpAndFreezeSpec {
 		return livingEcore;
 	}
 
-	public BumpAndFreezeSpec setLivingEcore(Path livingEcore) {
+	public FreezeAndBumpSpec setLivingEcore(Path livingEcore) {
 		this.livingEcore = livingEcore;
 		return this;
 	}
@@ -74,7 +74,7 @@ public final class BumpAndFreezeSpec {
 		return livingGenmodel;
 	}
 
-	public BumpAndFreezeSpec setLivingGenmodel(Path livingGenmodel) {
+	public FreezeAndBumpSpec setLivingGenmodel(Path livingGenmodel) {
 		this.livingGenmodel = livingGenmodel;
 		return this;
 	}
@@ -84,13 +84,13 @@ public final class BumpAndFreezeSpec {
 	 * referenced by the primary {@code library.ecore}). Each is frozen at its own current
 	 * version into its own {@code <host>/<Package>/<version>/} snapshot and is <b>not</b>
 	 * bumped; the shared genmodel's references to them are retargeted to the frozen dirs.
-	 * A dependent that itself changes gets its own {@code bump-and-freeze} run.
+	 * A dependent that itself changes gets its own {@code freeze-and-bump} run.
 	 */
 	public List<Path> getAdditionalEcores() {
 		return additionalEcores;
 	}
 
-	public BumpAndFreezeSpec setAdditionalEcores(List<Path> ecores) {
+	public FreezeAndBumpSpec setAdditionalEcores(List<Path> ecores) {
 		additionalEcores.clear();
 		if (ecores != null) {
 			additionalEcores.addAll(ecores);
@@ -98,7 +98,7 @@ public final class BumpAndFreezeSpec {
 		return this;
 	}
 
-	public BumpAndFreezeSpec addAdditionalEcore(Path ecore) {
+	public FreezeAndBumpSpec addAdditionalEcore(Path ecore) {
 		if (ecore != null) {
 			additionalEcores.add(ecore);
 		}
@@ -110,7 +110,7 @@ public final class BumpAndFreezeSpec {
 		return modelDirectory;
 	}
 
-	public BumpAndFreezeSpec setModelDirectory(Path modelDirectory) {
+	public FreezeAndBumpSpec setModelDirectory(Path modelDirectory) {
 		this.modelDirectory = modelDirectory;
 		return this;
 	}
@@ -120,7 +120,7 @@ public final class BumpAndFreezeSpec {
 		return outputDirectory;
 	}
 
-	public BumpAndFreezeSpec setOutputDirectory(Path outputDirectory) {
+	public FreezeAndBumpSpec setOutputDirectory(Path outputDirectory) {
 		this.outputDirectory = outputDirectory;
 		return this;
 	}
@@ -130,7 +130,7 @@ public final class BumpAndFreezeSpec {
 		return scenario == null ? MigrationScenario.UNSPECIFIED : scenario;
 	}
 
-	public BumpAndFreezeSpec setScenario(MigrationScenario scenario) {
+	public FreezeAndBumpSpec setScenario(MigrationScenario scenario) {
 		this.scenario = scenario;
 		return this;
 	}
@@ -139,7 +139,7 @@ public final class BumpAndFreezeSpec {
 		return overwrite;
 	}
 
-	public BumpAndFreezeSpec setOverwrite(boolean overwrite) {
+	public FreezeAndBumpSpec setOverwrite(boolean overwrite) {
 		this.overwrite = overwrite;
 		return this;
 	}

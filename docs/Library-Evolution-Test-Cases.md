@@ -325,7 +325,7 @@ belong:
   lineage is internally consistent: every version resolves to a distinct,
   version-carrying nsURI; every migrator joins two distinct, present versions and
   strictly increases; and the chain has exactly one terminal that every version
-  reaches. Because version identity is the nsURI, this catches the "bump-and-freeze"
+  reaches. Because version identity is the nsURI, this catches the "freeze-and-bump"
   slip where a new schema is frozen but the version isn't bumped — two schemas under
   one nsURI — which would otherwise surface only as a runtime mis-detection.
 - **Migration coverage guard.** `MigrationCoverageGuardTest` diffs the 2.3.0 → 2.4.0

@@ -10,13 +10,13 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
-import com.humanfactor.emf.tools.BumpAndFreezeEngine;
-import com.humanfactor.emf.tools.BumpAndFreezeSpec;
+import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.MigrationScenario;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
- * Composite <b>bump-and-freeze</b> version add for a live-application model — one command
+ * Composite <b>freeze-and-bump</b> version add for a live-application model — one command
  * that does the three order-sensitive steps a hand-run bump gets wrong (see
  * docs/EModel-Developer-On-Ramp.md):
  *
@@ -30,15 +30,15 @@ import com.humanfactor.emf.tools.ScaffoldException;
  * <p>The freeze is taken from the living Ecore read <i>before</i> the bump, so it can never
  * capture a half-edited new schema. Runs standalone:
  * <pre>{@code
- * mvn com.humanfactor.emf:emodel-maven-plugin:bump-and-freeze \
+ * mvn com.humanfactor.emf:emodel-maven-plugin:freeze-and-bump \
  *     -Demf.modelName=Widget -Demf.newVersion=2.0.0 \
  *     -Demf.basePackage=com.acme.model \
  *     -Demf.livingEcore=src/main/resources/model/widget.ecore \
  *     -Demf.livingGenmodel=src/main/resources/model/widget.genmodel
  * }</pre>
  */
-@Mojo(name = "bump-and-freeze", requiresProject = false, threadSafe = true)
-public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
+@Mojo(name = "freeze-and-bump", requiresProject = false, threadSafe = true)
+public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 
 	/** Model name, e.g. {@code Widget}. Prompted if omitted. */
 	@Parameter(property = "emf.modelName")
@@ -102,7 +102,7 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 			throw new MojoFailureException(e.getMessage(), e);
 		}
 
-		BumpAndFreezeSpec spec = new BumpAndFreezeSpec()
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
 				.setModelName(modelName)
 				.setNewVersion(newVersion)
 				.setBasePackage(basePackage)
@@ -121,8 +121,8 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 		}
 
 		try {
-			BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec);
-			getLog().info("bump-and-freeze " + modelName + ": froze " + result.getOutgoingVersion()
+			FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+			getLog().info("freeze-and-bump " + modelName + ": froze " + result.getOutgoingVersion()
 					+ ", bumped living model to " + newVersion);
 			report("froze schema " + result.getOutgoingVersion() + " into", result.getFrozenFiles());
 			if (result.isBumpApplied()) {
@@ -137,7 +137,7 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {
-			throw new MojoFailureException("bump-and-freeze failed: " + e.getMessage(), e);
+			throw new MojoFailureException("freeze-and-bump failed: " + e.getMessage(), e);
 		}
 	}
 
