@@ -27,6 +27,10 @@ class BumpAndFreezeEngineTest {
 			+ "    <eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"title\""
 			+ " eType=\"ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString\"/>\n"
 			+ "  </eClassifiers>\n"
+			+ "  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Library\">\n"
+			+ "    <eStructuralFeatures xsi:type=\"ecore:EReference\" name=\"patrons\" upperBound=\"-1\""
+			+ " eType=\"ecore:EClass person.ecore#//Person\" containment=\"true\"/>\n"
+			+ "  </eClassifiers>\n"
 			+ "</ecore:EPackage>\n";
 
 	private BumpAndFreezeSpec spec(Path root) throws IOException {
@@ -86,6 +90,63 @@ class BumpAndFreezeEngineTest {
 		BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec(root));
 		String frozenXml = read(result.getFrozenFiles().get(0));
 		assertFalse(frozenXml.contains("Library/2.4.0"), "frozen snapshot must not carry the new version");
+	}
+
+	private static final String PERSON_ECORE =
+			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+			+ "<ecore:EPackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\""
+			+ " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\""
+			+ " xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\""
+			+ " name=\"person\" nsURI=\"http://www.humanfactor.com/Person/1.1.1\" nsPrefix=\"person\">\n"
+			+ "  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Person\"/>\n"
+			+ "</ecore:EPackage>\n";
+
+	/** A shared genmodel with a Library genPackage and a Person genPackage (refs by filename). */
+	private static final String SHARED_GENMODEL =
+			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+			+ "<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\">\n"
+			+ "  <genPackages prefix=\"Library\" basePackage=\"com.acme.model\" ecorePackage=\"library.ecore#/\">\n"
+			+ "    <genClasses ecoreClass=\"library.ecore#//Book\"/>\n"
+			+ "  </genPackages>\n"
+			+ "  <genPackages prefix=\"Person\" basePackage=\"com.acme.model\" ecorePackage=\"person.ecore#/\">\n"
+			+ "    <genClasses ecoreClass=\"person.ecore#//Person\"/>\n"
+			+ "  </genPackages>\n"
+			+ "</genmodel:GenModel>\n";
+
+	@Test
+	void freezesEachPackageOfAMultiPackageModelAndRetargetsTheGenmodel(@TempDir Path root) throws Exception {
+		BumpAndFreezeSpec spec = spec(root);
+		Path person = spec.getLivingEcore().getParent().resolve("person.ecore");
+		Path genmodel = spec.getLivingEcore().getParent().resolve("library.genmodel");
+		Files.write(person, PERSON_ECORE.getBytes(StandardCharsets.UTF_8));
+		Files.write(genmodel, SHARED_GENMODEL.getBytes(StandardCharsets.UTF_8));
+		spec.setLivingGenmodel(genmodel).addAdditionalEcore(person);
+
+		BumpAndFreezeEngine.run(spec);
+
+		// Dependent package frozen at ITS current version, into its own segment dir, not bumped.
+		Path frozenPerson = root.resolve("corpus/www.humanfactor.com/Person/1.1.1/person.ecore");
+		assertTrue(Files.isRegularFile(frozenPerson), "dependent Person frozen into Person/1.1.1/");
+		String personXml = read(frozenPerson);
+		assertTrue(personXml.contains("name=\"person111\""), "dependent root package renamed with its own version");
+		assertTrue(personXml.contains("nsURI=\"http://www.humanfactor.com/Person/1.1.1\""), "dependent nsURI kept");
+
+		// The primary Ecore's own cross-reference to the dependent (patrons : Person) is retargeted
+		// to the dependent's frozen dir — otherwise the frozen snapshot would not resolve/codegen.
+		String frozenLibraryXml = read(root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.ecore"));
+		assertTrue(frozenLibraryXml.contains("ecore:EClass ../../Person/1.1.1/person.ecore#//Person"),
+				"primary Ecore's cross-ref to the dependent is retargeted to its frozen dir");
+
+		// Living Person Ecore is NOT bumped (still 1.1.1).
+		assertTrue(read(person).contains("Person/1.1.1"), "dependent living Ecore is left untouched");
+
+		// Shared genmodel frozen beside the primary, with the Person ref retargeted relative.
+		String frozenGenmodel = read(root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.genmodel"));
+		assertTrue(frozenGenmodel.contains("../../Person/1.1.1/person.ecore#/"),
+				"Person Ecore ref retargeted to its frozen dir");
+		assertTrue(frozenGenmodel.contains("../../Person/1.1.1/person.ecore#//Person"), "class refs retargeted too");
+		assertTrue(frozenGenmodel.contains("library.ecore#/"), "primary Ecore ref stays (co-located)");
+		assertFalse(frozenGenmodel.contains("\"person.ecore#"), "no un-retargeted Person refs remain");
 	}
 
 	@Test

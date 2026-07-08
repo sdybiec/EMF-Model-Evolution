@@ -1,6 +1,8 @@
 package com.humanfactor.emf.tools;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Inputs for a composite <b>bump-and-freeze</b> version add (see
@@ -22,6 +24,7 @@ public final class BumpAndFreezeSpec {
 
 	// Optional.
 	private Path livingGenmodel;
+	private final List<Path> additionalEcores = new ArrayList<Path>();
 	private Path modelDirectory;   // corpus root the frozen snapshot is written under
 	private Path outputDirectory;  // Java source root the migrator pair is written under
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
@@ -73,6 +76,32 @@ public final class BumpAndFreezeSpec {
 
 	public BumpAndFreezeSpec setLivingGenmodel(Path livingGenmodel) {
 		this.livingGenmodel = livingGenmodel;
+		return this;
+	}
+
+	/**
+	 * Dependent-package Ecores of a multi-package model (e.g. a {@code person.ecore}
+	 * referenced by the primary {@code library.ecore}). Each is frozen at its own current
+	 * version into its own {@code <host>/<Package>/<version>/} snapshot and is <b>not</b>
+	 * bumped; the shared genmodel's references to them are retargeted to the frozen dirs.
+	 * A dependent that itself changes gets its own {@code bump-and-freeze} run.
+	 */
+	public List<Path> getAdditionalEcores() {
+		return additionalEcores;
+	}
+
+	public BumpAndFreezeSpec setAdditionalEcores(List<Path> ecores) {
+		additionalEcores.clear();
+		if (ecores != null) {
+			additionalEcores.addAll(ecores);
+		}
+		return this;
+	}
+
+	public BumpAndFreezeSpec addAdditionalEcore(Path ecore) {
+		if (ecore != null) {
+			additionalEcores.add(ecore);
+		}
 		return this;
 	}
 

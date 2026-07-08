@@ -246,6 +246,18 @@ nsURI base, and living package name from it):
    target), carrying the old→new nsURIs, honouring `-Demf.scenario` exactly like
    `new-migrator`.
 
+**Multi-package models.** A model that spans several packages — a primary
+`library.ecore` plus a dependent `person.ecore`, one shared genmodel — is handled with
+`-Demf.additionalEcores=person.ecore` (comma-separated for more). Each dependent is frozen
+at *its own* current version into its own `<host>/<Package>/<version>/` snapshot and is
+**not** bumped (only the primary version moves). Every cross-Ecore reference is retargeted
+to the frozen dirs: the primary's own references into a dependent (e.g. `Library.patrons :
+person.ecore#//Person`) and the shared genmodel's `genPackage` references both become
+`../../<Package>/<version>/…` — since all snapshots sit at `<host>/<Package>/<version>/`,
+the relative hop is always `../../`. The frozen genmodel then codegens *all* the snapshot
+packages (`library230` + `person111`) as one. A dependent that itself changes gets its own
+`bump-and-freeze` run.
+
 **What's left to you** (the creative work the tool can't do): edit the living `.ecore` to
 the real new-version schema and regenerate it; run [codegen](./EMF-Codegen-Maven-Plugin.md)
 on the frozen snapshot's genmodel to produce its Java; and implement the copier's migration
@@ -253,8 +265,9 @@ hooks. The `LibraryLineageInvariantsTest` guard (nsURI uniqueness, monotonic ste
 terminal) then backs the result against exactly the slips this goal was built to prevent.
 
 **Key parameters** (all `-Demf.*`): `modelName`, `newVersion`, `basePackage`, `livingEcore`
-(required); `livingGenmodel`, `modelDirectory` (default `src/main/resources/model`),
-`outputDirectory` (default `src/main/java`), `scenario`, `overwrite` (default false).
+(required); `livingGenmodel`, `additionalEcores` (dependent-package Ecores, comma-separated),
+`modelDirectory` (default `src/main/resources/model`), `outputDirectory` (default
+`src/main/java`), `scenario`, `overwrite` (default false).
 
 ## How it fits together
 

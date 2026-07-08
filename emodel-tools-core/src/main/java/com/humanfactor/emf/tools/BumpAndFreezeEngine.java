@@ -97,7 +97,7 @@ public final class BumpAndFreezeEngine {
 		}
 		Version newVersion = Version.parse(spec.getNewVersion());
 
-		// Read the living Ecore ONCE, before touching anything.
+		// Read the primary living Ecore ONCE, before touching anything.
 		String livingXml = new String(Files.readAllBytes(spec.getLivingEcore()), StandardCharsets.UTF_8);
 		Document livingDoc = parse(livingXml);
 		Element root = livingDoc.getDocumentElement();
@@ -107,7 +107,11 @@ public final class BumpAndFreezeEngine {
 			throw new ScaffoldException("living Ecore root EPackage is missing nsURI/name: " + spec.getLivingEcore());
 		}
 
-		NsUri parsed = NsUri.parse(oldNsUri, spec.getModelName());
+		NsUri parsed = NsUri.parse(oldNsUri);
+		if (!parsed.segment.equals(spec.getModelName())) {
+			throw new ScaffoldException("living nsURI segment '" + parsed.segment + "' does not match modelName '"
+					+ spec.getModelName() + "' (nsURI " + oldNsUri + ")");
+		}
 		Version oldVersion = Version.parse(parsed.version);
 		if (newVersion.compareTo(oldVersion) <= 0) {
 			throw new ScaffoldException("newVersion (" + newVersion + ") must exceed the living version ("
@@ -117,21 +121,33 @@ public final class BumpAndFreezeEngine {
 
 		List<Path> frozenFiles = new ArrayList<Path>();
 
-		// 1. Freeze: version-suffixed root package name, nsURI unchanged (still the old version).
-		String frozenPackageName = spec.getModelName().toLowerCase() + oldVersion.compact();
-		Path frozenDir = spec.getModelDirectory().resolve(parsed.host).resolve(spec.getModelName())
-				.resolve(oldVersion.toString());
+		// 1. Locate every package's snapshot target (from its own nsURI), then freeze each into
+		//    its own versioned dir. The primary is bumped below; dependents keep their versions.
+		//    All snapshots live at <host>/<Segment>/<version>/, so cross-Ecore refs between them
+		//    (and the genmodel's refs) are retargeted to "../../<Segment>/<version>/".
+		List<Path> allEcorePaths = new ArrayList<Path>();
+		allEcorePaths.add(spec.getLivingEcore());
+		allEcorePaths.addAll(spec.getAdditionalEcores());
+		List<Frozen> all = new ArrayList<Frozen>();
+		for (Path ecore : allEcorePaths) {
+			all.add(locate(ecore, spec.getModelDirectory()));
+		}
+		Frozen primary = all.get(0);
+		for (int i = 0; i < allEcorePaths.size(); i++) {
+			freeze(all.get(i), allEcorePaths.get(i), all, spec.isOverwrite(), frozenFiles);
+		}
 
-		Document frozenDoc = parse(livingXml); // fresh parse of the captured pre-bump content
-		frozenDoc.getDocumentElement().setAttribute("name", frozenPackageName);
-		frozenFiles.addAll(writeXml(frozenDir, fileName(spec.getLivingEcore()), frozenDoc, spec.isOverwrite()));
-
+		// Freeze the shared genmodel beside the primary snapshot, retargeting its references to
+		// the dependent packages' frozen dirs (primary-Ecore refs stay, co-located).
 		if (spec.getLivingGenmodel() != null) {
 			if (!Files.isRegularFile(spec.getLivingGenmodel())) {
 				throw new ScaffoldException("livingGenmodel not found: " + spec.getLivingGenmodel());
 			}
-			byte[] genmodel = Files.readAllBytes(spec.getLivingGenmodel());
-			frozenFiles.addAll(writeBytes(frozenDir, fileName(spec.getLivingGenmodel()), genmodel, spec.isOverwrite()));
+			String genmodelXml = retargetRefs(
+					new String(Files.readAllBytes(spec.getLivingGenmodel()), StandardCharsets.UTF_8),
+					primary.fileName, all);
+			frozenFiles.addAll(writeBytes(primary.dir, fileName(spec.getLivingGenmodel()),
+					genmodelXml.getBytes(StandardCharsets.UTF_8), spec.isOverwrite()));
 		}
 
 		// 2. Bump: rewrite the living nsURI in place (targeted string replace → minimal diff).
@@ -162,29 +178,33 @@ public final class BumpAndFreezeEngine {
 		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles);
 	}
 
-	/** Parsed {@code <base>/<Model>/<version>} nsURI. */
+	/** Parsed {@code <base>/<Segment>/<version>} nsURI (the last two path parts). */
 	private static final class NsUri {
 		final String base;
 		final String host;
+		final String segment;
 		final String version;
 
-		private NsUri(String base, String host, String version) {
+		private NsUri(String base, String host, String segment, String version) {
 			this.base = base;
 			this.host = host;
+			this.segment = segment;
 			this.version = version;
 		}
 
-		static NsUri parse(String nsUri, String modelName) throws ScaffoldException {
-			String marker = "/" + modelName + "/";
-			int at = nsUri.lastIndexOf(marker);
-			if (at < 0) {
-				throw new ScaffoldException("living nsURI '" + nsUri + "' does not match the expected "
-						+ "'<base>/" + modelName + "/<version>' shape");
+		static NsUri parse(String nsUri) throws ScaffoldException {
+			String trimmed = nsUri.endsWith("/") ? nsUri.substring(0, nsUri.length() - 1) : nsUri;
+			int lastSlash = trimmed.lastIndexOf('/');
+			int prevSlash = lastSlash <= 0 ? -1 : trimmed.lastIndexOf('/', lastSlash - 1);
+			if (prevSlash < 0) {
+				throw new ScaffoldException("nsURI '" + nsUri + "' does not match the expected "
+						+ "'<base>/<Segment>/<version>' shape");
 			}
-			String base = nsUri.substring(0, at);
-			String version = nsUri.substring(at + marker.length());
-			if (version.contains("/") || version.isEmpty()) {
-				throw new ScaffoldException("could not extract a version from living nsURI '" + nsUri + "'");
+			String version = trimmed.substring(lastSlash + 1);
+			String segment = trimmed.substring(prevSlash + 1, lastSlash);
+			String base = trimmed.substring(0, prevSlash);
+			if (version.isEmpty() || segment.isEmpty()) {
+				throw new ScaffoldException("could not extract a segment/version from nsURI '" + nsUri + "'");
 			}
 			// host = the authority of the base URI (scheme and any path stripped).
 			String host = base.replaceFirst("^[a-zA-Z][a-zA-Z0-9+.-]*://", "");
@@ -192,8 +212,74 @@ public final class BumpAndFreezeEngine {
 			if (slash >= 0) {
 				host = host.substring(0, slash);
 			}
-			return new NsUri(base, host, version);
+			return new NsUri(base, host, segment, version);
 		}
+	}
+
+	/** A frozen package snapshot: its nsURI segment, version, source filename, and target dir. */
+	private static final class Frozen {
+		final String segment;
+		final String version;
+		final String fileName;
+		final Path dir;
+
+		Frozen(String segment, String version, String fileName, Path dir) {
+			this.segment = segment;
+			this.version = version;
+			this.fileName = fileName;
+			this.dir = dir;
+		}
+	}
+
+	/** Reads a package Ecore's nsURI and returns its snapshot target (segment/version/dir), no write. */
+	private static Frozen locate(Path ecore, Path modelDir) throws ScaffoldException, IOException {
+		if (ecore == null || !Files.isRegularFile(ecore)) {
+			throw new ScaffoldException("ecore not found: " + ecore);
+		}
+		String nsUri = parse(new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8))
+				.getDocumentElement().getAttribute("nsURI");
+		if (nsUri.isEmpty()) {
+			throw new ScaffoldException("Ecore root EPackage is missing nsURI: " + ecore);
+		}
+		NsUri parsed = NsUri.parse(nsUri);
+		Version version = Version.parse(parsed.version);
+		Path dir = modelDir.resolve(parsed.host).resolve(parsed.segment).resolve(version.toString());
+		return new Frozen(parsed.segment, version.toString(), fileName(ecore), dir);
+	}
+
+	/**
+	 * Freezes one package's Ecore: renames the root package to the version-suffixed
+	 * {@code <segment><digits>}, keeps its nsURI, retargets any cross-Ecore references to the
+	 * other packages' frozen dirs (e.g. {@code library.ecore}'s {@code patrons} type
+	 * {@code person.ecore#//Person} → {@code ../../Person/1.1.1/person.ecore#//Person}), and
+	 * writes it under {@code <modelDir>/<host>/<Segment>/<version>/}.
+	 */
+	private static Frozen freeze(Frozen self, Path ecore, List<Frozen> all, boolean overwrite, List<Path> collected)
+			throws ScaffoldException, IOException {
+		String xml = new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8);
+		xml = retargetRefs(xml, self.fileName, all);
+		Document doc = parse(xml);
+		doc.getDocumentElement().setAttribute("name", self.segment.toLowerCase() + Version.parse(self.version).compact());
+		collected.addAll(writeXml(self.dir, self.fileName, doc, overwrite));
+		return self;
+	}
+
+	/**
+	 * Rewrites references to every package Ecore other than {@code selfFileName} — matched as
+	 * {@code <file>#} so both {@code #/} and {@code #//Class} refs are caught — to the relative
+	 * path of that package's frozen snapshot dir ({@code ../../<Segment>/<version>/<file>#}).
+	 * Since every snapshot lives at {@code <host>/<Segment>/<version>/}, the relative path from
+	 * any snapshot dir to any other is always {@code ../../}.
+	 */
+	private static String retargetRefs(String xml, String selfFileName, List<Frozen> all) {
+		for (Frozen other : all) {
+			if (other.fileName.equals(selfFileName)) {
+				continue;
+			}
+			String relative = "../../" + other.segment + "/" + other.version + "/";
+			xml = xml.replace(other.fileName + "#", relative + other.fileName + "#");
+		}
+		return xml;
 	}
 
 	// --- XML helpers (JDK DOM) ---

@@ -60,6 +60,14 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.livingGenmodel")
 	private File livingGenmodel;
 
+	/**
+	 * Dependent-package Ecores of a multi-package model (comma-separated paths, e.g. a
+	 * {@code person.ecore} the primary references). Each is frozen at its own current
+	 * version and not bumped; the shared genmodel's references to them are retargeted.
+	 */
+	@Parameter(property = "emf.additionalEcores")
+	private String additionalEcores;
+
 	/** Corpus model root the frozen snapshot is written under. */
 	@Parameter(property = "emf.modelDirectory", defaultValue = "src/main/resources/model")
 	private File modelDirectory;
@@ -104,6 +112,13 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 				.setOutputDirectory(outputDirectory.toPath())
 				.setScenario(migrationScenario)
 				.setOverwrite(overwrite);
+		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
+			for (String path : additionalEcores.split(",")) {
+				if (!path.trim().isEmpty()) {
+					spec.addAdditionalEcore(new File(path.trim()).toPath());
+				}
+			}
+		}
 
 		try {
 			BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec);
