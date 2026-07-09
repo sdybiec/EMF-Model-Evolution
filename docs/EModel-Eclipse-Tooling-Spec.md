@@ -54,6 +54,69 @@ flowchart TD
 Consequence: `emodel-tools-core` must ship as an **OSGi bundle** (it is already dependency-free, so
 this is a manifest, not a code change) so both the plugin and the Maven plugin consume the same jar.
 
+### 2.1 Plugin components & architecture
+
+Inside the UI bundle, four **UI-facing** groups (wizards, platform integration, view, launch) sit on a
+thin **services** layer that is the only thing touching the engines, EMF codegen, and settings —
+keeping UI code free of engine/IO detail.
+
+```mermaid
+flowchart TB
+  subgraph PLAT["Eclipse Platform + EMF (reused)"]
+    JF["JFace / SWT"]; RES["core.resources"]; IDE["ui.ide (markers)"]; DBG["debug.core (launch)"]
+    EMFED["EMF Ecore/GenModel editors + Generator"]
+  end
+  subgraph UI["com.humanfactor.emf.emodel.ui"]
+    direction TB
+    subgraph WZ["Wizards"]
+      NPW["NewProjectWizard"]; AVW["AddVersionWizard"]; MGW["Migrator / Reconcile Wizard"]; FBW["FreezeAndBumpWizard"]
+    end
+    subgraph PL["Platform integration"]
+      NAT["EModelNature"]; BLD["EModelBuilder"]; MRK["Marker type + Resolutions"]; LDG["BatchUpgrade LaunchDelegate"]
+    end
+    subgraph VW["Lineage view"]
+      LV["LineageView (SWT tree)"]; ACT["Actions / Handlers"]; MEX["MermaidExporter"]
+    end
+    subgraph SVC["Services (shared, UI-agnostic)"]
+      SET["SettingsStore"]; DIS["ModelDiscovery"]; FAC["EngineFacade"]; CGN["CodegenService"]; PRV["PreviewService"]
+    end
+  end
+  subgraph CORE["emodel-tools-core (OSGi, JDK-only engines)"]
+    ENG["Scaffold / Diff / Rename / Coverage / CopierTargetGuard / LineageStatus / LineageIntegrity / SampleInstance"]
+  end
+  RUN["BatchUpgradeCli (project runtime classpath)"]
+
+  WZ --> SVC
+  VW --> SVC
+  PL --> SVC
+  FAC --> ENG
+  CGN --> EMFED
+  LDG --> RUN
+  WZ --> JF
+  LV --> JF
+  BLD --> RES
+  MRK --> IDE
+  LDG --> DBG
+```
+
+| Component | Eclipse type | Responsibility |
+|---|---|---|
+| `NewProjectWizard` | `Wizard` + new-project page | scaffold layout, nature, pom, `.settings`; open Ecore |
+| `AddVersionWizard` | `Wizard` | add-version with preview |
+| `Migrator / Reconcile Wizard` | `Wizard` | new/reconcile with delta+rename+scenario preview |
+| `FreezeAndBumpWizard` | `Wizard` | freeze-and-bump with re-point preview |
+| `EModelNature` | `IProjectNature` | mark project; own the builder lifecycle |
+| `EModelBuilder` | `IncrementalProjectBuilder` | run checks on the delta → markers; optional auto-repoint |
+| Marker resolutions | `IMarkerResolutionGenerator` | quick-fixes |
+| `LineageView` | `ViewPart` | SWT tree grouped by model + action toolbar |
+| `MermaidExporter` | action | export the lineage in `lineage-doc` Mermaid form |
+| `BatchUpgradeLaunch` | `ILaunchConfigurationDelegate` | run `BatchUpgradeCli` on the project classpath |
+| `SettingsStore` | service | read/write `.settings` (per-model keys) |
+| `ModelDiscovery` | service | find models, versions, copiers/migrators |
+| `EngineFacade` | service | typed calls into the tools-core engines |
+| `CodegenService` | service | drive EMF-native `Generator` (one / all genmodels) |
+| `PreviewService` | service | compute wizard previews (delta, renames, file text, merge diff) |
+
 ## 3. Project model
 
 ### 3.1 EModel nature & builder
@@ -141,6 +204,29 @@ stateDiagram-v2
   end note
 ```
 
+### 4.5 UI sketch — Migrator wizard (representative)
+
+Page 1 collects inputs (defaults from `.settings`); Page 2 previews what the engines computed.
+
+```
+┌─ New Migrator — Task ──────────────────────────────┐   ┌─ Preview — 1.0.0 → 1.1.0 ───────────────────────────┐
+│ Source version  [ 1.0.0 ▾ ]                        │   │ Schema delta                                        │
+│ Target version  [ 1.1.0 ▾ ]                        │   │   − priority : EInt        + urgency : EString       │
+│ Scenario        [ attribute-transform ▾ ] (auto)   │   │   + done : EBoolean                                 │
+│ Renames    (•) heuristic  ( ) compare  ( ) all     │   │ Detected renames   priority → urgency  (compare)    │
+│ Copier     (•) type-safe  ( ) reflective           │   │ Scenario           attribute-transform              │
+│ [x] generated source   [x] generated target        │   │ Files to write                                      │
+│                                                     │   │   ▸ upgrade/TaskUpgrade…CopierV1_0_0.java   [ view ] │
+│                                                     │   │   ▸ migrator/TaskMigratorV1_0_0.java        [ view ] │
+│                                                     │   │ (existing copier → Reconcile: shows a merge diff)   │
+│                       [ Next ▸ ] [ Cancel ]        │   │            [ ◂ Back ] [ Finish ] [ Cancel ]         │
+└─────────────────────────────────────────────────────┘   └──────────────────────────────────────────────────────┘
+```
+
+The other wizards follow the same two-panel shape: New Project (project + model constants → layout
+preview), Add Version (version + kind → skeleton preview), Freeze-and-Bump (new version + living
+files → freeze/bump/scaffold/re-point preview).
+
 ## 5. Incremental builder & markers
 
 `EModelBuilder` runs on resource deltas and maps each engine result to Problem markers. Severity is
@@ -169,6 +255,19 @@ sequenceDiagram
   U->>PM: invoke quick-fix
   PM->>E: run re-point / scaffold, or
   PM->>U: open wizard / editor
+```
+
+Markers appear in the standard Problems view; each carries its quick-fixes:
+
+```
+Problems  ▾
+  ✗ Copier V1_0_0 targets the living package (should target widget200)      upgrade/…CopierV1_0_0.java:22
+        Quick Fix ▸  • Re-point to the frozen snapshot
+                     • Open copier
+  ⚠ Step 1.1.0 → 2.0.0: 1 change unaddressed (done)                          model/…/2.0.0/task.ecore
+        Quick Fix ▸  • Open copier at the hook
+  ⚠ Step 2.0.0 → 3.0.0: no migrator                                          model/…/3.0.0/task.ecore
+        Quick Fix ▸  • New Migrator wizard for 2.0.0 → 3.0.0
 ```
 
 **Auto re-point on save.** When `autoRepointOnSave` is enabled (§3.2, default off), the builder
@@ -200,6 +299,21 @@ A view (`EModel ▸ Lineage`) rendering the whole-model dashboard.
   - **Scaffold migration test** — `SampleInstanceEngine` + `MigrationTestScaffold` for the step.
   - **Export as Mermaid** — write the lineage as a Mermaid graph (`lineage-doc` format); open the
     generated lineage doc.
+
+UI sketch (a two-model project; toolbar left-to-right = refresh · run-checks · generate · add-version ·
+new-migrator · freeze · batch-upgrade · scaffold-test · export-Mermaid):
+
+```
+┌─ Lineage ───────────────────────[⟳ ✓ ⚙ ＋ ⇲ ❄ ⇪ ⚗ ⇧]┐
+│ ▾ Task     integrity: OK (1 terminal, no cycles)      │
+│     1.0.0 → 1.1.0    ● OK       2 addressed            │
+│     1.1.0 → 2.0.0    ◐ STUB     hooks TODO            │
+│     2.0.0 → 3.0.0    ✗ MISSING  no migrator            │
+│ ▾ Person   integrity: OK                              │
+│     1.0.0 → 1.1.0    ● OK                              │
+└────────────────────────────────────────────────────────┘
+  double-click a version → open Ecore · a step → open copier
+```
 
 ```mermaid
 flowchart LR
