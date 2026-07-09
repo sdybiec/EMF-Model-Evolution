@@ -16,6 +16,7 @@ Maven goals today and an Eclipse wizard later.
 | Check a copier addresses its step's changes | goal `emodel:check-coverage` | the delta's changes that the copier doesn't appear to handle (optionally fails the build) |
 | Guard that only the terminal copier is type-safe against the living model | goal `emodel:check-copier-targets` | any non-terminal copier still pinned to the version-free living package (fails the build by default) |
 | See the whole lineage's health at a glance | goal `emodel:status` | per-step copier/migrator presence, coverage, and unimplemented-hook status for every version step (optionally fails the build) |
+| Start testing a migration step | goal `emodel:new-migration-test` | a sample source-version instance fixture + a JUnit round-trip test skeleton (red until you implement the assertions) |
 | Generate lineage documentation | goal `emodel:lineage-doc` | a Mermaid version graph + per-step delta table, generated from the version Ecores |
 | Bulk-upgrade a directory of instances | goal `emodel:batch-upgrade` | every instance in a directory migrated to the target version, per-file failures isolated into a report (optionally fails the build) |
 
@@ -429,6 +430,27 @@ It locates the copier by convention from `basePackage`/`sourceVersion`/`outputDi
 takes it directly with `-Demf.copierSource`. On the corpus 2.3.0 → 2.4.0 step it reports the
 hand-written `V2_3_0` copier addresses all four change points; against a do-nothing copier it
 flags `Book.pages`, `Library.books` (×2), and the containment change as unaddressed.
+
+### Test the migration (`new-migration-test`)
+
+`check-coverage` confirms a copier *mentions* each change; only a test proves it *migrates*
+correctly. Migrators are the logic-heavy artifacts, so this goal gives a step a running start
+instead of a blank page: a **sample source-version instance** (generated from the source Ecore
+— one root object with a sample value per scalar attribute) and a **JUnit round-trip test
+skeleton** that names the fixture, leaves TODOs for driving the upgrade and asserting, and
+`fail()`s until you implement it (so a new step is red until verified).
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migration-test \
+    -Demf.modelName=Widget -Demf.sourceVersion=1.0.0 -Demf.targetVersion=2.0.0 \
+    -Demf.basePackage=com.acme.model
+```
+
+The fixture lands under `src/test/resources/fixtures/` and the test under
+`<basePackage>.upgrade` in `src/test/java`. Fill in the three TODOs to load the fixture,
+upgrade it through your evolution's pipeline (the app's `BatchUpgradeConfigurer` /
+`BatchUpgrader`, or the `EModelEvolution` built from your `...EvolutionBuilder`), and assert
+the result — the EModel corpus's `ModelVersionUpgradeTest` is the worked reference.
 
 ### Generate the lineage doc (`lineage-doc`)
 
