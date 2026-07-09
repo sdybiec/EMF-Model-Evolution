@@ -136,12 +136,17 @@ flowchart LR
 1. **P0 — Framework affordances. ✅ Done.** The four small changes in §7 are implemented and tested
    (baseline descriptor decoupling, evolution-backed version extractor, `check-lineage` exemption,
    freeze-only mode). *Prereq for the rest.*
-2. **P1 — Introspection.** A `ModelIntrospector` (tools-core) that reads an existing `.ecore` +
-   `.genmodel` and returns the adoption facts (nsURI, package, basePackage, extension, referenced
-   ecores). Pure, testable.
-3. **P2 — `adopt` goal (Strategy A).** Detect → generate base copier, evolution builder, facade,
-   `BatchUpgradeConfigurer`, deps, `.settings`/pom config pointed at the existing layout → wire
-   (SE/OSGi) → run `status`/`check-lineage`. Non-destructive, idempotent.
+2. **P1 — Introspection. ✅ Done.** `ModelIntrospector` (tools-core) reads an existing `.ecore` +
+   `.genmodel` and returns the adoption facts (nsURI, package, `basePackage`, model name, file base,
+   generated flag, host/nsURI-base, root class, referenced ecores). Pure, tested.
+3. **P2 — `adopt` goal (Strategy A). ✅ v1 done.** `emodel:adopt` detects the model (P1), establishes
+   the baseline under Strategy A (keep the nsURI), and additively generates the authoring artifact the
+   model lacks — the `Base<Model>VersionCopier` (`AdoptionScaffold`) — so `freeze-and-bump`/`new-migrator`
+   work against it; it reports the recommended pom `<configuration>` and next steps, and can freeze the
+   baseline (`-Demf.freezeBaseline`, when the nsURI is versioned). Non-destructive, idempotent.
+   *Deferred to the runtime-adoption increment:* generating the evolution builder + runtime facade +
+   `BatchUpgradeConfigurer`, dependency/`plugin.xml` wiring, and version-free baseline freeze (which
+   needs the P0 version-extractor + a settled snapshot identity).
 4. **P3 — Baseline freeze.** `-Demf.freezeBaseline` → freeze-only + optional `generate-all`.
 5. **P4 — Eclipse command.** "Add EModel Evolution" over an existing EMF project (nature, generate,
    open view).
