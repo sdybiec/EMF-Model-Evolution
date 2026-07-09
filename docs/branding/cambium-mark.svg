@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Cambium">
+  <title>Cambium</title>
+  <!-- Tree-ring lineage mark: older growth rings recede inward; the living outer ring is the
+       current version, with a bud marking the growth point where the next version is added. -->
+  <g fill="none" stroke-linecap="round">
+    <circle cx="32" cy="32" r="9"  stroke="#B7AD9C" stroke-width="2.2"/>
+    <circle cx="32" cy="32" r="17" stroke="#9C907E" stroke-width="2.4"/>
+    <circle cx="32" cy="32" r="25" stroke="#2E9E7B" stroke-width="3.4"/>
+  </g>
+  <circle cx="32" cy="32" r="2.1" fill="#B7AD9C"/>
+  <circle cx="32" cy="7"  r="3.6" fill="#2E9E7B"/>
+</svg>

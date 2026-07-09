@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 348 88" width="696" height="176" role="img" aria-label="Cambium — schema evolution for EMF">
+  <title>Cambium (dark)</title>
+  <rect width="348" height="88" rx="10" fill="#1A1815"/>
+  <g transform="translate(12,12)">
+    <g fill="none" stroke-linecap="round">
+      <circle cx="32" cy="32" r="9"  stroke="#6E6456" stroke-width="2.2"/>
+      <circle cx="32" cy="32" r="17" stroke="#8A7E6C" stroke-width="2.4"/>
+      <circle cx="32" cy="32" r="25" stroke="#46C79A" stroke-width="3.4"/>
+    </g>
+    <circle cx="32" cy="32" r="2.1" fill="#6E6456"/>
+    <circle cx="32" cy="7"  r="3.6" fill="#46C79A"/>
+  </g>
+  <text x="94" y="52"
+        font-family="Optima, 'Gill Sans MT', 'Gill Sans', Calibri, 'Segoe UI', sans-serif"
+        font-size="44" font-weight="500" letter-spacing="1.5" fill="#F2EEE8">Cambium</text>
+  <text x="96" y="72"
+        font-family="'Segoe UI', system-ui, -apple-system, sans-serif"
+        font-size="11.5" font-weight="600" letter-spacing="3.4" fill="#A99E8F">SCHEMA EVOLUTION FOR EMF</text>
+</svg>
