@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" width="144" height="144" role="img" aria-label="Add Version">
+  <title>Add Version — the next ring</title>
+  <g fill="none" stroke-linecap="round">
+    <circle cx="36" cy="36" r="10" stroke="#B7AD9C" stroke-width="2.2"/>
+    <circle cx="36" cy="36" r="19" stroke="#9C907E" stroke-width="2.4"/>
+    <circle cx="36" cy="36" r="28" stroke="#2E9E7B" stroke-width="3.4" stroke-dasharray="4 4"/>
+  </g>
+  <circle cx="36" cy="36" r="2" fill="#B7AD9C"/>
+  <circle cx="36" cy="8" r="3.8" fill="#2E9E7B"/>
+</svg>

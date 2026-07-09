@@ -29,6 +29,7 @@ public class AdoptWizard extends EModelWizardBase {
 
 	public AdoptWizard() {
 		setWindowTitle("Add EModel Evolution");
+		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-adopt.svg"));
 	}
 
 	@Override

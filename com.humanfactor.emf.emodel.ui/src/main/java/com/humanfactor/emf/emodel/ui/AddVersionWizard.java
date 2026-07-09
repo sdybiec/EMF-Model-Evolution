@@ -26,6 +26,7 @@ public class AddVersionWizard extends EModelWizardBase {
 
 	public AddVersionWizard() {
 		setWindowTitle("Add EModel Version");
+		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-add-version.svg"));
 	}
 
 	@Override

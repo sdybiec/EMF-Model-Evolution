@@ -37,6 +37,23 @@ Help ▸ Install New Software… ▸ Add… ▸ **Local…**, point at the `targ
 and use its URL), pick **EModel Tooling**, and finish. Requires an Eclipse with the **EMF SDK** (the
 Ecore/GenModel editors + codegen the tooling reuses).
 
+## PNG icon fallbacks (older Eclipse)
+
+The plug-in ships **SVG** icons (view + wizards) and SVG wizard banners, which recent Eclipse renders
+natively. If you target an older Eclipse without SVG image support, generate PNG fallbacks **before**
+the Tycho build:
+
+```bash
+releng/rasterize-icons.sh          # writes a .png next to each .svg (16/32/64 for icons, 144 for banners)
+mvn -f releng/pom.xml clean verify
+```
+
+The script auto-detects a rasteriser (`rsvg-convert`, `inkscape`, ImageMagick, or Python `cairosvg`).
+After generating, repoint the `icon=` attributes in `com.humanfactor.emf.emodel.ui/.../plugin.xml` and
+the file names in `EModelImages` to the `.png` files. To make it automatic, bind the script to the
+build with `exec-maven-plugin` (`exec:exec` on `generate-resources` in the UI bundle's `-Peclipse-ui`
+profile) — kept out of the box here so the default build needs no native rasteriser.
+
 ## Notes / boundary
 
 - `tycho.version` and the `eclipse.p2.repo` (Eclipse release) are set in `pom.xml`; bump them to

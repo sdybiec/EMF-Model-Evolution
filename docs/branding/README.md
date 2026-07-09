@@ -75,6 +75,7 @@ family. Intended for each wizard page's banner (`WizardPage.setImageDescriptor`)
 ## Icons in the plug-in
 
 `plugin.xml` references the marks as SVG (`icons/cambium16.svg` for the wizards,
-`icons/cambium-lineage.svg` for the view). SVG icons render in recent Eclipse; if you target an older
-release, rasterise to PNG at 16/32/64px (e.g. `rsvg-convert -w 16 -h 16 cambium16.svg > cambium16.png`)
-and point the `icon=` attributes at the PNGs.
+`icons/cambium-lineage.svg` for the view); the wizard pages load their banners (`icons/wizards/*.svg`)
+via `EModelImages`. SVG renders in recent Eclipse; for an older release, generate PNG fallbacks with
+[`releng/rasterize-icons.sh`](../../releng/rasterize-icons.sh) and repoint the references (see
+[`releng/README.md`](../../releng/README.md)).

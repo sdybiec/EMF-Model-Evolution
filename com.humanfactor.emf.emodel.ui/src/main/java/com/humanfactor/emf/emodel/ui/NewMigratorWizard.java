@@ -31,6 +31,7 @@ public class NewMigratorWizard extends EModelWizardBase {
 
 	public NewMigratorWizard() {
 		setWindowTitle("New EModel Migrator");
+		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-new-migrator.svg"));
 	}
 
 	@Override

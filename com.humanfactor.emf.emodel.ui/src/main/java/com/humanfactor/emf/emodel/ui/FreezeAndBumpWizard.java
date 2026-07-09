@@ -26,6 +26,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 
 	public FreezeAndBumpWizard() {
 		setWindowTitle("Freeze and Bump");
+		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-freeze-and-bump.svg"));
 	}
 
 	@Override

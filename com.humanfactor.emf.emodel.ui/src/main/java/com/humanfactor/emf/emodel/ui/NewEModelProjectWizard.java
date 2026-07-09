@@ -28,6 +28,7 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 
 	public NewEModelProjectWizard() {
 		setWindowTitle("New EModel Project");
+		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-new-project.svg"));
 	}
 
 	public void init(IWorkbench workbench, IStructuredSelection selection) {
