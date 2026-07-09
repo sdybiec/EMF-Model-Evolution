@@ -200,5 +200,15 @@
         <module>emodel-tools-compare</module>
       </modules>
     </profile>
+    <!-- The Eclipse tooling UI plugin. Gated behind a profile because it pulls the Eclipse
+         platform jars (JFace/SWT/Workbench) and the SWT fragment is platform-specific; the
+         default reactor stays Central-only and portable. Build with `mvn -Peclipse-ui install`.
+         P7 repackages it with Tycho for a real p2 feature/update site. -->
+    <profile>
+      <id>eclipse-ui</id>
+      <modules>
+        <module>com.humanfactor.emf.emodel.ui</module>
+      </modules>
+    </profile>
   </profiles>
 </project>

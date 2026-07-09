@@ -1,0 +1,85 @@
+package com.humanfactor.emf.emodel.ui;
+
+import java.io.File;
+
+import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IProjectDescription;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.IWorkspace;
+import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.IPath;
+import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.jface.wizard.Wizard;
+import org.eclipse.ui.INewWizard;
+import org.eclipse.ui.IWorkbench;
+
+import com.humanfactor.emf.tools.EModelProjectSpec;
+import com.humanfactor.emf.tools.ProjectScaffold;
+
+/**
+ * The <b>New EModel Project</b> wizard. Collects the project + model constants (one page) and, on
+ * Finish, creates the workspace project, writes the scaffold with the JDK-only {@link ProjectScaffold}
+ * engine (so it is identical to a headless generate), and activates the EModel nature — which installs
+ * the builder. The wizard is deliberately thin: all file content comes from the engine.
+ */
+public class NewEModelProjectWizard extends Wizard implements INewWizard {
+
+	private NewEModelProjectWizardPage page;
+
+	public NewEModelProjectWizard() {
+		setWindowTitle("New EModel Project");
+	}
+
+	public void init(IWorkbench workbench, IStructuredSelection selection) {
+		// No selection context needed.
+	}
+
+	@Override
+	public void addPages() {
+		page = new NewEModelProjectWizardPage();
+		addPage(page);
+	}
+
+	@Override
+	public boolean performFinish() {
+		EModelProjectSpec spec = page.buildSpec();
+		String projectName = page.getEnteredProjectName();
+		try {
+			IWorkspace workspace = ResourcesPlugin.getWorkspace();
+			IProject project = workspace.getRoot().getProject(projectName);
+			if (!project.exists()) {
+				project.create(null);
+			}
+			project.open(null);
+
+			IPath location = project.getLocation();
+			ProjectScaffold.generate(spec, new File(location.toOSString()).toPath());
+			project.refreshLocal(IResource.DEPTH_INFINITE, null);
+
+			activateNatures(project);
+			return true;
+		} catch (Exception e) {
+			page.setErrorMessage("Failed to create project: " + e.getMessage());
+			return false;
+		}
+	}
+
+	/** Ensure the Java + EModel natures are active; adding the EModel nature runs its configure(). */
+	private void activateNatures(IProject project) throws Exception {
+		IProjectDescription desc = project.getDescription();
+		java.util.List<String> natures = new java.util.ArrayList<String>();
+		for (String n : desc.getNatureIds()) {
+			natures.add(n);
+		}
+		addIfAbsent(natures, "org.eclipse.jdt.core.javanature");
+		addIfAbsent(natures, EModelNature.NATURE_ID);
+		desc.setNatureIds(natures.toArray(new String[0]));
+		project.setDescription(desc, null);
+	}
+
+	private void addIfAbsent(java.util.List<String> natures, String id) {
+		if (!natures.contains(id)) {
+			natures.add(id);
+		}
+	}
+}

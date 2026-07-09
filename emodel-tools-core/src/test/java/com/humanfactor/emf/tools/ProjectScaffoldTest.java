@@ -1,0 +1,77 @@
+package com.humanfactor.emf.tools;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ProjectScaffoldTest {
+
+	private EModelProjectSpec spec() {
+		return new EModelProjectSpec().setGroupId("com.acme").setArtifactId("widgets")
+				.setBasePackage("com.acme.widgets").setModelName("Widget").setInitialVersion("1.0.0")
+				.setNsUriBase("http://acme.com").setHost("acme.com").setModelFileBaseName("widget");
+	}
+
+	private String read(Path root, String rel) throws Exception {
+		return new String(Files.readAllBytes(root.resolve(rel)), StandardCharsets.UTF_8);
+	}
+
+	@Test
+	void writesACompilableEModelManagedProject(@TempDir Path root) throws Exception {
+		List<Path> written = ProjectScaffold.generate(spec(), root);
+		assertFalse(written.isEmpty(), "files written");
+
+		// Initial version in the corpus layout, nsURI = <base>/<Model>/<version>.
+		String ecore = read(root, "src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore");
+		assertTrue(ecore.contains("nsURI=\"http://acme.com/Widget/1.0.0\""), "versioned nsURI");
+		assertTrue(ecore.contains("name=\"widget\""), "lowercase root package name");
+
+		// The authoring artifacts (shared with adopt), with the prefix-derived builder.
+		assertTrue(Files.exists(root.resolve("src/main/java/com/acme/widgets/upgrade/BaseWidgetVersionCopier.java")));
+		String builder = read(root, "src/main/java/com/acme/widgets/builder/WidgetEvolutionBuilder.java");
+		assertTrue(builder.contains("private static final String PACKAGE_ID = \"Widget\";"), "packageId = nsURI segment");
+		assertTrue(builder.contains("NS_URI_VERSION_PREFIX = \"http://acme.com/Widget\""), "version prefix");
+
+		// pom carries the model constants as <configuration>.
+		String pom = read(root, "pom.xml");
+		assertTrue(pom.contains("<modelName>Widget</modelName>"), "pom model constant");
+		assertTrue(pom.contains("<artifactId>emodel-maven-plugin</artifactId>"), "the toolchain plugin");
+
+		// IDE files make it EModel-managed.
+		String dotProject = read(root, ".project");
+		assertTrue(dotProject.contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"), "the EModel nature");
+		assertTrue(dotProject.contains("<name>" + ProjectScaffold.BUILDER_ID + "</name>"), "the EModel builder");
+		String prefs = read(root, EModelSettings.SETTINGS_PATH);
+		assertTrue(prefs.contains("modelName=Widget"), "settings written");
+	}
+
+	@Test
+	void dynamicByDefaultAndGeneratedOnRequest(@TempDir Path root) throws Exception {
+		ProjectScaffold.generate(spec(), root);
+		assertFalse(Files.exists(root.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
+				"dynamic: no genmodel by default");
+
+		Path gen = root.resolve("gen");
+		ProjectScaffold.generate(spec().setGenerated(true), gen);
+		String genmodel = read(gen, "src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel");
+		assertTrue(genmodel.contains("basePackage=\"com.acme.widgets\""), "genmodel base package");
+		assertTrue(genmodel.contains("prefix=\"Widget\""), "genmodel prefix = model name");
+	}
+
+	@Test
+	void isNonDestructive(@TempDir Path root) throws Exception {
+		Path pom = root.resolve("pom.xml");
+		Files.createDirectories(root);
+		Files.write(pom, "keep me".getBytes(StandardCharsets.UTF_8));
+		List<Path> written = ProjectScaffold.generate(spec(), root);
+		assertFalse(written.contains(pom.toAbsolutePath()), "existing pom not overwritten");
+		assertTrue(read(root, "pom.xml").equals("keep me"), "existing content preserved");
+	}
+}

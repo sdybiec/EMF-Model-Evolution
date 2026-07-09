@@ -409,6 +409,8 @@ flowchart LR
 - `emodel-tools-core` — OSGi bundle (`com.humanfactor.emf.tools`, exports `com.humanfactor.emf.tools`,
   JRE-only imports). ✅ done (§10 P0).
 - `com.humanfactor.emf.emodel.ui` — wizards, nature, builder, markers, resolutions, view, launch.
+  Skeleton (nature + no-op builder + New Project wizard) ✅ done (§10 P1) as a profile-gated
+  `maven-bundle-plugin` module; Tycho repackaging in P7.
 - `com.humanfactor.emf.emodel.feature` — groups the two + required EMF bundles.
 - `com.humanfactor.emf.emodel.updatesite` — the p2 repository.
 
@@ -482,9 +484,18 @@ flowchart LR
    any OSGi runtime. Verified both ways: the Maven plugin builds/consumes it unchanged, and an Equinox
    probe installs it, `resolveBundles()` → RESOLVED, the package is a real export capability, and a
    class loads through the bundle classloader. *(prereq for everything)*
-2. **P1 — Plugin skeleton.** UI bundle; `EModel` nature + no-op builder; `.settings` read/write; the
-   **New EModel Project** wizard (creates layout, nature, pom, opens the Ecore). Ship this first — it
-   makes projects the rest can target.
+2. **P1 — Plugin skeleton. ✅ Done.** The engine core lives in `emodel-tools-core` (JDK-only,
+   unit-tested): `ProjectScaffold` writes the whole new-project layout (initial Ecore [+ genmodel],
+   base copier + evolution builder via `AdoptionScaffold`, `pom.xml` with `<configuration>`, README,
+   `.settings`, `.project` with the nature/builder, `.classpath`), and `EModelSettings` reads/writes
+   the `.settings/<QUALIFIER>.prefs` store. The `com.humanfactor.emf.emodel.ui` bundle is the thin
+   Eclipse layer: `EModelNature`, the no-op `EModelBuilder` (P3 fills it in), and the **New EModel
+   Project** wizard (delegates to `ProjectScaffold`), wired via `plugin.xml`. It is a profile-gated
+   `maven-bundle-plugin` module (`mvn -Peclipse-ui …`) that compiles + packages against Maven-Central
+   platform jars (JFace/SWT/Workbench) — the default reactor stays Central-only and portable. Verified:
+   121 tools-core tests green; the UI bundle compiles and packages with a correct OSGi manifest
+   (imports the engine + JFace/SWT/UI) and `plugin.xml` at the jar root. A live workbench run and the
+   Tycho/p2 repackaging land in P7.
 3. **P2 — Authoring wizards.** Add-Version, New/Reconcile Migrator (with diff/rename/scenario
    preview and reconcile merge-diff), Freeze-and-Bump (with re-point preview). All call tools-core.
 4. **P2.5 — Brown-field adoption.** The **Adopt** wizard (detect → A/B baseline decision →

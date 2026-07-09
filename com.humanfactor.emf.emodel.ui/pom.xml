@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
+  <packaging>bundle</packaging>
+
+  <name>EModel Eclipse Tooling (UI)</name>
+  <description>Eclipse plugin: the EModel nature, incremental builder, and wizards. A thin UI over the
+    dependency-free emodel-tools-core engines. Built here with maven-bundle-plugin against Maven-Central
+    platform jars for compile/package verification; P7 repackages it with Tycho for a real p2 feature.</description>
+
+  <properties>
+    <!-- SWT is platform-specific; the linux fragment is used here for CI/verification.
+         Tycho (P7) resolves the right fragment per target platform. -->
+    <eclipse.jface.version>3.35.0</eclipse.jface.version>
+    <eclipse.swt.version>3.129.0</eclipse.swt.version>
+    <eclipse.ui.workbench.version>3.133.0</eclipse.ui.workbench.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel-tools-core</artifactId>
+    </dependency>
+    <!-- Platform APIs are provided by the Eclipse runtime at execution time. -->
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.resources</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.runtime</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.jface</artifactId>
+      <version>${eclipse.jface.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.swt.gtk.linux.x86_64</artifactId>
+      <version>${eclipse.swt.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.ui.workbench</artifactId>
+      <version>${eclipse.ui.workbench.version}</version>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+      </plugin>
+      <!-- Produce the OSGi/Eclipse-plugin manifest; plugin.xml (in src/main/resources) ships at the
+           jar root so the extension registry finds the nature, builder, and wizard. -->
+      <plugin>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <extensions>true</extensions>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>com.humanfactor.emf.emodel.ui;singleton:=true</Bundle-SymbolicName>
+            <Bundle-Name>EModel Eclipse Tooling (UI)</Bundle-Name>
+            <Bundle-Vendor>Human Factor</Bundle-Vendor>
+            <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
+            <Automatic-Module-Name>com.humanfactor.emf.emodel.ui</Automatic-Module-Name>
+            <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
+            <_noee>true</_noee>
+            <!-- UI bundle contributes no exported API; it wires everything via plugin.xml. -->
+            <Export-Package/>
+            <Import-Package>org.eclipse.core.runtime.*;resolution:=optional,*</Import-Package>
+            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
+          </instructions>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+
+   <!-- The EModel project nature. -->
+   <extension id="nature" point="org.eclipse.core.resources.natures">
+      <runtime>
+         <run class="com.humanfactor.emf.emodel.ui.EModelNature"/>
+      </runtime>
+      <builder id="com.humanfactor.emf.emodel.builder"/>
+   </extension>
+
+   <!-- The incremental builder installed by the nature (P1 stub; P3 adds checks). -->
+   <extension id="builder" point="org.eclipse.core.resources.builders">
+      <builder hasNature="true">
+         <run class="com.humanfactor.emf.emodel.ui.EModelBuilder"/>
+      </builder>
+   </extension>
+
+   <!-- The New EModel Project wizard. -->
+   <extension point="org.eclipse.ui.newWizards">
+      <category id="com.humanfactor.emf.emodel.ui.wizards" name="EModel"/>
+      <wizard
+            id="com.humanfactor.emf.emodel.ui.newProjectWizard"
+            name="EModel Project"
+            category="com.humanfactor.emf.emodel.ui.wizards"
+            project="true"
+            class="com.humanfactor.emf.emodel.ui.NewEModelProjectWizard">
+         <description>Create a new evolvable EModel project.</description>
+      </wizard>
+   </extension>
+
+</plugin>
