@@ -14,6 +14,7 @@ Maven goals today and an Eclipse wizard later.
 | Evolve a **live** model to a new version | goal `emodel:freeze-and-bump` | freezes the current schema as a snapshot, bumps the living model's nsURI, and scaffolds the migrator — in one command |
 | See what changed between two versions | goal `emodel:diff-versions` | a structural delta (added/removed/changed/renamed/moved classifiers & features) and the migration scenario(s) it implies |
 | Check a copier addresses its step's changes | goal `emodel:check-coverage` | the delta's changes that the copier doesn't appear to handle (optionally fails the build) |
+| Guard that only the terminal copier is type-safe against the living model | goal `emodel:check-copier-targets` | any non-terminal copier still pinned to the version-free living package (fails the build by default) |
 | Generate lineage documentation | goal `emodel:lineage-doc` | a Mermaid version graph + per-step delta table, generated from the version Ecores |
 | Bulk-upgrade a directory of instances | goal `emodel:batch-upgrade` | every instance in a directory migrated to the target version, per-file failures isolated into a report (optionally fails the build) |
 
@@ -487,6 +488,27 @@ terminal) then backs the result against exactly the slips this goal was built to
 `modelDirectory` (default `src/main/resources/model`), `outputDirectory` (default
 `src/main/java`), `scenario`, `overwrite` (default false), `repointPrevious` (default true —
 re-point the previous terminal copier to the just-frozen snapshot; §5 step 4).
+
+### Guard the type-safe-copier invariant (`check-copier-targets`)
+
+`freeze-and-bump`'s step-4 re-point keeps *tool-scaffolded* copiers correct, but a hand-authored
+or hand-edited copier — or one left stale under `-Demf.repointPrevious=false` — can still end up
+type-safe against the version-free living package while producing an *earlier* version. That's a
+latent `ClassCastException`: the living package has moved past the version that step produces.
+`check-copier-targets` makes it a build failure instead. It reads the terminal version and living
+package name from the living `.ecore`, walks the migrator package, and flags any copier whose
+migrator targets a non-terminal version yet still references the living package (it should target
+that version's frozen snapshot).
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-copier-targets \
+    -Demf.basePackage=com.acme.model \
+    -Demf.livingEcore=src/main/resources/model/widget.ecore
+```
+
+`-Demf.failOnStale=false` reports without failing. Wire it into CI as the standing safety net for
+the invariant *only the terminal copier is type-safe against the living package; every earlier one
+targets its frozen snapshot*.
 
 ## 6. Bulk-upgrade real instances (`batch-upgrade`)
 

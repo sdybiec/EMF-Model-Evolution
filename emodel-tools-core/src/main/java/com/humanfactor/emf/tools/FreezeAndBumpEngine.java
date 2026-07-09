@@ -208,11 +208,6 @@ public final class FreezeAndBumpEngine {
 				repointedCopier);
 	}
 
-	private static final java.util.regex.Pattern SUPER_NSURIS =
-			java.util.regex.Pattern.compile("super\\(\\s*\"([^\"]*)\"\\s*,\\s*\"([^\"]*)\"\\s*\\)");
-	private static final java.util.regex.Pattern RETURN_NEW_COPIER =
-			java.util.regex.Pattern.compile("return\\s+new\\s+(\\w+)\\s*\\(");
-
 	/**
 	 * Finds the copier of the migrator whose target nsURI is {@code oldNsUri} (the just-frozen
 	 * version) — that is the previous terminal copier — and rewrites its {@code livingJavaPkg.}
@@ -221,9 +216,8 @@ public final class FreezeAndBumpEngine {
 	 * file already had no living-package reference (already reflective, or already re-pointed).
 	 *
 	 * <p>Purely textual and JDK-only, mirroring {@code EvolutionWiringEngine}'s plugin.xml edit: it
-	 * matches the migrator's {@code super("src","tgt")} nsURIs and its {@code return new Copier(...)}
-	 * class, resolves the copier file from that class's {@code import}, and does a literal package
-	 * substitution. The trailing dot keeps {@code com...widget.} from matching {@code com...widget200.}.
+	 * matches the migrator (via {@link MigratorFileRefs}) and does a literal package substitution.
+	 * The trailing dot keeps {@code com...widget.} from matching {@code com...widget200.}.
 	 */
 	private static Path repointPreviousCopier(Path outputDirectory, String basePackage, String oldNsUri,
 			String livingJavaPkg, String frozenJavaPkg) throws IOException {
@@ -236,11 +230,10 @@ public final class FreezeAndBumpEngine {
 				Files.newDirectoryStream(migratorDir, "*.java")) {
 			for (Path migrator : migrators) {
 				String src = new String(Files.readAllBytes(migrator), StandardCharsets.UTF_8);
-				java.util.regex.Matcher uris = SUPER_NSURIS.matcher(src);
-				if (!uris.find() || !oldNsUri.equals(uris.group(2))) {
+				if (!oldNsUri.equals(MigratorFileRefs.targetNsUri(src))) {
 					continue;
 				}
-				copier = copierFileFrom(src, outputDirectory);
+				copier = MigratorFileRefs.copierFile(src, outputDirectory);
 				break;
 			}
 		}
@@ -254,22 +247,6 @@ public final class FreezeAndBumpEngine {
 		}
 		Files.write(copier, after.getBytes(StandardCharsets.UTF_8));
 		return copier.toAbsolutePath();
-	}
-
-	/** Resolves the copier's source file from the migrator's {@code return new X(...)} + its import. */
-	private static Path copierFileFrom(String migratorSrc, Path outputDirectory) {
-		java.util.regex.Matcher created = RETURN_NEW_COPIER.matcher(migratorSrc);
-		if (!created.find()) {
-			return null;
-		}
-		String simpleName = created.group(1);
-		java.util.regex.Matcher imported = java.util.regex.Pattern
-				.compile("import\\s+([\\w.]+\\." + java.util.regex.Pattern.quote(simpleName) + ")\\s*;")
-				.matcher(migratorSrc);
-		if (!imported.find()) {
-			return null;
-		}
-		return outputDirectory.resolve(imported.group(1).replace('.', '/') + ".java");
 	}
 
 	/** Parsed {@code <base>/<Segment>/<version>} nsURI (the last two path parts). */

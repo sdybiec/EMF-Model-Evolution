@@ -463,6 +463,19 @@ So the rule of thumb is now mostly automated:
   intermediate steps reflective. If you prefer that convention, pass
   `-Demf.repointPrevious=false` and demote earlier steps to reflective by hand.
 
+And to be sure nothing slips through — a hand-authored copier, or one left stale because you
+passed `-Demf.repointPrevious=false` — run the guard in CI:
+
+```bash
+mvn com.humanfactor.emf:emodel-maven-plugin:check-copier-targets \
+  -Demf.basePackage=com.acme.model \
+  -Demf.livingEcore=src/main/resources/model/widget.ecore
+```
+
+It fails the build if any non-terminal copier is still type-safe against the living package,
+turning that latent runtime `ClassCastException` into a red build. On the chain above it's green;
+disable the auto re-point and it flags the `1.0.0 → 2.0.0` copier by name.
+
 > **Iterating within a version (`reconcile-migrator`).** While you refine the `3.0.0`
 > schema after scaffolding, re-run [`reconcile-migrator`](EModel-Tutorial.md#10-the-loop-from-here-on)
 > against the frozen source and living target (the explicit-path style from §4). It
