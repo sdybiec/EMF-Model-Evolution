@@ -60,6 +60,12 @@
       <version>${eclipse.ui.workbench.version}</version>
       <scope>provided</scope>
     </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.ui.ide</artifactId>
+      <version>3.22.0</version>
+      <scope>provided</scope>
+    </dependency>
   </dependencies>
 
   <build>

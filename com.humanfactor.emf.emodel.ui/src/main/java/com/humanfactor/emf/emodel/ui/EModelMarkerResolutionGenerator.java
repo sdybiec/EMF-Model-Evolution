@@ -1,0 +1,44 @@
+package com.humanfactor.emf.emodel.ui;
+
+import org.eclipse.core.resources.IMarker;
+import org.eclipse.ui.IMarkerResolution;
+import org.eclipse.ui.IMarkerResolutionGenerator2;
+
+import com.humanfactor.emf.tools.ProjectCheckEngine;
+
+/**
+ * Supplies the quick-fixes for EModel Problem markers, keyed by the marker's {@code category}
+ * attribute (set by {@link EModelBuilder} from the {@link ProjectCheckEngine} finding):
+ * <ul>
+ *   <li>missing migrator → open the <b>New Migrator</b> wizard for the step;</li>
+ *   <li>coverage gap / unimplemented hook → open the step's copier;</li>
+ *   <li>version-free baseline → <b>Re-version (Strategy B)</b> via the Adopt wizard;</li>
+ *   <li>lineage integrity → explain the violation.</li>
+ * </ul>
+ */
+public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerator2 {
+
+	public boolean hasResolutions(IMarker marker) {
+		return getResolutions(marker).length > 0;
+	}
+
+	public IMarkerResolution[] getResolutions(IMarker marker) {
+		String category = marker.getAttribute(EModelBuilder.ATTR_CATEGORY, "");
+		if (ProjectCheckEngine.CAT_MISSING_MIGRATOR.equals(category)) {
+			return new IMarkerResolution[] {
+					new OpenWizardResolution("Open the New Migrator wizard", OpenWizardResolution.Kind.MIGRATOR) };
+		}
+		if (ProjectCheckEngine.CAT_BASELINE.equals(category)) {
+			return new IMarkerResolution[] {
+					new OpenWizardResolution("Re-version (Strategy B) — open the Adopt wizard",
+							OpenWizardResolution.Kind.ADOPT) };
+		}
+		if (ProjectCheckEngine.CAT_STUB.equals(category) || ProjectCheckEngine.CAT_COVERAGE.equals(category)) {
+			return new IMarkerResolution[] { new OpenCopierResolution() };
+		}
+		if (ProjectCheckEngine.CAT_LINEAGE.equals(category)) {
+			return new IMarkerResolution[] { new ExplainResolution() };
+		}
+		return new IMarkerResolution[0];
+	}
+}

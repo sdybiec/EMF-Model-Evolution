@@ -33,6 +33,9 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 	/** Marker attribute carrying the finding's category (used by P4 quick-fixes). */
 	public static final String ATTR_CATEGORY = "com.humanfactor.emf.emodel.category";
 
+	/** Marker attribute carrying the step copier's project-relative path (the "open copier" quick-fix). */
+	public static final String ATTR_COPIER_PATH = "com.humanfactor.emf.emodel.copierPath";
+
 	@Override
 	protected IProject[] build(int kind, Map<String, String> args, IProgressMonitor monitor) throws CoreException {
 		IProject project = getProject();
@@ -64,6 +67,9 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 		marker.setAttribute(IMarker.SEVERITY, severity(finding.getSeverity()));
 		marker.setAttribute(IMarker.MESSAGE, finding.getMessage());
 		marker.setAttribute(ATTR_CATEGORY, finding.getCategory());
+		if (finding.getCopierPath() != null) {
+			marker.setAttribute(ATTR_COPIER_PATH, finding.getCopierPath());
+		}
 	}
 
 	private static int severity(Severity severity) {

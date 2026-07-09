@@ -32,12 +32,18 @@ public final class ProjectCheckEngine {
 		private final Severity severity;
 		private final String path;
 		private final String message;
+		private final String copierPath;
 
 		public Finding(String category, Severity severity, String path, String message) {
+			this(category, severity, path, message, null);
+		}
+
+		public Finding(String category, Severity severity, String path, String message, String copierPath) {
 			this.category = category;
 			this.severity = severity;
 			this.path = path;
 			this.message = message;
+			this.copierPath = copierPath;
 		}
 
 		public String getCategory() {
@@ -55,6 +61,11 @@ public final class ProjectCheckEngine {
 
 		public String getMessage() {
 			return message;
+		}
+
+		/** Project-relative path of the step's copier (for the "open copier" quick-fix), or {@code null}. */
+		public String getCopierPath() {
+			return copierPath;
 		}
 	}
 
@@ -122,6 +133,7 @@ public final class ProjectCheckEngine {
 			for (LineageStatusEngine.StepStatus step : status.getSteps()) {
 				String targetEcore = relativize(projectRoot,
 						ModelDiscovery.findVersionEcore(modelDir, host, modelName, step.getTo(), base));
+				String copierPath = copierPath(projectRoot, outputDir, basePackage, modelName, step.getFrom());
 				String label = step.getFrom() + " -> " + step.getTo();
 				if (!step.isMigratorExists() || !step.isCopierExists()) {
 					raw.add(new Finding(CAT_MISSING_MIGRATOR, Severity.WARNING, targetEcore,
@@ -129,11 +141,12 @@ public final class ProjectCheckEngine {
 				}
 				if (step.getUnaddressed() > 0) {
 					raw.add(new Finding(CAT_COVERAGE, Severity.WARNING, targetEcore,
-							"Step " + label + ": " + step.getUnaddressed() + " change(s) unaddressed by the copier."));
+							"Step " + label + ": " + step.getUnaddressed() + " change(s) unaddressed by the copier.",
+							copierPath));
 				}
 				if (step.hasStubs()) {
 					raw.add(new Finding(CAT_STUB, Severity.INFO, targetEcore,
-							"Step " + label + ": copier has unimplemented TODO hooks."));
+							"Step " + label + ": copier has unimplemented TODO hooks.", copierPath));
 				}
 			}
 		} catch (ScaffoldException e) {
@@ -157,9 +170,22 @@ public final class ProjectCheckEngine {
 			Severity s = "error".equalsIgnoreCase(override) ? Severity.ERROR
 					: "warning".equalsIgnoreCase(override) ? Severity.WARNING
 							: "info".equalsIgnoreCase(override) ? Severity.INFO : f.getSeverity();
-			result.add(new Finding(f.getCategory(), s, f.getPath(), f.getMessage()));
+			result.add(new Finding(f.getCategory(), s, f.getPath(), f.getMessage(), f.getCopierPath()));
 		}
 		return result;
+	}
+
+	/** The project-relative path of the step's copier, by the scaffold convention, or {@code null}. */
+	private static String copierPath(Path projectRoot, Path outputDir, String basePackage, String modelName,
+			String fromVersion) {
+		try {
+			String suffix = Version.parse(fromVersion).classSuffix();
+			String copierClass = modelName + "UpgradeNameMatchingCopier" + suffix;
+			Path file = outputDir.resolve((basePackage + ".upgrade").replace('.', '/')).resolve(copierClass + ".java");
+			return relativize(projectRoot, file);
+		} catch (ScaffoldException e) {
+			return null;
+		}
 	}
 
 	private static String baselineNsUri(Path ecore) {

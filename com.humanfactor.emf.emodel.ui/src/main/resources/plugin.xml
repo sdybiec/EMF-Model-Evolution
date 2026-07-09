@@ -24,6 +24,13 @@
       <persistent value="true"/>
    </extension>
 
+   <!-- Quick-fixes for the EModel Problem markers. -->
+   <extension point="org.eclipse.ui.ide.markerResolution">
+      <markerResolutionGenerator
+            markerType="com.humanfactor.emf.emodel.ui.problem"
+            class="com.humanfactor.emf.emodel.ui.EModelMarkerResolutionGenerator"/>
+   </extension>
+
    <!-- The New EModel Project wizard. -->
    <extension point="org.eclipse.ui.newWizards">
       <category id="com.humanfactor.emf.emodel.ui.wizards" name="EModel"/>

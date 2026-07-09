@@ -521,8 +521,12 @@ flowchart LR
    the mapped severity, anchored on the target Ecore or the project. *Deferred:* the copier-targets
    guard as a marker (engine exists; not yet composed in) and incremental-delta scoping (a full
    re-check runs each build — fine for the model sizes here). Quick-fixes are P4.
-6. **P4 — Quick-fixes.** Marker resolutions: run re-point, open copier at hook, open New-Migrator
-   wizard for a missing step, explain integrity violations, **re-version a version-free baseline**.
+6. **P4 — Quick-fixes. ✅ Done.** `EModelMarkerResolutionGenerator` supplies resolutions keyed by the
+   marker's `category` attribute: missing-migrator → open the **New Migrator** wizard for the step;
+   coverage/stub → **open the copier** (via the copier-path attribute the builder now records);
+   version-free baseline → **Re-version (Strategy B)** via the Adopt wizard; lineage → **explain** the
+   violation. Registered on the EModel marker type. *Deferred with their source markers:* run-re-point
+   (needs the copier-targets marker) and generate-model-code (needs the reversion-regen marker).
 7. **P5 — Lineage view.** Status/integrity dashboard, navigation, and the action toolbar including
    **EMF-native generate** (single + all), **generate runtime adapter**, and **scaffold migration test**.
 8. **P6 — Batch-upgrade.** A launch-configuration type that runs `BatchUpgradeCli` on the project
