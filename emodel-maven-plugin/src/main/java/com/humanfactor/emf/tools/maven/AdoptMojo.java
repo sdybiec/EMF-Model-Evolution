@@ -177,6 +177,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		getLog().info("  1. add the framework runtime deps (emodel, evolutionbuilder, projectmap) to your build;");
 		getLog().info("  2. cut your first evolution step: mvn emodel:freeze-and-bump -Demf.newVersion=<next> "
 				+ "-Demf.livingEcore=" + facts.getEcoreFileName() + " ...;");
-		getLog().info("  3. wire runtime upgrading (UpgradingURIConverter) - see the runtime integration tutorial.");
+		getLog().info("  3. generate the runtime upgrade seam: mvn emodel:generate-runtime -Demf.livingEcore="
+				+ facts.getEcoreFileName() + " ... (see docs/EModel-Runtime-Integration-SE-Tutorial.md).");
 	}
 }

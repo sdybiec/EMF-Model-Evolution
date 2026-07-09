@@ -144,9 +144,14 @@ flowchart LR
    model lacks — the `Base<Model>VersionCopier` (`AdoptionScaffold`) — so `freeze-and-bump`/`new-migrator`
    work against it; it reports the recommended pom `<configuration>` and next steps, and can freeze the
    baseline (`-Demf.freezeBaseline`, when the nsURI is versioned). Non-destructive, idempotent.
-   *Deferred to the runtime-adoption increment:* generating the evolution builder + runtime facade +
-   `BatchUpgradeConfigurer`, dependency/`plugin.xml` wiring, and version-free baseline freeze (which
-   needs the P0 version-extractor + a settled snapshot identity).
+   *Runtime adapter — done (separate goal).* `emodel:generate-runtime` (`RuntimeAdapterScaffold`)
+   generates the runtime facade `<Model>Upgrade` + `<Model>BatchUpgradeConfigurer` into
+   `<basePackage>.runtime` — the load-time `UpgradingURIConverter` seam, using the evolution-backed
+   version extractor so a version-free baseline nsURI resolves (Strategy A). The rendered code is
+   compile-verified against the framework jars and taught in the [SE](EModel-Runtime-Integration-SE-Tutorial.md)
+   / [Eclipse](EModel-Runtime-Integration-Eclipse-Tutorial.md) runtime tutorials.
+   *Still deferred:* dependency/`plugin.xml` auto-wiring from `adopt`, and version-free baseline freeze
+   (needs a settled snapshot identity).
 4. **P3 — Baseline freeze.** `-Demf.freezeBaseline` → freeze-only + optional `generate-all`.
 5. **P4 — Eclipse command.** "Add EModel Evolution" over an existing EMF project (nature, generate,
    open view).
