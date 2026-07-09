@@ -1,0 +1,58 @@
+package com.humanfactor.emf.emodel.ui;
+
+import java.io.File;
+
+import org.eclipse.core.resources.IProject;
+import org.eclipse.debug.core.DebugPlugin;
+import org.eclipse.debug.core.ILaunchConfiguration;
+import org.eclipse.debug.core.ILaunchConfigurationType;
+import org.eclipse.debug.core.ILaunchConfigurationWorkingCopy;
+import org.eclipse.debug.core.ILaunchManager;
+import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
+
+/**
+ * Builds and launches an <b>EModel Batch Upgrade</b> launch configuration for a project — a JDT Java
+ * application running {@code BatchUpgradeCli} on the project's runtime classpath (see
+ * {@link BatchUpgradeLaunchDelegate}).
+ */
+final class BatchUpgradeLauncher {
+
+	static final String LAUNCH_TYPE_ID = "com.humanfactor.emf.emodel.ui.batchUpgrade";
+
+	private BatchUpgradeLauncher() {
+	}
+
+	static void launch(IProject project, String configurer, String inputRel, String outputRel, String ext,
+			boolean strict) throws Exception {
+		ILaunchManager manager = DebugPlugin.getDefault().getLaunchManager();
+		ILaunchConfigurationType type = manager.getLaunchConfigurationType(LAUNCH_TYPE_ID);
+		String name = manager.generateLaunchConfigurationName("Batch upgrade " + project.getName());
+		ILaunchConfigurationWorkingCopy wc = type.newInstance(null, name);
+		wc.setAttribute(IJavaLaunchConfigurationConstants.ATTR_PROJECT_NAME, project.getName());
+		wc.setAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, BatchUpgradeLaunchDelegate.MAIN_TYPE);
+		wc.setAttribute(IJavaLaunchConfigurationConstants.ATTR_PROGRAM_ARGUMENTS,
+				programArgs(project, configurer, inputRel, outputRel, ext, strict));
+		ILaunchConfiguration config = wc.doSave();
+		config.launch(ILaunchManager.RUN_MODE, null);
+	}
+
+	private static String programArgs(IProject project, String configurer, String inputRel, String outputRel,
+			String ext, boolean strict) {
+		File base = new File(project.getLocation().toOSString());
+		StringBuilder sb = new StringBuilder();
+		sb.append("--configurer ").append(configurer);
+		sb.append(" --input ").append(quote(new File(base, inputRel).getAbsolutePath()));
+		sb.append(" --output ").append(quote(new File(base, outputRel).getAbsolutePath()));
+		if (ext != null && !ext.isEmpty()) {
+			sb.append(" --ext ").append(ext);
+		}
+		if (strict) {
+			sb.append(" --strict");
+		}
+		return sb.toString();
+	}
+
+	private static String quote(String path) {
+		return path.indexOf(' ') >= 0 ? "\"" + path + "\"" : path;
+	}
+}

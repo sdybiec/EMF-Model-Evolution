@@ -535,8 +535,13 @@ flowchart LR
    (`LineageDocEngine` → a `<Model>-Lineage.generated.md` opened in the editor). *Deferred:* EMF-native
    **generate code** (needs the EMF `Generator` — the `CodegenService`), **scaffold migration test**,
    **batch-upgrade** (P6), and multi-model grouping (one model per project today).
-8. **P6 — Batch-upgrade.** A launch-configuration type that runs `BatchUpgradeCli` on the project
-   runtime classpath, with an input/output/configurer wizard.
+8. **P6 — Batch-upgrade. ✅ Done.** A real `EModel Batch Upgrade` launch type
+   (`org.eclipse.debug.core.launchConfigurationTypes`): `BatchUpgradeLaunchDelegate` extends JDT's
+   `AbstractJavaLaunchConfigurationDelegate`, so it runs `BatchUpgradeCli` as a Java application on the
+   **project's runtime classpath** (the app's generated classes + its `BatchUpgradeConfigurer` are
+   visible) with the `--configurer/--input/--output/[--ext]/[--strict]` args. The Lineage view's
+   **Batch-upgrade** action opens a small dialog (prefilled from `.settings`), then `BatchUpgradeLauncher`
+   builds and launches the config. Adds `debug.core` + `jdt.launching` to the bundle.
 9. **P7 — Package & ship.** Tycho feature + p2 update site via `emf-p2-mirror`; install docs; a short
    "Eclipse tooling" companion to the On-Ramp.
 10. **P8 — Optional.** Detect EMF Compare and enable the `compare`/`all` matcher in the migrator

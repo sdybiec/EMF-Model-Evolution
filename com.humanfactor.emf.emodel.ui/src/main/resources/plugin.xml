@@ -31,6 +31,17 @@
             class="com.humanfactor.emf.emodel.ui.EModelMarkerResolutionGenerator"/>
    </extension>
 
+   <!-- Batch-upgrade launch: runs BatchUpgradeCli on the project's runtime classpath. -->
+   <extension point="org.eclipse.debug.core.launchConfigurationTypes">
+      <launchConfigurationType
+            id="com.humanfactor.emf.emodel.ui.batchUpgrade"
+            name="EModel Batch Upgrade"
+            modes="run"
+            delegate="com.humanfactor.emf.emodel.ui.BatchUpgradeLaunchDelegate"
+            sourceLocatorId="org.eclipse.jdt.debug.ui.javaSourceLocator"
+            sourcePathComputerId="org.eclipse.jdt.launching.sourceLookup.javaSourcePathComputer"/>
+   </extension>
+
    <!-- The Lineage view: status/integrity dashboard + action toolbar. -->
    <extension point="org.eclipse.ui.views">
       <category id="com.humanfactor.emf.emodel.ui.views" name="EModel"/>

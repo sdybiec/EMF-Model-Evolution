@@ -1,0 +1,97 @@
+package com.humanfactor.emf.emodel.ui;
+
+import org.eclipse.jface.dialogs.Dialog;
+import org.eclipse.jface.dialogs.IDialogConstants;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.widgets.Text;
+
+/** Collects the inputs for a batch-upgrade launch: configurer FQN, input/output folders, ext, strict. */
+class BatchUpgradeDialog extends Dialog {
+
+	private Text configurer;
+	private Text input;
+	private Text output;
+	private Text ext;
+	private Button strict;
+
+	private String configurerValue;
+	private String inputValue;
+	private String outputValue;
+	private String extValue;
+	private boolean strictValue;
+
+	BatchUpgradeDialog(Shell shell, String defaultConfigurer, String defaultExt) {
+		super(shell);
+		this.configurerValue = defaultConfigurer;
+		this.inputValue = "data/old";
+		this.outputValue = "data/upgraded";
+		this.extValue = defaultExt;
+	}
+
+	@Override
+	protected void configureShell(Shell shell) {
+		super.configureShell(shell);
+		shell.setText("Batch-upgrade instances");
+	}
+
+	@Override
+	protected Control createDialogArea(Composite parent) {
+		Composite root = (Composite) super.createDialogArea(parent);
+		root.setLayout(new GridLayout(2, false));
+		configurer = field(root, "Configurer FQN", configurerValue);
+		input = field(root, "Input folder (project-relative)", inputValue);
+		output = field(root, "Output folder (project-relative)", outputValue);
+		ext = field(root, "File extension", extValue);
+		new Label(root, SWT.NONE).setText("Strict");
+		strict = new Button(root, SWT.CHECK);
+		strict.setText("fail (isolate) an invalid migration");
+		return root;
+	}
+
+	private Text field(Composite parent, String label, String initial) {
+		new Label(parent, SWT.NONE).setText(label);
+		Text text = new Text(parent, SWT.BORDER);
+		GridData gd = new GridData(SWT.FILL, SWT.CENTER, true, false);
+		gd.widthHint = 320;
+		text.setLayoutData(gd);
+		text.setText(initial == null ? "" : initial);
+		return text;
+	}
+
+	@Override
+	protected void okPressed() {
+		configurerValue = configurer.getText().trim();
+		inputValue = input.getText().trim();
+		outputValue = output.getText().trim();
+		extValue = ext.getText().trim();
+		strictValue = strict.getSelection();
+		super.okPressed();
+	}
+
+	String configurer() {
+		return configurerValue;
+	}
+
+	String input() {
+		return inputValue;
+	}
+
+	String output() {
+		return outputValue;
+	}
+
+	String ext() {
+		return extValue;
+	}
+
+	boolean strict() {
+		return strictValue;
+	}
+}

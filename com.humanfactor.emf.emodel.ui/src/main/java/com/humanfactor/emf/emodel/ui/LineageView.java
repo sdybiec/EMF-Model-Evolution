@@ -86,6 +86,7 @@ public class LineageView extends ViewPart {
 		bar.add(action("Freeze-and-Bump", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new FreezeAndBumpWizard())));
 		bar.add(action("Adopt", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AdoptWizard())));
 		bar.add(action("Generate Runtime Adapter", ISharedImages.IMG_OBJ_ELEMENT, this::generateRuntimeAdapter));
+		bar.add(action("Batch-upgrade instances", ISharedImages.IMG_OBJ_FOLDER, this::batchUpgrade));
 		bar.add(action("Export as Mermaid", ISharedImages.IMG_OBJ_FILE, this::exportMermaid));
 	}
 
@@ -139,6 +140,28 @@ public class LineageView extends ViewPart {
 		} catch (Exception e) {
 			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
 					"Generate runtime adapter failed: " + e.getMessage());
+		}
+	}
+
+	private void batchUpgrade() {
+		if (currentProject == null) {
+			return;
+		}
+		try {
+			EModelProjectContext ctx = EModelProjectContext.of(currentProject);
+			String model = ctx.setting(com.humanfactor.emf.tools.EModelSettings.MODEL_NAME, "");
+			String base = ctx.setting(com.humanfactor.emf.tools.EModelSettings.BASE_PACKAGE, "");
+			String defaultConfigurer = base.isEmpty() ? "" : base + ".runtime." + model + "BatchUpgradeConfigurer";
+			String defaultExt = ctx.setting(com.humanfactor.emf.tools.EModelSettings.MODEL_FILE_BASE_NAME,
+					model.toLowerCase());
+			BatchUpgradeDialog dialog = new BatchUpgradeDialog(getSite().getShell(), defaultConfigurer, defaultExt);
+			if (dialog.open() == org.eclipse.jface.window.Window.OK) {
+				BatchUpgradeLauncher.launch(currentProject, dialog.configurer(), dialog.input(), dialog.output(),
+						dialog.ext(), dialog.strict());
+			}
+		} catch (Exception e) {
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
+					"Batch-upgrade launch failed: " + e.getMessage());
 		}
 	}
 

@@ -66,6 +66,19 @@
       <version>3.22.0</version>
       <scope>provided</scope>
     </dependency>
+    <!-- Batch-upgrade launch (P6): a JDT Java-application launch on the project runtime classpath. -->
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.debug.core</artifactId>
+      <version>3.23.300</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.jdt</groupId>
+      <artifactId>org.eclipse.jdt.launching</artifactId>
+      <version>3.24.200</version>
+      <scope>provided</scope>
+    </dependency>
   </dependencies>
 
   <build>
