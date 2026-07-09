@@ -64,6 +64,13 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.modelDirectory", defaultValue = "src/main/resources/model")
 	private File modelDirectory;
 
+	/**
+	 * The runtime artifact/bundle that ships the model resources — scanned by the generated evolution
+	 * builder in standalone mode. Defaults to the current project's artifactId.
+	 */
+	@Parameter(property = "emf.projectName", defaultValue = "${project.artifactId}")
+	private String projectName;
+
 	/** Also freeze the baseline now (snapshot + optional codegen), instead of at the first freeze-and-bump. */
 	@Parameter(property = "emf.freezeBaseline", defaultValue = "false")
 	private boolean freezeBaseline;
@@ -137,7 +144,10 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		getLog().info("  baseline version " + baseline + "   nsURI strategy: "
 				+ (reversion ? "reversion (Strategy B)" : "keep (Strategy A)"));
 
-		// Generate the missing authoring artifact: the base copier.
+		// Generate the missing authoring artifacts: the base copier and the evolution builder.
+		String versionPrefix = isVersionFree(facts) ? stripTrailingSlash(facts.getNsURI()) : facts.getNsUriBase();
+		String resolvedProject = (projectName != null && !projectName.trim().isEmpty()) ? projectName.trim()
+				: AdoptionScaffold.lastSegment(versionPrefix);
 		try {
 			Path baseCopier = AdoptionScaffold.generateBaseCopier(resolvedModel, resolvedBase,
 					outputDirectory.toPath(), overwrite);
@@ -146,8 +156,16 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 			} else {
 				getLog().info("  base copier already exists (skipped; -Demf.overwrite=true to replace)");
 			}
+			Path builder = AdoptionScaffold.generateEvolutionBuilder(resolvedModel, resolvedBase, versionPrefix,
+					facts.getModelFileBaseName(), baseline.toString(), resolvedProject, outputDirectory.toPath(),
+					overwrite);
+			if (builder != null) {
+				getLog().info("  created evolution builder: " + builder);
+			} else {
+				getLog().info("  evolution builder already exists (skipped; -Demf.overwrite=true to replace)");
+			}
 		} catch (IOException e) {
-			throw new MojoFailureException("adopt failed writing the base copier: " + e.getMessage(), e);
+			throw new MojoFailureException("adopt failed writing the authoring artifacts: " + e.getMessage(), e);
 		}
 
 		if (freezeBaseline) {
@@ -177,6 +195,10 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		} catch (ScaffoldException | IOException e) {
 			getLog().info("  baseline freeze skipped: " + e.getMessage());
 		}
+	}
+
+	private static String stripTrailingSlash(String s) {
+		return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
 	}
 
 	private boolean isVersionFree(ModelFacts facts) {

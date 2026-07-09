@@ -1,5 +1,6 @@
 package com.humanfactor.emf.tools;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -51,6 +52,46 @@ class AdoptionScaffoldTest {
 		// Idempotent: re-running finds nothing to change.
 		assertFalse(AdoptionScaffold.rewriteEcoreNsUri(ecore, "http://acme.com/foo", "http://acme.com/foo/1.0.0"),
 				"second run is a no-op");
+	}
+
+	@Test
+	void rendersAScanDerivedEvolutionBuilder() {
+		String src = AdoptionScaffold.renderEvolutionBuilder("Foo", "com.acme.model", "http://acme.com/foo", "foo",
+				"1.0.0", "com.acme.foo");
+		assertTrue(src.contains("package com.acme.model.builder;"), "in the <basePackage>.builder package");
+		assertTrue(src.contains("public class FooEvolutionBuilder extends BaseEvolutionBuilder"), "the builder class");
+		// packageId is the nsURI segment (the framework reads http://host/packageId/version).
+		assertTrue(src.contains("private static final String PACKAGE_ID = \"foo\";"), "packageId = the nsURI segment");
+		assertTrue(src.contains("private static final String NS_URI_VERSION_PREFIX = \"http://acme.com/foo\";"),
+				"the version prefix");
+		assertTrue(src.contains("private static final String MIGRATOR_PACKAGE = \"com.acme.model.migrator\";"),
+				"scans the migrator package");
+		// host/segment/version -> the packageId sits at segment 0, the version at segment 1.
+		assertTrue(src.contains("new URISegmentMetadataExtractor(0, 0, 1, \"http\")"), "the segment offsets");
+		assertTrue(src.contains("return NS_URI_VERSION_PREFIX + \"/\\\\d+\\\\.\\\\d+\\\\.\\\\d+$\";"),
+				"the version regex");
+		assertTrue(src.contains("buildEModelsFromScan(PACKAGE_ID, MIGRATOR_PACKAGE);"), "scan-derived buildEModels");
+		assertTrue(src.contains("projectNames.add(\"com.acme.foo\");"), "the runtime project to scan");
+	}
+
+	@Test
+	void derivesSegmentOffsetsFromTheNsUriDepth() {
+		// http://host/segment/version -> packageId at 0, version at 1.
+		assertArrayEquals(new int[] { 0, 1 }, AdoptionScaffold.segmentOffsets("http://acme.com/foo"));
+		// A deeper path pushes both offsets out by one.
+		assertArrayEquals(new int[] { 1, 2 }, AdoptionScaffold.segmentOffsets("http://acme.com/models/foo"));
+		assertEquals("foo", AdoptionScaffold.lastSegment("http://acme.com/models/foo"));
+	}
+
+	@Test
+	void writesTheEvolutionBuilderIdempotently(@TempDir Path root) throws Exception {
+		Path out = root.resolve("java");
+		Path written = AdoptionScaffold.generateEvolutionBuilder("Foo", "com.acme.model", "http://acme.com/foo", "foo",
+				"1.0.0", "com.acme.foo", out, false);
+		assertTrue(written != null && Files.isRegularFile(written), "builder written");
+		assertTrue(written.toString().endsWith("com/acme/model/builder/FooEvolutionBuilder.java"), "conventional path");
+		assertNull(AdoptionScaffold.generateEvolutionBuilder("Foo", "com.acme.model", "http://acme.com/foo", "foo",
+				"1.0.0", "com.acme.foo", out, false), "existing file is skipped");
 	}
 
 	@Test

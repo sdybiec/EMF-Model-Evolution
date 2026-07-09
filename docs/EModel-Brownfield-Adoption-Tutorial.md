@@ -57,23 +57,13 @@ Add the framework runtime to your build (alongside the EMF runtime you already h
 <dependency><groupId>com.humanfactor.emf</groupId><artifactId>projectmap.standalone</artifactId></dependency>
 ```
 
-One artifact the goals don't yet generate for a brown-field model is the **`<Model>EvolutionBuilder`**
-— the class that declares the lineage. Copy the archetype's starter
-(`emodel-archetype/.../builder/__modelName__EvolutionBuilder.java`) into `<basePackage>.builder` and
-set its constants for your model:
-
-```java
-public class FooEvolutionBuilder extends BaseEvolutionBuilder {
-    private static final String MODEL_NAME = "Foo";
-    private static final String NS_URI_BASE = "http://acme.com";          // your nsURI base
-    private static final String MODEL_FILE_EXTENSION = "foo";
-    // getProjectNames() -> your model artifactId; buildEModels() -> buildEModelsFromScan(MODEL_NAME, "com.acme.foo.migrator")
-    // ...
-}
-```
-
-It is **fully scan-derived**: once wired, adding a version needs no edit here — it discovers every
-version and migrator from the model directory and the migrator package.
+That's the only manual preflight. `adopt` (§4/§5) generates the two artifacts a brown-field model
+lacks — the `Base<Model>VersionCopier` **and** the scan-derived `<Model>EvolutionBuilder` (the class
+that declares the lineage) — so you don't hand-write either. The builder is **fully scan-derived**:
+once generated, adding a version needs no edit to it — it discovers every version from the model
+directory and every migrator from `<basePackage>.migrator`. It scans the artifact named by
+`-Demf.projectName` (default: the current project's artifactId) for the model resources at runtime, so
+pass that if your model ships in a differently-named bundle.
 
 ## 4. Path A — keep the nsURI
 
@@ -86,10 +76,10 @@ mvn emodel:adopt \
 ```
 
 `nsUriStrategy=keep` is the default. Adopt detects the model, reports the recommended pom
-`<configuration>`, and **additively** generates the one authoring artifact you're missing — the
-`BaseFooVersionCopier` (in `<basePackage>.upgrade`) that per-step copiers will extend. It never
-rewrites your `.ecore` or generated code. Nothing else changes: your model still says
-`http://acme.com/foo`.
+`<configuration>`, and **additively** generates the two artifacts you're missing — the
+`BaseFooVersionCopier` (in `<basePackage>.upgrade`) that per-step copiers extend, and the
+`FooEvolutionBuilder` (in `<basePackage>.builder`) that declares the lineage. It never rewrites your
+`.ecore` or generated code. Nothing else changes: your model still says `http://acme.com/foo`.
 
 ### 4.2 You're done — for now
 
@@ -104,11 +94,12 @@ disruption**. If you're not cutting a new version yet, stop here.
 
 The moment you want a *second* version, you hit the wall the decision table named: `freeze-and-bump`
 reads the outgoing version from the nsURI, and a version-free baseline has none to read — and the
-scan-derived `FooEvolutionBuilder` only discovers versions whose nsURI matches
-`<base>/<Model>/<version>`. So cutting version 2.0.0 requires giving the model a **versioned
-identity** — which is exactly Strategy B. At that point you re-version (§5), keeping the version-free
-schema as the frozen 1.0.0 baseline that old data bridges to, and the legacy-bridge facade starts
-doing real work (now there *is* a migration: version-free 1.0.0 → 2.0.0).
+generated `FooEvolutionBuilder` discovers only versions whose nsURI matches its versioned prefix
+(`http://acme.com/foo/<version>`), which the bare `http://acme.com/foo` baseline doesn't. So cutting
+version 2.0.0 requires giving the model a **versioned identity** — which is exactly Strategy B. At
+that point you re-version (§5), keeping the version-free schema as the frozen 1.0.0 baseline that old
+data bridges to, and the legacy-bridge facade starts doing real work (now there *is* a migration:
+version-free 1.0.0 → 2.0.0).
 
 That is the honest shape of A: **adopt now with zero disruption, and take the identity decision when
 you actually evolve.** If you already know you're about to add versions, skip straight to Path B.
@@ -125,8 +116,8 @@ mvn emodel:adopt \
 ```
 
 This rewrites the `.ecore` nsURI in place — `http://acme.com/foo` → `http://acme.com/foo/1.0.0` —
-records the old nsURI as a **legacy alias**, generates the base copier, and warns loudly. Its output
-tells you exactly what to do next:
+records the old nsURI as a **legacy alias**, generates the base copier and the `FooEvolutionBuilder`
+(now with the versioned prefix), and warns loudly. Its output tells you exactly what to do next:
 
 ```
 [WARNING] adopt: RE-VERSIONED the nsURI: http://acme.com/foo  ->  http://acme.com/foo/1.0.0

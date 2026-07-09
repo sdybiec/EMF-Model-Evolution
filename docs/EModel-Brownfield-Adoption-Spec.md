@@ -142,11 +142,15 @@ flowchart LR
 2. **P1 — Introspection. ✅ Done.** `ModelIntrospector` (tools-core) reads an existing `.ecore` +
    `.genmodel` and returns the adoption facts (nsURI, package, `basePackage`, model name, file base,
    generated flag, host/nsURI-base, root class, referenced ecores). Pure, tested.
-3. **P2 — `adopt` goal (Strategy A). ✅ v1 done.** `emodel:adopt` detects the model (P1), establishes
-   the baseline under Strategy A (keep the nsURI), and additively generates the authoring artifact the
-   model lacks — the `Base<Model>VersionCopier` (`AdoptionScaffold`) — so `freeze-and-bump`/`new-migrator`
-   work against it; it reports the recommended pom `<configuration>` and next steps, and can freeze the
-   baseline (`-Demf.freezeBaseline`, when the nsURI is versioned). Non-destructive, idempotent.
+3. **P2 — `adopt` goal (Strategy A). ✅ Done.** `emodel:adopt` detects the model (P1), establishes
+   the baseline under Strategy A (keep the nsURI), and additively generates the authoring artifacts the
+   model lacks — the `Base<Model>VersionCopier` **and** the scan-derived `<Model>EvolutionBuilder`
+   (`AdoptionScaffold`; packageId = the nsURI segment, regex from the version prefix, extractor offsets
+   from the nsURI depth, migrator package `<basePackage>.migrator`, scanned project via
+   `-Demf.projectName`) — so `freeze-and-bump`/`new-migrator` and the runtime facade work against it; it
+   reports the recommended pom `<configuration>` and next steps, and can freeze the baseline
+   (`-Demf.freezeBaseline`, when the nsURI is versioned). Non-destructive, idempotent; the generated
+   builder is compile-verified against the framework jars.
    *Runtime adapter — done (separate goal).* `emodel:generate-runtime` (`RuntimeAdapterScaffold`)
    generates the runtime facade `<Model>Upgrade` + `<Model>BatchUpgradeConfigurer` into
    `<basePackage>.runtime` — the load-time `UpgradingURIConverter` seam, using the evolution-backed
@@ -154,7 +158,7 @@ flowchart LR
    compile-verified against the framework jars and taught in the [SE](EModel-Runtime-Integration-SE-Tutorial.md)
    / [Eclipse](EModel-Runtime-Integration-Eclipse-Tutorial.md) runtime tutorials.
    *Still deferred:* dependency/`plugin.xml` auto-wiring from `adopt`, and version-free baseline freeze
-   (needs a settled snapshot identity).
+   (needs a settled snapshot identity). The evolution builder is now generated (was deferred).
 4. **P3 — Baseline freeze.** `-Demf.freezeBaseline` → freeze-only + optional `generate-all`.
 5. **P4 — Eclipse command.** "Add EModel Evolution" over an existing EMF project (nature, generate,
    open view).
