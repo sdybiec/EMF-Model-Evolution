@@ -119,6 +119,29 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void freezeOnlyMaterializesTheSnapshotWithoutBumpingOrScaffolding(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root).setFreezeOnly(true); // spec() targets 2.4.0, ignored here
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		// The current version is frozen as a snapshot.
+		Path frozen = root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.ecore");
+		assertTrue(Files.isRegularFile(frozen), "current schema frozen as a snapshot");
+		assertTrue(read(frozen).contains("name=\"library230\""), "root package version-suffixed");
+		assertEquals("2.3.0", result.getOutgoingVersion());
+
+		// No bump: the living model stays at its current version.
+		String livingXml = read(spec.getLivingEcore());
+		assertTrue(livingXml.contains("Library/2.3.0"), "living model NOT bumped");
+		assertFalse(livingXml.contains("Library/2.4.0"));
+		assertFalse(result.isBumpApplied());
+
+		// No migrator/copier pair, no re-point (there is no predecessor).
+		assertTrue(result.getMigratorFiles().isEmpty(), "no migrator pair scaffolded");
+		assertNull(result.getRepointedCopier());
+		assertFalse(Files.exists(root.resolve("java/com/acme/model/migrator/LibraryMigratorV2_3_0.java")));
+	}
+
+	@Test
 	void reflectiveCopierStyleScaffoldsAReflectiveCopierNeedingNoRepoint(@TempDir Path root) throws Exception {
 		FreezeAndBumpSpec spec = spec(root).setCopierStyle(CopierStyle.REFLECTIVE);
 		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0, reflective

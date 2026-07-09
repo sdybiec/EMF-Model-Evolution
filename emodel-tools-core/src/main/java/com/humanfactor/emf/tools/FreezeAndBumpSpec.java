@@ -32,6 +32,7 @@ public final class FreezeAndBumpSpec {
 	private boolean overwrite;
 	private boolean repointPrevious = true;
 	private CopierStyle copierStyle = CopierStyle.TYPESAFE;
+	private boolean freezeOnly;
 
 	public String getModelName() {
 		return modelName;
@@ -178,6 +179,22 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setCopierStyle(CopierStyle copierStyle) {
 		this.copierStyle = copierStyle;
+		return this;
+	}
+
+	/**
+	 * Freeze-only: snapshot the living model at its <i>current</i> version and stop — no nsURI bump,
+	 * no migrator, no re-point (there is no predecessor). Used to materialize a brown-field
+	 * <b>baseline</b> snapshot (and, with codegen, its generated types) up front; {@code newVersion}
+	 * is not required in this mode. Idempotent with a later {@code freeze-and-bump}, which finds the
+	 * snapshot already present. Default {@code false}.
+	 */
+	public boolean isFreezeOnly() {
+		return freezeOnly;
+	}
+
+	public FreezeAndBumpSpec setFreezeOnly(boolean freezeOnly) {
+		this.freezeOnly = freezeOnly;
 		return this;
 	}
 }

@@ -80,14 +80,23 @@ public final class LineageIntegrityEngine {
 		}
 	}
 
+	/** As {@link #analyze(List, List, String, Path, String)} with no baseline exemption. */
+	public static Report analyze(List<Version> versions, List<Path> orderedEcores, String basePackage,
+			Path outputDirectory) throws ScaffoldException, IOException {
+		return analyze(versions, orderedEcores, basePackage, outputDirectory, null);
+	}
+
 	/**
 	 * @param versions        the lineage versions, oldest-first, parallel to {@code orderedEcores}.
 	 * @param orderedEcores   each version's {@code .ecore} (its root nsURI is read).
 	 * @param basePackage     the Java base package (locates the {@code .migrator} package).
 	 * @param outputDirectory the Java source root the migrators live under.
+	 * @param baselineNsUri   a nsURI exempt from the "ends in its version" rule — a brown-field
+	 *                        baseline (Strategy A) keeps its original, possibly version-free nsURI
+	 *                        while being declared as a version; {@code null} exempts nothing.
 	 */
 	public static Report analyze(List<Version> versions, List<Path> orderedEcores, String basePackage,
-			Path outputDirectory) throws ScaffoldException, IOException {
+			Path outputDirectory, String baselineNsUri) throws ScaffoldException, IOException {
 		if (versions == null || orderedEcores == null || versions.size() != orderedEcores.size()) {
 			throw new ScaffoldException("versions and ecores must be non-null and the same length");
 		}
@@ -104,7 +113,7 @@ public final class LineageIntegrityEngine {
 						+ orderedEcores.get(i)));
 				continue;
 			}
-			if (!lastSegment(nsUri).equals(version.toString())) {
+			if (!lastSegment(nsUri).equals(version.toString()) && !nsUri.equals(baselineNsUri)) {
 				violations.add(new Violation("nsuri-version-mismatch",
 						"nsURI '" + nsUri + "' does not end in the version it declares (" + version + ")"));
 			}

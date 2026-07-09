@@ -78,6 +78,36 @@ class VersionExtractorContentHandlerTest {
 	}
 
 	@Test
+	void versionFromTheEvolutionMapForAVersionFreeBaselineNsUri() throws Exception {
+		// Strategy A: the baseline instance keeps a version-free nsURI, declared as 1.0.0.
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<foo:Foo xmlns:foo=\"http://acme.com/foo\"/>";
+		Map<String, VersionIdentifier> byNsUri = new HashMap<String, VersionIdentifier>();
+		byNsUri.put("http://acme.com/foo", new VersionIdentifier("1.0.0"));       // baseline, version-free
+		byNsUri.put("http://acme.com/foo/2.0.0", new VersionIdentifier("2.0.0")); // a later versioned nsURI
+		VersionExtractorContentHandler handler = new EvolutionVersionExtractorContentHandler(null,
+				new String[] { "library" }, RootXMLContentHandlerImpl.XMI_KIND, byNsUri, null);
+
+		Map<String, Object> desc = describe(handler, xml);
+		assertEquals(new VersionIdentifier("1.0.0"), desc.get(VersionExtractorContentHandler.MODEL_VERSION));
+		assertEquals("http://acme.com/foo", desc.get(VersionExtractorContentHandler.ROOT_ELEMENT_NAMESPACE));
+		assertEquals(ContentHandler.Validity.VALID, desc.get(ContentHandler.VALIDITY_PROPERTY));
+	}
+
+	@Test
+	void noVersionWhenNamespaceIsNotDeclaredInTheEvolution() throws Exception {
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<foo:Foo xmlns:foo=\"http://acme.com/unknown\"/>";
+		Map<String, VersionIdentifier> byNsUri = new HashMap<String, VersionIdentifier>();
+		byNsUri.put("http://acme.com/foo", new VersionIdentifier("1.0.0"));
+		VersionExtractorContentHandler handler = new EvolutionVersionExtractorContentHandler(null,
+				new String[] { "library" }, RootXMLContentHandlerImpl.XMI_KIND, byNsUri, null);
+
+		Map<String, Object> desc = describe(handler, xml);
+		assertNull(desc.get(VersionExtractorContentHandler.MODEL_VERSION));
+	}
+
+	@Test
 	void noVersionWhenAttributeAbsent() throws Exception {
 		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 				+ "<library:Library xmlns:library=\"http://www.humanfactor.com/Library\"/>";

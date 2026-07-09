@@ -98,16 +98,18 @@ Default: **off** (leave the first snapshot to the first bump) unless the develop
   the baseline version, strategy (A default), and the freeze-now toggle; it adds the nature/builder,
   generates the artifacts, and opens the Lineage view.
 
-## 7. Framework changes required
+## 7. Framework changes required — implemented (P0)
 
-Small, additive, and independently useful:
-1. **Decoupled-nsURI baseline descriptor** — confirm/allow a descriptor whose `nsURI` does not embed
-   its `versionId` (the model already separates the two).
-2. **Evolution-backed version extractor** — a new `ContentHandler` that maps a resource's nsURI to a
-   version via the evolution's declared descriptors; register it for adopted models.
-3. **`check-lineage` baseline exemption** — skip the nsURI/version-suffix rule for the declared
-   baseline nsURI.
-4. **Freeze-only mode** — expose `FreezeAndBumpEngine`'s freeze step without a bump, for §5.
+Small, additive, and independently useful. All four are in place:
+1. **Decoupled-nsURI baseline descriptor** — confirmed: `VersionedEPackageDescriptor` already keeps
+   `nsURI` independent of `versionId` (locked by `BaselineDescriptorTest`).
+2. **Evolution-backed version extractor** — `EvolutionVersionExtractorContentHandler` maps a
+   resource's root nsURI to a version via an explicit `nsURI -> version` map, so a version-free
+   baseline nsURI resolves correctly.
+3. **`check-lineage` baseline exemption** — `LineageIntegrityEngine.analyze(..., baselineNsUri)` skips
+   the nsURI/version-suffix rule for the declared baseline; uniqueness and the graph rules still apply.
+4. **Freeze-only mode** — `FreezeAndBumpSpec.freezeOnly` makes `FreezeAndBumpEngine` snapshot the
+   current version without bumping/scaffolding/re-pointing (idempotent with a later `freeze-and-bump`).
 
 ## 8. Considerations / risks
 - **Data migration is a decision, not just config** — the A/B choice affects existing instances;
@@ -131,8 +133,9 @@ flowchart LR
   P5["P5 Strategy B option (re-version + legacy bridge); brown-field tutorial"]
 ```
 
-1. **P0 — Framework affordances.** The four small changes in §7; each shippable and testable on its
-   own (baseline descriptor, version extractor, `check-lineage` exemption, freeze-only). *Prereq.*
+1. **P0 — Framework affordances. ✅ Done.** The four small changes in §7 are implemented and tested
+   (baseline descriptor decoupling, evolution-backed version extractor, `check-lineage` exemption,
+   freeze-only mode). *Prereq for the rest.*
 2. **P1 — Introspection.** A `ModelIntrospector` (tools-core) that reads an existing `.ecore` +
    `.genmodel` and returns the adoption facts (nsURI, package, basePackage, extension, referenced
    ecores). Pure, testable.

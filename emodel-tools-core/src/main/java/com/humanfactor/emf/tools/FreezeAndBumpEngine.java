@@ -111,8 +111,6 @@ public final class FreezeAndBumpEngine {
 		if (spec.getLivingEcore() == null || !Files.isRegularFile(spec.getLivingEcore())) {
 			throw new ScaffoldException("livingEcore not found: " + spec.getLivingEcore());
 		}
-		Version newVersion = Version.parse(spec.getNewVersion());
-
 		// Read the primary living Ecore ONCE, before touching anything.
 		String livingXml = new String(Files.readAllBytes(spec.getLivingEcore()), StandardCharsets.UTF_8);
 		Document livingDoc = parse(livingXml);
@@ -129,11 +127,16 @@ public final class FreezeAndBumpEngine {
 					+ spec.getModelName() + "' (nsURI " + oldNsUri + ")");
 		}
 		Version oldVersion = Version.parse(parsed.version);
-		if (newVersion.compareTo(oldVersion) <= 0) {
-			throw new ScaffoldException("newVersion (" + newVersion + ") must exceed the living version ("
-					+ oldVersion + ") read from " + spec.getLivingEcore());
+		Version newVersion = null;
+		String newNsUri = null;
+		if (!spec.isFreezeOnly()) {
+			newVersion = Version.parse(spec.getNewVersion());
+			if (newVersion.compareTo(oldVersion) <= 0) {
+				throw new ScaffoldException("newVersion (" + newVersion + ") must exceed the living version ("
+						+ oldVersion + ") read from " + spec.getLivingEcore());
+			}
+			newNsUri = parsed.base + "/" + spec.getModelName() + "/" + newVersion;
 		}
-		String newNsUri = parsed.base + "/" + spec.getModelName() + "/" + newVersion;
 
 		List<Path> frozenFiles = new ArrayList<Path>();
 
@@ -164,6 +167,14 @@ public final class FreezeAndBumpEngine {
 					primary.fileName, all);
 			frozenFiles.addAll(writeBytes(primary.dir, fileName(spec.getLivingGenmodel()),
 					genmodelXml.getBytes(StandardCharsets.UTF_8), spec.isOverwrite()));
+		}
+
+		// Freeze-only (baseline): stop after the snapshot — no bump, no migrator, no re-point. The
+		// living model stays at its current version; this just materializes its frozen snapshot (and,
+		// with codegen, its generated types) up front.
+		if (spec.isFreezeOnly()) {
+			return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), false,
+					new ArrayList<Path>(), null);
 		}
 
 		// 2. Bump: rewrite the living nsURI in place (targeted string replace → minimal diff).
