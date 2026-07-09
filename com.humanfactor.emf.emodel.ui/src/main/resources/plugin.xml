@@ -31,6 +31,16 @@
             class="com.humanfactor.emf.emodel.ui.EModelMarkerResolutionGenerator"/>
    </extension>
 
+   <!-- The Lineage view: status/integrity dashboard + action toolbar. -->
+   <extension point="org.eclipse.ui.views">
+      <category id="com.humanfactor.emf.emodel.ui.views" name="EModel"/>
+      <view
+            id="com.humanfactor.emf.emodel.ui.lineageView"
+            name="EModel Lineage"
+            category="com.humanfactor.emf.emodel.ui.views"
+            class="com.humanfactor.emf.emodel.ui.LineageView"/>
+   </extension>
+
    <!-- The New EModel Project wizard. -->
    <extension point="org.eclipse.ui.newWizards">
       <category id="com.humanfactor.emf.emodel.ui.wizards" name="EModel"/>

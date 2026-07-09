@@ -527,8 +527,14 @@ flowchart LR
    version-free baseline → **Re-version (Strategy B)** via the Adopt wizard; lineage → **explain** the
    violation. Registered on the EModel marker type. *Deferred with their source markers:* run-re-point
    (needs the copier-targets marker) and generate-model-code (needs the reversion-regen marker).
-7. **P5 — Lineage view.** Status/integrity dashboard, navigation, and the action toolbar including
-   **EMF-native generate** (single + all), **generate runtime adapter**, and **scaffold migration test**.
+7. **P5 — Lineage view. ✅ Done.** `LineageView` (SWT `TreeViewer`) renders the model, its steps
+   badged OK/STUB/GAP/MISSING, and the integrity summary — all from the tested
+   `LineageOverviewEngine`; it follows the workbench selection, refreshes, and double-click opens a
+   version's Ecore. Toolbar: Refresh, the four authoring wizards (Add-Version / New-Migrator / Freeze /
+   Adopt), **Generate Runtime Adapter** (shared `RuntimeAdapterGenerator`), and **Export as Mermaid**
+   (`LineageDocEngine` → a `<Model>-Lineage.generated.md` opened in the editor). *Deferred:* EMF-native
+   **generate code** (needs the EMF `Generator` — the `CodegenService`), **scaffold migration test**,
+   **batch-upgrade** (P6), and multi-model grouping (one model per project today).
 8. **P6 — Batch-upgrade.** A launch-configuration type that runs `BatchUpgradeCli` on the project
    runtime classpath, with an input/output/configurer wizard.
 9. **P7 — Package & ship.** Tycho feature + p2 update site via `emf-p2-mirror`; install docs; a short
