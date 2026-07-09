@@ -496,13 +496,20 @@ flowchart LR
    121 tools-core tests green; the UI bundle compiles and packages with a correct OSGi manifest
    (imports the engine + JFace/SWT/UI) and `plugin.xml` at the jar root. A live workbench run and the
    Tycho/p2 repackaging land in P7.
-3. **P2 — Authoring wizards.** Add-Version, New/Reconcile Migrator (with diff/rename/scenario
-   preview and reconcile merge-diff), Freeze-and-Bump (with re-point preview). All call tools-core.
-4. **P2.5 — Brown-field adoption.** The **Adopt** wizard (detect → A/B baseline decision →
-   preview → additive scaffold, with the Strategy-B nsURI rewrite + regen), the **Generate Runtime
-   Adapter** view action (facade + configurer + legacy bridge from `.settings`), the new `.settings`
-   keys (§3.2), and the baseline-exemption + **Re-version** / **Generate model code** markers (§5).
-   Depends on `ModelIntrospector` (already in tools-core).
+3. **P2 — Authoring wizards. ✅ Done.** `AddVersionWizard`, `NewMigratorWizard` (with a live schema-
+   delta preview via `SchemaDiffEngine`, versions from `ModelDiscovery`), and `FreezeAndBumpWizard`,
+   each thin over the tools-core engines (`VersionScaffold` / `MigratorScaffold` / `FreezeAndBumpEngine`).
+   A shared `EModelProjectContext` adapts the `IProject` to the engines' `Path`/`EModelSettings`. New
+   tested engine piece: `ModelDiscovery` (versions, version Ecores, pre-adoption detection). *Deferred
+   to a follow-up:* the reconcile merge-diff and the rename/scenario preview controls (generate is
+   wired; reconcile is a one-call swap).
+4. **P2.5 — Brown-field adoption. ✅ Done.** `AdoptWizard` (detect via `ModelIntrospector`, the A/B
+   baseline radio, additive scaffold via `AdoptionScaffold`, the Strategy-B nsURI rewrite +
+   re-introspect, `.settings` writeback incl. `legacyNsUri`, and nature activation) and the
+   `GenerateRuntimeAdapterHandler` command (`RuntimeAdapterScaffold`, threading the legacy bridge from
+   `.settings`). The new `.settings` keys (§3.2) are in `EModelSettings`. *Deferred to P3:* the
+   builder's baseline-exemption wiring and the **Re-version** / **Generate model code** markers (they
+   live in the builder, which P3 implements).
 5. **P3 — Checks as markers.** Implement `EModelBuilder` to run coverage / copier-targets / lineage /
    status on deltas and produce markers at configurable severities.
 6. **P4 — Quick-fixes.** Marker resolutions: run re-point, open copier at hook, open New-Migrator

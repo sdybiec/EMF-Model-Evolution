@@ -28,6 +28,55 @@
             class="com.humanfactor.emf.emodel.ui.NewEModelProjectWizard">
          <description>Create a new evolvable EModel project.</description>
       </wizard>
+      <wizard
+            id="com.humanfactor.emf.emodel.ui.addVersionWizard"
+            name="EModel Version"
+            category="com.humanfactor.emf.emodel.ui.wizards"
+            class="com.humanfactor.emf.emodel.ui.AddVersionWizard">
+         <description>Add the next version's Ecore to the selected EModel project.</description>
+      </wizard>
+      <wizard
+            id="com.humanfactor.emf.emodel.ui.newMigratorWizard"
+            name="EModel Migrator"
+            category="com.humanfactor.emf.emodel.ui.wizards"
+            class="com.humanfactor.emf.emodel.ui.NewMigratorWizard">
+         <description>Scaffold a copier + migrator for a version step (with delta preview).</description>
+      </wizard>
+      <wizard
+            id="com.humanfactor.emf.emodel.ui.freezeAndBumpWizard"
+            name="EModel Freeze-and-Bump"
+            category="com.humanfactor.emf.emodel.ui.wizards"
+            class="com.humanfactor.emf.emodel.ui.FreezeAndBumpWizard">
+         <description>Snapshot the current schema, bump the living nsURI, and scaffold the migrator.</description>
+      </wizard>
+      <wizard
+            id="com.humanfactor.emf.emodel.ui.adoptWizard"
+            name="EModel Evolution (Adopt existing model)"
+            category="com.humanfactor.emf.emodel.ui.wizards"
+            class="com.humanfactor.emf.emodel.ui.AdoptWizard">
+         <description>Onboard an existing generated EMF model — the Strategy A/B baseline decision.</description>
+      </wizard>
+   </extension>
+
+   <!-- Generate the runtime upgrade adapter for the selected EModel project. -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
+            name="Generate EModel Runtime Adapter"
+            categoryId="org.eclipse.ui.category.project"/>
+   </extension>
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
+            class="com.humanfactor.emf.emodel.ui.GenerateRuntimeAdapterHandler"/>
+   </extension>
+   <extension point="org.eclipse.ui.menus">
+      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
+         <command
+               commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
+               label="EModel: Generate Runtime Adapter"
+               style="push"/>
+      </menuContribution>
    </extension>
 
 </plugin>

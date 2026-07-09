@@ -103,6 +103,7 @@ public final class ProjectScaffold {
 				.set(EModelSettings.MODEL_NAME, spec.getModelName())
 				.set(EModelSettings.BASE_PACKAGE, spec.getBasePackage())
 				.set(EModelSettings.NS_URI_BASE, spec.getNsUriBase())
+				.set(EModelSettings.HOST, spec.getHost())
 				.set(EModelSettings.MODEL_FILE_BASE_NAME, spec.getModelFileBaseName())
 				.set(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model")
 				.set(EModelSettings.OUTPUT_DIRECTORY, "src/main/java")

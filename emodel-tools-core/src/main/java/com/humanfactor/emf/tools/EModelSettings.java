@@ -21,6 +21,7 @@ public final class EModelSettings {
 	public static final String MODEL_NAME = "modelName";
 	public static final String BASE_PACKAGE = "basePackage";
 	public static final String NS_URI_BASE = "nsUriBase";
+	public static final String HOST = "host";
 	public static final String MODEL_FILE_BASE_NAME = "modelFileBaseName";
 	public static final String MODEL_DIRECTORY = "modelDirectory";
 	public static final String OUTPUT_DIRECTORY = "outputDirectory";
