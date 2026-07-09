@@ -1,0 +1,103 @@
+package com.humanfactor.emf.tools;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.humanfactor.emf.tools.ProjectCheckEngine.Finding;
+import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;
+
+class ProjectCheckEngineTest {
+
+	private void ecore(Path dir, String nsUri) throws Exception {
+		Files.createDirectories(dir);
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<ecore:EPackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" "
+				+ "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" "
+				+ "xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\" name=\"widget\" nsURI=\"" + nsUri
+				+ "\" nsPrefix=\"widget\">\n"
+				+ "  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Widget\"/>\n"
+				+ "</ecore:EPackage>\n";
+		Files.write(dir.resolve("widget.ecore"), xml.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private EModelSettings settings() {
+		return new EModelSettings()
+				.set(EModelSettings.MODEL_NAME, "Widget")
+				.set(EModelSettings.BASE_PACKAGE, "com.acme.widgets")
+				.set(EModelSettings.HOST, "acme.com")
+				.set(EModelSettings.NS_URI_BASE, "http://acme.com")
+				.set(EModelSettings.MODEL_FILE_BASE_NAME, "widget")
+				.set(EModelSettings.MODEL_DIRECTORY, "model")
+				.set(EModelSettings.OUTPUT_DIRECTORY, "src");
+	}
+
+	private boolean has(List<Finding> fs, String category, Severity sev) {
+		for (Finding f : fs) {
+			if (f.getCategory().equals(category) && f.getSeverity() == sev) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Test
+	void flagsMissingMigratorForAStepWithNoCopier(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+
+		List<Finding> findings = ProjectCheckEngine.check(root, settings());
+		assertTrue(has(findings, ProjectCheckEngine.CAT_MISSING_MIGRATOR, Severity.WARNING),
+				"no migrator/copier for the 1.0.0 -> 2.0.0 step");
+		// The finding points at the target Ecore (project-relative).
+		assertTrue(findings.stream().anyMatch(f -> f.getPath() != null && f.getPath().endsWith("2.0.0/widget.ecore")),
+				"marker anchored on the target ecore");
+	}
+
+	@Test
+	void flagsAnNsUriThatDoesNotMatchItsVersion(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/9.9.9"); // nsURI != dir version
+
+		List<Finding> findings = ProjectCheckEngine.check(root, settings());
+		assertTrue(has(findings, ProjectCheckEngine.CAT_LINEAGE, Severity.ERROR), "integrity error for the mismatch");
+	}
+
+	@Test
+	void infoForAVersionFreeStrategyABaseline(@TempDir Path root) throws Exception {
+		// Only one (version-free) baseline present, adopted with strategy keep.
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/widget"); // version-free
+		EModelSettings s = settings().set(EModelSettings.NS_URI_STRATEGY, "keep")
+				.set(EModelSettings.BASELINE_VERSION, "1.0.0");
+		// Discovery finds one version dir -> < 2 -> the brown-field hint.
+		List<Finding> findings = ProjectCheckEngine.check(root, s);
+		assertTrue(has(findings, ProjectCheckEngine.CAT_BASELINE, Severity.INFO), "the re-version hint");
+	}
+
+	@Test
+	void severityOverrideIgnoreDropsFindings(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+
+		EModelSettings s = settings().set("severity." + ProjectCheckEngine.CAT_MISSING_MIGRATOR, "ignore");
+		List<Finding> findings = ProjectCheckEngine.check(root, s);
+		assertFalse(has(findings, ProjectCheckEngine.CAT_MISSING_MIGRATOR, Severity.WARNING),
+				"ignored category is dropped");
+	}
+
+	@Test
+	void emptyForANonEModelProject(@TempDir Path root) throws Exception {
+		assertTrue(ProjectCheckEngine.check(root, new EModelSettings()).isEmpty(), "no modelName/basePackage -> no checks");
+	}
+}

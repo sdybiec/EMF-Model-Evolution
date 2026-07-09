@@ -292,9 +292,12 @@ files → freeze/bump/scaffold/re-point preview).
 
 ## 5. Incremental builder & markers
 
-`EModelBuilder` runs on resource deltas and maps each engine result to Problem markers. Severity is
-configurable (§3.2); a full build re-checks everything, an incremental build re-checks only affected
-steps.
+`EModelBuilder` runs the checks and maps each engine finding to a Problem marker. Severity is
+configurable (§3.2). **Implemented in P3** via the tested `ProjectCheckEngine`, which returns typed
+findings the builder translates to markers; it currently runs a full re-check on each build
+(incremental-delta scoping is a later optimization). The rows below are the target set; P3 wires
+lineage-integrity, missing-migrator, coverage, unimplemented-hook, and the version-free-baseline hint,
+with the copier-targets guard and the reversion-regen marker still to compose in.
 
 | Check (engine) | Trigger | Default severity | Marker on | Quick-fix resolution |
 |---|---|---|---|---|
@@ -510,8 +513,14 @@ flowchart LR
    `.settings`). The new `.settings` keys (§3.2) are in `EModelSettings`. *Deferred to P3:* the
    builder's baseline-exemption wiring and the **Re-version** / **Generate model code** markers (they
    live in the builder, which P3 implements).
-5. **P3 — Checks as markers.** Implement `EModelBuilder` to run coverage / copier-targets / lineage /
-   status on deltas and produce markers at configurable severities.
+5. **P3 — Checks as markers. ✅ Done.** The check itself is a tested tools-core engine,
+   `ProjectCheckEngine` (composes `LineageIntegrityEngine` with the brown-field baseline exemption,
+   `LineageStatusEngine` per-step migrator/coverage/stub, and the version-free-baseline hint; applies
+   the `severity.<category>` overrides, dropping `ignore`d ones). `EModelBuilder` runs it on each build
+   and translates the typed findings to EModel Problem markers (a declared `problemmarker` subtype) at
+   the mapped severity, anchored on the target Ecore or the project. *Deferred:* the copier-targets
+   guard as a marker (engine exists; not yet composed in) and incremental-delta scoping (a full
+   re-check runs each build — fine for the model sizes here). Quick-fixes are P4.
 6. **P4 — Quick-fixes.** Marker resolutions: run re-point, open copier at hook, open New-Migrator
    wizard for a missing step, explain integrity violations, **re-version a version-free baseline**.
 7. **P5 — Lineage view.** Status/integrity dashboard, navigation, and the action toolbar including

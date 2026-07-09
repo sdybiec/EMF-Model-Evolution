@@ -1,24 +1,79 @@
 package com.humanfactor.emf.emodel.ui;
 
+import java.util.List;
 import java.util.Map;
 
+import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 
+import com.humanfactor.emf.tools.ProjectCheckEngine;
+import com.humanfactor.emf.tools.ProjectCheckEngine.Finding;
+import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;
+
 /**
- * The EModel incremental builder. P1 stub: it does no checking yet. In P3 it will run the
- * {@code emodel-tools-core} engines (coverage / copier-targets / lineage / status) on the resource
- * delta and create Problem markers. Kept as a no-op now so the nature/builder plumbing ships first.
+ * The EModel incremental builder. It runs the {@code emodel-tools-core} checks
+ * ({@link ProjectCheckEngine} — lineage integrity, per-step migrator/coverage/stub, and the
+ * brown-field baseline hint, all severity-configurable) and reports the findings as EModel Problem
+ * markers. The check itself is UI-agnostic and unit-tested; this class only translates findings to
+ * markers on the right resource. A full re-check runs on every build (the model is small); P4 adds
+ * the marker quick-fixes.
  */
 public class EModelBuilder extends IncrementalProjectBuilder {
 
 	public static final String BUILDER_ID = "com.humanfactor.emf.emodel.builder";
 
+	/** The Problem marker type declared in plugin.xml. */
+	public static final String MARKER_TYPE = "com.humanfactor.emf.emodel.ui.problem";
+
+	/** Marker attribute carrying the finding's category (used by P4 quick-fixes). */
+	public static final String ATTR_CATEGORY = "com.humanfactor.emf.emodel.category";
+
 	@Override
 	protected IProject[] build(int kind, Map<String, String> args, IProgressMonitor monitor) throws CoreException {
-		// P1: no-op. P3 runs the engines here and reports markers.
+		IProject project = getProject();
+		project.deleteMarkers(MARKER_TYPE, true, IResource.DEPTH_INFINITE);
+		try {
+			EModelProjectContext ctx = EModelProjectContext.of(project);
+			List<Finding> findings = ProjectCheckEngine.check(ctx.root(), ctx.settings());
+			for (Finding finding : findings) {
+				report(project, finding);
+			}
+		} catch (Exception e) {
+			// A check failure must not fail the workspace build; surface it as a project marker.
+			IMarker marker = project.createMarker(MARKER_TYPE);
+			marker.setAttribute(IMarker.SEVERITY, IMarker.SEVERITY_WARNING);
+			marker.setAttribute(IMarker.MESSAGE, "EModel check could not run: " + e.getMessage());
+		}
 		return null;
+	}
+
+	private void report(IProject project, Finding finding) throws CoreException {
+		IResource target = project;
+		if (finding.getPath() != null) {
+			IFile file = project.getFile(finding.getPath());
+			if (file.exists()) {
+				target = file;
+			}
+		}
+		IMarker marker = target.createMarker(MARKER_TYPE);
+		marker.setAttribute(IMarker.SEVERITY, severity(finding.getSeverity()));
+		marker.setAttribute(IMarker.MESSAGE, finding.getMessage());
+		marker.setAttribute(ATTR_CATEGORY, finding.getCategory());
+	}
+
+	private static int severity(Severity severity) {
+		switch (severity) {
+		case ERROR:
+			return IMarker.SEVERITY_ERROR;
+		case INFO:
+			return IMarker.SEVERITY_INFO;
+		default:
+			return IMarker.SEVERITY_WARNING;
+		}
 	}
 }
