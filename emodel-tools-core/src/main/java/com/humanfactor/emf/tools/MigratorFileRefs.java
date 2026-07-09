@@ -27,6 +27,12 @@ final class MigratorFileRefs {
 		return m.find() ? m.group(2) : null;
 	}
 
+	/** The migrator's source nsURI — the 1st arg of its {@code super("src","tgt")} — or {@code null}. */
+	static String sourceNsUri(String migratorSrc) {
+		Matcher m = SUPER_NSURIS.matcher(migratorSrc);
+		return m.find() ? m.group(1) : null;
+	}
+
 	/** Resolves the copier's source file from the migrator's {@code return new X(...)} and its import. */
 	static Path copierFile(String migratorSrc, Path outputDirectory) {
 		Matcher created = RETURN_NEW_COPIER.matcher(migratorSrc);

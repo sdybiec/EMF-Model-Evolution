@@ -16,6 +16,8 @@ Maven goals today and an Eclipse wizard later.
 | Check a copier addresses its step's changes | goal `emodel:check-coverage` | the delta's changes that the copier doesn't appear to handle (optionally fails the build) |
 | Guard that only the terminal copier is type-safe against the living model | goal `emodel:check-copier-targets` | any non-terminal copier still pinned to the version-free living package (fails the build by default) |
 | See the whole lineage's health at a glance | goal `emodel:status` | per-step copier/migrator presence, coverage, and unimplemented-hook status for every version step (optionally fails the build) |
+| Guard the lineage's structural integrity | goal `emodel:check-lineage` | unique version nsURIs + a single-terminal, acyclic, fully-reachable migrator graph (fails the build on any violation) |
+| List the goals / a goal's parameters | goal `emodel:help` | every goal (`mvn emodel:help`) and, with `-Ddetail -Dgoal=<name>`, its parameters |
 | Start testing a migration step | goal `emodel:new-migration-test` | a sample source-version instance fixture + a JUnit round-trip test skeleton (red until you implement the assertions) |
 | Generate lineage documentation | goal `emodel:lineage-doc` | a Mermaid version graph + per-step delta table, generated from the version Ecores |
 | Bulk-upgrade a directory of instances | goal `emodel:batch-upgrade` | every instance in a directory migrated to the target version, per-file failures isolated into a report (optionally fails the build) |
@@ -485,6 +487,24 @@ configured project it's just `mvn emodel:status`. Add `-Demf.failOnIssues=true` 
 missing migrator or a coverage gap fail the build — a single CI gate over the whole lineage. It
 assumes the versioned-directory layout (what `add-version` produces); a live-model project's
 version-free terminal isn't in a version directory, so run it against the frozen snapshots.
+
+### Guard the lineage's structural integrity (`check-lineage`)
+
+Where `status` reports migration *completeness*, `check-lineage` guards structural *integrity* —
+the same invariants the corpus's `LibraryLineageInvariantsTest` asserts at runtime, from the files
+so any project can gate on them: every version carries a unique nsURI that ends in the version it
+declares; every migrator joins two distinct present versions and increases (source `<` target);
+and the step graph has exactly one terminal, no cycles, and every version reaches it.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-lineage \
+    -Demf.modelName=Library -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model -Demf.outputDirectory=test/src/test/java
+```
+
+Each violation prints with a category (`duplicate-nsuri`, `multiple-terminals`, `non-increasing-step`,
+`orphan-migrator`, `unreachable-terminal`, …); the build fails on any unless `-Demf.failOnViolations=false`.
+Like `status` it reads the versioned-directory layout.
 
 ## 5. Evolve a live model in one step (`freeze-and-bump`)
 

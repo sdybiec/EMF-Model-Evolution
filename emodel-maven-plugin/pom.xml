@@ -93,6 +93,14 @@
               <goal>descriptor</goal>
             </goals>
           </execution>
+          <!-- Generates the emodel:help goal so `mvn emodel:help` lists every goal, and
+               `mvn emodel:help -Ddetail -Dgoal=<name>` prints a goal's parameters. -->
+          <execution>
+            <id>help-goal</id>
+            <goals>
+              <goal>helpmojo</goal>
+            </goals>
+          </execution>
         </executions>
       </plugin>
     </plugins>
