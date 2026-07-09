@@ -406,7 +406,8 @@ flowchart LR
 ## 7. Bundles, extension points, dependencies
 
 ### 7.1 Bundles / feature
-- `emodel-tools-core` — add OSGi metadata (exported packages, no deps).
+- `emodel-tools-core` — OSGi bundle (`com.humanfactor.emf.tools`, exports `com.humanfactor.emf.tools`,
+  JRE-only imports). ✅ done (§10 P0).
 - `com.humanfactor.emf.emodel.ui` — wizards, nature, builder, markers, resolutions, view, launch.
 - `com.humanfactor.emf.emodel.feature` — groups the two + required EMF bundles.
 - `com.humanfactor.emf.emodel.updatesite` — the p2 repository.
@@ -475,8 +476,12 @@ flowchart LR
   P8["P8 optional EMF Compare matcher"]
 ```
 
-1. **P0 — Bundle the engine.** Add OSGi manifest/exports to `emodel-tools-core`; verify both the
-   Maven plugin and a probe bundle resolve it. *(prereq for everything)*
+1. **P0 — Bundle the engine. ✅ Done.** `emodel-tools-core` is packaged as an OSGi bundle
+   (`maven-bundle-plugin`, `Bundle-SymbolicName: com.humanfactor.emf.tools`, `Export-Package:
+   com.humanfactor.emf.tools`); being JDK-only it imports nothing but JRE packages, so it resolves in
+   any OSGi runtime. Verified both ways: the Maven plugin builds/consumes it unchanged, and an Equinox
+   probe installs it, `resolveBundles()` → RESOLVED, the package is a real export capability, and a
+   class loads through the bundle classloader. *(prereq for everything)*
 2. **P1 — Plugin skeleton.** UI bundle; `EModel` nature + no-op builder; `.settings` read/write; the
    **New EModel Project** wizard (creates layout, nature, pom, opens the Ecore). Ship this first — it
    makes projects the rest can target.

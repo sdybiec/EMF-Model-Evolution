@@ -11,7 +11,9 @@
   </parent>
 
   <artifactId>emodel-tools-core</artifactId>
-  <packaging>jar</packaging>
+  <!-- OSGi bundle so the same JDK-only engine jar backs both the Maven plugin and the
+       Eclipse tooling (Eclipse spec P0). Still a normal jar on the classpath. -->
+  <packaging>bundle</packaging>
 
   <name>EModel Tools (core)</name>
   <description>UI-agnostic scaffolding engine for the EModel developer on-ramp
@@ -35,6 +37,27 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
+      </plugin>
+      <!-- Produce an OSGi bundle manifest so the jar is also an Eclipse plugin. The engine is
+           JDK-only, so it exports its single public package and imports nothing but the JRE
+           XML packages (provided by the OSGi system bundle) — it resolves in any OSGi runtime. -->
+      <plugin>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <extensions>true</extensions>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>com.humanfactor.emf.tools</Bundle-SymbolicName>
+            <Bundle-Name>EModel Tools (core)</Bundle-Name>
+            <Bundle-Vendor>Human Factor</Bundle-Vendor>
+            <Automatic-Module-Name>com.humanfactor.emf.tools</Automatic-Module-Name>
+            <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
+            <_noee>true</_noee>
+            <Export-Package>com.humanfactor.emf.tools</Export-Package>
+            <Import-Package>*</Import-Package>
+            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
+          </instructions>
+        </configuration>
       </plugin>
     </plugins>
   </build>
