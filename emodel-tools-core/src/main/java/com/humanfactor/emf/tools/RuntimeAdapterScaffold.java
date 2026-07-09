@@ -5,7 +5,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Renders a model's <b>runtime adapter</b>: a {@code <Model>Upgrade} facade that collapses the
@@ -38,6 +40,21 @@ public final class RuntimeAdapterScaffold {
 	 */
 	public static String renderFacade(String modelName, String basePackage, String nsURI, String fileExtension,
 			String evolutionBuilderFqn) {
+		return renderFacade(modelName, basePackage, nsURI, fileExtension, evolutionBuilderFqn,
+				Collections.<String, String>emptyMap());
+	}
+
+	/**
+	 * As {@link #renderFacade(String, String, String, String, String)}, plus a <b>legacy bridge</b>
+	 * for brown-field Strategy B (re-versioning): {@code legacyNsUriToVersion} maps each pre-reversion
+	 * nsURI (e.g. the old version-free {@code http://acme.com/foo}) to the version string it now
+	 * resolves to (e.g. {@code 1.0.0}). The facade then (a) aliases each legacy nsURI to that version's
+	 * package in the registry so old instances still parse, and (b) feeds each into the version
+	 * extractor so they are detected and upgraded. Empty map ⇒ no bridge (Strategy A / green-field).
+	 */
+	public static String renderFacade(String modelName, String basePackage, String nsURI, String fileExtension,
+			String evolutionBuilderFqn, Map<String, String> legacyNsUriToVersion) {
+		boolean hasLegacy = legacyNsUriToVersion != null && !legacyNsUriToVersion.isEmpty();
 		String cls = facadeClassName(modelName);
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".runtime;\n\n");
@@ -70,6 +87,18 @@ public final class RuntimeAdapterScaffold {
 		sb.append("public final class ").append(cls).append(" {\n\n");
 		sb.append("\tpublic static final String NS_URI = \"").append(nsURI).append("\";\n");
 		sb.append("\tpublic static final String FILE_EXTENSION = \"").append(fileExtension).append("\";\n\n");
+		if (hasLegacy) {
+			sb.append("\t/** Pre-reversion (Strategy B) nsURIs mapped to the version they now resolve to. */\n");
+			sb.append("\tpublic static final Map<String, String> LEGACY_NS_URIS;\n");
+			sb.append("\tstatic {\n");
+			sb.append("\t\tMap<String, String> legacy = new LinkedHashMap<String, String>();\n");
+			for (Map.Entry<String, String> alias : legacyNsUriToVersion.entrySet()) {
+				sb.append("\t\tlegacy.put(\"").append(escape(alias.getKey())).append("\", \"")
+						.append(escape(alias.getValue())).append("\");\n");
+			}
+			sb.append("\t\tLEGACY_NS_URIS = java.util.Collections.unmodifiableMap(legacy);\n");
+			sb.append("\t}\n\n");
+		}
 		sb.append("\tprivate ").append(cls).append("() {\n\t}\n\n");
 
 		sb.append("\t/** A fully-wired ResourceSet: getResource(oldUri, true) returns current-version objects. */\n");
@@ -107,6 +136,16 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\t\tfor (EModel model : evolution.getModels()) {\n");
 		sb.append("\t\t\tbyNsUri.put(model.getRootEPackage().getNsURI(), model.getVersionId());\n");
 		sb.append("\t\t}\n");
+		if (hasLegacy) {
+			sb.append("\t\t// Strategy B legacy bridge: pre-reversion nsURIs resolve to their new version,\n");
+			sb.append("\t\t// so instances written before the nsURI was re-versioned are still detected.\n");
+			sb.append("\t\tfor (Map.Entry<String, String> alias : LEGACY_NS_URIS.entrySet()) {\n");
+			sb.append("\t\t\tEModel model = modelForVersion(evolution, alias.getValue());\n");
+			sb.append("\t\t\tif (model != null) {\n");
+			sb.append("\t\t\t\tbyNsUri.put(alias.getKey(), model.getVersionId());\n");
+			sb.append("\t\t\t}\n");
+			sb.append("\t\t}\n");
+		}
 		sb.append("\t\tconverter.getContentHandlers().add(new EvolutionVersionExtractorContentHandler(null,\n");
 		sb.append("\t\t\t\tnew String[] { FILE_EXTENSION }, RootXMLContentHandlerImpl.XMI_KIND, byNsUri, null));\n");
 		sb.append("\t\treturn converter;\n\t}\n\n");
@@ -127,7 +166,18 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\t\t\t// global registry, which nothing else populates in standalone mode.\n");
 		sb.append("\t\t\tResource.Factory.Registry.INSTANCE.getContentTypeToFactoryMap()\n");
 		sb.append("\t\t\t\t\t.put(rd.getContentType(), rd.getFactoryDescriptor());\n");
-		sb.append("\t\t}\n\t}\n\n");
+		sb.append("\t\t}\n");
+		if (hasLegacy) {
+			sb.append("\t\t// Strategy B legacy bridge: alias each pre-reversion nsURI to its version's\n");
+			sb.append("\t\t// package, so instances written with the old nsURI still parse into it.\n");
+			sb.append("\t\tfor (Map.Entry<String, String> alias : LEGACY_NS_URIS.entrySet()) {\n");
+			sb.append("\t\t\tEModel model = modelForVersion(evolution, alias.getValue());\n");
+			sb.append("\t\t\tif (model != null) {\n");
+			sb.append("\t\t\t\tresourceSet.getPackageRegistry().put(alias.getKey(), model.getRootEPackage());\n");
+			sb.append("\t\t\t}\n");
+			sb.append("\t\t}\n");
+		}
+		sb.append("\t}\n\n");
 
 		sb.append("\t/** The terminal EModel — the newest version in the lineage. */\n");
 		sb.append("\tprivate static EModel terminal(EModelEvolution evolution) {\n");
@@ -138,6 +188,16 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\t\t\t}\n");
 		sb.append("\t\t}\n");
 		sb.append("\t\treturn terminal;\n\t}\n");
+		if (hasLegacy) {
+			sb.append("\n\t/** The EModel whose version equals {@code versionString}, or null if none. */\n");
+			sb.append("\tprivate static EModel modelForVersion(EModelEvolution evolution, String versionString) {\n");
+			sb.append("\t\tfor (EModel model : evolution.getModels()) {\n");
+			sb.append("\t\t\tif (model.getVersionId().toString().equals(versionString)) {\n");
+			sb.append("\t\t\t\treturn model;\n");
+			sb.append("\t\t\t}\n");
+			sb.append("\t\t}\n");
+			sb.append("\t\treturn null;\n\t}\n");
+		}
 		sb.append("}\n");
 		return sb.toString();
 	}
@@ -182,10 +242,19 @@ public final class RuntimeAdapterScaffold {
 	 */
 	public static List<Path> generate(String modelName, String basePackage, String nsURI, String fileExtension,
 			String evolutionBuilderFqn, Path outputDirectory, boolean overwrite) throws IOException {
+		return generate(modelName, basePackage, nsURI, fileExtension, evolutionBuilderFqn, outputDirectory, overwrite,
+				Collections.<String, String>emptyMap());
+	}
+
+	/** As {@link #generate}, threading the Strategy B legacy nsURI bridge into the facade. */
+	public static List<Path> generate(String modelName, String basePackage, String nsURI, String fileExtension,
+			String evolutionBuilderFqn, Path outputDirectory, boolean overwrite, Map<String, String> legacyNsUriToVersion)
+			throws IOException {
 		List<Path> written = new ArrayList<Path>();
 		Path pkgDir = outputDirectory.resolve((basePackage + ".runtime").replace('.', '/'));
 		write(pkgDir.resolve(facadeClassName(modelName) + ".java"),
-				renderFacade(modelName, basePackage, nsURI, fileExtension, evolutionBuilderFqn), overwrite, written);
+				renderFacade(modelName, basePackage, nsURI, fileExtension, evolutionBuilderFqn, legacyNsUriToVersion),
+				overwrite, written);
 		write(pkgDir.resolve(configurerClassName(modelName) + ".java"),
 				renderConfigurer(modelName, basePackage, fileExtension), overwrite, written);
 		return written;
@@ -203,5 +272,10 @@ public final class RuntimeAdapterScaffold {
 	private static String simpleName(String fqn) {
 		int dot = fqn.lastIndexOf('.');
 		return dot < 0 ? fqn : fqn.substring(dot + 1);
+	}
+
+	/** Escapes a string literal for embedding in generated Java source. */
+	private static String escape(String s) {
+		return s.replace("\\", "\\\\").replace("\"", "\\\"");
 	}
 }

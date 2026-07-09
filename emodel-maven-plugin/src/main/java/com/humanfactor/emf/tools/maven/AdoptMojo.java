@@ -75,9 +75,11 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		String ecorePath = require(livingEcore == null ? null : livingEcore.getPath(), "livingEcore",
 				"Path to the existing model's .ecore (e.g. src/main/resources/model/foo.ecore)");
 		livingEcore = new File(ecorePath);
-		if (!"keep".equalsIgnoreCase(nsUriStrategy)) {
-			throw new MojoFailureException("nsUriStrategy '" + nsUriStrategy + "' is not yet supported; adopt "
-					+ "implements Strategy A ('keep' — keep the existing nsURI). See the brown-field adoption spec.");
+		boolean reversion = "reversion".equalsIgnoreCase(nsUriStrategy);
+		if (!reversion && !"keep".equalsIgnoreCase(nsUriStrategy)) {
+			throw new MojoFailureException("nsUriStrategy '" + nsUriStrategy + "' is not recognized; use 'keep' "
+					+ "(Strategy A — keep the existing nsURI) or 'reversion' (Strategy B — re-version the nsURI to "
+					+ "a conventional identity). See the brown-field adoption spec.");
 		}
 
 		ModelFacts facts;
@@ -92,6 +94,34 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 			throw new MojoFailureException("adopt failed reading the model: " + e.getMessage(), e);
 		}
 
+		// Strategy B: re-version the living nsURI to the conventional <nsUri>/<version> form. This is a
+		// destructive, opt-in identity change (the developer must regenerate afterward); the old nsURI
+		// becomes a legacy alias the runtime bridge maps back to the baseline version.
+		String legacyNsUri = null;
+		if (reversion) {
+			String oldNsUri = facts.getNsURI();
+			String newNsUri = AdoptionScaffold.conventionalNsUri(oldNsUri, baseline.toString());
+			try {
+				if (AdoptionScaffold.rewriteEcoreNsUri(livingEcore.toPath(), oldNsUri, newNsUri)) {
+					legacyNsUri = oldNsUri;
+					// Re-read so detection/freeze/reporting reflect the new, versioned identity.
+					facts = ModelIntrospector.introspect(livingEcore.toPath(),
+							livingGenmodel == null ? null : livingGenmodel.toPath());
+					getLog().warn("adopt: RE-VERSIONED the nsURI: " + oldNsUri + "  ->  " + newNsUri);
+					getLog().warn("  This is a breaking identity change. You MUST regenerate the model (its");
+					getLog().warn("  <Model>Package.eNS_URI embeds the nsURI), and existing instances still carry");
+					getLog().warn("  the old nsURI '" + oldNsUri + "' - the generated runtime facade bridges them");
+					getLog().warn("  (see the -Demf.legacyNsUri step below), or bulk-convert with batch-upgrade.");
+				} else {
+					getLog().info("adopt: nsURI is already conventional (" + oldNsUri + "); nothing to re-version.");
+				}
+			} catch (ScaffoldException e) {
+				throw new MojoFailureException(e.getMessage(), e);
+			} catch (IOException e) {
+				throw new MojoFailureException("adopt failed re-versioning the nsURI: " + e.getMessage(), e);
+			}
+		}
+
 		String resolvedModel = (modelName != null && !modelName.isEmpty()) ? modelName : facts.getModelName();
 		String resolvedBase = (basePackage != null && !basePackage.isEmpty()) ? basePackage : facts.getBasePackage();
 		resolvedBase = require(resolvedBase.isEmpty() ? null : resolvedBase, "basePackage",
@@ -104,7 +134,8 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		if (!facts.getReferencedEcoreFiles().isEmpty()) {
 			getLog().info("  references       " + facts.getReferencedEcoreFiles() + "  (multi-package)");
 		}
-		getLog().info("  baseline version " + baseline + "   nsURI strategy: keep (Strategy A)");
+		getLog().info("  baseline version " + baseline + "   nsURI strategy: "
+				+ (reversion ? "reversion (Strategy B)" : "keep (Strategy A)"));
 
 		// Generate the missing authoring artifact: the base copier.
 		try {
@@ -123,7 +154,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 			freezeBaseline(resolvedModel, resolvedBase, facts);
 		}
 
-		reportConfigAndNextSteps(resolvedModel, resolvedBase, facts, baseline);
+		reportConfigAndNextSteps(resolvedModel, resolvedBase, facts, baseline, legacyNsUri);
 	}
 
 	/** Best-effort baseline freeze; works when the living nsURI already carries its version. */
@@ -160,7 +191,8 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		}
 	}
 
-	private void reportConfigAndNextSteps(String model, String base, ModelFacts facts, Version baseline) {
+	private void reportConfigAndNextSteps(String model, String base, ModelFacts facts, Version baseline,
+			String legacyNsUri) {
 		getLog().info("");
 		getLog().info("Add this to your pom.xml so the goals need only the version numbers:");
 		getLog().info("  <plugin>");
@@ -173,11 +205,23 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		getLog().info("    </configuration>");
 		getLog().info("  </plugin>");
 		getLog().info("");
+		String runtimeStep = "mvn emodel:generate-runtime -Demf.livingEcore=" + facts.getEcoreFileName();
+		if (legacyNsUri != null) {
+			runtimeStep += " -Demf.legacyNsUri=" + legacyNsUri + "=" + baseline;
+		}
 		getLog().info("Next:");
+		if (legacyNsUri != null) {
+			getLog().info("  0. regenerate the model (the re-versioned nsURI changed <Model>Package.eNS_URI);");
+		}
 		getLog().info("  1. add the framework runtime deps (emodel, evolutionbuilder, projectmap) to your build;");
 		getLog().info("  2. cut your first evolution step: mvn emodel:freeze-and-bump -Demf.newVersion=<next> "
 				+ "-Demf.livingEcore=" + facts.getEcoreFileName() + " ...;");
-		getLog().info("  3. generate the runtime upgrade seam: mvn emodel:generate-runtime -Demf.livingEcore="
-				+ facts.getEcoreFileName() + " ... (see docs/EModel-Runtime-Integration-SE-Tutorial.md).");
+		getLog().info("  3. generate the runtime upgrade seam: " + runtimeStep
+				+ " ... (see docs/EModel-Runtime-Integration-SE-Tutorial.md)"
+				+ (legacyNsUri != null ? "." : ";"));
+		if (legacyNsUri != null) {
+			getLog().info("     the -Demf.legacyNsUri bridge keeps instances written with '" + legacyNsUri
+					+ "' loadable.");
+		}
 	}
 }

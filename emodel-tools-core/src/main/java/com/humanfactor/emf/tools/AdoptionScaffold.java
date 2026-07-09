@@ -72,4 +72,36 @@ public final class AdoptionScaffold {
 		Files.write(file, renderBaseCopier(modelName, basePackage).getBytes(StandardCharsets.UTF_8));
 		return file.toAbsolutePath();
 	}
+
+	/**
+	 * The conventional, versioned nsURI for {@code oldNsUri} at {@code version} under brown-field
+	 * Strategy B: the existing nsURI with the version appended as a new last segment
+	 * ({@code http://acme.com/foo} + {@code 1.0.0} → {@code http://acme.com/foo/1.0.0}). If the nsURI
+	 * already ends in {@code /version}, it is returned unchanged (already conventional).
+	 */
+	public static String conventionalNsUri(String oldNsUri, String version) {
+		String trimmed = oldNsUri.endsWith("/") ? oldNsUri.substring(0, oldNsUri.length() - 1) : oldNsUri;
+		if (trimmed.endsWith("/" + version)) {
+			return trimmed;
+		}
+		return trimmed + "/" + version;
+	}
+
+	/**
+	 * Re-versions an existing {@code .ecore}'s root {@code EPackage} nsURI (brown-field Strategy B):
+	 * rewrites the {@code nsURI="oldNsUri"} attribute to {@code newNsUri} in place. <b>Destructive</b>
+	 * to the model's identity (callers must regenerate the model afterward), but idempotent — a no-op
+	 * if the file does not contain {@code nsURI="oldNsUri"} (e.g. already re-versioned). Returns
+	 * {@code true} if the file was changed.
+	 */
+	public static boolean rewriteEcoreNsUri(Path ecore, String oldNsUri, String newNsUri) throws IOException {
+		String xml = new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8);
+		String needle = "nsURI=\"" + oldNsUri + "\"";
+		if (oldNsUri.equals(newNsUri) || !xml.contains(needle)) {
+			return false;
+		}
+		String updated = xml.replace(needle, "nsURI=\"" + newNsUri + "\"");
+		Files.write(ecore, updated.getBytes(StandardCharsets.UTF_8));
+		return true;
+	}
 }

@@ -83,6 +83,32 @@ class RuntimeAdapterScaffoldTest {
 	}
 
 	@Test
+	void greenFieldFacadeHasNoLegacyBridge() {
+		String src = RuntimeAdapterScaffold.renderFacade("Foo", "com.acme.model", NS_URI, "foo", BUILDER_FQN);
+		assertFalse(src.contains("LEGACY_NS_URIS"), "no legacy bridge when no aliases are given");
+		assertFalse(src.contains("modelForVersion"), "no legacy helper either");
+	}
+
+	@Test
+	void reversionFacadeBridgesTheLegacyNsUri() {
+		java.util.Map<String, String> legacy = new java.util.LinkedHashMap<String, String>();
+		legacy.put("http://acme.com/foo", "1.0.0");
+		String src = RuntimeAdapterScaffold.renderFacade("Foo", "com.acme.model", "http://acme.com/foo/1.0.0", "foo",
+				BUILDER_FQN, legacy);
+
+		// The legacy nsURI is declared once, as a constant the app can also read.
+		assertTrue(src.contains("public static final Map<String, String> LEGACY_NS_URIS;"), "the legacy constant");
+		assertTrue(src.contains("legacy.put(\"http://acme.com/foo\", \"1.0.0\");"), "the alias entry");
+
+		// It feeds version detection (so old instances are recognized)...
+		assertTrue(src.contains("byNsUri.put(alias.getKey(), model.getVersionId());"), "adds to the version map");
+		// ...and package aliasing (so old instances parse into the 1.0.0 package).
+		assertTrue(src.contains("resourceSet.getPackageRegistry().put(alias.getKey(), model.getRootEPackage());"),
+				"aliases the package registry");
+		assertTrue(src.contains("private static EModel modelForVersion("), "resolves the version to its EModel");
+	}
+
+	@Test
 	void classNamesFollowTheConvention() {
 		assertEquals("FooUpgrade", RuntimeAdapterScaffold.facadeClassName("Foo"));
 		assertEquals("FooBatchUpgradeConfigurer", RuntimeAdapterScaffold.configurerClassName("Foo"));

@@ -149,6 +149,23 @@ and `LibraryUpgrade.evolution()` are public, so anything you would have hand-tun
 Regenerate it (or just re-run the goal with `-Demf.overwrite=true`) whenever you add a version — it is
 generated code, not something to maintain by hand.
 
+### Brown-field Strategy B: bridging a re-versioned nsURI
+
+If you adopted the framework by **re-versioning** your nsURI (`emodel:adopt
+-Demf.nsUriStrategy=reversion` — `http://acme.com/foo` → `http://acme.com/foo/1.0.0`; see the
+[brown-field spec](EModel-Brownfield-Adoption-Spec.md)), instances written *before* the change still
+carry the old nsURI. Pass that legacy nsURI when generating the facade:
+
+```bash
+mvn emodel:generate-runtime -Demf.livingEcore=… -Demf.legacyNsUri=http://acme.com/foo=1.0.0
+```
+
+The facade then declares it in `LEGACY_NS_URIS` and, at wire time, **aliases** the old nsURI to the
+1.0.0 package (so old instances parse) and feeds it to the version extractor (so they are detected and
+upgraded). No application code changes — legacy files keep loading, and everything written from now on
+uses the conventional versioned identity. (Strategy A — keeping the nsURI — needs no bridge; its
+version-free nsURI is already the 1.0.0 package's own, which the facade handles by default.)
+
 ## 4. Dependencies and model discovery
 
 Add the framework runtime to the application's `pom.xml` (alongside the EMF runtime you already have):

@@ -3,7 +3,9 @@ package com.humanfactor.emf.tools.maven;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -59,6 +61,15 @@ public class GenerateRuntimeMojo extends AbstractScaffoldMojo {
 	private String fileExtension;
 
 	/**
+	 * Brown-field Strategy B legacy bridge: pre-reversion nsURIs mapped to the version they now resolve
+	 * to, as comma-separated {@code legacyNsUri=version} pairs (e.g.
+	 * {@code http://acme.com/foo=1.0.0}). The facade then keeps instances written with the old nsURI
+	 * loadable. {@code emodel:adopt -Demf.nsUriStrategy=reversion} prints the exact value to pass.
+	 */
+	@Parameter(property = "emf.legacyNsUri")
+	private String legacyNsUri;
+
+	/**
 	 * The fully-qualified name of the model's generated evolution builder. Defaults to
 	 * {@code <basePackage>.builder.<Model>EvolutionBuilder} (the archetype convention).
 	 */
@@ -96,15 +107,20 @@ public class GenerateRuntimeMojo extends AbstractScaffoldMojo {
 		String resolvedBuilder = (evolutionBuilder != null && !evolutionBuilder.isEmpty()) ? evolutionBuilder
 				: resolvedBase + ".builder." + resolvedModel + "EvolutionBuilder";
 
+		Map<String, String> legacyAliases = parseLegacyAliases(legacyNsUri);
+
 		getLog().info("generate-runtime: model '" + resolvedModel + "'");
 		getLog().info("  base package      " + resolvedBase);
 		getLog().info("  nsURI (NS_URI)    " + resolvedNsUri);
 		getLog().info("  file extension    " + resolvedExt);
 		getLog().info("  evolution builder " + resolvedBuilder);
+		if (!legacyAliases.isEmpty()) {
+			getLog().info("  legacy bridge     " + legacyAliases + "  (Strategy B)");
+		}
 
 		try {
 			List<Path> written = RuntimeAdapterScaffold.generate(resolvedModel, resolvedBase, resolvedNsUri,
-					resolvedExt, resolvedBuilder, outputDirectory.toPath(), overwrite);
+					resolvedExt, resolvedBuilder, outputDirectory.toPath(), overwrite, legacyAliases);
 			if (written.isEmpty()) {
 				getLog().info("  nothing written (both files already exist; -Demf.overwrite=true to replace)");
 			} else {
@@ -117,6 +133,27 @@ public class GenerateRuntimeMojo extends AbstractScaffoldMojo {
 		}
 
 		reportNextSteps(resolvedModel, resolvedBuilder);
+	}
+
+	/** Parses {@code legacyNsUri=version[,legacyNsUri=version...]} into an ordered map (empty if blank). */
+	private Map<String, String> parseLegacyAliases(String spec) throws MojoFailureException {
+		Map<String, String> aliases = new LinkedHashMap<String, String>();
+		if (spec == null || spec.trim().isEmpty()) {
+			return aliases;
+		}
+		for (String pair : spec.split(",")) {
+			String trimmed = pair.trim();
+			if (trimmed.isEmpty()) {
+				continue;
+			}
+			int eq = trimmed.lastIndexOf('=');
+			if (eq <= 0 || eq == trimmed.length() - 1) {
+				throw new MojoFailureException("Malformed -Demf.legacyNsUri entry '" + trimmed
+						+ "'; expected legacyNsUri=version (e.g. http://acme.com/foo=1.0.0).");
+			}
+			aliases.put(trimmed.substring(0, eq).trim(), trimmed.substring(eq + 1).trim());
+		}
+		return aliases;
 	}
 
 	private void reportNextSteps(String model, String builderFqn) {
