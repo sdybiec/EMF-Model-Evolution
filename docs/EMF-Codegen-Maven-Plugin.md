@@ -54,3 +54,21 @@ The EModel developer on-ramp uses this plugin to produce the generated model a
 running `generate` on that genmodel yields `<basePackage>.library240.*`, which is exactly
 what `emodel:new-migrator -Demf.generatedBasePackage=<basePackage>` imports. See
 [EModel-Developer-On-Ramp.md](./EModel-Developer-On-Ramp.md#type-safe-copiers-against-generated-models).
+
+## Generating the whole lineage at once (`generate-all`)
+
+A versioned model keeps a `.genmodel` per version, and running `generate` on each by hand is
+tedious. `generate-all` closes that loop: it finds every `.genmodel` beneath a directory and
+generates each in its own fresh, isolated class loader (so their process-global EMF statics
+never cross-talk), all into distinct version-suffixed packages under one output root.
+
+```
+mvn com.humanfactor.emf:emf-codegen-maven-plugin:generate-all \
+    -Demf.modelDirectory=src/main/resources/model -Demf.outputDirectory=src/main/java
+```
+
+Each genmodel reports its file count; the run fails if any genmodel fails, listing which. It
+is not bound to a phase by default (run it when versions change) — bind it to
+`generate-sources` if you want it every compile. This is the codegen step the live-model
+tutorial's iteration loop and every `add-version --generated` / `freeze-and-bump` snapshot
+feeds into.

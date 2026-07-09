@@ -48,7 +48,7 @@ package (`GeneratedEPackageDescriptor`).
 | 2.0.0 → 2.1.0 | generated | **new `Person` subpackage** (`Person/1.0.0`); `Library.patrons`, `Gender` | introducing a **nested subpackage** and populating a new reference | `…CopierV2_0_0` |
 | 2.1.0 → 2.1.5 | generated | `Person` subpackage nsURI `1.0.0 → 1.0.5`; new `Person.memberId` | **subpackage version change** (nested package nsURI bump) migrates correctly | `…CopierV2_1_0` |
 | 2.1.5 → 2.2.0 | generated | `Person` moves from a **subpackage** to an **external** package (`Person/1.0.5 → 1.1.0`) | cross-package **relocation** of a type (nested → top-level) | `…CopierV2_1_5` |
-| 2.2.0 → 2.3.0 | generated | to the current/unversioned generated model (`test.model.library`) | terminal **passthrough** onto the generated "current" package | `…CopierV2_2_0` |
+| 2.2.0 → 2.3.0 | generated | to the current, version-free generated model (`test.model.library`) | terminal **passthrough** onto the generated "current" package | `…CopierV2_2_0` |
 | 2.3.0 → 2.4.0 | generated | `borrowedBooks`+`returnedBooks` → one `books` containment; `Book.pages` `EInt` → `EString` | **containment merge** (the inverse of the 1.1.0→2.0.0 split) + **attribute type change** | `…CopierV2_3_0` |
 
 (A parallel `Person` sub-model versions `1.0.0 → 1.0.5 → 1.1.0 → 1.1.1`; it is only
@@ -142,7 +142,7 @@ overrides only what the delta requires:
 
 ### 2.2.0 → 2.3.0 — terminal passthrough (`…CopierV2_2_0`)
 - **Change:** upgrade onto the **current** generated model, whose package is the
-  unversioned `com.humanfactor.emf.emodel.test.model.library` (the `test.model.library`
+  version-free `com.humanfactor.emf.emodel.test.model.library` (the `test.model.library`
   module). `Person` is `1.1.0 → 1.1.1`.
 - **Migration:** name-matching copy only (`finalize` is a no-op beyond logging).
 - **Exercises:** landing on the "current" generated package that real consumers would use.
@@ -325,7 +325,7 @@ belong:
   lineage is internally consistent: every version resolves to a distinct,
   version-carrying nsURI; every migrator joins two distinct, present versions and
   strictly increases; and the chain has exactly one terminal that every version
-  reaches. Because version identity is the nsURI, this catches the "bump-and-freeze"
+  reaches. Because version identity is the nsURI, this catches the "freeze-and-bump"
   slip where a new schema is frozen but the version isn't bumped — two schemas under
   one nsURI — which would otherwise surface only as a runtime mis-detection.
 - **Migration coverage guard.** `MigrationCoverageGuardTest` diffs the 2.3.0 → 2.4.0

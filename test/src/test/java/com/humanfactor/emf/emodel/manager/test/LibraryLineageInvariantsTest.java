@@ -18,7 +18,7 @@ import junit.framework.TestCase;
 
 /**
  * Structural invariants over the assembled Library lineage — a cheap safety net for the
- * mistakes a manual "bump-and-freeze" version-add can introduce (see
+ * mistakes a manual "freeze-and-bump" version-add can introduce (see
  * docs/Library-Evolution-Test-Cases.md and docs/EModel-Developer-On-Ramp.md).
  *
  * <p>Version identity in this framework is carried entirely by the root nsURI (the content
@@ -34,7 +34,7 @@ import junit.framework.TestCase;
  * </ul>
  *
  * <p>These hold regardless of whether a project adds versions "snapshot-ahead" (as this
- * corpus does) or "bump-and-freeze"; they only assert the lineage is internally consistent.
+ * corpus does) or "freeze-and-bump"; they only assert the lineage is internally consistent.
  */
 public class LibraryLineageInvariantsTest extends TestCase {
 

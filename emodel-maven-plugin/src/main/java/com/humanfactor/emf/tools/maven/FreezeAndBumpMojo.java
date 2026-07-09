@@ -10,13 +10,14 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
-import com.humanfactor.emf.tools.BumpAndFreezeEngine;
-import com.humanfactor.emf.tools.BumpAndFreezeSpec;
+import com.humanfactor.emf.tools.CopierStyle;
+import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.MigrationScenario;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
- * Composite <b>bump-and-freeze</b> version add for a live-application model — one command
+ * Composite <b>freeze-and-bump</b> version add for a live-application model — one command
  * that does the three order-sensitive steps a hand-run bump gets wrong (see
  * docs/EModel-Developer-On-Ramp.md):
  *
@@ -30,15 +31,15 @@ import com.humanfactor.emf.tools.ScaffoldException;
  * <p>The freeze is taken from the living Ecore read <i>before</i> the bump, so it can never
  * capture a half-edited new schema. Runs standalone:
  * <pre>{@code
- * mvn com.humanfactor.emf:emodel-maven-plugin:bump-and-freeze \
+ * mvn com.humanfactor.emf:emodel-maven-plugin:freeze-and-bump \
  *     -Demf.modelName=Widget -Demf.newVersion=2.0.0 \
  *     -Demf.basePackage=com.acme.model \
  *     -Demf.livingEcore=src/main/resources/model/widget.ecore \
  *     -Demf.livingGenmodel=src/main/resources/model/widget.genmodel
  * }</pre>
  */
-@Mojo(name = "bump-and-freeze", requiresProject = false, threadSafe = true)
-public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
+@Mojo(name = "freeze-and-bump", requiresProject = false, threadSafe = true)
+public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 
 	/** Model name, e.g. {@code Widget}. Prompted if omitted. */
 	@Parameter(property = "emf.modelName")
@@ -80,9 +81,28 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.scenario")
 	private String scenario;
 
+	/**
+	 * Copier style: {@code typesafe} (default — cast to the generated classes) or {@code reflective}
+	 * (read/write via {@code ReflectiveEMFUtils}, no generated imports). Reflective copiers are never
+	 * pinned to a package name, so they need no re-point on later bumps — choose them for steps you
+	 * intend to hand-maintain across a long lineage.
+	 */
+	@Parameter(property = "emf.copierStyle", defaultValue = "typesafe")
+	private String copierStyle;
+
 	/** Overwrite an existing frozen snapshot / migrator instead of skipping. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
+
+	/**
+	 * Re-point the previous terminal copier to the just-frozen snapshot as part of the bump
+	 * (default {@code true}). A type-safe copier targets the version-free living package; this bump
+	 * advances that package, so the previous step's copier — which still produces the outgoing
+	 * version — would otherwise cast to the moved type. Set {@code false} to keep earlier steps
+	 * reflective by hand.
+	 */
+	@Parameter(property = "emf.repointPrevious", defaultValue = "true")
+	private boolean repointPrevious;
 
 	@Component
 	private BuildContext buildContext;
@@ -96,13 +116,15 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 		livingEcore = new File(livingEcorePath);
 
 		MigrationScenario migrationScenario;
+		CopierStyle style;
 		try {
 			migrationScenario = MigrationScenario.parse(scenario);
+			style = CopierStyle.parse(copierStyle, CopierStyle.TYPESAFE);
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		}
 
-		BumpAndFreezeSpec spec = new BumpAndFreezeSpec()
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
 				.setModelName(modelName)
 				.setNewVersion(newVersion)
 				.setBasePackage(basePackage)
@@ -111,7 +133,9 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 				.setModelDirectory(modelDirectory.toPath())
 				.setOutputDirectory(outputDirectory.toPath())
 				.setScenario(migrationScenario)
-				.setOverwrite(overwrite);
+				.setOverwrite(overwrite)
+				.setRepointPrevious(repointPrevious)
+				.setCopierStyle(style);
 		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
 			for (String path : additionalEcores.split(",")) {
 				if (!path.trim().isEmpty()) {
@@ -121,8 +145,8 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 		}
 
 		try {
-			BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec);
-			getLog().info("bump-and-freeze " + modelName + ": froze " + result.getOutgoingVersion()
+			FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+			getLog().info("freeze-and-bump " + modelName + ": froze " + result.getOutgoingVersion()
 					+ ", bumped living model to " + newVersion);
 			report("froze schema " + result.getOutgoingVersion() + " into", result.getFrozenFiles());
 			if (result.isBumpApplied()) {
@@ -131,13 +155,20 @@ public class BumpAndFreezeMojo extends AbstractScaffoldMojo {
 				getLog().info("  living model was already at " + newVersion + " (nsURI unchanged)");
 			}
 			report("scaffolded migrator", result.getMigratorFiles());
+			if (result.getRepointedCopier() != null) {
+				getLog().info("  re-pointed the previous terminal copier to the frozen "
+						+ result.getOutgoingVersion() + " snapshot: " + result.getRepointedCopier());
+				if (buildContext != null) {
+					buildContext.refresh(result.getRepointedCopier().toFile());
+				}
+			}
 			getLog().info("Next: (1) edit the living .ecore to the new " + newVersion + " schema and regenerate it; "
 					+ "(2) run codegen on the frozen " + result.getOutgoingVersion() + " genmodel to produce the "
 					+ "snapshot's Java; (3) implement the copier's migration hooks.");
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {
-			throw new MojoFailureException("bump-and-freeze failed: " + e.getMessage(), e);
+			throw new MojoFailureException("freeze-and-bump failed: " + e.getMessage(), e);
 		}
 	}
 

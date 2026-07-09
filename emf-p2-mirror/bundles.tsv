@@ -74,9 +74,17 @@ org.eclipse.emf.workspace	1.6.0.202605251143	1.6.0	https://download.eclipse.org/
 #      MDT OCL runtime, not curated here — so it is intentionally omitted.)
 org.eclipse.emf.query		1.7.0.202208101410	1.7.0	https://download.eclipse.org/modeling/emf/query/updates/releases/R202208101410/plugins
 #
+<<<<<<< HEAD
 # --- Group 7: EMF Compare — headless model diff/merge (an alternative to
 #     EcoreUtil.equals for migration verification). Its own update site; pinned to the
 #     latest 3.3.x maintenance build (R202401051648, Jan 2024). The core engine bundle
 #     is genuinely headless — Require-Bundle is just ecore + ecore.xmi, plus Guava from
 #     Central (curated in Mirror.depsFor). Uncomment to mirror it.
+=======
+# --- Group 7: EMF Compare — headless model diff/merge. Consumed by the emodel-tools-compare
+#     module (the CompareRenameDetector), gated behind the emf-compare Maven profile. Its own
+#     update site; pinned to the latest 3.3.x maintenance build (R202401051648, Jan 2024). The
+#     core engine bundle is genuinely headless — Require-Bundle is just ecore + ecore.xmi, plus
+#     Guava from Central (curated in Mirror.depsFor). ACTIVE: run `java Mirror.java` to fetch it.
+>>>>>>> refs/remotes/origin/claude/emodel-framework-spec-qvjvsp
 org.eclipse.emf.compare	3.5.3.202401051648	3.5.3	https://download.eclipse.org/modeling/emf/compare/updates/releases/3.3/R202401051648/core/plugins

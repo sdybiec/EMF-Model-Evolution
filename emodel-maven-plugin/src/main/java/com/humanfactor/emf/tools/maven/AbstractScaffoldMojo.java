@@ -1,11 +1,20 @@
 package com.humanfactor.emf.tools.maven;
 
+import java.io.File;
+import java.io.IOException;
+
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.codehaus.plexus.components.interactivity.Prompter;
 import org.codehaus.plexus.components.interactivity.PrompterException;
+
+import com.humanfactor.emf.tools.EvolutionWiringEngine;
+import com.humanfactor.emf.tools.EvolutionWiringSpec;
+import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.ScaffoldException;
+import com.humanfactor.emf.tools.Version;
 
 /**
  * Base for the scaffolding goals: resolves required inputs, prompting for any that are
@@ -68,5 +77,32 @@ public abstract class AbstractScaffoldMojo extends AbstractMojo {
 			}
 		}
 		return defaultValue;
+	}
+
+	/**
+	 * Registers the step's migrator in {@code pluginXml} (adding the {@code <migrator>} element and
+	 * bumping the terminal {@code emodel_evolution} uri), deriving the id / class / nsURIs from the
+	 * {@link MigratorSpec} by the same conventions the scaffold uses. Idempotent; creates the file if
+	 * absent. This is the wiring the goals otherwise leave to the developer — the source of the
+	 * plugin.xml-vs-builder drift.
+	 */
+	protected void wirePluginXml(File pluginXml, MigratorSpec spec) throws MojoFailureException {
+		try {
+			String suffix = Version.parse(spec.getSourceVersion()).classSuffix();
+			String migratorClass = spec.getMigratorPackage() + "." + spec.getMigratorClassPrefix() + suffix;
+			String migratorId = spec.getBasePackage() + "." + spec.getModelName().toLowerCase() + "_migrator" + suffix;
+			EvolutionWiringSpec wiring = new EvolutionWiringSpec()
+					.setMigratorId(migratorId)
+					.setMigratorClass(migratorClass)
+					.setSourcePackageUri(spec.nsUriFor(spec.getSourceVersion()))
+					.setTargetPackageUri(spec.nsUriFor(spec.getTargetVersion()))
+					.setEvolutionLocation(spec.getModelName().toLowerCase() + ".evolution");
+			EvolutionWiringEngine.Result result = EvolutionWiringEngine.wire(pluginXml.toPath(), wiring);
+			getLog().info("plugin.xml (" + pluginXml + "): " + result.render());
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		} catch (IOException e) {
+			throw new MojoFailureException("Failed to wire plugin.xml " + pluginXml + ": " + e.getMessage(), e);
+		}
 	}
 }

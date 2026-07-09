@@ -52,27 +52,37 @@ public class LineageDocMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.outputFile")
 	private File outputFile;
 
+	/** Skip execution entirely. */
+	@Parameter(property = "emf.skip", defaultValue = "false")
+	private boolean skip;
+
 	public void execute() throws MojoFailureException {
+		if (skip) {
+			getLog().info("Skipping lineage-doc (emf.skip=true).");
+			return;
+		}
 		modelName = require(modelName, "modelName", "Model name (e.g. Library)");
 		VersionSpec conventions = new VersionSpec().setModelName(modelName).setNsUriBase(nsUriBase)
 				.setModelFileBaseName(modelFileBaseName);
 		Path modelRoot = modelDirectory.toPath().resolve(conventions.getHost()).resolve(modelName);
-		if (!Files.isDirectory(modelRoot)) {
-			throw new MojoFailureException("no versions found under " + modelRoot);
-		}
 
+		// Bound to a build phase, this goal must not break a build that simply has nothing to
+		// document yet — a project with no model dir or a single version is a no-op, not a failure.
+		if (!Files.isDirectory(modelRoot)) {
+			getLog().info("No versions under " + modelRoot + "; skipping lineage-doc.");
+			return;
+		}
 		List<Path> orderedEcores = discover(modelRoot, conventions.getModelFileBaseName() + ".ecore");
 		if (orderedEcores.size() < 2) {
-			throw new MojoFailureException("need at least two versions under " + modelRoot + " (found "
-					+ orderedEcores.size() + ")");
+			getLog().info("Only " + orderedEcores.size() + " version(s) under " + modelRoot
+					+ "; nothing to document yet.");
+			return;
 		}
 
 		try {
 			String doc = LineageDocEngine.generate(modelName, orderedEcores);
 			if (outputFile != null) {
-				Files.createDirectories(outputFile.toPath().toAbsolutePath().getParent());
-				Files.write(outputFile.toPath(), doc.getBytes(StandardCharsets.UTF_8));
-				getLog().info("Wrote lineage doc (" + (orderedEcores.size() - 1) + " step(s)) to " + outputFile);
+				writeIfChanged(outputFile.toPath(), doc, orderedEcores.size() - 1);
 			} else {
 				for (String line : doc.split("\n", -1)) {
 					getLog().info(line);
@@ -83,6 +93,18 @@ public class LineageDocMojo extends AbstractScaffoldMojo {
 		} catch (IOException e) {
 			throw new MojoFailureException("lineage-doc failed: " + e.getMessage(), e);
 		}
+	}
+
+	/** Writes only when the content differs, so a phase-bound run doesn't touch an up-to-date doc. */
+	private void writeIfChanged(Path file, String doc, int steps) throws IOException {
+		byte[] bytes = doc.getBytes(StandardCharsets.UTF_8);
+		if (Files.isRegularFile(file) && java.util.Arrays.equals(Files.readAllBytes(file), bytes)) {
+			getLog().info("Lineage doc up to date (" + steps + " step(s)): " + file);
+			return;
+		}
+		Files.createDirectories(file.toAbsolutePath().getParent());
+		Files.write(file, bytes);
+		getLog().info("Wrote lineage doc (" + steps + " step(s)) to " + file);
 	}
 
 	/** Version subdirectories of {@code modelRoot} that contain the Ecore, ordered oldest-first. */

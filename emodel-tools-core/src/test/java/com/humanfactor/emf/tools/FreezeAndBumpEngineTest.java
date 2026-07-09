@@ -2,6 +2,7 @@ package com.humanfactor.emf.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,7 +14,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class BumpAndFreezeEngineTest {
+class FreezeAndBumpEngineTest {
 
 	/** A small but realistic living Ecore: nsURI at 2.3.0, root package name "library". */
 	private static final String LIVING_ECORE =
@@ -33,11 +34,11 @@ class BumpAndFreezeEngineTest {
 			+ "  </eClassifiers>\n"
 			+ "</ecore:EPackage>\n";
 
-	private BumpAndFreezeSpec spec(Path root) throws IOException {
+	private FreezeAndBumpSpec spec(Path root) throws IOException {
 		Path living = root.resolve("living/library.ecore");
 		Files.createDirectories(living.getParent());
 		Files.write(living, LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
-		return new BumpAndFreezeSpec()
+		return new FreezeAndBumpSpec()
 				.setModelName("Library")
 				.setNewVersion("2.4.0")
 				.setBasePackage("com.acme.model")
@@ -48,8 +49,8 @@ class BumpAndFreezeEngineTest {
 
 	@Test
 	void freezesSnapshotBumpsLivingAndScaffoldsMigrator(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
-		BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
 
 		assertEquals("2.3.0", result.getOutgoingVersion());
 		assertTrue(result.isBumpApplied());
@@ -67,7 +68,7 @@ class BumpAndFreezeEngineTest {
 		String livingXml = read(spec.getLivingEcore());
 		assertTrue(livingXml.contains("nsURI=\"http://www.humanfactor.com/Library/2.4.0\""), "living nsURI bumped");
 		assertFalse(livingXml.contains("Library/2.3.0"), "no stale old nsURI remains in the living model");
-		assertTrue(livingXml.contains("name=\"library\""), "living package name is left unversioned");
+		assertTrue(livingXml.contains("name=\"library\""), "living package name is left version-free");
 
 		// Migrator pair: source = frozen snapshot (library230), target = living package.
 		Path copier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
@@ -77,17 +78,122 @@ class BumpAndFreezeEngineTest {
 		String copierSrc = read(copier);
 		assertTrue(copierSrc.contains("import com.acme.model.library230.Library;"), "source imports the frozen package");
 		assertTrue(copierSrc.contains("com.acme.model.library.Library target ="),
-				"target casts to the living (unversioned) package by fully-qualified name");
+				"target casts to the living (version-free) package by fully-qualified name");
 		assertTrue(read(migrator).contains(
 				"super(\"http://www.humanfactor.com/Library/2.3.0\", \"http://www.humanfactor.com/Library/2.4.0\")"),
 				"migrator carries the old->new nsURIs");
 	}
 
 	@Test
+	void firstBumpHasNoPreviousTerminalCopierToRepoint(@TempDir Path root) throws Exception {
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
+		assertNull(result.getRepointedCopier(), "the first bump has no earlier terminal copier to re-point");
+	}
+
+	@Test
+	void repointsThePreviousTerminalCopierToTheFrozenSnapshotOnTheNextBump(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root); // 2.3.0 -> 2.4.0
+		FreezeAndBumpEngine.run(spec);
+		Path prevCopier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		assertTrue(read(prevCopier).contains("com.acme.model.library.Library target ="),
+				"after the first bump the previous copier targets the living package");
+
+		// Second bump: living is now 2.4.0; go to 2.5.0. This freezes 2.4.0 as library240, so the
+		// 2.3.0 -> 2.4.0 copier's target (the living package, now 2.5.0) must move to library240.
+		spec.setNewVersion("2.5.0");
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		assertEquals(prevCopier.toAbsolutePath(), result.getRepointedCopier(), "the previous copier is reported");
+		String prev = read(prevCopier);
+		assertTrue(prev.contains("com.acme.model.library240.Library target ="),
+				"target re-pointed to the frozen 2.4.0 snapshot package");
+		assertFalse(prev.contains("com.acme.model.library.Library"),
+				"no reference to the moving living package remains");
+		assertTrue(prev.contains("com.acme.model.library230.Library"),
+				"its source (frozen 2.3.0) is untouched — only the target moved");
+
+		// The new terminal copier (2.4.0 -> 2.5.0) still targets the living package, as it should.
+		String newCopier = read(root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_4_0.java"));
+		assertTrue(newCopier.contains("com.acme.model.library.Library target ="),
+				"the new terminal copier targets the living package");
+	}
+
+	@Test
+	void freezeOnlyMaterializesTheSnapshotWithoutBumpingOrScaffolding(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root).setFreezeOnly(true); // spec() targets 2.4.0, ignored here
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		// The current version is frozen as a snapshot.
+		Path frozen = root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.ecore");
+		assertTrue(Files.isRegularFile(frozen), "current schema frozen as a snapshot");
+		assertTrue(read(frozen).contains("name=\"library230\""), "root package version-suffixed");
+		assertEquals("2.3.0", result.getOutgoingVersion());
+
+		// No bump: the living model stays at its current version.
+		String livingXml = read(spec.getLivingEcore());
+		assertTrue(livingXml.contains("Library/2.3.0"), "living model NOT bumped");
+		assertFalse(livingXml.contains("Library/2.4.0"));
+		assertFalse(result.isBumpApplied());
+
+		// No migrator/copier pair, no re-point (there is no predecessor).
+		assertTrue(result.getMigratorFiles().isEmpty(), "no migrator pair scaffolded");
+		assertNull(result.getRepointedCopier());
+		assertFalse(Files.exists(root.resolve("java/com/acme/model/migrator/LibraryMigratorV2_3_0.java")));
+	}
+
+	@Test
+	void reflectiveCopierStyleScaffoldsAReflectiveCopierNeedingNoRepoint(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root).setCopierStyle(CopierStyle.REFLECTIVE);
+		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0, reflective
+
+		Path copier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		String copierSrc = read(copier);
+		assertFalse(copierSrc.contains("com.acme.model.library230"), "reflective copier imports no generated source");
+		assertFalse(copierSrc.contains("com.acme.model.library.Library"),
+				"reflective copier is not pinned to the living package either");
+
+		// Because it never references the living package, the next bump's re-point is a no-op on it.
+		spec.setNewVersion("2.5.0");
+		FreezeAndBumpEngine.Result second = FreezeAndBumpEngine.run(spec);
+		assertNull(second.getRepointedCopier(), "a reflective previous copier has nothing to re-point");
+	}
+
+	@Test
+	void repointCanBeDisabled(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0
+
+		spec.setNewVersion("2.5.0").setRepointPrevious(false);
+		FreezeAndBumpEngine.Result disabled = FreezeAndBumpEngine.run(spec);
+		assertNull(disabled.getRepointedCopier(), "re-point skipped when disabled");
+		Path prevCopier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		assertTrue(read(prevCopier).contains("com.acme.model.library.Library target ="),
+				"with re-point disabled the previous copier is left targeting the living package");
+	}
+
+	@Test
+	void repointLeavesAHandDemotedReflectivePreviousCopierAlone(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0, creates the V2_3_0 copier
+
+		// The developer chose to keep this earlier step reflective — no living-package reference.
+		Path prevCopier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		String reflective = "package com.acme.model.upgrade;\n"
+				+ "// reflective copier: reads/writes via ReflectiveEMFUtils, no generated imports\n"
+				+ "class LibraryUpgradeNameMatchingCopierV2_3_0 {}\n";
+		Files.write(prevCopier, reflective.getBytes(StandardCharsets.UTF_8));
+
+		spec.setNewVersion("2.5.0");
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+		assertNull(result.getRepointedCopier(), "a reflective previous copier has nothing to re-point");
+		assertEquals(reflective, read(prevCopier), "the hand-demoted reflective copier is left untouched");
+	}
+
+	@Test
 	void freezeCapturesPreBumpSchemaEvenThoughItReadsTheLivingFile(@TempDir Path root) throws Exception {
 		// The whole point: the snapshot is taken from the living file's content read before the
 		// bump, so it can never carry the new version's nsURI.
-		BumpAndFreezeEngine.Result result = BumpAndFreezeEngine.run(spec(root));
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
 		String frozenXml = read(result.getFrozenFiles().get(0));
 		assertFalse(frozenXml.contains("Library/2.4.0"), "frozen snapshot must not carry the new version");
 	}
@@ -115,14 +221,14 @@ class BumpAndFreezeEngineTest {
 
 	@Test
 	void freezesEachPackageOfAMultiPackageModelAndRetargetsTheGenmodel(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
+		FreezeAndBumpSpec spec = spec(root);
 		Path person = spec.getLivingEcore().getParent().resolve("person.ecore");
 		Path genmodel = spec.getLivingEcore().getParent().resolve("library.genmodel");
 		Files.write(person, PERSON_ECORE.getBytes(StandardCharsets.UTF_8));
 		Files.write(genmodel, SHARED_GENMODEL.getBytes(StandardCharsets.UTF_8));
 		spec.setLivingGenmodel(genmodel).addAdditionalEcore(person);
 
-		BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpEngine.run(spec);
 
 		// Dependent package frozen at ITS current version, into its own segment dir, not bumped.
 		Path frozenPerson = root.resolve("corpus/www.humanfactor.com/Person/1.1.1/person.ecore");
@@ -151,51 +257,51 @@ class BumpAndFreezeEngineTest {
 
 	@Test
 	void copiesGenmodelIntoTheSnapshotWhenSupplied(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
+		FreezeAndBumpSpec spec = spec(root);
 		Path genmodel = spec.getLivingEcore().getParent().resolve("library.genmodel");
 		Files.write(genmodel, "<genmodel/>".getBytes(StandardCharsets.UTF_8));
 		spec.setLivingGenmodel(genmodel);
 
-		BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpEngine.run(spec);
 		assertTrue(Files.isRegularFile(root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.genmodel")),
 				"living genmodel copied alongside the frozen ecore");
 	}
 
 	@Test
 	void bumpIsIdempotentWhenAlreadyAtTheNewVersion(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
-		BumpAndFreezeEngine.run(spec); // living now at 2.4.0
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec); // living now at 2.4.0
 
 		// Re-running with the living already at 2.4.0 but asking to go to 2.5.0 still works;
 		// asking to "bump" to the current version is rejected as non-increasing.
 		spec.setNewVersion("2.4.0").setOverwrite(true);
-		assertThrows(ScaffoldException.class, () -> BumpAndFreezeEngine.run(spec));
+		assertThrows(ScaffoldException.class, () -> FreezeAndBumpEngine.run(spec));
 	}
 
 	@Test
 	void rejectsNonIncreasingNewVersion(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root).setNewVersion("2.2.0");
-		assertThrows(ScaffoldException.class, () -> BumpAndFreezeEngine.run(spec));
+		FreezeAndBumpSpec spec = spec(root).setNewVersion("2.2.0");
+		assertThrows(ScaffoldException.class, () -> FreezeAndBumpEngine.run(spec));
 	}
 
 	@Test
 	void rejectsMissingLivingEcore(@TempDir Path root) {
-		BumpAndFreezeSpec spec = new BumpAndFreezeSpec().setModelName("Library").setNewVersion("2.4.0")
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec().setModelName("Library").setNewVersion("2.4.0")
 				.setBasePackage("com.acme.model").setLivingEcore(root.resolve("nope.ecore"))
 				.setModelDirectory(root).setOutputDirectory(root);
-		assertThrows(ScaffoldException.class, () -> BumpAndFreezeEngine.run(spec));
+		assertThrows(ScaffoldException.class, () -> FreezeAndBumpEngine.run(spec));
 	}
 
 	@Test
 	void doesNotClobberAnExistingSnapshotWithoutOverwrite(@TempDir Path root) throws Exception {
-		BumpAndFreezeSpec spec = spec(root);
-		BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec);
 		Path frozen = root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.ecore");
 		Files.write(frozen, "// hand-edited".getBytes(StandardCharsets.UTF_8));
 
 		// Re-run from a fresh living model at 2.3.0 → the existing snapshot is preserved.
 		Files.write(spec.getLivingEcore(), LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
-		BumpAndFreezeEngine.Result second = BumpAndFreezeEngine.run(spec);
+		FreezeAndBumpEngine.Result second = FreezeAndBumpEngine.run(spec);
 		assertFalse(second.getFrozenFiles().contains(frozen.toAbsolutePath()), "existing snapshot not rewritten");
 		assertEquals("// hand-edited", read(frozen));
 	}

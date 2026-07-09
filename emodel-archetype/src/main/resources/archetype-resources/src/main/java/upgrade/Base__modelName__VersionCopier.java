@@ -19,13 +19,13 @@ import com.humanfactor.emf.emodel.upgrade.copier.NameMatchingVersionCopier;
  *     -Demf.basePackage=${package} -Demf.outputDirectory=src/main/java
  * }</pre>
  */
-public abstract class ${modelName}BaseVersionCopier extends NameMatchingVersionCopier {
+public abstract class Base${modelName}VersionCopier extends NameMatchingVersionCopier {
 
 	private static final long serialVersionUID = 1L;
 
 	private MetadataExtractor extractor;
 
-	public ${modelName}BaseVersionCopier(EModel targetEModel) {
+	public Base${modelName}VersionCopier(EModel targetEModel) {
 		super(targetEModel);
 	}
 

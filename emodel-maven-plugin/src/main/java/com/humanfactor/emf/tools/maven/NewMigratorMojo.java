@@ -11,10 +11,14 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
+import com.humanfactor.emf.tools.CopierStyle;
+import com.humanfactor.emf.tools.DetectedRenames;
 import com.humanfactor.emf.tools.MigrationScenario;
 import com.humanfactor.emf.tools.MigratorScaffold;
 import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.RenameDetector;
 import com.humanfactor.emf.tools.ScaffoldException;
+import com.humanfactor.emf.tools.VersionSpec;
 
 /**
  * Scaffolds a migrator + copier pair for one EModel version step — the
@@ -84,6 +88,14 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	private String migratorBaseClass;
 
 	// --- type-safe (generated-model) options ---
+	/**
+	 * Copier style shorthand: {@code reflective} forces a reflective copier (both generated flags
+	 * off); {@code typesafe} forces a type-safe one (both on — you still supply the generated package
+	 * params). When set it overrides {@code generatedSource}/{@code generatedTarget}; leave it unset
+	 * to drive the style with those two flags directly (their default is a reflective copier).
+	 */
+	@Parameter(property = "emf.copierStyle")
+	private String copierStyle;
 	/** The source version's model is generated: cast the source to its typed class. */
 	@Parameter(property = "emf.generatedSource", defaultValue = "false")
 	private boolean generatedSource;
@@ -103,9 +115,10 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 
 	/**
 	 * The migration scenario, which pre-stubs the copier hook that change actually needs:
-	 * {@code attribute-transform} (copyAttribute), {@code containment-restructure}
-	 * (copyContainment), {@code type-relocation} (getTargetEPackage), {@code post-copy-fixup}
-	 * (finalize). Omit for the generic {@code unspecified} skeleton.
+	 * {@code attribute-transform} / {@code enum-literal-remap} / {@code multiplicity-change}
+	 * (copyAttribute), {@code containment-restructure} (copyContainment), {@code type-relocation}
+	 * (getTargetEPackage), {@code post-copy-fixup} / {@code superclass-extraction} /
+	 * {@code feature-move} (finalize). Omit for the generic {@code unspecified} skeleton.
 	 */
 	@Parameter(property = "emf.scenario")
 	private String scenario;
@@ -126,9 +139,39 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.featureRenames")
 	private String featureRenames;
 
+	/**
+	 * Auto-detect renames between the source and target Ecores and bake the detected
+	 * {@code declareClassRename}/{@code declareFeatureRename} calls into the copier (they are still
+	 * shown for review). Needs the Ecores under {@code modelDirectory}.
+	 */
+	@Parameter(property = "emf.autoRenames", defaultValue = "false")
+	private boolean autoRenames;
+
+	/**
+	 * The rename detector for {@code autoRenames}: {@code heuristic} (built-in, exact-signature) or
+	 * {@code compare} (EMF Compare proximity, catches renamed-and-retyped members — requires the
+	 * {@code emodel-tools-compare} module on the plugin's classpath).
+	 */
+	@Parameter(property = "emf.matcher", defaultValue = "heuristic")
+	private String matcher;
+
+	/** Where the versioned Ecores live (for {@code autoRenames}); corpus layout {@code <host>/<Model>/<version>/}. */
+	@Parameter(property = "emf.modelDirectory", defaultValue = "src/main/resources/model")
+	private File modelDirectory;
+	@Parameter(property = "emf.modelFileBaseName")
+	private String modelFileBaseName;
+
 	/** Overwrite existing files instead of skipping them. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
+
+	/**
+	 * When set, also register the migrator in this {@code plugin.xml} — add the {@code <migrator>}
+	 * element and bump the terminal {@code emodel_evolution} uri — so the runtime evolution stays in
+	 * sync without a manual edit. Created if absent; idempotent.
+	 */
+	@Parameter(property = "emf.pluginXml")
+	private File pluginXml;
 
 	@Component
 	private BuildContext buildContext;
@@ -138,6 +181,19 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 		sourceVersion = require(sourceVersion, "sourceVersion", "Source version (e.g. 2.3.0)");
 		targetVersion = require(targetVersion, "targetVersion", "Target version (e.g. 2.4.0)");
 		basePackage = require(basePackage, "basePackage", "Base Java package (e.g. com.humanfactor.emf.emodel.manager.test)");
+
+		// An explicit -Demf.copierStyle overrides the granular generated flags: reflective forces a
+		// reflective copier; typesafe forces a type-safe one (both generated sides on).
+		if (copierStyle != null && !copierStyle.trim().isEmpty()) {
+			CopierStyle style;
+			try {
+				style = CopierStyle.parse(copierStyle, CopierStyle.TYPESAFE);
+			} catch (ScaffoldException e) {
+				throw new MojoFailureException(e.getMessage(), e);
+			}
+			generatedSource = !style.isReflective();
+			generatedTarget = !style.isReflective();
+		}
 
 		// A type-safe copier needs the generated model's base package; prompt for it only
 		// when the developer opted into a generated source or target.
@@ -174,6 +230,9 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				.setScenario(migrationScenario);
 
 		applyRenames(spec);
+		if (autoRenames) {
+			applyDetectedRenames(spec);
+		}
 
 		Path sourceRoot = outputDirectory.toPath();
 		getLog().info("Scaffolding " + modelName + " migrator for v" + sourceVersion + " -> v" + targetVersion
@@ -192,11 +251,47 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				getLog().info("Generated " + written.size() + " file(s). Next: implement the copier's migration "
 						+ "hooks, then let your scanning evolution builder pick up the new migrator.");
 			}
+			if (pluginXml != null) {
+				wirePluginXml(pluginXml, spec);
+			}
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {
 			throw new MojoFailureException("Failed to write scaffolding: " + e.getMessage(), e);
 		}
+	}
+
+	/** Runs the selected rename detector over the two Ecores and declares what it finds on the spec. */
+	private void applyDetectedRenames(MigratorSpec spec) throws MojoFailureException {
+		Path source = resolveEcore(sourceVersion);
+		Path target = resolveEcore(targetVersion);
+		try {
+			RenameDetector detector = RenameDetector.forName(matcher);
+			DetectedRenames detected = detector.detect(source, target);
+			if (detected.isEmpty()) {
+				getLog().info("No renames detected by the '" + detector.name() + "' matcher.");
+				return;
+			}
+			getLog().info("Detected " + detected.size() + " rename(s) with the '" + detector.name()
+					+ "' matcher — baked in as declarations (review them):");
+			for (String line : detected.render().split("\n", -1)) {
+				if (!line.isEmpty()) {
+					getLog().info(line);
+				}
+			}
+			detected.applyTo(spec);
+		} catch (ScaffoldException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		} catch (IOException e) {
+			throw new MojoFailureException("auto-rename detection failed reading Ecores: " + e.getMessage(), e);
+		}
+	}
+
+	private Path resolveEcore(String version) {
+		VersionSpec spec = new VersionSpec().setModelName(modelName).setVersion(version).setNsUriBase(nsUriBase)
+				.setModelFileBaseName(modelFileBaseName);
+		return modelDirectory.toPath().resolve(spec.getHost()).resolve(modelName).resolve(version)
+				.resolve(spec.getModelFileBaseName() + ".ecore");
 	}
 
 	/** Parses the {@code classRenames}/{@code featureRenames} CLI strings into the spec. */

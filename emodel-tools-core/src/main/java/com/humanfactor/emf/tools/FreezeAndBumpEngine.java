@@ -19,10 +19,10 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 /**
- * Runs a composite <b>bump-and-freeze</b> version add in one atomic-in-intent operation,
+ * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,
  * removing the manual, order-sensitive steps that a hand-run version bump gets wrong.
  *
- * <p>Given the living (newest, unversioned) model's {@code .ecore}, it:
+ * <p>Given the living (newest, version-free) model's {@code .ecore}, it:
  * <ol>
  * <li><b>Freezes</b> the <i>current</i> schema into a version-suffixed snapshot under the
  * corpus layout ({@code <host>/<Model>/<oldVersion>/}), renaming only the root package to
@@ -31,7 +31,12 @@ import org.w3c.dom.Element;
  * .genmodel} is copied alongside it when supplied.</li>
  * <li><b>Bumps</b> the living {@code .ecore}'s nsURI in place to the new version.</li>
  * <li><b>Scaffolds</b> the copier/migrator pair from the frozen snapshot (source) to the
- * living package (target), type-safe against both generated models.</li>
+ * living package (target) — type-safe against both generated models by default, or reflective when
+ * {@link FreezeAndBumpSpec#getCopierStyle()} is {@link CopierStyle#REFLECTIVE}.</li>
+ * <li><b>Re-points</b> the previous terminal copier (the one whose migrator targets the just-frozen
+ * version) off the living package and onto the freshly-frozen snapshot — the type-safe target the
+ * bump just moved out from under it. A no-op when there is no earlier step, when that copier is
+ * already reflective, or when {@link FreezeAndBumpSpec#isRepointPrevious() re-point is disabled}.</li>
  * </ol>
  *
  * <p>The freeze reads the living Ecore into memory <i>before</i> the bump and writes the
@@ -42,9 +47,9 @@ import org.w3c.dom.Element;
  *
  * <p>UI-agnostic: JDK-only (DOM for the Ecore rewrites), no Maven or Eclipse dependency.
  */
-public final class BumpAndFreezeEngine {
+public final class FreezeAndBumpEngine {
 
-	private BumpAndFreezeEngine() {
+	private FreezeAndBumpEngine() {
 	}
 
 	/** What the run did — for reporting and testing. */
@@ -54,13 +59,16 @@ public final class BumpAndFreezeEngine {
 		private final Path bumped;
 		private final List<Path> migrator;
 		private final boolean bumpApplied;
+		private final Path repointedCopier;
 
-		Result(String outgoingVersion, List<Path> frozen, Path bumped, boolean bumpApplied, List<Path> migrator) {
+		Result(String outgoingVersion, List<Path> frozen, Path bumped, boolean bumpApplied, List<Path> migrator,
+				Path repointedCopier) {
 			this.outgoingVersion = outgoingVersion;
 			this.frozen = frozen;
 			this.bumped = bumped;
 			this.bumpApplied = bumpApplied;
 			this.migrator = migrator;
+			this.repointedCopier = repointedCopier;
 		}
 
 		/** The outgoing version read from the living Ecore (the one that was frozen). */
@@ -87,16 +95,22 @@ public final class BumpAndFreezeEngine {
 		public List<Path> getMigratorFiles() {
 			return migrator;
 		}
+
+		/**
+		 * The previous terminal copier re-pointed to the just-frozen snapshot, or {@code null} if
+		 * none was (no earlier step, re-point disabled, or it was already reflective/re-pointed).
+		 */
+		public Path getRepointedCopier() {
+			return repointedCopier;
+		}
 	}
 
-	public static Result run(BumpAndFreezeSpec spec) throws ScaffoldException, IOException {
+	public static Result run(FreezeAndBumpSpec spec) throws ScaffoldException, IOException {
 		requireIdentifierish("modelName", spec.getModelName());
 		requirePackage("basePackage", spec.getBasePackage());
 		if (spec.getLivingEcore() == null || !Files.isRegularFile(spec.getLivingEcore())) {
 			throw new ScaffoldException("livingEcore not found: " + spec.getLivingEcore());
 		}
-		Version newVersion = Version.parse(spec.getNewVersion());
-
 		// Read the primary living Ecore ONCE, before touching anything.
 		String livingXml = new String(Files.readAllBytes(spec.getLivingEcore()), StandardCharsets.UTF_8);
 		Document livingDoc = parse(livingXml);
@@ -113,11 +127,16 @@ public final class BumpAndFreezeEngine {
 					+ spec.getModelName() + "' (nsURI " + oldNsUri + ")");
 		}
 		Version oldVersion = Version.parse(parsed.version);
-		if (newVersion.compareTo(oldVersion) <= 0) {
-			throw new ScaffoldException("newVersion (" + newVersion + ") must exceed the living version ("
-					+ oldVersion + ") read from " + spec.getLivingEcore());
+		Version newVersion = null;
+		String newNsUri = null;
+		if (!spec.isFreezeOnly()) {
+			newVersion = Version.parse(spec.getNewVersion());
+			if (newVersion.compareTo(oldVersion) <= 0) {
+				throw new ScaffoldException("newVersion (" + newVersion + ") must exceed the living version ("
+						+ oldVersion + ") read from " + spec.getLivingEcore());
+			}
+			newNsUri = parsed.base + "/" + spec.getModelName() + "/" + newVersion;
 		}
-		String newNsUri = parsed.base + "/" + spec.getModelName() + "/" + newVersion;
 
 		List<Path> frozenFiles = new ArrayList<Path>();
 
@@ -150,6 +169,14 @@ public final class BumpAndFreezeEngine {
 					genmodelXml.getBytes(StandardCharsets.UTF_8), spec.isOverwrite()));
 		}
 
+		// Freeze-only (baseline): stop after the snapshot — no bump, no migrator, no re-point. The
+		// living model stays at its current version; this just materializes its frozen snapshot (and,
+		// with codegen, its generated types) up front.
+		if (spec.isFreezeOnly()) {
+			return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), false,
+					new ArrayList<Path>(), null);
+		}
+
 		// 2. Bump: rewrite the living nsURI in place (targeted string replace → minimal diff).
 		boolean bumpApplied = false;
 		if (!oldNsUri.equals(newNsUri)) {
@@ -160,22 +187,82 @@ public final class BumpAndFreezeEngine {
 			}
 		}
 
-		// 3. Migrator: frozen snapshot (source) -> living package (target), type-safe on both ends.
+		// 2.5. Re-point the previous terminal copier off the (now-advanced) living package.
+		//      Its type-safe target used to be the living package, which just moved to the new
+		//      version; but that copier still produces the OUTGOING version, whose generated classes
+		//      now live in the freshly-frozen snapshot package. Rewrite its living-package references
+		//      to that snapshot so it stays type-safe against a name that no longer moves. A no-op if
+		//      there is no earlier step, or that copier is already reflective / already re-pointed.
+		Path repointedCopier = null;
+		if (spec.isRepointPrevious()) {
+			String livingJavaPkg = spec.getBasePackage() + "." + livingPackageName;
+			String frozenJavaPkg = spec.getBasePackage() + "." + parsed.segment.toLowerCase() + oldVersion.compact();
+			repointedCopier = repointPreviousCopier(spec.getOutputDirectory(), spec.getBasePackage(), oldNsUri,
+					livingJavaPkg, frozenJavaPkg);
+		}
+
+		// 3. Migrator: frozen snapshot (source) -> living package (target). Type-safe against both
+		//    generated models by default; reflective (no generated imports, never needs re-pointing)
+		//    when the caller chose that copier style.
 		MigratorSpec migratorSpec = new MigratorSpec()
 				.setModelName(spec.getModelName())
 				.setSourceVersion(oldVersion.toString())
 				.setTargetVersion(newVersion.toString())
 				.setBasePackage(spec.getBasePackage())
 				.setNsUriBase(parsed.base)
-				.setGeneratedSource(true)
-				.setGeneratedTarget(true)
-				.setGeneratedBasePackage(spec.getBasePackage())
-				.setTargetGeneratedPackage(spec.getBasePackage() + "." + livingPackageName)
 				.setScenario(spec.getScenario());
+		if (!spec.getCopierStyle().isReflective()) {
+			migratorSpec.setGeneratedSource(true)
+					.setGeneratedTarget(true)
+					.setGeneratedBasePackage(spec.getBasePackage())
+					.setTargetGeneratedPackage(spec.getBasePackage() + "." + livingPackageName);
+		}
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());
 
-		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles);
+		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
+				repointedCopier);
+	}
+
+	/**
+	 * Finds the copier of the migrator whose target nsURI is {@code oldNsUri} (the just-frozen
+	 * version) — that is the previous terminal copier — and rewrites its {@code livingJavaPkg.}
+	 * references to {@code frozenJavaPkg.} (the freshly-frozen snapshot package, whose classes carry
+	 * the same simple names). Returns the copier it rewrote, or {@code null} if none was found or the
+	 * file already had no living-package reference (already reflective, or already re-pointed).
+	 *
+	 * <p>Purely textual and JDK-only, mirroring {@code EvolutionWiringEngine}'s plugin.xml edit: it
+	 * matches the migrator (via {@link MigratorFileRefs}) and does a literal package substitution.
+	 * The trailing dot keeps {@code com...widget.} from matching {@code com...widget200.}.
+	 */
+	private static Path repointPreviousCopier(Path outputDirectory, String basePackage, String oldNsUri,
+			String livingJavaPkg, String frozenJavaPkg) throws IOException {
+		Path migratorDir = outputDirectory.resolve((basePackage + ".migrator").replace('.', '/'));
+		if (!Files.isDirectory(migratorDir)) {
+			return null;
+		}
+		Path copier = null;
+		try (java.nio.file.DirectoryStream<Path> migrators =
+				Files.newDirectoryStream(migratorDir, "*.java")) {
+			for (Path migrator : migrators) {
+				String src = new String(Files.readAllBytes(migrator), StandardCharsets.UTF_8);
+				if (!oldNsUri.equals(MigratorFileRefs.targetNsUri(src))) {
+					continue;
+				}
+				copier = MigratorFileRefs.copierFile(src, outputDirectory);
+				break;
+			}
+		}
+		if (copier == null || !Files.isRegularFile(copier)) {
+			return null;
+		}
+		String before = new String(Files.readAllBytes(copier), StandardCharsets.UTF_8);
+		String after = before.replace(livingJavaPkg + ".", frozenJavaPkg + ".");
+		if (after.equals(before)) {
+			return null;
+		}
+		Files.write(copier, after.getBytes(StandardCharsets.UTF_8));
+		return copier.toAbsolutePath();
 	}
 
 	/** Parsed {@code <base>/<Segment>/<version>} nsURI (the last two path parts). */

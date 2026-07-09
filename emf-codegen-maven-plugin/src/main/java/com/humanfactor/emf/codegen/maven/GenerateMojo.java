@@ -1,9 +1,6 @@
 package com.humanfactor.emf.codegen.maven;
 
 import java.io.File;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -219,38 +216,13 @@ public class GenerateMojo extends AbstractMojo {
 	 * are discarded with the loader after each execution. Config crosses the loader
 	 * boundary as JDK types only, so there is no cast conflict.
 	 */
-	private List<String> runIsolated(Map<String, String> outputs) throws GenerationException, MojoFailureException {
+	private List<String> runIsolated(Map<String, String> outputs) throws GenerationException {
 		ClassLoader pluginLoader = getClass().getClassLoader();
 		if (!(pluginLoader instanceof URLClassLoader)) {
 			getLog().warn("Plugin class loader is not a URLClassLoader; falling back to in-process generation.");
 			return runInProcess(outputs);
 		}
-		URL[] urls = ((URLClassLoader) pluginLoader).getURLs();
-		ClassLoader jdkOnlyParent = ClassLoader.getSystemClassLoader().getParent();
-		ClassLoader previousTccl = Thread.currentThread().getContextClassLoader();
-		URLClassLoader isolated = new URLClassLoader(urls, jdkOnlyParent);
-		try {
-			Thread.currentThread().setContextClassLoader(isolated);
-			Class<?> engine = isolated.loadClass(GenerationEngine.class.getName());
-			Method run = engine.getMethod("run", String.class, Map.class, boolean.class, Map.class);
-			Object result = run.invoke(null, genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
-			// List/String are JDK types shared with the isolated loader's parent, so this casts cleanly.
-			@SuppressWarnings("unchecked")
-			List<String> generated = (List<String>) result;
-			return generated;
-		} catch (InvocationTargetException e) {
-			Throwable cause = e.getCause() != null ? e.getCause() : e;
-			throw new GenerationException(cause.getMessage(), cause);
-		} catch (ReflectiveOperationException e) {
-			throw new MojoFailureException("Could not invoke the generation engine in isolation: " + e.getMessage(), e);
-		} finally {
-			Thread.currentThread().setContextClassLoader(previousTccl);
-			try {
-				isolated.close();
-			} catch (Exception ignore) {
-				// best effort
-			}
-		}
+		return IsolatedGeneration.run(pluginLoader, genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
 	}
 
 	private Map<String, String> uriMappings() {

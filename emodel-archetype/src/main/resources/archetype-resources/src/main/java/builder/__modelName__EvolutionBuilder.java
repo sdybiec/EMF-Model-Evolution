@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.humanfactor.emf.emodel.EModel;
-import com.humanfactor.emf.emodel.EPackageDescriptorType;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
 import com.humanfactor.emf.emodel.evolutionbuilder.BaseEvolutionBuilder;
@@ -33,11 +31,12 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
  *       {@code mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator
  *       -Demf.modelName=${modelName} -Demf.sourceVersion=P.Q.R -Demf.targetVersion=X.Y.Z
  *       -Demf.basePackage=${package}}</li>
- *   <li>In {@link #buildEModels()} below, create the new EModel and link the P.Q.R
- *       migrator to it (see the commented pattern).</li>
  * </ol>
- * The framework's {@code ScanningLibraryEvolutionBuilder} in the EModel test corpus is
- * the fully-worked multi-version reference for this class.
+ * That's it — {@link #buildEModels()} is <b>fully scan-derived</b>: it discovers every version
+ * from the model descriptors (auto-detecting generated vs dynamic) and every migrator from the
+ * migrator package, so a new version needs no edit here. The framework's
+ * {@code ScanningLibraryEvolutionBuilder} in the EModel test corpus is the multi-package
+ * reference (which does keep an explicit {@code buildEModels} for its cross-package dependencies).
  */
 public class ${modelName}EvolutionBuilder extends BaseEvolutionBuilder {
 
@@ -102,21 +101,12 @@ public class ${modelName}EvolutionBuilder extends BaseEvolutionBuilder {
 
 	@Override
 	public void buildEModels() throws VersionedEPackageException {
-		// The initial version has no predecessor, so it needs no migrator.
-		EModel initialModel = createEModel(MODEL_NAME, initialVersion, EPackageDescriptorType.DYNAMIC);
-		if (initialModel != null) {
-			eModelEvolution.getModels().add(initialModel);
-		}
-
-		// As you add versions, insert a block per step, newest first, e.g.:
-		//
-		//   IMigrator migrator = new ${modelName}MigratorVP_Q_R();
-		//   migrator.setNextEModel(newerModel);
-		//   IMigratorRegistry.INSTANCE.put(migrator.getSourceEModelPackageURI(), migrator);
-		//   EModel olderModel = createEModel(MODEL_NAME, VERSION_P_Q_R, EPackageDescriptorType.DYNAMIC);
-		//   if (olderModel != null) { eModelEvolution.getModels().add(olderModel); }
-		//
-		// (Use EPackageDescriptorType.GENERATED once a version has generated Java classes.)
+		// Fully scan-derived and single-package: every version is discovered from the model
+		// descriptors (with GENERATED vs DYNAMIC auto-detected — dynamic while a version is
+		// .ecore-only, generated once it has compiled classes), and every migrator is discovered
+		// from the migrator package and linked by its own source/target nsURIs. Adding a version
+		// (add-version + new-migrator) needs no edit here.
+		buildEModelsFromScan(MODEL_NAME, "${package}.migrator");
 	}
 
 	@Override

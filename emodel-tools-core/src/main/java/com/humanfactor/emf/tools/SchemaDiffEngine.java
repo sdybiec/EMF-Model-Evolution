@@ -107,7 +107,7 @@ public final class SchemaDiffEngine {
 					consumed.add(removed);
 					consumed.add(added);
 					extra.add(new Change(ChangeKind.FEATURE_MOVED, added.getClassifier(), added.getMember(),
-							"moved from " + removed.getClassifier(), null));
+							"moved from " + removed.getClassifier(), MigrationScenario.FEATURE_MOVE));
 					break;
 				}
 			}
@@ -228,7 +228,7 @@ public final class SchemaDiffEngine {
 	private static void diffClass(String className, Classifier s, Classifier t, List<Change> out) {
 		if (!s.superTypes.equals(t.superTypes)) {
 			out.add(new Change(ChangeKind.SUPERTYPE_CHANGED, className, null, s.superTypes + " -> " + t.superTypes,
-					MigrationScenario.POST_COPY_FIXUP));
+					MigrationScenario.SUPERCLASS_EXTRACTION));
 		}
 		for (String featureName : union(s.features.keySet(), t.features.keySet())) {
 			Feature sf = s.features.get(featureName);
@@ -254,8 +254,10 @@ public final class SchemaDiffEngine {
 					MigrationScenario.ATTRIBUTE_TRANSFORM));
 		}
 		if (!s.multiplicity().equals(t.multiplicity())) {
+			// A reference multiplicity change is a containment-restructure; an attribute one is a
+			// straight single<->many value adjustment.
 			MigrationScenario scenario = "reference".equals(t.kind) ? MigrationScenario.CONTAINMENT_RESTRUCTURE
-					: MigrationScenario.ATTRIBUTE_TRANSFORM;
+					: MigrationScenario.MULTIPLICITY_CHANGE;
 			out.add(new Change(ChangeKind.FEATURE_MULTIPLICITY_CHANGED, className, featureName,
 					s.multiplicity() + " -> " + t.multiplicity(), scenario));
 		}
@@ -274,7 +276,7 @@ public final class SchemaDiffEngine {
 			} else if (!inTarget) {
 				// A removed literal that instances still use needs remapping.
 				out.add(new Change(ChangeKind.ENUM_LITERAL_REMOVED, enumName, literal, null,
-						MigrationScenario.ATTRIBUTE_TRANSFORM));
+						MigrationScenario.ENUM_LITERAL_REMAP));
 			}
 		}
 	}

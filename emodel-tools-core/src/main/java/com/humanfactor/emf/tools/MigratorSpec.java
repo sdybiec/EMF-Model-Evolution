@@ -1,7 +1,9 @@
 package com.humanfactor.emf.tools;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The inputs for scaffolding a migrator + copier pair for one version step.
@@ -39,6 +41,10 @@ public final class MigratorSpec {
 
 	// Which copier hook to pre-stub for the step's schema change; default UNSPECIFIED.
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
+
+	// Additional scenarios to pre-stub (beyond the primary) — a delta-shaped copier stubs the hook
+	// for every scenario its schema changes imply, not just one. Populated by the reconcile flow.
+	private final Set<MigrationScenario> extraScenarios = new LinkedHashSet<MigrationScenario>();
 
 	// Declared renames baked into the generated copier as declareClassRename/declareFeatureRename
 	// calls, so a name change is a declaration rather than a hand-written mapToDifferent* override.
@@ -198,6 +204,28 @@ public final class MigratorSpec {
 	public MigratorSpec setScenario(MigrationScenario scenario) {
 		this.scenario = scenario;
 		return this;
+	}
+
+	/** Adds a scenario to pre-stub beyond the primary {@link #getScenario()} (ignores null/UNSPECIFIED). */
+	public MigratorSpec addScenario(MigrationScenario scenario) {
+		if (scenario != null && scenario != MigrationScenario.UNSPECIFIED) {
+			extraScenarios.add(scenario);
+		}
+		return this;
+	}
+
+	/**
+	 * Every distinct scenario to pre-stub — the primary {@link #getScenario()} (if not
+	 * {@code UNSPECIFIED}) plus any {@link #addScenario added} ones, in a stable order. Empty when
+	 * only {@code UNSPECIFIED} is set. A delta-shaped copier stubs one hook per entry.
+	 */
+	public Set<MigrationScenario> getScenarios() {
+		Set<MigrationScenario> all = new LinkedHashSet<MigrationScenario>();
+		if (scenario != null && scenario != MigrationScenario.UNSPECIFIED) {
+			all.add(scenario);
+		}
+		all.addAll(extraScenarios);
+		return all;
 	}
 
 	/** Base Java package the generated model classes live under (their leaf package adds the version). */

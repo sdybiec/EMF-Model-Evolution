@@ -16,15 +16,6 @@ import com.humanfactor.emf.emodel.SerializationOption;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
 import com.humanfactor.emf.emodel.evolutionbuilder.BaseEvolutionBuilder;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV0_5_0;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV0_6_0;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV1_0_0;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV1_1_0;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_0_0;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_1_0;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_1_5;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_2_0;
-import com.humanfactor.emf.emodel.manager.test.migrator.LibraryMigratorV2_3_0;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
 import com.humanfactor.emf.emodel.packageevolution.factory.VersionedEPackageEvolutionBuilder;
 import com.humanfactor.emf.emodel.packageevolution.factory.directory.EPackageEvolutionBuilderFactory;
@@ -32,8 +23,6 @@ import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.Met
 import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URISegmentMetadataExtractor;
 import com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginEPackageEvolutionBuilder;
 import com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginXMLScanningEPackageEvolutionBuilderFactory;
-import com.humanfactor.emf.emodel.registry.IMigrator;
-import com.humanfactor.emf.emodel.registry.IMigratorRegistry;
 import com.humanfactor.emf.upgrade.VersionException;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 
@@ -114,99 +103,72 @@ public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 	@Override
 	public void buildEModels() throws VersionedEPackageException {
 
-		IMigrator.Registry migratorRegistry = IMigratorRegistry.INSTANCE;
+		// Create the EModel nodes newest-first. The per-version metadata that a scan can't derive —
+		// GENERATED vs DYNAMIC, and each Library version's dependent Person package — stays explicit;
+		// the drift-prone migrator wiring does not (see the scan at the end).
 
-		// Terminal version 2.4.0 (generated, library240). It depends on Person 1.1.0 (the
-		// person110 package library240 is generated against).
+		// Terminal version 2.4.0 (generated, library240). It depends on Person 1.1.0.
 		EModel eModelV2_4_0 = createEModel("Library", VERSION_2_4_0, EPackageDescriptorType.GENERATED);
 		if (eModelV2_4_0 != null) {
-			VersionedEPackageDescriptor descriptor = eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_0,
-					EPackageDescriptorType.GENERATED);
-			eModelV2_4_0.getDependentEPackages().add(descriptor);
+			eModelV2_4_0.getDependentEPackages().add(
+					eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_0, EPackageDescriptorType.GENERATED));
 			eModelEvolution.getModels().add(eModelV2_4_0);
 		}
 
-		IMigrator migrator;
-
-		// 2.3.0 -> 2.4.0: containment merge (borrowed/returned -> books) + Book.pages retype.
-		migrator = new LibraryMigratorV2_3_0();
-		migrator.setNextEModel(eModelV2_4_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
+		// 2.3.0: containment merge + Book.pages retype on the step to 2.4.0. Depends on Person 1.1.1.
 		EModel eModelV2_3_0 = createEModel("Library", VERSION_2_3_0, EPackageDescriptorType.GENERATED, eModelV2_4_0);
 		if (eModelV2_3_0 != null) {
-			VersionedEPackageDescriptor descriptor = eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_1,
-					EPackageDescriptorType.GENERATED);
-			eModelV2_3_0.getDependentEPackages().add(descriptor);
+			eModelV2_3_0.getDependentEPackages().add(
+					eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_1, EPackageDescriptorType.GENERATED));
 			eModelEvolution.getModels().add(eModelV2_3_0);
 		}
 
-		migrator = new LibraryMigratorV2_2_0();
-		migrator.setNextEModel(eModelV2_3_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV2_2_0 = createEModel("Library", VERSION_2_2_0, EPackageDescriptorType.GENERATED, eModelV2_3_0);
-
 		if (eModelV2_2_0 != null) {
-			VersionedEPackageDescriptor descriptor = eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_0,
-					EPackageDescriptorType.GENERATED);
-			eModelV2_2_0.getDependentEPackages().add(descriptor);
+			eModelV2_2_0.getDependentEPackages().add(
+					eModelEvolution.findEPackageDescriptor("Person", VERSION_1_1_0, EPackageDescriptorType.GENERATED));
 			eModelEvolution.getModels().add(eModelV2_2_0);
 		}
 
-		migrator = new LibraryMigratorV2_1_5();
-		migrator.setNextEModel(eModelV2_2_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV2_1_5 = createEModel("Library", VERSION_2_1_5, EPackageDescriptorType.GENERATED, eModelV2_2_0);
 		if (eModelV2_1_5 != null) {
 			eModelEvolution.getModels().add(eModelV2_1_5);
 		}
 
-		migrator = new LibraryMigratorV2_1_0();
-		migrator.setNextEModel(eModelV2_1_5);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV2_1_0 = createEModel("Library", VERSION_2_1_0, EPackageDescriptorType.GENERATED, eModelV2_1_5);
 		if (eModelV2_1_0 != null) {
 			eModelEvolution.getModels().add(eModelV2_1_0);
 		}
 
-		migrator = new LibraryMigratorV2_0_0();
-		migrator.setNextEModel(eModelV2_1_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV2_0_0 = createEModel("Library", VERSION_2_0_0, EPackageDescriptorType.GENERATED, eModelV2_1_0);
 		if (eModelV2_0_0 != null) {
 			eModelEvolution.getModels().add(eModelV2_0_0);
 		}
 
-		migrator = new LibraryMigratorV1_1_0();
-		migrator.setNextEModel(eModelV2_0_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV1_1_0 = createEModel("Library", VERSION_1_1_0, EPackageDescriptorType.GENERATED, eModelV2_0_0);
 		if (eModelV1_1_0 != null) {
 			eModelEvolution.getModels().add(eModelV1_1_0);
 		}
 
-		migrator = new LibraryMigratorV1_0_0();
-		migrator.setNextEModel(eModelV1_1_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV1_0_0 = createEModel("Library", VERSION_1_0_0, EPackageDescriptorType.DYNAMIC, eModelV1_1_0);
 		if (eModelV1_0_0 != null) {
 			eModelEvolution.getModels().add(eModelV1_0_0);
 		}
 
-		migrator = new LibraryMigratorV0_6_0();
-		migrator.setNextEModel(eModelV1_0_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV0_6_0 = createEModel("Library", VERSION_0_6_0, EPackageDescriptorType.DYNAMIC, eModelV1_0_0);
 		if (eModelV0_6_0 != null) {
 			eModelEvolution.getModels().add(eModelV0_6_0);
 		}
 
-		migrator = new LibraryMigratorV0_5_0();
-		migrator.setNextEModel(eModelV0_6_0);
-		migratorRegistry.put(migrator.getSourceEModelPackageURI(), migrator);
 		EModel eModelV0_5_0 = createEModel("Library", VERSION_0_5_0, EPackageDescriptorType.DYNAMIC, eModelV0_6_0);
 		if (eModelV0_5_0 != null) {
 			eModelEvolution.getModels().add(eModelV0_5_0);
 		}
+
+		// Discover the migrator chain by scanning the migrator package — each CopierMigrator
+		// self-describes its source/target nsURIs, so it is registered and linked to its target
+		// EModel automatically. No hand-listed `new XMigrator(); setNextEModel(); registry.put()`.
+		autoWireScannedMigrators("com.humanfactor.emf.emodel.manager.test.migrator");
 	}
 
 	@Override

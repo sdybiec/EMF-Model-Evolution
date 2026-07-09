@@ -10,9 +10,15 @@ Maven goals today and an Eclipse wizard later.
 | Start a brand-new EModel project | archetype `emodel-archetype` | a compilable starter project (first Ecore version, base copier, evolution builder, README) |
 | Add a version to an existing model | goal `emodel:add-version` | the versioned `.ecore` (+ `.genmodel` for generated versions) in the corpus layout |
 | Build a migrator for a version step | goal `emodel:new-migrator` | the copier + migrator Java pair for that step |
-| Evolve a **live** model to a new version | goal `emodel:bump-and-freeze` | freezes the current schema as a snapshot, bumps the living model's nsURI, and scaffolds the migrator — in one command |
+| Re-sync a copier to the evolved schema | goal `emodel:reconcile-migrator` | a delta-shaped copier (all implied hooks + detected renames), created or safely merged into an existing one |
+| Evolve a **live** model to a new version | goal `emodel:freeze-and-bump` | freezes the current schema as a snapshot, bumps the living model's nsURI, and scaffolds the migrator — in one command |
 | See what changed between two versions | goal `emodel:diff-versions` | a structural delta (added/removed/changed/renamed/moved classifiers & features) and the migration scenario(s) it implies |
 | Check a copier addresses its step's changes | goal `emodel:check-coverage` | the delta's changes that the copier doesn't appear to handle (optionally fails the build) |
+| Guard that only the terminal copier is type-safe against the living model | goal `emodel:check-copier-targets` | any non-terminal copier still pinned to the version-free living package (fails the build by default) |
+| See the whole lineage's health at a glance | goal `emodel:status` | per-step copier/migrator presence, coverage, and unimplemented-hook status for every version step (optionally fails the build) |
+| Guard the lineage's structural integrity | goal `emodel:check-lineage` | unique version nsURIs + a single-terminal, acyclic, fully-reachable migrator graph (fails the build on any violation) |
+| List the goals / a goal's parameters | goal `emodel:help` | every goal (`mvn emodel:help`) and, with `-Ddetail -Dgoal=<name>`, its parameters |
+| Start testing a migration step | goal `emodel:new-migration-test` | a sample source-version instance fixture + a JUnit round-trip test skeleton (red until you implement the assertions) |
 | Generate lineage documentation | goal `emodel:lineage-doc` | a Mermaid version graph + per-step delta table, generated from the version Ecores |
 | Bulk-upgrade a directory of instances | goal `emodel:batch-upgrade` | every instance in a directory migrated to the target version, per-file failures isolated into a report (optionally fails the build) |
 
@@ -25,6 +31,32 @@ the project's runtime classpath (see §6).
 goal prompts for it. Under `-B`/`--batch-mode` (CI, scripts) it instead fails fast naming
 the exact `-Demf.*` property to pass — so the same goal is friendly at a terminal and
 deterministic in a pipeline.
+
+**Set the project's constants once.** A model's `modelName`, `basePackage`, `nsUriBase`,
+and `modelFileBaseName` don't change between goals — only the version numbers do. Bind the
+plugin in your `pom.xml` with a `<configuration>` block and Maven feeds those values to
+every CLI-invoked goal, so each command carries only what varies (the archetype ships this
+block):
+
+```xml
+<plugin>
+  <groupId>com.humanfactor.emf</groupId>
+  <artifactId>emodel-maven-plugin</artifactId>
+  <version>...</version>
+  <configuration>
+    <modelName>Widget</modelName>
+    <basePackage>com.acme.model</basePackage>
+    <nsUriBase>http://acme.com</nsUriBase>
+    <modelFileBaseName>widget</modelFileBaseName>
+  </configuration>
+</plugin>
+```
+
+Then `mvn emodel:add-version -Demf.version=1.1.0` and
+`mvn emodel:new-migrator -Demf.sourceVersion=1.0.0 -Demf.targetVersion=1.1.0` are the whole
+commands; a `-Demf.<name>=...` on the command line still overrides a configured value. The
+examples below spell out every `-Demf.*` for clarity, but in a configured project you omit
+the constant ones.
 
 ---
 
@@ -125,9 +157,37 @@ Produces:
 
 **Key parameters** (all `-Demf.*`): `modelName`, `sourceVersion`, `targetVersion`,
 `basePackage` (required); `outputDirectory` (default `src/main/java`), `nsUriBase`,
-`overwrite` (default false); `classRenames`, `featureRenames` (declared renames, below).
-Convention overrides: `copierPackage`, `migratorPackage`, `copierClassPrefix`,
-`migratorClassPrefix`, `copierBaseClass`, `migratorBaseClass`.
+`overwrite` (default false); `classRenames`, `featureRenames` (declared renames, below);
+`pluginXml` (register the migrator — see below). Convention overrides: `copierPackage`,
+`migratorPackage`, `copierClassPrefix`, `migratorClassPrefix`, `copierBaseClass`,
+`migratorBaseClass`.
+
+#### Register the migrator in the evolution (`-Demf.pluginXml`)
+
+Scaffolding the migrator class is only half of adding a version — the runtime finds it through a
+`<migrator>` entry in `plugin.xml` (consumed by the Eclipse registry and the standalone ProjectMap
+scan), and the terminal `emodel_evolution` uri must point at the newest version. Maintained by hand,
+that list drifts from the code-side evolution builder (the corpus `plugin.xml` is a live example —
+its list trails a version behind). Point either `new-migrator` or `reconcile-migrator` at the file
+and it does the registration for you:
+
+```
+… new-migrator … -Demf.pluginXml=test/src/test/resources/plugin.xml
+```
+
+It adds the `<migrator>` element (id / class / source+target nsURIs derived from the same
+conventions the scaffold uses) and bumps the `emodel_evolution` uri to the target when it is newer.
+The edit is **textual, minimal-diff, and idempotent** (keyed by `source-package-uri`), so re-running
+is a no-op and the rest of the file is untouched; the file is created if absent.
+
+**And the code-side builder discovers migrators too.** `AbstractEvolutionBuilder.autoWireScannedMigrators(migratorPackage)`
+scans the classpath for `CopierMigrator` subclasses, registers each in the `IMigrator.Registry` by its
+own source nsURI, and links it to its target `EModel` — so a migrator joins the chain simply by
+existing in the package, with no hand-written `new XMigrator(); setNextEModel(); registry.put()`. The
+generated `<Model>EvolutionBuilder` calls it (and the corpus `ScanningLibraryEvolutionBuilder` now
+does too, dropping its nine hand-listed migrators). Because the scan is authoritative, it even
+repairs a stale `plugin.xml`. What remains yours in `buildEModels()` is only the per-version *node*
+metadata a scan can't derive — GENERATED vs DYNAMIC, and any cross-package (dependent) descriptors.
 
 ### Pre-stub the hook your change needs (`-Demf.scenario`)
 
@@ -139,10 +199,21 @@ uses — with the corpus exemplar referenced in the class comment. For a type-sa
 | `-Demf.scenario=` | Pre-stubs | Change it fits | Corpus exemplar |
 |---|---|---|---|
 | `attribute-transform` | `copyAttribute` | split / parse / retype an attribute | V0_5_0, V1_0_0 |
+| `enum-literal-remap` | `copyAttribute` | translate a renamed / removed enum literal | — |
+| `multiplicity-change` | `copyAttribute` | an attribute went single ↔ many | — |
 | `containment-restructure` | `copyContainment` | split / merge / route a containment | V1_1_0 |
 | `type-relocation` | `getTargetEPackage` | move a type to a new/relocated package | V2_1_5 |
 | `post-copy-fixup` | `finalize` | populate a new ref, assign ids, de-dup | V2_0_0, V2_1_0 |
+| `superclass-extraction` | `finalize` | pull common features up into a new supertype | — |
+| `feature-move` | `finalize` | pull a feature up / push it down the hierarchy | — |
 | *(omitted)* / `unspecified` | `finalize` + a TODO menu | anything / not yet decided | — |
+
+The last four have no corpus exemplar yet. `superclass-extraction` and `feature-move` stub
+`finalize` because name-matching already copies inherited/relocated features transparently when
+their names are preserved (declare a rename if a moved feature was *also* renamed) — the hook is
+only for a residual fixup. `diff-versions` suggests the fitting scenario automatically: an attribute
+multiplicity change → `multiplicity-change`, a removed enum literal → `enum-literal-remap`, a
+supertype change → `superclass-extraction`, a detected feature move → `feature-move`.
 
 ```
 mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
@@ -192,8 +263,40 @@ public LibraryUpgradeNameMatchingCopierV2_3_0(EModel targetEModel) {
 At migration time the copier copies `Book.isbn`'s value into the target's `isbnNumber` and maps
 `Patron` instances to `Member`, instead of dropping them. The `mapToDifferent*` hooks remain for
 what a flat map can't express — a split, a computed target, a cross-package move. Renames compose
-with a `-Demf.scenario` too: the scenario hook is still stubbed alongside the declarations. (This is
-also the mechanism EMF Compare's rename detection will populate — see the design note.)
+with a `-Demf.scenario` too: the scenario hook is still stubbed alongside the declarations.
+
+#### Detect the renames for you (`-Demf.autoRenames`)
+
+You don't have to type the map. `-Demf.autoRenames=true` diffs the source and target Ecores, detects
+the renames, prints them for review, and bakes them into the copier:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model \
+    -Demf.autoRenames=true -Demf.matcher=heuristic \
+    -Demf.outputDirectory=test/src/test/java
+```
+
+`-Demf.matcher` picks the detector (a `RenameDetector` found by `ServiceLoader`):
+
+| `-Demf.matcher=` | Strategy | Catches | Needs |
+|---|---|---|---|
+| `heuristic` (default) | DOM, exact-signature 1:1 pairing | class rename by identical feature set; feature rename with an unchanged signature | nothing (built-in) |
+| `compare` | EMF Compare proximity/similarity matcher | renames the exact rule misses — notably a feature renamed **and** retyped | `emodel-tools-compare` on the plugin classpath (below) |
+| `all` | runs both and **unions** the results | everything either finds (deduped; first wins a conflict) | same as `compare` |
+
+`heuristic` and `compare` are **complementary** — each catches renames the other misses — so `all`
+is the most thorough: it picks up a class rename by identical feature set (heuristic's strength)
+*and* a renamed-and-retyped feature (compare's strength) in one pass. Detected renames compose with
+any you passed manually via `-Demf.classRenames`/`-Demf.featureRenames`.
+
+**Enabling the `compare` matcher.** EMF Compare is mirrored from the Eclipse p2 site (not on Maven
+Central), so it lives behind the `emf-compare` Maven profile in a separate module. Mirror it once
+(see [`emodel-tools-compare/README.md`](../emodel-tools-compare/README.md)), then add that module to
+the plugin's `<dependencies>` so the `compare` detector is on the goal's classpath. Without it,
+`-Demf.matcher=compare` fails with a message pointing there; `heuristic` always works.
 
 ### Type-safe copiers against generated models
 
@@ -217,7 +320,9 @@ fully-qualified name (the version-suffixed leaf packages, `library110`/`library2
 both versions coexist on one classpath). Additional `-Demf.*` params:
 `generatedSource`/`generatedTarget` (default false), `generatedBasePackage` (required
 when either is true), and overrides `generatedClassName`, `sourceGeneratedPackage`,
-`targetGeneratedPackage`.
+`targetGeneratedPackage`. As a shorthand, `-Demf.copierStyle=typesafe` sets both generated
+sides on (and `reflective` forces both off), overriding the two flags when set — the same knob
+`freeze-and-bump` takes.
 
 The generated model classes a type-safe copier imports must actually exist. Produce them
 from the version's `.genmodel` with the [emf-codegen-maven-plugin](./EMF-Codegen-Maven-Plugin.md):
@@ -246,6 +351,32 @@ derives and imports, so the two goals line up by construction. The classes must 
 resolve to their compiled packages at runtime, which the standalone bootstrap and
 `GeneratedVersusDynamicResolutionTest` confirm (see Library-Evolution-Test-Cases.md §3).
 
+### Re-sync the copier as the schema evolves (`reconcile-migrator`)
+
+`new-migrator` scaffolds **once** (create-if-absent), and it runs before you've edited the living
+Ecore — so at that point there is no delta, and the copier it writes is a blank skeleton. As you
+then evolve the schema, nothing flows that delta back into the copier. `reconcile-migrator` closes
+that gap: it reads the frozen↔living delta *each time you run it* and keeps the copier in step.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:reconcile-migrator \
+    -Demf.modelName=Library -Demf.sourceVersion=2.3.0 -Demf.targetVersion=2.4.0 \
+    -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model \
+    -Demf.matcher=all -Demf.outputDirectory=test/src/test/java
+```
+
+- **Copier absent** → generated **delta-shaped**: a hook stubbed for *every* scenario the delta
+  implies (not one `-Demf.scenario`), with the detected renames (`-Demf.matcher`) declared.
+- **Copier present** → a **safe additive merge**: the machine-managed rename block (between
+  `// >>> declared renames` markers) is regenerated to the current detection, and a stub is appended
+  for any newly-implied hook. **Your hand-written method bodies are never touched** (pass
+  `-Demf.overwrite=true` to regenerate from scratch).
+
+So the iterative loop becomes: edit the living Ecore → regenerate its Java → `reconcile-migrator` →
+fill in the (now delta-shaped) hooks → `check-coverage` → run the migration. It takes the same inputs
+as `new-migrator` plus the Ecore-resolution params of `diff-versions`/`check-coverage`.
+
 ---
 
 ## 4. See what changed between two versions (`diff-versions`)
@@ -273,8 +404,14 @@ remove/add sets into renames (`Author -> Writer`, `sku -> isbn`) and moves (a fe
 up/pushed down to another class). It is conservative — a 1:1 match only — so a containment
 *merge* (two removed, one added of the same signature) is left as a merge, not mistaken for a
 rename. Pass `-Demf.sourceEcore`/`-Demf.targetEcore` to diff two Ecore files directly instead
-of resolving by version. (Even deeper structural similarity is where the mirrored EMF Compare
-could plug in later.)
+of resolving by version.
+
+After the delta, `diff-versions` prints a **ready-to-declare rename block** from the
+`-Demf.matcher` you choose (`heuristic` / `compare` / `all` — see §3's matcher table), ending
+with the exact `new-migrator -Demf.autoRenames=true -Demf.matcher=… ` command to bake those
+renames into the copier — so the diff feeds the migrator directly. `-Demf.matcher=all` runs the
+built-in heuristic and the EMF Compare proximity matcher and unions them, catching renames
+either alone would miss.
 
 ### Guard that a copier handles its step (`check-coverage`)
 
@@ -296,6 +433,27 @@ takes it directly with `-Demf.copierSource`. On the corpus 2.3.0 → 2.4.0 step 
 hand-written `V2_3_0` copier addresses all four change points; against a do-nothing copier it
 flags `Book.pages`, `Library.books` (×2), and the containment change as unaddressed.
 
+### Test the migration (`new-migration-test`)
+
+`check-coverage` confirms a copier *mentions* each change; only a test proves it *migrates*
+correctly. Migrators are the logic-heavy artifacts, so this goal gives a step a running start
+instead of a blank page: a **sample source-version instance** (generated from the source Ecore
+— one root object with a sample value per scalar attribute) and a **JUnit round-trip test
+skeleton** that names the fixture, leaves TODOs for driving the upgrade and asserting, and
+`fail()`s until you implement it (so a new step is red until verified).
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:new-migration-test \
+    -Demf.modelName=Widget -Demf.sourceVersion=1.0.0 -Demf.targetVersion=2.0.0 \
+    -Demf.basePackage=com.acme.model
+```
+
+The fixture lands under `src/test/resources/fixtures/` and the test under
+`<basePackage>.upgrade` in `src/test/java`. Fill in the three TODOs to load the fixture,
+upgrade it through your evolution's pipeline (the app's `BatchUpgradeConfigurer` /
+`BatchUpgrader`, or the `EModelEvolution` built from your `...EvolutionBuilder`), and assert
+the result — the EModel corpus's `ModelVersionUpgradeTest` is the worked reference.
+
 ### Generate the lineage doc (`lineage-doc`)
 
 `lineage-doc` writes the whole version lineage — a Mermaid graph plus a per-step table of what
@@ -309,7 +467,60 @@ mvn com.humanfactor.emf:emodel-maven-plugin:lineage-doc \
     -Demf.outputFile=docs/Library-Lineage.generated.md
 ```
 
-## 5. Evolve a live model in one step (`bump-and-freeze`)
+**Bind it to the build so it never drifts.** With an `outputFile` set, `lineage-doc` is safe to
+run on every build — it's a no-op until there are two versions, and it rewrites the file only
+when the content actually changes. The archetype ships this binding (on `process-resources`), so a
+generated project's `docs/<Model>-Lineage.generated.md` regenerates automatically:
+
+```xml
+<execution>
+  <id>lineage-doc</id>
+  <phase>process-resources</phase>
+  <goals><goal>lineage-doc</goal></goals>
+  <configuration><outputFile>docs/MyModel-Lineage.generated.md</outputFile></configuration>
+</execution>
+```
+
+### Whole-lineage health at a glance (`status`)
+
+`status` is the "what's the state of my evolution?" command: it discovers every version and,
+for each consecutive step, reports in one dashboard whether the copier/migrator pair exists,
+whether the copier addresses that step's delta (the same heuristic as `check-coverage`), and
+whether the copier still carries unimplemented `TODO` hooks — so you don't run `diff` and
+`check-coverage` a pair at a time.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:status \
+    -Demf.modelName=Library -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model -Demf.outputDirectory=test/src/test/java
+```
+
+Each step reads as `OK`, `STUB` (copier present, hooks still to fill in), `GAP` (a change the
+copier doesn't address), or `MISSING` (no migrator yet); it closes with a summary count. In a
+configured project it's just `mvn emodel:status`. Add `-Demf.failOnIssues=true` to make a
+missing migrator or a coverage gap fail the build — a single CI gate over the whole lineage. It
+assumes the versioned-directory layout (what `add-version` produces); a live-model project's
+version-free terminal isn't in a version directory, so run it against the frozen snapshots.
+
+### Guard the lineage's structural integrity (`check-lineage`)
+
+Where `status` reports migration *completeness*, `check-lineage` guards structural *integrity* —
+the same invariants the corpus's `LibraryLineageInvariantsTest` asserts at runtime, from the files
+so any project can gate on them: every version carries a unique nsURI that ends in the version it
+declares; every migrator joins two distinct present versions and increases (source `<` target);
+and the step graph has exactly one terminal, no cycles, and every version reaches it.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-lineage \
+    -Demf.modelName=Library -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model -Demf.outputDirectory=test/src/test/java
+```
+
+Each violation prints with a category (`duplicate-nsuri`, `multiple-terminals`, `non-increasing-step`,
+`orphan-migrator`, `unreachable-terminal`, …); the build fails on any unless `-Demf.failOnViolations=false`.
+Like `status` it reads the versioned-directory layout.
+
+## 5. Evolve a live model in one step (`freeze-and-bump`)
 
 There are two shapes for adding a version, and they place the "current" model differently:
 
@@ -317,18 +528,19 @@ There are two shapes for adding a version, and they place the "current" model di
   another frozen versioned package. This is what the Library **test corpus** does (its
   `test.model.library` stays at 2.3.0 while 2.4.0 is a new frozen `library240`). Convenient
   for a fixed corpus; unusual for a shipping app, where "current" should be the newest.
-- **Bump-and-freeze** — the live-application shape: the newest schema is the *unversioned
-  living model* your code compiles against, and each older version is preserved as a
-  frozen, version-suffixed snapshot a migrator can still read.
+- **Freeze-and-bump** — the live-application shape: the newest schema is the *living
+  model* your code compiles against — always the current version, kept at a version-free
+  path (its version lives in its `nsURI`, not its path or package name) — and each older
+  version is preserved as a frozen, version-suffixed snapshot a migrator can still read.
 
-Done by hand, bump-and-freeze has three order-sensitive steps, and two are easy to get
+Done by hand, freeze-and-bump has three order-sensitive steps, and two are easy to get
 wrong: you must **freeze the old schema before you edit it** (freeze afterward and the
 snapshot silently captures the *new* shape), and you must **bump the living nsURI** (forget
 it and two schemas claim one nsURI — version identity is the nsURI, so this collides at
 runtime). The goal does all three atomically-in-intent:
 
 ```
-mvn com.humanfactor.emf:emodel-maven-plugin:bump-and-freeze \
+mvn com.humanfactor.emf:emodel-maven-plugin:freeze-and-bump \
     -Demf.modelName=Widget -Demf.newVersion=2.0.0 \
     -Demf.basePackage=com.acme.model \
     -Demf.livingEcore=src/main/resources/model/widget.ecore \
@@ -346,11 +558,18 @@ nsURI base, and living package name from it):
    `.genmodel` is copied beside it. Because the snapshot is taken from the pre-bump content,
    it can never capture a half-edited new schema.
 2. **Bump** — rewrites the living Ecore's root nsURI in place to the new version (a targeted
-   edit, so the diff is just the nsURI). The living package name is left unversioned.
+   edit, so the diff is just the nsURI). The living package name is left version-free (unsuffixed).
 3. **Scaffold the migrator** — a type-safe copier/migrator pair from the frozen snapshot
    (`<basePackage>.<model><digits>`, source) to the living package (`<basePackage>.<name>`,
    target), carrying the old→new nsURIs, honouring `-Demf.scenario` exactly like
    `new-migrator`.
+4. **Re-point the previous terminal copier** — the copier scaffolded on the *last* bump was
+   type-safe against the living package, which this bump just advanced; since that step still
+   produces the outgoing version, its target is rewritten from the living package to the
+   freshly-frozen snapshot (`<basePackage>.<model><digits>`) so it stays type-safe against a
+   name that no longer moves. This keeps the invariant *only the terminal copier targets the
+   living package; every earlier one targets its snapshot*, and it's a no-op when there is no
+   earlier step, when that copier is already reflective, or under `-Demf.repointPrevious=false`.
 
 **Multi-package models.** A model that spans several packages — a primary
 `library.ecore` plus a dependent `person.ecore`, one shared genmodel — is handled with
@@ -362,18 +581,43 @@ person.ecore#//Person`) and the shared genmodel's `genPackage` references both b
 `../../<Package>/<version>/…` — since all snapshots sit at `<host>/<Package>/<version>/`,
 the relative hop is always `../../`. The frozen genmodel then codegens *all* the snapshot
 packages (`library230` + `person111`) as one. A dependent that itself changes gets its own
-`bump-and-freeze` run.
+`freeze-and-bump` run.
 
 **What's left to you** (the creative work the tool can't do): edit the living `.ecore` to
-the real new-version schema and regenerate it; run [codegen](./EMF-Codegen-Maven-Plugin.md)
-on the frozen snapshot's genmodel to produce its Java; and implement the copier's migration
-hooks. The `LibraryLineageInvariantsTest` guard (nsURI uniqueness, monotonic steps, single
-terminal) then backs the result against exactly the slips this goal was built to prevent.
+the real new-version schema and regenerate it; run codegen on the frozen snapshot's genmodel
+to produce its Java — [`generate-all`](./EMF-Codegen-Maven-Plugin.md#generating-the-whole-lineage-at-once-generate-all)
+codegens the living package and every frozen snapshot in one command; and implement the
+copier's migration hooks. Then [`check-lineage`](#guard-the-lineages-structural-integrity-check-lineage)
+backs the result against exactly the structural slips this goal was built to prevent.
 
 **Key parameters** (all `-Demf.*`): `modelName`, `newVersion`, `basePackage`, `livingEcore`
 (required); `livingGenmodel`, `additionalEcores` (dependent-package Ecores, comma-separated),
 `modelDirectory` (default `src/main/resources/model`), `outputDirectory` (default
-`src/main/java`), `scenario`, `overwrite` (default false).
+`src/main/java`), `scenario`, `overwrite` (default false), `repointPrevious` (default true —
+re-point the previous terminal copier to the just-frozen snapshot; §5 step 4), `copierStyle`
+(`typesafe` default | `reflective` — a reflective copier is never pinned to a package name, so it
+needs no re-point on later bumps; choose it for steps you'll hand-maintain across a long lineage).
+
+### Guard the type-safe-copier invariant (`check-copier-targets`)
+
+`freeze-and-bump`'s step-4 re-point keeps *tool-scaffolded* copiers correct, but a hand-authored
+or hand-edited copier — or one left stale under `-Demf.repointPrevious=false` — can still end up
+type-safe against the version-free living package while producing an *earlier* version. That's a
+latent `ClassCastException`: the living package has moved past the version that step produces.
+`check-copier-targets` makes it a build failure instead. It reads the terminal version and living
+package name from the living `.ecore`, walks the migrator package, and flags any copier whose
+migrator targets a non-terminal version yet still references the living package (it should target
+that version's frozen snapshot).
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-copier-targets \
+    -Demf.basePackage=com.acme.model \
+    -Demf.livingEcore=src/main/resources/model/widget.ecore
+```
+
+`-Demf.failOnStale=false` reports without failing. Wire it into CI as the standing safety net for
+the invariant *only the terminal copier is type-safe against the living package; every earlier one
+targets its frozen snapshot*.
 
 ## 6. Bulk-upgrade real instances (`batch-upgrade`)
 
@@ -417,11 +661,11 @@ leave to you, and the reference `ScanningLibraryEvolutionBuilder` shows exactly 
 
 `emodel-tools-core` is plain Java with no Maven or Eclipse dependency: `Version`,
 `MigrationScenario`, `MigratorSpec`/`MigratorScaffold`, `VersionSpec`/`VersionScaffold`,
-`BumpAndFreezeSpec`/`BumpAndFreezeEngine` (which composes the scaffolds and does the Ecore
+`FreezeAndBumpSpec`/`FreezeAndBumpEngine` (which composes the scaffolds and does the Ecore
 freeze/bump with JDK DOM), `SchemaDelta`/`SchemaDiffEngine` (the version diff with rename/move
 detection, DOM-based), `MigrationCoverageEngine` (delta-vs-copier coverage), and
 `LineageDocEngine` (generated lineage docs). The Maven mojos (`NewMigratorMojo`,
-`AddVersionMojo`, `BumpAndFreezeMojo`, `DiffVersionsMojo`, `CheckCoverageMojo`, `LineageDocMojo`)
+`AddVersionMojo`, `FreezeAndBumpMojo`, `DiffVersionsMojo`, `CheckCoverageMojo`, `LineageDocMojo`)
 are thin adapters over it, mirroring the `GenerationEngine`/`GenerateMojo` split in the codegen
 plugin — so the same engines can back an Eclipse "New EModel Version" wizard with no logic
 duplicated.
