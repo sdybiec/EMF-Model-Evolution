@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="com.humanfactor.emf.emodel.feature"
+      label="EModel Tooling"
+      version="1.0.0.qualifier"
+      provider-name="Human Factor">
+
+   <description>
+      Eclipse tooling for the EModel model-evolution framework: the EModel project nature and
+      incremental checks (Problem markers with quick-fixes), the authoring wizards (New Project,
+      Add Version, New Migrator, Freeze-and-Bump, Adopt), the Lineage view, and the batch-upgrade
+      launch. A thin UI over the dependency-free emodel-tools-core engines.
+   </description>
+
+   <!-- The dependency-free engine bundle. -->
+   <plugin
+         id="com.humanfactor.emf.tools"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+   <!-- The Eclipse UI plug-in (nature, builder, wizards, view, launch). -->
+   <plugin
+         id="com.humanfactor.emf.emodel.ui"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+</feature>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site>
+   <feature id="com.humanfactor.emf.emodel.feature" version="0.0.0">
+      <category name="com.humanfactor.emf.emodel"/>
+   </feature>
+   <category-def name="com.humanfactor.emf.emodel" label="EModel Tooling"/>
+</site>

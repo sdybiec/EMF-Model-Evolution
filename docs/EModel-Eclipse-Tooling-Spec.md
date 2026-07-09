@@ -414,8 +414,10 @@ flowchart LR
 - `com.humanfactor.emf.emodel.ui` — wizards, nature, builder, markers, resolutions, view, launch.
   Skeleton (nature + no-op builder + New Project wizard) ✅ done (§10 P1) as a profile-gated
   `maven-bundle-plugin` module; Tycho repackaging in P7.
-- `com.humanfactor.emf.emodel.feature` — groups the two + required EMF bundles.
-- `com.humanfactor.emf.emodel.updatesite` — the p2 repository.
+- `com.humanfactor.emf.emodel.feature` — groups the two bundles (EMF/platform from the target).
+  ✅ scaffolded under `releng/` (§10 P7).
+- `com.humanfactor.emf.emodel.repository` — the p2 update site (`eclipse-repository` + `category.xml`).
+  ✅ scaffolded under `releng/` (§10 P7).
 
 ### 7.2 Eclipse extension points
 | Extension point | Use |
@@ -542,7 +544,14 @@ flowchart LR
    visible) with the `--configurer/--input/--output/[--ext]/[--strict]` args. The Lineage view's
    **Batch-upgrade** action opens a small dialog (prefilled from `.settings`), then `BatchUpgradeLauncher`
    builds and launches the config. Adds `debug.core` + `jdt.launching` to the bundle.
-9. **P7 — Package & ship.** Tycho feature + p2 update site via `emf-p2-mirror`; install docs; a short
-   "Eclipse tooling" companion to the On-Ramp.
+9. **P7 — Package & ship. ✅ Scaffolded + documented.** A separate, opt-in Tycho `releng/` tree: the
+   **feature** (`com.humanfactor.emf.emodel.feature` — the engine bundle + the UI bundle), a p2
+   **repository** (`eclipse-repository` + `category.xml`), and a Tycho aggregator that folds the
+   Maven-built OSGi bundles into its target platform (`pomDependencies=consider`) and resolves the
+   Eclipse platform + EMF SDK from a release p2 repo. Plus the install/build guide (`releng/README.md`)
+   and the user-facing [Eclipse tooling companion](EModel-Eclipse-Tooling.md). The feature/category/poms
+   are validated for structure + bundle-symbolic-name consistency; running the p2 build and installing
+   into a live workbench happen in a Tycho-capable, EMF-SDK Eclipse environment (out of scope for the
+   Central-only default reactor).
 10. **P8 — Optional.** Detect EMF Compare and enable the `compare`/`all` matcher in the migrator
    wizard when present.

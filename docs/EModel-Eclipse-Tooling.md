@@ -1,0 +1,54 @@
+# EModel Eclipse Tooling
+
+The EModel workflow inside the Eclipse IDE — a thin UI over the same dependency-free
+`emodel-tools-core` engines the [Maven goals](EModel-Developer-On-Ramp.md) use. This is the
+user-facing companion to the [design spec](EModel-Eclipse-Tooling-Spec.md); the spec has the
+architecture and the phase plan, this page is "what you get and how to install it."
+
+## What's in the plug-in
+
+| Surface | What it does |
+|---|---|
+| **EModel project nature + builder** | marks a project EModel-managed; on each build runs the checks (lineage integrity with the brown-field baseline exemption, per-step migrator/coverage/stub, version-free-baseline hint) and reports **Problem markers** at configurable severities |
+| **Quick-fixes** | on those markers: open the New-Migrator wizard for a missing step, open the step's copier, **Re-version (Strategy B)** for a version-free baseline, explain an integrity violation |
+| **New EModel Project** wizard | scaffolds a compilable, EModel-managed project (initial Ecore [+ genmodel], base copier, evolution builder, pom, `.settings`, `.project`) |
+| **Adopt (Add EModel Evolution)** wizard | onboards an existing model — the Strategy **A (keep)** / **B (reversion)** baseline decision, additive scaffold, and the nsURI rewrite + settings for B |
+| **Add Version / New Migrator / Freeze-and-Bump** wizards | the authoring steps; New Migrator previews the live schema delta |
+| **Generate Runtime Adapter** | writes `<Model>Upgrade` + `<Model>BatchUpgradeConfigurer`, threading the Strategy-B legacy bridge from `.settings` |
+| **Lineage view** | an SWT dashboard: the model, its steps badged `OK`/`STUB`/`GAP`/`MISSING`, the integrity summary; toolbar for the wizards, generate-runtime, batch-upgrade, and **Export as Mermaid** |
+| **Batch-upgrade launch** | a launch type running `BatchUpgradeCli` on the project's runtime classpath (input/output/configurer dialog) |
+
+Everything mechanical is the shared engine, so the IDE and the Maven goals stay in lock-step. The
+plug-in **defaults** the seams the [tutorials](EModel-Tutorial.md) teach; it does not hide them.
+
+## Requirements
+
+- Eclipse with the **EMF SDK** (the Ecore/GenModel editors + codegen the tooling reuses).
+- A JDK 17 runtime (the framework and generated code target Java 17).
+
+## Install
+
+Build the p2 site with Tycho and install the feature (full steps in
+[`releng/README.md`](../releng/README.md)):
+
+```bash
+mvn -Peclipse-ui install                 # build + install the OSGi bundles
+mvn -f releng/pom.xml clean verify       # build the feature + p2 site
+```
+
+Then **Help ▸ Install New Software… ▸ Add… ▸ Local…**, point at
+`releng/com.humanfactor.emf.emodel.repository/target/repository`, choose **EModel Tooling**, finish.
+
+## How it relates to the Maven goals
+
+The plug-in and the goals are two front-ends over one engine. Anything you can do in the IDE has a
+headless `emodel:*` goal (and vice-versa) — see the [On-Ramp](EModel-Developer-On-Ramp.md). Use the
+IDE for the guided, preview-first authoring flow and the live Lineage/markers feedback; use the goals
+in CI and scripts. The `.settings` the wizards write and the pom `<configuration>` the goals read
+carry the same model constants, so a project drives cleanly from either side.
+
+## Status
+
+Implemented and buildable as a `maven-bundle-plugin` bundle set (`-Peclipse-ui`), packaged for p2 via
+the Tycho `releng/` tree (see the [spec §10](EModel-Eclipse-Tooling-Spec.md) for the per-phase state).
+The p2 build and a live workbench run happen in a Tycho-capable, EMF-SDK Eclipse environment.

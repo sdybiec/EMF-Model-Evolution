@@ -3,7 +3,8 @@
 Tooling that gets a developer productive with the EModel framework quickly: start a new
 model, add a version, and build a migrator — without hand-copying conventions. Everything
 here is driven by a UI-agnostic core (`emodel-tools-core`) so the same logic backs the
-Maven goals today and an Eclipse wizard later.
+Maven goals here and the [Eclipse tooling](EModel-Eclipse-Tooling.md) (nature, checks/markers,
+wizards, Lineage view) — two front-ends over one engine.
 
 | I want to… | Use | Produces |
 |---|---|---|
