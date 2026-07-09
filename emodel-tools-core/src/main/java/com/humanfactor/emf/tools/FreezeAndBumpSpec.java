@@ -31,6 +31,7 @@ public final class FreezeAndBumpSpec {
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
 	private boolean overwrite;
 	private boolean repointPrevious = true;
+	private CopierStyle copierStyle = CopierStyle.TYPESAFE;
 
 	public String getModelName() {
 		return modelName;
@@ -161,6 +162,22 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setRepointPrevious(boolean repointPrevious) {
 		this.repointPrevious = repointPrevious;
+		return this;
+	}
+
+	/**
+	 * The style of the scaffolded copier: {@link CopierStyle#TYPESAFE} (default — cast to the
+	 * generated classes for compiler-checked accessors) or {@link CopierStyle#REFLECTIVE} (read/write
+	 * via {@code ReflectiveEMFUtils}, no generated imports). Reflective copiers are not pinned to a
+	 * package name, so they never need re-pointing on a later bump; choose them for steps you intend
+	 * to hand-maintain across a long lineage. Never null.
+	 */
+	public CopierStyle getCopierStyle() {
+		return copierStyle == null ? CopierStyle.TYPESAFE : copierStyle;
+	}
+
+	public FreezeAndBumpSpec setCopierStyle(CopierStyle copierStyle) {
+		this.copierStyle = copierStyle;
 		return this;
 	}
 }

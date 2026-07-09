@@ -31,7 +31,8 @@ import org.w3c.dom.Element;
  * .genmodel} is copied alongside it when supplied.</li>
  * <li><b>Bumps</b> the living {@code .ecore}'s nsURI in place to the new version.</li>
  * <li><b>Scaffolds</b> the copier/migrator pair from the frozen snapshot (source) to the
- * living package (target), type-safe against both generated models.</li>
+ * living package (target) — type-safe against both generated models by default, or reflective when
+ * {@link FreezeAndBumpSpec#getCopierStyle()} is {@link CopierStyle#REFLECTIVE}.</li>
  * <li><b>Re-points</b> the previous terminal copier (the one whose migrator targets the just-frozen
  * version) off the living package and onto the freshly-frozen snapshot — the type-safe target the
  * bump just moved out from under it. A no-op when there is no earlier step, when that copier is
@@ -189,18 +190,22 @@ public final class FreezeAndBumpEngine {
 					livingJavaPkg, frozenJavaPkg);
 		}
 
-		// 3. Migrator: frozen snapshot (source) -> living package (target), type-safe on both ends.
+		// 3. Migrator: frozen snapshot (source) -> living package (target). Type-safe against both
+		//    generated models by default; reflective (no generated imports, never needs re-pointing)
+		//    when the caller chose that copier style.
 		MigratorSpec migratorSpec = new MigratorSpec()
 				.setModelName(spec.getModelName())
 				.setSourceVersion(oldVersion.toString())
 				.setTargetVersion(newVersion.toString())
 				.setBasePackage(spec.getBasePackage())
 				.setNsUriBase(parsed.base)
-				.setGeneratedSource(true)
-				.setGeneratedTarget(true)
-				.setGeneratedBasePackage(spec.getBasePackage())
-				.setTargetGeneratedPackage(spec.getBasePackage() + "." + livingPackageName)
 				.setScenario(spec.getScenario());
+		if (!spec.getCopierStyle().isReflective()) {
+			migratorSpec.setGeneratedSource(true)
+					.setGeneratedTarget(true)
+					.setGeneratedBasePackage(spec.getBasePackage())
+					.setTargetGeneratedPackage(spec.getBasePackage() + "." + livingPackageName);
+		}
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());
 

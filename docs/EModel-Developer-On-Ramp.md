@@ -290,7 +290,9 @@ fully-qualified name (the version-suffixed leaf packages, `library110`/`library2
 both versions coexist on one classpath). Additional `-Demf.*` params:
 `generatedSource`/`generatedTarget` (default false), `generatedBasePackage` (required
 when either is true), and overrides `generatedClassName`, `sourceGeneratedPackage`,
-`targetGeneratedPackage`.
+`targetGeneratedPackage`. As a shorthand, `-Demf.copierStyle=typesafe` sets both generated
+sides on (and `reflective` forces both off), overriding the two flags when set — the same knob
+`freeze-and-bump` takes.
 
 The generated model classes a type-safe copier imports must actually exist. Produce them
 from the version's `.genmodel` with the [emf-codegen-maven-plugin](./EMF-Codegen-Maven-Plugin.md):
@@ -487,7 +489,9 @@ terminal) then backs the result against exactly the slips this goal was built to
 (required); `livingGenmodel`, `additionalEcores` (dependent-package Ecores, comma-separated),
 `modelDirectory` (default `src/main/resources/model`), `outputDirectory` (default
 `src/main/java`), `scenario`, `overwrite` (default false), `repointPrevious` (default true —
-re-point the previous terminal copier to the just-frozen snapshot; §5 step 4).
+re-point the previous terminal copier to the just-frozen snapshot; §5 step 4), `copierStyle`
+(`typesafe` default | `reflective` — a reflective copier is never pinned to a package name, so it
+needs no re-point on later bumps; choose it for steps you'll hand-maintain across a long lineage).
 
 ### Guard the type-safe-copier invariant (`check-copier-targets`)
 

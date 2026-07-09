@@ -460,8 +460,10 @@ So the rule of thumb is now mostly automated:
   (name-matching) copier — `ReflectiveEMFUtils.eGet`/`eSet`, no generated imports — takes its
   target from the target EModel's descriptor, so it isn't pinned to a package name at all and
   works even if that version was never codegen'd. This is why the EModel corpus keeps its
-  intermediate steps reflective. If you prefer that convention, pass
-  `-Demf.repointPrevious=false` and demote earlier steps to reflective by hand.
+  intermediate steps reflective. If you prefer that convention wholesale, scaffold reflective
+  copiers from the start with `-Demf.copierStyle=reflective` (no re-point is ever needed, since a
+  reflective copier isn't pinned to a package name) — trading the compiler-checked accessors on the
+  step you're actively developing.
 
 And to be sure nothing slips through — a hand-authored copier, or one left stale because you
 passed `-Demf.repointPrevious=false` — run the guard in CI:

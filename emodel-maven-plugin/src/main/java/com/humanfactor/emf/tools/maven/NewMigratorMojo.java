@@ -11,6 +11,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
+import com.humanfactor.emf.tools.CopierStyle;
 import com.humanfactor.emf.tools.DetectedRenames;
 import com.humanfactor.emf.tools.MigrationScenario;
 import com.humanfactor.emf.tools.MigratorScaffold;
@@ -87,6 +88,14 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	private String migratorBaseClass;
 
 	// --- type-safe (generated-model) options ---
+	/**
+	 * Copier style shorthand: {@code reflective} forces a reflective copier (both generated flags
+	 * off); {@code typesafe} forces a type-safe one (both on — you still supply the generated package
+	 * params). When set it overrides {@code generatedSource}/{@code generatedTarget}; leave it unset
+	 * to drive the style with those two flags directly (their default is a reflective copier).
+	 */
+	@Parameter(property = "emf.copierStyle")
+	private String copierStyle;
 	/** The source version's model is generated: cast the source to its typed class. */
 	@Parameter(property = "emf.generatedSource", defaultValue = "false")
 	private boolean generatedSource;
@@ -172,6 +181,19 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 		sourceVersion = require(sourceVersion, "sourceVersion", "Source version (e.g. 2.3.0)");
 		targetVersion = require(targetVersion, "targetVersion", "Target version (e.g. 2.4.0)");
 		basePackage = require(basePackage, "basePackage", "Base Java package (e.g. com.humanfactor.emf.emodel.manager.test)");
+
+		// An explicit -Demf.copierStyle overrides the granular generated flags: reflective forces a
+		// reflective copier; typesafe forces a type-safe one (both generated sides on).
+		if (copierStyle != null && !copierStyle.trim().isEmpty()) {
+			CopierStyle style;
+			try {
+				style = CopierStyle.parse(copierStyle, CopierStyle.TYPESAFE);
+			} catch (ScaffoldException e) {
+				throw new MojoFailureException(e.getMessage(), e);
+			}
+			generatedSource = !style.isReflective();
+			generatedTarget = !style.isReflective();
+		}
 
 		// A type-safe copier needs the generated model's base package; prompt for it only
 		// when the developer opted into a generated source or target.

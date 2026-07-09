@@ -10,6 +10,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
+import com.humanfactor.emf.tools.CopierStyle;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.MigrationScenario;
@@ -80,6 +81,15 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.scenario")
 	private String scenario;
 
+	/**
+	 * Copier style: {@code typesafe} (default — cast to the generated classes) or {@code reflective}
+	 * (read/write via {@code ReflectiveEMFUtils}, no generated imports). Reflective copiers are never
+	 * pinned to a package name, so they need no re-point on later bumps — choose them for steps you
+	 * intend to hand-maintain across a long lineage.
+	 */
+	@Parameter(property = "emf.copierStyle", defaultValue = "typesafe")
+	private String copierStyle;
+
 	/** Overwrite an existing frozen snapshot / migrator instead of skipping. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
@@ -106,8 +116,10 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 		livingEcore = new File(livingEcorePath);
 
 		MigrationScenario migrationScenario;
+		CopierStyle style;
 		try {
 			migrationScenario = MigrationScenario.parse(scenario);
+			style = CopierStyle.parse(copierStyle, CopierStyle.TYPESAFE);
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		}
@@ -122,7 +134,8 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				.setOutputDirectory(outputDirectory.toPath())
 				.setScenario(migrationScenario)
 				.setOverwrite(overwrite)
-				.setRepointPrevious(repointPrevious);
+				.setRepointPrevious(repointPrevious)
+				.setCopierStyle(style);
 		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
 			for (String path : additionalEcores.split(",")) {
 				if (!path.trim().isEmpty()) {

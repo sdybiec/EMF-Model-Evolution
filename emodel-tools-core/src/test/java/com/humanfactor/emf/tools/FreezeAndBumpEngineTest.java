@@ -119,6 +119,23 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void reflectiveCopierStyleScaffoldsAReflectiveCopierNeedingNoRepoint(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root).setCopierStyle(CopierStyle.REFLECTIVE);
+		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0, reflective
+
+		Path copier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		String copierSrc = read(copier);
+		assertFalse(copierSrc.contains("com.acme.model.library230"), "reflective copier imports no generated source");
+		assertFalse(copierSrc.contains("com.acme.model.library.Library"),
+				"reflective copier is not pinned to the living package either");
+
+		// Because it never references the living package, the next bump's re-point is a no-op on it.
+		spec.setNewVersion("2.5.0");
+		FreezeAndBumpEngine.Result second = FreezeAndBumpEngine.run(spec);
+		assertNull(second.getRepointedCopier(), "a reflective previous copier has nothing to re-point");
+	}
+
+	@Test
 	void repointCanBeDisabled(@TempDir Path root) throws Exception {
 		FreezeAndBumpSpec spec = spec(root);
 		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0
