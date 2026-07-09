@@ -3,7 +3,8 @@
 Status: draft spec (design). How an **existing generated EMF model** — a living model only
 (`.ecore`, `.genmodel`, generated code; an Eclipse EMF bundle or a Maven `emf-codegen` project) —
 gains the ability to evolve. Companion to the green-field [On-Ramp](EModel-Developer-On-Ramp.md) and
-the [Eclipse tooling spec](EModel-Eclipse-Tooling-Spec.md).
+the [Eclipse tooling spec](EModel-Eclipse-Tooling-Spec.md). For the hands-on walkthrough, see the
+[brown-field adoption tutorial](EModel-Brownfield-Adoption-Tutorial.md).
 
 ## 1. Mental model
 
@@ -132,7 +133,7 @@ flowchart LR
   P2["P2 emodel:adopt goal (Strategy A): detect → generate additively → wire → verify"]
   P3["P3 optional baseline freeze + generate-all"]
   P4["P4 Eclipse 'Add EModel Evolution' command + wizard"]
-  P5["P5 Strategy B (re-version + generated legacy bridge) — done; brown-field tutorial pending"]
+  P5["P5 Strategy B (re-version + generated legacy bridge) + brown-field tutorial — done"]
 ```
 
 1. **P0 — Framework affordances. ✅ Done.** The four small changes in §7 are implemented and tested
@@ -164,6 +165,6 @@ flowchart LR
    -Demf.legacyNsUri=<old>=<version>`: the `<Model>Upgrade` facade declares the alias in
    `LEGACY_NS_URIS` and, at wire time, both feeds it to the version extractor (old instances are
    detected) and aliases it in the package registry (old instances parse into the new package). The
-   rendered bridge is compile-verified against the framework jars. *Still open:* a dedicated
-   brown-field tutorial teaching the A-vs-B baseline decision end to end.
+   rendered bridge is compile-verified against the framework jars. The A-vs-B baseline decision is
+   taught end to end in the [brown-field adoption tutorial](EModel-Brownfield-Adoption-Tutorial.md).
 ```
