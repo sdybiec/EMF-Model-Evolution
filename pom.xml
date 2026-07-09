@@ -127,6 +127,33 @@
   </dependencyManagement>
 
   <build>
+    <plugins>
+      <!-- Fail fast, with a readable message, when Maven runs under a JDK older than the one the
+           whole reactor compiles against (maven.compiler.release=17). Without this the first module
+           dies deep in javac with the opaque "release version 17 not supported". Runs at validate,
+           inherited by every module. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <id>enforce-jdk-17</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <requireJavaVersion>
+                  <version>[17,)</version>
+                  <message>Cambium compiles with maven.compiler.release=17, so Maven must run under a JDK 17 or newer. The JDK executing Maven is older than 17 (that is what "release version 17 not supported" means). Point JAVA_HOME at a JDK 17+ and confirm with `mvn -version` before rebuilding.</message>
+                </requireJavaVersion>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
     <pluginManagement>
       <plugins>
         <plugin>

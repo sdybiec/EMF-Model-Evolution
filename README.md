@@ -22,5 +22,18 @@ backs both a Maven toolchain and an Eclipse plug-in.
 
 Brand assets and guidelines: [`docs/branding/`](docs/branding/README.md).
 
+## Build
+
+**Requires JDK 17 or newer.** The whole reactor compiles with `maven.compiler.release=17`, so Maven
+must run under a JDK ≥ 17 — check with `mvn -version` (the *Java version* line, not just `java
+-version`). If it reports an older JDK, point `JAVA_HOME` at a 17+ install; otherwise the build fails
+fast with an enforcer message (or, without it, the opaque `error: release version 17 not supported`).
+
+```bash
+mvn clean install                 # Central-only core reactor
+mvn -Peclipse-ui install          # + the Eclipse tooling plug-in
+mvn -Pemf-compare install         # + the EMF Compare rename detector (needs the p2 mirror)
+```
+
 > **Cambium** is the product name; the Maven artifacts and the `emodel:` goal prefix keep the
 > `com.humanfactor.emf.emodel` library identity — brand on top, library underneath.
