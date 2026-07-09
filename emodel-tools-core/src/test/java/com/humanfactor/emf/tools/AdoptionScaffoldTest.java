@@ -20,12 +20,22 @@ class AdoptionScaffoldTest {
 		// The generated per-step copiers extend Base<Model>VersionCopier by default (MigratorSpec).
 		assertEquals("BaseFooVersionCopier", new MigratorSpec().setModelName("Foo").getCopierBaseClass());
 
-		String src = AdoptionScaffold.renderBaseCopier("Foo", "com.acme.model");
+		String src = AdoptionScaffold.renderBaseCopier("Foo", "com.acme.model", "http://acme.com/foo");
 		assertTrue(src.contains("package com.acme.model.upgrade;"), "in the <basePackage>.upgrade package");
 		assertTrue(src.contains("public abstract class BaseFooVersionCopier extends NameMatchingVersionCopier"),
 				"the expected base copier class");
 		assertTrue(src.contains("public BaseFooVersionCopier(EModel targetEModel)"), "the ctor");
 		assertTrue(src.contains("protected MetadataExtractor getMetadataExtractor()"), "the metadata hook");
+		// Offsets derived from the nsURI (host/segment/version -> packageId at 0, version at 1),
+		// matching the generated evolution builder.
+		assertTrue(src.contains("new URISegmentMetadataExtractor(0, 0, 1, \"http\")"), "the derived offsets");
+	}
+
+	@Test
+	void baseCopierOffsetsTrackADeeperNsUri() {
+		String src = AdoptionScaffold.renderBaseCopier("Foo", "com.acme.model", "http://acme.com/models/foo");
+		assertTrue(src.contains("new URISegmentMetadataExtractor(0, 1, 2, \"http\")"),
+				"a deeper nsURI shifts the packageId/version segments out by one");
 	}
 
 	@Test
@@ -97,14 +107,14 @@ class AdoptionScaffoldTest {
 	@Test
 	void writesTheBaseCopierIdempotently(@TempDir Path root) throws Exception {
 		Path out = root.resolve("java");
-		Path written = AdoptionScaffold.generateBaseCopier("Foo", "com.acme.model", out, false);
+		Path written = AdoptionScaffold.generateBaseCopier("Foo", "com.acme.model", "http://acme.com/foo", out, false);
 		assertTrue(written != null && Files.isRegularFile(written), "base copier written");
 		assertTrue(written.toString().endsWith("com/acme/model/upgrade/BaseFooVersionCopier.java"),
 				"at the conventional path");
 
 		// Non-destructive: a second run does not clobber it.
 		String before = new String(Files.readAllBytes(written), StandardCharsets.UTF_8);
-		assertNull(AdoptionScaffold.generateBaseCopier("Foo", "com.acme.model", out, false),
+		assertNull(AdoptionScaffold.generateBaseCopier("Foo", "com.acme.model", "http://acme.com/foo", out, false),
 				"existing file is skipped");
 		assertEquals(before, new String(Files.readAllBytes(written), StandardCharsets.UTF_8));
 	}

@@ -149,7 +149,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		String resolvedProject = (projectName != null && !projectName.trim().isEmpty()) ? projectName.trim()
 				: AdoptionScaffold.lastSegment(versionPrefix);
 		try {
-			Path baseCopier = AdoptionScaffold.generateBaseCopier(resolvedModel, resolvedBase,
+			Path baseCopier = AdoptionScaffold.generateBaseCopier(resolvedModel, resolvedBase, versionPrefix,
 					outputDirectory.toPath(), overwrite);
 			if (baseCopier != null) {
 				getLog().info("  created base copier: " + baseCopier);

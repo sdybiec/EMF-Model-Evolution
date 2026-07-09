@@ -23,9 +23,18 @@ public final class AdoptionScaffold {
 		return "Base" + modelName + "VersionCopier";
 	}
 
-	/** Renders the base copier source for {@code modelName} in {@code <basePackage>.upgrade}. */
-	public static String renderBaseCopier(String modelName, String basePackage) {
+	/**
+	 * Renders the base copier source for {@code modelName} in {@code <basePackage>.upgrade}. Its version
+	 * metadata extractor offsets are derived from {@code nsUriVersionPrefix} (the nsURI shared by every
+	 * version, minus the version segment), the same way the {@code <Model>EvolutionBuilder} derives
+	 * them, so both read the version from the right nsURI segment even for a deeper nsURI path.
+	 */
+	public static String renderBaseCopier(String modelName, String basePackage, String nsUriVersionPrefix) {
 		String className = baseCopierClassName(modelName);
+		int[] offsets = segmentOffsets(nsUriVersionPrefix);
+		int packageIdOffset = offsets[0];
+		int versionOffset = offsets[1];
+		String packageId = lastSegment(nsUriVersionPrefix);
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".upgrade;\n\n");
 		sb.append("import com.humanfactor.emf.emodel.EModel;\n");
@@ -47,9 +56,11 @@ public final class AdoptionScaffold {
 		sb.append("\t@Override\n");
 		sb.append("\tprotected MetadataExtractor getMetadataExtractor() {\n");
 		sb.append("\t\tif (extractor == null) {\n");
-		sb.append("\t\t\t// Read the version from URI path segment 1, e.g. .../").append(modelName)
-				.append("/1.0.0 -> 1.0.0\n");
-		sb.append("\t\t\textractor = new URISegmentMetadataExtractor(0, 0, 1, \"http\");\n");
+		sb.append("\t\t\t// Read the version from the nsURI, e.g. ").append(nsUriVersionPrefix)
+				.append("/1.0.0 -> packageId '").append(packageId).append("' at segment ").append(packageIdOffset)
+				.append(", version at segment ").append(versionOffset).append("\n");
+		sb.append("\t\t\textractor = new URISegmentMetadataExtractor(0, ").append(packageIdOffset).append(", ")
+				.append(versionOffset).append(", \"http\");\n");
 		sb.append("\t\t}\n");
 		sb.append("\t\treturn extractor;\n");
 		sb.append("\t}\n");
@@ -62,15 +73,15 @@ public final class AdoptionScaffold {
 	 * written, or {@code null} if it already existed and {@code overwrite} is false (idempotent,
 	 * non-destructive).
 	 */
-	public static Path generateBaseCopier(String modelName, String basePackage, Path outputDirectory,
-			boolean overwrite) throws IOException {
+	public static Path generateBaseCopier(String modelName, String basePackage, String nsUriVersionPrefix,
+			Path outputDirectory, boolean overwrite) throws IOException {
 		Path file = outputDirectory.resolve((basePackage + ".upgrade").replace('.', '/'))
 				.resolve(baseCopierClassName(modelName) + ".java");
 		if (Files.exists(file) && !overwrite) {
 			return null;
 		}
 		Files.createDirectories(file.getParent());
-		Files.write(file, renderBaseCopier(modelName, basePackage).getBytes(StandardCharsets.UTF_8));
+		Files.write(file, renderBaseCopier(modelName, basePackage, nsUriVersionPrefix).getBytes(StandardCharsets.UTF_8));
 		return file.toAbsolutePath();
 	}
 
