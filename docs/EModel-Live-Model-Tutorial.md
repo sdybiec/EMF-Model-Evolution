@@ -225,11 +225,20 @@ reflects the new schema.
 ### (b) Codegen the frozen snapshot
 
 The frozen `widget100` package needs its Java too — that's what the copier reads old
-instances as. Run codegen on `acme.com/Widget/1.0.0/widget.genmodel`; because the frozen
-EPackage was renamed `widget100`, its generated classes land in `com.acme.model.widget100`
-(the base package is unchanged; the package *name* carries the version). See
-[Headless Code Generation](Headless-Code-Generation.md) and the
-[codegen plugin](EMF-Codegen-Maven-Plugin.md) for the goal.
+instances as. Because the frozen EPackage was renamed `widget100`, its generated classes
+land in `com.acme.model.widget100` (the base package is unchanged; the package *name*
+carries the version). The one command that codegens **every** version's genmodel — the
+living one and all the frozen snapshots — is:
+
+```bash
+mvn com.humanfactor.emf:emf-codegen-maven-plugin:generate-all \
+  -Demf.modelDirectory=src/main/resources/model -Demf.outputDirectory=src/main/java
+```
+
+It finds each `.genmodel` and generates it in its own isolated classloader, so `widget100`,
+`widget200`, … and the living `widget` all land in their own packages under `src/main/java`
+in one run. See [Headless Code Generation](Headless-Code-Generation.md) and the
+[codegen plugin](EMF-Codegen-Maven-Plugin.md) for the single-genmodel `generate` goal.
 
 ### (c) Implement the copier hook
 

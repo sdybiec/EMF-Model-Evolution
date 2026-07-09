@@ -570,10 +570,11 @@ packages (`library230` + `person111`) as one. A dependent that itself changes ge
 `freeze-and-bump` run.
 
 **What's left to you** (the creative work the tool can't do): edit the living `.ecore` to
-the real new-version schema and regenerate it; run [codegen](./EMF-Codegen-Maven-Plugin.md)
-on the frozen snapshot's genmodel to produce its Java; and implement the copier's migration
-hooks. The `LibraryLineageInvariantsTest` guard (nsURI uniqueness, monotonic steps, single
-terminal) then backs the result against exactly the slips this goal was built to prevent.
+the real new-version schema and regenerate it; run codegen on the frozen snapshot's genmodel
+to produce its Java — [`generate-all`](./EMF-Codegen-Maven-Plugin.md#generating-the-whole-lineage-at-once-generate-all)
+codegens the living package and every frozen snapshot in one command; and implement the
+copier's migration hooks. Then [`check-lineage`](#guard-the-lineages-structural-integrity-check-lineage)
+backs the result against exactly the structural slips this goal was built to prevent.
 
 **Key parameters** (all `-Demf.*`): `modelName`, `newVersion`, `basePackage`, `livingEcore`
 (required); `livingGenmodel`, `additionalEcores` (dependent-package Ecores, comma-separated),

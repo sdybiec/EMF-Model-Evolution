@@ -1,0 +1,133 @@
+package com.humanfactor.emf.codegen.maven;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Component;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.MavenProject;
+import org.sonatype.plexus.build.incremental.BuildContext;
+
+/**
+ * Generates EMF model code for <b>every</b> {@code .genmodel} under a directory — the one command
+ * that closes the codegen loop for a versioned model corpus. An EModel lineage keeps a genmodel per
+ * version (each snapshot's {@code library230}, {@code widget200}, … plus the living package); after
+ * {@code add-version --generated} or {@code freeze-and-bump} you must codegen those, and doing it
+ * genmodel-by-genmodel is the tedious step this removes.
+ *
+ * <p>It finds all genmodels beneath {@code modelDirectory} and generates each in its own fresh,
+ * isolated class loader (so their process-global EMF statics never cross-talk). Because each
+ * genmodel declares its own version-suffixed package, they all generate into distinct sub-packages
+ * of one {@code outputDirectory}.
+ *
+ * <pre>{@code
+ * mvn com.humanfactor.emf:emf-codegen-maven-plugin:generate-all \
+ *     -Demf.modelDirectory=src/main/resources/model -Demf.outputDirectory=src/main/java
+ * }</pre>
+ * Not bound to a phase by default (run it when versions change); bind it to {@code generate-sources}
+ * in your build if you want it every compile.
+ */
+@Mojo(name = "generate-all", threadSafe = false, requiresProject = true)
+public class GenerateAllMojo extends AbstractMojo {
+
+	/** Root directory scanned (recursively) for {@code .genmodel} files. */
+	@Parameter(property = "emf.modelDirectory", defaultValue = "src/main/resources/model")
+	private File modelDirectory;
+
+	/** Where generated {@code MODEL} sources are written (each genmodel routes to its own package). */
+	@Parameter(property = "emf.outputDirectory", defaultValue = "${project.build.sourceDirectory}")
+	private File outputDirectory;
+
+	/** Overwrite even where JMerge would otherwise skip. */
+	@Parameter(property = "emf.forceOverwrite", defaultValue = "true")
+	private boolean forceOverwrite;
+
+	/** Register {@link #outputDirectory} as a compile source root. */
+	@Parameter(property = "emf.addCompileSourceRoot", defaultValue = "true")
+	private boolean addCompileSourceRoot;
+
+	/** Skip execution entirely. */
+	@Parameter(property = "emf.skip", defaultValue = "false")
+	private boolean skip;
+
+	@Parameter(defaultValue = "${project}", readonly = true, required = true)
+	private MavenProject project;
+
+	@Component
+	private BuildContext buildContext;
+
+	public void execute() throws MojoFailureException {
+		if (skip) {
+			getLog().info("Skipping EMF code generation (emf.skip=true).");
+			return;
+		}
+		if (modelDirectory == null || !modelDirectory.isDirectory()) {
+			getLog().info("No model directory " + modelDirectory + "; nothing to generate.");
+			return;
+		}
+		List<Path> genmodels = findGenmodels(modelDirectory.toPath());
+		if (genmodels.isEmpty()) {
+			getLog().info("No .genmodel files under " + modelDirectory + "; nothing to generate.");
+			return;
+		}
+
+		String modelOut = outputDirectory.getAbsolutePath();
+		Map<String, String> outputs = new LinkedHashMap<String, String>();
+		outputs.put("MODEL", modelOut);
+		if (addCompileSourceRoot) {
+			project.addCompileSourceRoot(modelOut);
+		}
+
+		getLog().info("Generating EMF model code for " + genmodels.size() + " genmodel(s) into " + modelOut);
+		int totalFiles = 0;
+		List<String> failures = new ArrayList<String>();
+		for (Path genmodel : genmodels) {
+			try {
+				List<String> written = IsolatedGeneration.run(getClass().getClassLoader(),
+						genmodel.toAbsolutePath().toString(), outputs, forceOverwrite, null);
+				totalFiles += written.size();
+				getLog().info("  " + modelDirectory.toPath().relativize(genmodel) + " -> " + written.size()
+						+ " file(s)");
+			} catch (GenerationException e) {
+				failures.add(genmodel + ": " + e.getMessage());
+				getLog().error("  " + genmodel + " FAILED: " + e.getMessage());
+			}
+		}
+
+		if (buildContext != null) {
+			buildContext.refresh(new File(modelOut));
+		}
+		getLog().info("Generated " + totalFiles + " file(s) from " + (genmodels.size() - failures.size()) + " of "
+				+ genmodels.size() + " genmodel(s).");
+		if (!failures.isEmpty()) {
+			throw new MojoFailureException(failures.size() + " genmodel(s) failed to generate:\n  "
+					+ String.join("\n  ", failures));
+		}
+	}
+
+	/** Every {@code *.genmodel} beneath {@code root}, sorted for stable ordering. */
+	private List<Path> findGenmodels(Path root) throws MojoFailureException {
+		List<Path> genmodels = new ArrayList<Path>();
+		try (java.util.stream.Stream<Path> walk = Files.walk(root)) {
+			for (Path p : (Iterable<Path>) walk::iterator) {
+				if (Files.isRegularFile(p) && p.getFileName().toString().endsWith(".genmodel")) {
+					genmodels.add(p);
+				}
+			}
+		} catch (IOException e) {
+			throw new MojoFailureException("could not scan " + root + " for genmodels: " + e.getMessage(), e);
+		}
+		Collections.sort(genmodels);
+		return genmodels;
+	}
+}
