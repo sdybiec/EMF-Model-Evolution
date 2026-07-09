@@ -199,6 +199,26 @@
       <modules>
         <module>emodel-tools-compare</module>
       </modules>
+      <!-- Resolve EMF Compare (and the newer ecore/xmi it needs) from the in-repo, Central-shaped
+           flat-file mirror produced by emf-p2-mirror. Populate it first: uncomment Group 7 in
+           emf-p2-mirror/bundles.tsv and run `java Mirror.java` (writes emf-p2-mirror/repository).
+           NOTE: Maven ignores file:// repositories in offline mode; for offline builds install the
+           mirror into ~/.m2 instead (copy emf-p2-mirror/repository/org/eclipse/emf/* into
+           ~/.m2/repository/org/eclipse/emf/, or run emf-p2-mirror's Verify in Maven mode). -->
+      <repositories>
+        <repository>
+          <id>emf-p2-mirror</id>
+          <name>Local EMF p2 mirror (Central-shaped)</name>
+          <url>file://${maven.multiModuleProjectDirectory}/emf-p2-mirror/repository</url>
+          <releases>
+            <enabled>true</enabled>
+            <updatePolicy>never</updatePolicy>
+          </releases>
+          <snapshots>
+            <enabled>false</enabled>
+          </snapshots>
+        </repository>
+      </repositories>
     </profile>
     <!-- The Eclipse tooling UI plugin. Gated behind a profile because it pulls the Eclipse
          platform jars (JFace/SWT/Workbench) and the SWT fragment is platform-specific; the
