@@ -15,6 +15,7 @@ Maven goals today and an Eclipse wizard later.
 | See what changed between two versions | goal `emodel:diff-versions` | a structural delta (added/removed/changed/renamed/moved classifiers & features) and the migration scenario(s) it implies |
 | Check a copier addresses its step's changes | goal `emodel:check-coverage` | the delta's changes that the copier doesn't appear to handle (optionally fails the build) |
 | Guard that only the terminal copier is type-safe against the living model | goal `emodel:check-copier-targets` | any non-terminal copier still pinned to the version-free living package (fails the build by default) |
+| See the whole lineage's health at a glance | goal `emodel:status` | per-step copier/migrator presence, coverage, and unimplemented-hook status for every version step (optionally fails the build) |
 | Generate lineage documentation | goal `emodel:lineage-doc` | a Mermaid version graph + per-step delta table, generated from the version Ecores |
 | Bulk-upgrade a directory of instances | goal `emodel:batch-upgrade` | every instance in a directory migrated to the target version, per-file failures isolated into a report (optionally fails the build) |
 
@@ -441,6 +442,27 @@ mvn com.humanfactor.emf:emodel-maven-plugin:lineage-doc \
     -Demf.modelName=Library -Demf.modelDirectory=test.model/src/main/resources/model \
     -Demf.outputFile=docs/Library-Lineage.generated.md
 ```
+
+### Whole-lineage health at a glance (`status`)
+
+`status` is the "what's the state of my evolution?" command: it discovers every version and,
+for each consecutive step, reports in one dashboard whether the copier/migrator pair exists,
+whether the copier addresses that step's delta (the same heuristic as `check-coverage`), and
+whether the copier still carries unimplemented `TODO` hooks — so you don't run `diff` and
+`check-coverage` a pair at a time.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:status \
+    -Demf.modelName=Library -Demf.basePackage=com.humanfactor.emf.emodel.manager.test \
+    -Demf.modelDirectory=test.model/src/main/resources/model -Demf.outputDirectory=test/src/test/java
+```
+
+Each step reads as `OK`, `STUB` (copier present, hooks still to fill in), `GAP` (a change the
+copier doesn't address), or `MISSING` (no migrator yet); it closes with a summary count. In a
+configured project it's just `mvn emodel:status`. Add `-Demf.failOnIssues=true` to make a
+missing migrator or a coverage gap fail the build — a single CI gate over the whole lineage. It
+assumes the versioned-directory layout (what `add-version` produces); a live-model project's
+version-free terminal isn't in a version directory, so run it against the frozen snapshots.
 
 ## 5. Evolve a live model in one step (`freeze-and-bump`)
 
