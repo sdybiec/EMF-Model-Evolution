@@ -6,6 +6,7 @@ import java.util.List;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
@@ -51,6 +52,9 @@ public class NewMigratorWizard extends EModelWizardBase {
 					.setTargetVersion(page.target())
 					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
 					.setNsUriBase(s.get(EModelSettings.NS_URI_BASE));
+			if (page.autoDetectRenames()) {
+				applyDetectedRenames(spec, s);
+			}
 			List<Path> written = MigratorScaffold.generate(spec, context().outputDir(), false);
 			context().refresh();
 			if (written.isEmpty()) {
@@ -64,6 +68,24 @@ public class NewMigratorWizard extends EModelWizardBase {
 			return false;
 		}
 	}
+
+	/** Runs the chosen rename matcher over the two Ecores and bakes the detected renames into the spec. */
+	private void applyDetectedRenames(MigratorSpec spec, EModelSettings s) throws Exception {
+		String model = s.get(EModelSettings.MODEL_NAME);
+		String base = s.get(EModelSettings.MODEL_FILE_BASE_NAME);
+		String host = context().host();
+		Path srcEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, model,
+				page.source(), base);
+		Path tgtEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, model,
+				page.target(), base);
+		if (srcEcore == null || tgtEcore == null) {
+			return;
+		}
+		com.humanfactor.emf.tools.RenameDetector detector = com.humanfactor.emf.tools.RenameDetector
+				.forName(page.renameMatcher());
+		com.humanfactor.emf.tools.DetectedRenames detected = detector.detect(srcEcore, tgtEcore);
+		detected.applyTo(spec);
+	}
 }
 
 class MigratorPage extends WizardPage {
@@ -72,6 +94,10 @@ class MigratorPage extends WizardPage {
 	private Combo source;
 	private Combo target;
 	private Text preview;
+	private Button autoDetect;
+	private Button heuristic;
+	private Button compare;
+	private Button all;
 
 	MigratorPage(EModelProjectContext context) {
 		super("newMigrator");
@@ -103,8 +129,37 @@ class MigratorPage extends WizardPage {
 		pd.heightHint = 160;
 		preview.setLayoutData(pd);
 
+		createRenameControls(root);
+
 		setControl(root);
 		refreshPreview();
+	}
+
+	/** The rename-matcher chooser; {@code compare} is enabled only when EMF Compare is on the classpath. */
+	private void createRenameControls(Composite parent) {
+		boolean compareAvailable = com.humanfactor.emf.tools.RenameDetector.availableNames().stream()
+				.anyMatch(n -> n.equalsIgnoreCase("compare"));
+
+		autoDetect = new Button(parent, SWT.CHECK);
+		autoDetect.setText("Detect renames and bake them in as declarations");
+		autoDetect.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
+
+		new Label(parent, SWT.NONE).setText("Rename matcher");
+		Composite radios = new Composite(parent, SWT.NONE);
+		radios.setLayout(new GridLayout(3, false));
+		heuristic = new Button(radios, SWT.RADIO);
+		heuristic.setText("heuristic");
+		heuristic.setSelection(true);
+		compare = new Button(radios, SWT.RADIO);
+		compare.setText("compare");
+		compare.setEnabled(compareAvailable);
+		compare.setToolTipText(compareAvailable ? "EMF Compare proximity matcher"
+				: "Requires EMF Compare (the emodel-tools-compare bundle) to be installed.");
+		all = new Button(radios, SWT.RADIO);
+		all.setText("all");
+		all.setEnabled(compareAvailable);
+		all.setToolTipText(compareAvailable ? "Run every matcher and union the results"
+				: "Requires EMF Compare; with only the heuristic present it equals 'heuristic'.");
 	}
 
 	private String[] discoverVersions() {
@@ -158,5 +213,20 @@ class MigratorPage extends WizardPage {
 
 	String target() {
 		return target == null || target.getText() == null ? "" : target.getText().trim();
+	}
+
+	boolean autoDetectRenames() {
+		return autoDetect != null && autoDetect.getSelection();
+	}
+
+	/** The selected matcher name for {@code RenameDetector.forName}. */
+	String renameMatcher() {
+		if (compare != null && compare.getSelection()) {
+			return "compare";
+		}
+		if (all != null && all.getSelection()) {
+			return "all";
+		}
+		return "heuristic";
 	}
 }

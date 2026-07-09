@@ -71,4 +71,19 @@ public interface RenameDetector {
 				+ (wanted.equals("compare") ? " — the compare detector needs the emodel-tools-compare module "
 						+ "(build with -Pemf-compare)" : ""));
 	}
+
+	/**
+	 * The names of the rename detectors registered on the classpath (always includes
+	 * {@code "heuristic"}; includes {@code "compare"} only when {@code emodel-tools-compare} — i.e.
+	 * EMF Compare — is present). The Eclipse migrator wizard uses this to enable the {@code compare}
+	 * option only when it can actually run.
+	 */
+	static List<String> availableNames() {
+		List<String> names = new ArrayList<String>();
+		for (RenameDetector detector : ServiceLoader.load(RenameDetector.class,
+				RenameDetector.class.getClassLoader())) {
+			names.add(detector.name());
+		}
+		return names;
+	}
 }

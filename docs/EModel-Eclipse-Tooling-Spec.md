@@ -553,5 +553,11 @@ flowchart LR
    are validated for structure + bundle-symbolic-name consistency; running the p2 build and installing
    into a live workbench happen in a Tycho-capable, EMF-SDK Eclipse environment (out of scope for the
    Central-only default reactor).
-10. **P8 — Optional.** Detect EMF Compare and enable the `compare`/`all` matcher in the migrator
-   wizard when present.
+10. **P8 — Optional. ✅ Done.** The New Migrator wizard offers a **Detect renames** toggle and a
+   matcher chooser (`heuristic` / `compare` / `all`); `compare`/`all` are enabled only when the
+   `compare` detector is on the classpath, via the tested `RenameDetector.availableNames()` (EMF
+   Compare present ⇒ the `emodel-tools-compare` service is discovered). On Finish the chosen
+   `RenameDetector` runs over the two Ecores and `applyTo`s the spec before scaffolding — the same
+   detection the `new-migrator` goal's `-Demf.autoRenames` uses. Absent EMF Compare, the options
+   disable with an explanatory tooltip and heuristic is used. (Shipping the optional `compare` bundle
+   in the feature is a separate install choice; the default feature stays EMF-Compare-free.)
