@@ -2,6 +2,7 @@ package com.humanfactor.emf.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -81,6 +82,71 @@ class FreezeAndBumpEngineTest {
 		assertTrue(read(migrator).contains(
 				"super(\"http://www.humanfactor.com/Library/2.3.0\", \"http://www.humanfactor.com/Library/2.4.0\")"),
 				"migrator carries the old->new nsURIs");
+	}
+
+	@Test
+	void firstBumpHasNoPreviousTerminalCopierToRepoint(@TempDir Path root) throws Exception {
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
+		assertNull(result.getRepointedCopier(), "the first bump has no earlier terminal copier to re-point");
+	}
+
+	@Test
+	void repointsThePreviousTerminalCopierToTheFrozenSnapshotOnTheNextBump(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root); // 2.3.0 -> 2.4.0
+		FreezeAndBumpEngine.run(spec);
+		Path prevCopier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		assertTrue(read(prevCopier).contains("com.acme.model.library.Library target ="),
+				"after the first bump the previous copier targets the living package");
+
+		// Second bump: living is now 2.4.0; go to 2.5.0. This freezes 2.4.0 as library240, so the
+		// 2.3.0 -> 2.4.0 copier's target (the living package, now 2.5.0) must move to library240.
+		spec.setNewVersion("2.5.0");
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		assertEquals(prevCopier.toAbsolutePath(), result.getRepointedCopier(), "the previous copier is reported");
+		String prev = read(prevCopier);
+		assertTrue(prev.contains("com.acme.model.library240.Library target ="),
+				"target re-pointed to the frozen 2.4.0 snapshot package");
+		assertFalse(prev.contains("com.acme.model.library.Library"),
+				"no reference to the moving living package remains");
+		assertTrue(prev.contains("com.acme.model.library230.Library"),
+				"its source (frozen 2.3.0) is untouched — only the target moved");
+
+		// The new terminal copier (2.4.0 -> 2.5.0) still targets the living package, as it should.
+		String newCopier = read(root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_4_0.java"));
+		assertTrue(newCopier.contains("com.acme.model.library.Library target ="),
+				"the new terminal copier targets the living package");
+	}
+
+	@Test
+	void repointCanBeDisabled(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0
+
+		spec.setNewVersion("2.5.0").setRepointPrevious(false);
+		FreezeAndBumpEngine.Result disabled = FreezeAndBumpEngine.run(spec);
+		assertNull(disabled.getRepointedCopier(), "re-point skipped when disabled");
+		Path prevCopier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		assertTrue(read(prevCopier).contains("com.acme.model.library.Library target ="),
+				"with re-point disabled the previous copier is left targeting the living package");
+	}
+
+	@Test
+	void repointLeavesAHandDemotedReflectivePreviousCopierAlone(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = spec(root);
+		FreezeAndBumpEngine.run(spec); // 2.3.0 -> 2.4.0, creates the V2_3_0 copier
+
+		// The developer chose to keep this earlier step reflective — no living-package reference.
+		Path prevCopier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		String reflective = "package com.acme.model.upgrade;\n"
+				+ "// reflective copier: reads/writes via ReflectiveEMFUtils, no generated imports\n"
+				+ "class LibraryUpgradeNameMatchingCopierV2_3_0 {}\n";
+		Files.write(prevCopier, reflective.getBytes(StandardCharsets.UTF_8));
+
+		spec.setNewVersion("2.5.0");
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+		assertNull(result.getRepointedCopier(), "a reflective previous copier has nothing to re-point");
+		assertEquals(reflective, read(prevCopier), "the hand-demoted reflective copier is left untouched");
 	}
 
 	@Test

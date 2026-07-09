@@ -30,6 +30,7 @@ public final class FreezeAndBumpSpec {
 	private Path outputDirectory;  // Java source root the migrator pair is written under
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
 	private boolean overwrite;
+	private boolean repointPrevious = true;
 
 	public String getModelName() {
 		return modelName;
@@ -142,6 +143,24 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setOverwrite(boolean overwrite) {
 		this.overwrite = overwrite;
+		return this;
+	}
+
+	/**
+	 * Whether to re-point the previous terminal copier to the just-frozen snapshot as part of the
+	 * bump (default {@code true}). A type-safe copier targets the version-free living package; once
+	 * this bump advances that package to the new version, the previous step's copier — which must
+	 * still produce the <i>outgoing</i> version — would cast to the wrong (moved) type. Re-pointing
+	 * rewrites its living-package references to the frozen snapshot package so it stays type-safe
+	 * against a name that no longer moves. Set {@code false} to leave it (e.g. if you keep earlier
+	 * steps reflective by hand).
+	 */
+	public boolean isRepointPrevious() {
+		return repointPrevious;
+	}
+
+	public FreezeAndBumpSpec setRepointPrevious(boolean repointPrevious) {
+		this.repointPrevious = repointPrevious;
 		return this;
 	}
 }

@@ -32,6 +32,10 @@ import org.w3c.dom.Element;
  * <li><b>Bumps</b> the living {@code .ecore}'s nsURI in place to the new version.</li>
  * <li><b>Scaffolds</b> the copier/migrator pair from the frozen snapshot (source) to the
  * living package (target), type-safe against both generated models.</li>
+ * <li><b>Re-points</b> the previous terminal copier (the one whose migrator targets the just-frozen
+ * version) off the living package and onto the freshly-frozen snapshot — the type-safe target the
+ * bump just moved out from under it. A no-op when there is no earlier step, when that copier is
+ * already reflective, or when {@link FreezeAndBumpSpec#isRepointPrevious() re-point is disabled}.</li>
  * </ol>
  *
  * <p>The freeze reads the living Ecore into memory <i>before</i> the bump and writes the
@@ -54,13 +58,16 @@ public final class FreezeAndBumpEngine {
 		private final Path bumped;
 		private final List<Path> migrator;
 		private final boolean bumpApplied;
+		private final Path repointedCopier;
 
-		Result(String outgoingVersion, List<Path> frozen, Path bumped, boolean bumpApplied, List<Path> migrator) {
+		Result(String outgoingVersion, List<Path> frozen, Path bumped, boolean bumpApplied, List<Path> migrator,
+				Path repointedCopier) {
 			this.outgoingVersion = outgoingVersion;
 			this.frozen = frozen;
 			this.bumped = bumped;
 			this.bumpApplied = bumpApplied;
 			this.migrator = migrator;
+			this.repointedCopier = repointedCopier;
 		}
 
 		/** The outgoing version read from the living Ecore (the one that was frozen). */
@@ -86,6 +93,14 @@ public final class FreezeAndBumpEngine {
 		/** Files written for the copier/migrator pair (empty if they already existed). */
 		public List<Path> getMigratorFiles() {
 			return migrator;
+		}
+
+		/**
+		 * The previous terminal copier re-pointed to the just-frozen snapshot, or {@code null} if
+		 * none was (no earlier step, re-point disabled, or it was already reflective/re-pointed).
+		 */
+		public Path getRepointedCopier() {
+			return repointedCopier;
 		}
 	}
 
@@ -160,6 +175,20 @@ public final class FreezeAndBumpEngine {
 			}
 		}
 
+		// 2.5. Re-point the previous terminal copier off the (now-advanced) living package.
+		//      Its type-safe target used to be the living package, which just moved to the new
+		//      version; but that copier still produces the OUTGOING version, whose generated classes
+		//      now live in the freshly-frozen snapshot package. Rewrite its living-package references
+		//      to that snapshot so it stays type-safe against a name that no longer moves. A no-op if
+		//      there is no earlier step, or that copier is already reflective / already re-pointed.
+		Path repointedCopier = null;
+		if (spec.isRepointPrevious()) {
+			String livingJavaPkg = spec.getBasePackage() + "." + livingPackageName;
+			String frozenJavaPkg = spec.getBasePackage() + "." + parsed.segment.toLowerCase() + oldVersion.compact();
+			repointedCopier = repointPreviousCopier(spec.getOutputDirectory(), spec.getBasePackage(), oldNsUri,
+					livingJavaPkg, frozenJavaPkg);
+		}
+
 		// 3. Migrator: frozen snapshot (source) -> living package (target), type-safe on both ends.
 		MigratorSpec migratorSpec = new MigratorSpec()
 				.setModelName(spec.getModelName())
@@ -175,7 +204,72 @@ public final class FreezeAndBumpEngine {
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());
 
-		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles);
+		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
+				repointedCopier);
+	}
+
+	private static final java.util.regex.Pattern SUPER_NSURIS =
+			java.util.regex.Pattern.compile("super\\(\\s*\"([^\"]*)\"\\s*,\\s*\"([^\"]*)\"\\s*\\)");
+	private static final java.util.regex.Pattern RETURN_NEW_COPIER =
+			java.util.regex.Pattern.compile("return\\s+new\\s+(\\w+)\\s*\\(");
+
+	/**
+	 * Finds the copier of the migrator whose target nsURI is {@code oldNsUri} (the just-frozen
+	 * version) — that is the previous terminal copier — and rewrites its {@code livingJavaPkg.}
+	 * references to {@code frozenJavaPkg.} (the freshly-frozen snapshot package, whose classes carry
+	 * the same simple names). Returns the copier it rewrote, or {@code null} if none was found or the
+	 * file already had no living-package reference (already reflective, or already re-pointed).
+	 *
+	 * <p>Purely textual and JDK-only, mirroring {@code EvolutionWiringEngine}'s plugin.xml edit: it
+	 * matches the migrator's {@code super("src","tgt")} nsURIs and its {@code return new Copier(...)}
+	 * class, resolves the copier file from that class's {@code import}, and does a literal package
+	 * substitution. The trailing dot keeps {@code com...widget.} from matching {@code com...widget200.}.
+	 */
+	private static Path repointPreviousCopier(Path outputDirectory, String basePackage, String oldNsUri,
+			String livingJavaPkg, String frozenJavaPkg) throws IOException {
+		Path migratorDir = outputDirectory.resolve((basePackage + ".migrator").replace('.', '/'));
+		if (!Files.isDirectory(migratorDir)) {
+			return null;
+		}
+		Path copier = null;
+		try (java.nio.file.DirectoryStream<Path> migrators =
+				Files.newDirectoryStream(migratorDir, "*.java")) {
+			for (Path migrator : migrators) {
+				String src = new String(Files.readAllBytes(migrator), StandardCharsets.UTF_8);
+				java.util.regex.Matcher uris = SUPER_NSURIS.matcher(src);
+				if (!uris.find() || !oldNsUri.equals(uris.group(2))) {
+					continue;
+				}
+				copier = copierFileFrom(src, outputDirectory);
+				break;
+			}
+		}
+		if (copier == null || !Files.isRegularFile(copier)) {
+			return null;
+		}
+		String before = new String(Files.readAllBytes(copier), StandardCharsets.UTF_8);
+		String after = before.replace(livingJavaPkg + ".", frozenJavaPkg + ".");
+		if (after.equals(before)) {
+			return null;
+		}
+		Files.write(copier, after.getBytes(StandardCharsets.UTF_8));
+		return copier.toAbsolutePath();
+	}
+
+	/** Resolves the copier's source file from the migrator's {@code return new X(...)} + its import. */
+	private static Path copierFileFrom(String migratorSrc, Path outputDirectory) {
+		java.util.regex.Matcher created = RETURN_NEW_COPIER.matcher(migratorSrc);
+		if (!created.find()) {
+			return null;
+		}
+		String simpleName = created.group(1);
+		java.util.regex.Matcher imported = java.util.regex.Pattern
+				.compile("import\\s+([\\w.]+\\." + java.util.regex.Pattern.quote(simpleName) + ")\\s*;")
+				.matcher(migratorSrc);
+		if (!imported.find()) {
+			return null;
+		}
+		return outputDirectory.resolve(imported.group(1).replace('.', '/') + ".java");
 	}
 
 	/** Parsed {@code <base>/<Segment>/<version>} nsURI (the last two path parts). */

@@ -84,6 +84,16 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
 
+	/**
+	 * Re-point the previous terminal copier to the just-frozen snapshot as part of the bump
+	 * (default {@code true}). A type-safe copier targets the version-free living package; this bump
+	 * advances that package, so the previous step's copier — which still produces the outgoing
+	 * version — would otherwise cast to the moved type. Set {@code false} to keep earlier steps
+	 * reflective by hand.
+	 */
+	@Parameter(property = "emf.repointPrevious", defaultValue = "true")
+	private boolean repointPrevious;
+
 	@Component
 	private BuildContext buildContext;
 
@@ -111,7 +121,8 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				.setModelDirectory(modelDirectory.toPath())
 				.setOutputDirectory(outputDirectory.toPath())
 				.setScenario(migrationScenario)
-				.setOverwrite(overwrite);
+				.setOverwrite(overwrite)
+				.setRepointPrevious(repointPrevious);
 		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
 			for (String path : additionalEcores.split(",")) {
 				if (!path.trim().isEmpty()) {
@@ -131,6 +142,13 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				getLog().info("  living model was already at " + newVersion + " (nsURI unchanged)");
 			}
 			report("scaffolded migrator", result.getMigratorFiles());
+			if (result.getRepointedCopier() != null) {
+				getLog().info("  re-pointed the previous terminal copier to the frozen "
+						+ result.getOutgoingVersion() + " snapshot: " + result.getRepointedCopier());
+				if (buildContext != null) {
+					buildContext.refresh(result.getRepointedCopier().toFile());
+				}
+			}
 			getLog().info("Next: (1) edit the living .ecore to the new " + newVersion + " schema and regenerate it; "
 					+ "(2) run codegen on the frozen " + result.getOutgoingVersion() + " genmodel to produce the "
 					+ "snapshot's Java; (3) implement the copier's migration hooks.");

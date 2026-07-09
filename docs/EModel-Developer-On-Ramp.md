@@ -456,6 +456,13 @@ nsURI base, and living package name from it):
    (`<basePackage>.<model><digits>`, source) to the living package (`<basePackage>.<name>`,
    target), carrying the old→new nsURIs, honouring `-Demf.scenario` exactly like
    `new-migrator`.
+4. **Re-point the previous terminal copier** — the copier scaffolded on the *last* bump was
+   type-safe against the living package, which this bump just advanced; since that step still
+   produces the outgoing version, its target is rewritten from the living package to the
+   freshly-frozen snapshot (`<basePackage>.<model><digits>`) so it stays type-safe against a
+   name that no longer moves. This keeps the invariant *only the terminal copier targets the
+   living package; every earlier one targets its snapshot*, and it's a no-op when there is no
+   earlier step, when that copier is already reflective, or under `-Demf.repointPrevious=false`.
 
 **Multi-package models.** A model that spans several packages — a primary
 `library.ecore` plus a dependent `person.ecore`, one shared genmodel — is handled with
@@ -478,7 +485,8 @@ terminal) then backs the result against exactly the slips this goal was built to
 **Key parameters** (all `-Demf.*`): `modelName`, `newVersion`, `basePackage`, `livingEcore`
 (required); `livingGenmodel`, `additionalEcores` (dependent-package Ecores, comma-separated),
 `modelDirectory` (default `src/main/resources/model`), `outputDirectory` (default
-`src/main/java`), `scenario`, `overwrite` (default false).
+`src/main/java`), `scenario`, `overwrite` (default false), `repointPrevious` (default true —
+re-point the previous terminal copier to the just-frozen snapshot; §5 step 4).
 
 ## 6. Bulk-upgrade real instances (`batch-upgrade`)
 

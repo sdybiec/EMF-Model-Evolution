@@ -417,45 +417,51 @@ package**, because the step it generates is the *terminal* one — the step that
 model you're actively developing against. That's exactly where type-safe pays off:
 compiler-checked getters and setters for the classes your application already uses.
 
-But look at what the second bump did to the step you scaffolded *last* time.
-`WidgetUpgradeNameMatchingCopierV1_0_0` (the `1.0.0 → 2.0.0` step) still reads:
+But a type-safe copier is **pinned to a package name**, and the living package name moves
+on every bump. Look at the step you scaffolded *last* time,
+`WidgetUpgradeNameMatchingCopierV1_0_0` (the `1.0.0 → 2.0.0` step): after the first bump its
+target cast was `com.acme.model.widget.Widget` — the living package, then at `2.0.0`. This
+second bump advanced that living package to `3.0.0`, but the `1.0.0 → 2.0.0` step must still
+produce a **2.0.0** object, whose generated classes now live in the frozen `widget200`. Left
+alone, that copier would cast a `widget200.Widget` to `widget.Widget` (3.0.0) at runtime — a
+`ClassCastException`.
 
-```java
-com.acme.model.widget.Widget target = (com.acme.model.widget.Widget) targetEObject;
+**`freeze-and-bump` reconciles this for you, as part of the bump.** Right after it freezes
+`2.0.0` into `widget200`, it re-points the previous terminal copier's target off the living
+package and onto that snapshot — you saw it in the output:
+
+```text
+  re-pointed the previous terminal copier to the frozen 2.0.0 snapshot: …/WidgetUpgradeNameMatchingCopierV1_0_0.java
 ```
 
-Its target cast names the living `widget` package — which just moved to `3.0.0`. But the
-`1.0.0 → 2.0.0` step must produce a **2.0.0** object, and 2.0.0's generated classes now
-live in the frozen `widget200`. At runtime the framework hands this copier a
-`widget200.Widget` and the cast to `widget.Widget` (3.0.0) throws `ClassCastException`. A
-type-safe copier is **pinned to a package name**, and the living package name is a moving
-target.
+So after the bump, the two copiers are each correctly pinned — with no edit from you:
 
-That's the rule of thumb:
+```java
+// V1_0_0  (1.0.0 -> 2.0.0)   — re-pointed automatically
+Widget source = (Widget) sourceEObject;                                        // widget100 (1.0.0)
+com.acme.model.widget200.Widget target = (com.acme.model.widget200.Widget) targetEObject;  // frozen 2.0.0
 
-- **The terminal step → type-safe.** It produces the current living model; you want the
-  compiler checking transforms against the classes you develop against. `freeze-and-bump`
-  gives you this for free.
-- **Every earlier step → prefer reflective.** A step whose target is a *frozen*
-  intermediate version is better as a reflective (name-matching) copier — `ReflectiveEMFUtils.eGet`/`eSet`,
-  no generated imports. Its target object comes from the target EModel's descriptor, so
-  it's never pinned to a generated package that will move on the next bump, and it works
-  even if that intermediate version was never codegen'd. This is precisely why every
-  intermediate step in the EModel test corpus is reflective and only the terminal step is
-  type-safe.
+// V2_0_0  (2.0.0 -> 3.0.0)   — the new terminal, still targets the living package
+Widget source = (Widget) sourceEObject;                                        // widget200 (2.0.0)
+com.acme.model.widget.Widget target = (com.acme.model.widget.Widget) targetEObject;        // living (3.0.0)
+```
 
-So, each time you bump, reconcile yesterday's terminal copier — pick one:
+It's a safe, mechanical rename (the frozen classes keep the same simple names), it touches
+only the one copier whose migrator targets the just-frozen version, and it's a no-op if that
+copier is already reflective or already re-pointed. The invariant it maintains: **exactly one
+copier — the terminal — targets the living package; every earlier one targets its frozen
+snapshot.**
 
-1. **Re-point it** (keep it type-safe): change its target cast from the living package to
-   the freshly-frozen snapshot — one line, `com.acme.model.widget.Widget` →
-   `com.acme.model.widget200.Widget` (its source `widget100` was already frozen and needs
-   no change). Now it's type-safe against a package that won't move.
-2. **Demote it to reflective**: swap the typed accessors for `ReflectiveEMFUtils`, matching
-   the corpus's intermediate steps. More edits now, but it never needs touching on future
-   bumps.
+So the rule of thumb is now mostly automated:
 
-Re-pointing is fine for a short lineage; the corpus's convention — reflective everywhere
-except the terminal step — is the lower-maintenance path for a long one.
+- **The terminal step → type-safe**, against the living package. `freeze-and-bump` scaffolds
+  it this way and re-points it to its snapshot on the next bump; you only fill in transforms.
+- **Prefer reflective for steps you'll hand-maintain across a long lineage.** A reflective
+  (name-matching) copier — `ReflectiveEMFUtils.eGet`/`eSet`, no generated imports — takes its
+  target from the target EModel's descriptor, so it isn't pinned to a package name at all and
+  works even if that version was never codegen'd. This is why the EModel corpus keeps its
+  intermediate steps reflective. If you prefer that convention, pass
+  `-Demf.repointPrevious=false` and demote earlier steps to reflective by hand.
 
 > **Iterating within a version (`reconcile-migrator`).** While you refine the `3.0.0`
 > schema after scaffolding, re-run [`reconcile-migrator`](EModel-Tutorial.md#10-the-loop-from-here-on)
