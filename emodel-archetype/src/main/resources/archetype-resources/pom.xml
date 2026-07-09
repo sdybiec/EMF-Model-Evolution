@@ -80,6 +80,20 @@
           <nsUriBase>${nsUriBase}</nsUriBase>
           <modelFileBaseName>${modelFileBaseName}</modelFileBaseName>
         </configuration>
+        <executions>
+          <!-- Regenerate the version-lineage doc on every build so it can't drift from the
+               models. A no-op until there are two versions to diff. -->
+          <execution>
+            <id>lineage-doc</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>lineage-doc</goal>
+            </goals>
+            <configuration>
+              <outputFile>docs/${modelName}-Lineage.generated.md</outputFile>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

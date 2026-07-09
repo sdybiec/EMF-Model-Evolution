@@ -467,6 +467,20 @@ mvn com.humanfactor.emf:emodel-maven-plugin:lineage-doc \
     -Demf.outputFile=docs/Library-Lineage.generated.md
 ```
 
+**Bind it to the build so it never drifts.** With an `outputFile` set, `lineage-doc` is safe to
+run on every build — it's a no-op until there are two versions, and it rewrites the file only
+when the content actually changes. The archetype ships this binding (on `process-resources`), so a
+generated project's `docs/<Model>-Lineage.generated.md` regenerates automatically:
+
+```xml
+<execution>
+  <id>lineage-doc</id>
+  <phase>process-resources</phase>
+  <goals><goal>lineage-doc</goal></goals>
+  <configuration><outputFile>docs/MyModel-Lineage.generated.md</outputFile></configuration>
+</execution>
+```
+
 ### Whole-lineage health at a glance (`status`)
 
 `status` is the "what's the state of my evolution?" command: it discovers every version and,

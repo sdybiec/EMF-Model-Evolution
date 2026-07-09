@@ -24,6 +24,10 @@ src/main/java/.../builder/${modelName}EvolutionBuilder.java
 mvn clean install
 ```
 
+The build also regenerates `docs/${modelName}-Lineage.generated.md` (a Mermaid graph +
+per-step change table) from the version Ecores, so it can't drift — a no-op until you have
+a second version. Commit the generated doc; it updates itself when the schema changes.
+
 ## Project constants are set once
 
 This project's `pom.xml` binds `emodel-maven-plugin` with a `<configuration>` block that
