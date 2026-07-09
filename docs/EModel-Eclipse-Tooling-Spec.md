@@ -61,6 +61,8 @@ this is a manifest, not a code change) so both the plugin and the Maven plugin c
   nature. The New Project wizard adds it; a `Configure ▸ Add EModel Support` command toggles it on an
   existing project.
 - The nature installs the incremental **`EModelBuilder`** (§5) and gates the context menus/view.
+- **One nature per project**, regardless of how many models it hosts; the builder and view handle
+  each model independently (§3.3, §6).
 
 ### 3.2 Settings — `.settings` is the source of truth
 IDE settings live in `.settings/com.humanfactor.emf.emodel.ui.prefs`; the wizards read them and pass
@@ -80,10 +82,16 @@ values **explicitly** to the engines and to any launched goal (no reliance on po
 The New Project wizard still writes the pom `<configuration>` block (so headless Maven works), but the
 IDE never depends on it for its own values.
 
+**Multi-model projects** key the model constants per model — `model.<Name>.basePackage`,
+`model.<Name>.nsUriBase`, … — with the flat keys above acting as project-wide defaults; a
+single-model project just uses the flat keys.
+
 ### 3.3 Model discovery
 Versions are discovered from `modelDirectory/<host>/<Model>/<version>/<base>.ecore` (the same layout
 the goals use); the living model (freeze-and-bump shape) is the unversioned `<base>.ecore` at the
-model root. Migrators/copiers are located by the scaffold naming conventions under `basePackage`.
+model root. Migrators/copiers are located by the scaffold naming conventions under `basePackage`. A
+project may host **several models** (several `<Model>` dirs under `<host>`); each is discovered and
+treated independently by the builder and view.
 
 ## 4. Wizards
 
@@ -173,11 +181,13 @@ available regardless.
 
 A view (`EModel ▸ Lineage`) rendering the whole-model dashboard.
 
-- **Rendering**: a **native SWT** tree/graph of versions and steps (no external/browser
-  dependency), each step badged `OK` / `STUB` / `GAP` / `MISSING` (`LineageStatusEngine`), with a
-  header line carrying the integrity summary (`LineageIntegrityEngine`). An **Export as Mermaid**
-  action writes the same lineage as a Mermaid graph (the `lineage-doc` format) for embedding in
-  docs/PRs — SWT for viewing, Mermaid for sharing.
+- **Rendering**: a **native SWT** tree/graph (no external/browser dependency). When the project
+  hosts several models the tree **groups by model** — each model is a top-level node whose children
+  are its versions and steps; a single-model project shows the steps directly. Each step is badged
+  `OK` / `STUB` / `GAP` / `MISSING` (`LineageStatusEngine`), and each model node carries its
+  integrity summary (`LineageIntegrityEngine`). An **Export as Mermaid** action writes the same
+  lineage as a Mermaid graph (the `lineage-doc` format) for embedding in docs/PRs — SWT for viewing,
+  Mermaid for sharing.
 - **Navigation**: double-click a version → open its Ecore; double-click a step → open its copier.
 - **Toolbar / context actions**:
   - Refresh; Run checks (re-run the builder checks on demand).
@@ -239,16 +249,16 @@ through the **`emf-p2-mirror`**. Published as a p2 update site; users install th
 - The developer has EMF SDK installed (Ecore/GenModel editors, codegen).
 - Batch-upgrade requires the project to provide a `BatchUpgradeConfigurer` (as today).
 
-## 9. Resolved decisions & open questions
+## 9. Resolved decisions
 
-Resolved:
 - **Lineage graph** renders as a **native SWT** tree/graph, with an **Export as Mermaid** action
   (§6) — SWT for viewing, Mermaid for sharing.
 - The builder can **auto-run re-point on save**, gated by the `autoRepointOnSave` preference (§3.2,
   §5); default off.
+- **Multi-model projects** use a single nature; the view groups by model and the builder treats each
+  model independently; model constants are keyed per model in `.settings` (§3.1–§3.3, §6).
 
-Open:
-- Multi-model projects: one nature, view groups by model (assumed) vs. per-model configuration.
+No open questions remain; the spec is ready for the §10 implementation plan.
 
 ## 10. Implementation steps plan
 
