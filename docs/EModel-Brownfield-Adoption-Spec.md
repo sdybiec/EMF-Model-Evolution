@@ -1,0 +1,147 @@
+# EModel Brown-Field Adoption — Specification
+
+Status: draft spec (design). How an **existing generated EMF model** — a living model only
+(`.ecore`, `.genmodel`, generated code; an Eclipse EMF bundle or a Maven `emf-codegen` project) —
+gains the ability to evolve. Companion to the green-field [On-Ramp](EModel-Developer-On-Ramp.md) and
+the [Eclipse tooling spec](EModel-Eclipse-Tooling-Spec.md).
+
+## 1. Mental model
+
+Adoption is not scaffolding a new project; it is **reconciling an existing one** with the framework's
+conventions. It reduces to one idea:
+
+> **Establish a baseline version for the existing living model. From there, it is the green-field
+> live-model flow** (`freeze-and-bump` → snapshot + migrator, `generate-all`, checks).
+
+```mermaid
+flowchart LR
+  EX["Existing EMF project<br/>(living model only)"] -->|adopt| RD["EModel-ready<br/>(baseline v1 declared)"]
+  RD -->|freeze-and-bump| EV["Evolving<br/>(v1 → v2 → …)"]
+```
+
+Everything hard concentrates in the baseline decision (§3); the rest is additive and mechanical.
+
+## 2. The gap
+
+| Needed | Existing project has | Adoption supplies |
+|---|---|---|
+| Baseline version identity (version ↔ nsURI) | version-free / ad-hoc nsURI + persisted data | §3 |
+| `Base<Model>VersionCopier`, `<Model>EvolutionBuilder` | — | generated additively |
+| Runtime facade + registration | plain `ResourceSet` (SE) / `plugin.xml` (OSGi) | generated facade; `EvolutionWiringEngine` for OSGi |
+| Tooling config (`modelDirectory`→existing dir, `basePackage`, `nsUriBase`, ext) | flat `model/foo.ecore` + genmodel | `.settings` / pom `<configuration>` pointed at the existing layout |
+| Framework runtime deps | EMF only | added to pom / `MANIFEST.MF` |
+
+## 3. Baseline identity — Strategy A (chosen)
+
+The framework's identity is "the nsURI's last segment **is** the version." An existing model's nsURI
+is usually version-free, and **persisted instances already carry it** — so re-versioning would break
+them. **Strategy A keeps the existing nsURI immutable** and declares its version explicitly:
+
+- The baseline version (e.g. `1.0.0`) is mapped to the **existing nsURI as-is**
+  (`http://acme.com/foo`, unchanged). Pre-adoption instances keep loading, untouched.
+- Version *ordering* uses the `VersionIdentifier` (already decoupled from the nsURI string), so
+  `1.0.0 < 2.0.0` regardless of what the baseline nsURI reads.
+
+This needs three small framework affordances (§7):
+1. a baseline **`VersionedEPackageDescriptor` whose nsURI need not embed the version** (the descriptor
+   model already separates `versionId` from `nsURI`);
+2. an **evolution-backed version extractor** — a content handler that resolves a resource's version by
+   looking the nsURI up among the evolution's declared descriptors (rather than parsing a version out
+   of the nsURI), so a version-free baseline nsURI resolves correctly;
+3. a **`check-lineage` baseline exemption** — the "nsURI ends in its version" rule is skipped for the
+   declared baseline; uniqueness and the migrator-graph rules still apply.
+
+> Strategy B (re-version the nsURI + a generated legacy nsURI→v1 bridge) remains available for teams
+> that want conventional versioned identities and accept a coordinated data migration — but A is the
+> default: *keep your nsURI, keep your data.*
+
+## 4. The `adopt` operation
+
+`emodel:adopt` (Maven) and an Eclipse **"Add EModel Evolution"** command (pairs with the EModel
+nature). It mostly *composes existing engines*.
+
+```mermaid
+flowchart TB
+  D["Detect: read .ecore + .genmodel →<br/>nsURI, package, basePackage, ext, referenced ecores"]
+  B["Decide baseline: version number + Strategy A;<br/>optional immediate freeze (§5)"]
+  G["Generate additively: base copier, evolution builder,<br/>runtime facade + BatchUpgradeConfigurer, deps, .settings/pom"]
+  W["Wire registration: none (SE scan) / plugin.xml (OSGi, EvolutionWiringEngine)"]
+  V["Verify: status + check-lineage → clean 1-version baseline, 0 migrators"]
+  D --> B --> G --> W --> V
+```
+
+Properties: **non-destructive** (never rewrites the existing `.ecore`/generated code), **idempotent**
+(re-runnable; skips what exists), **layout-preserving** (configure the tooling to the project; no file
+moves). Multi-package models are detected via the reference graph so the first `freeze-and-bump`
+knows its `additionalEcores`.
+
+## 5. Optional baseline freeze (chosen)
+
+`adopt` optionally **freezes the baseline immediately** instead of waiting for the first
+`freeze-and-bump`:
+
+- Snapshot the current schema into `<host>/<Model>/1.0.0/` (root package renamed `foo100`), copy the
+  genmodel — a **freeze-only** step (freeze at the current version, **no bump**, no migrator; there is
+  no predecessor).
+- Optionally run `generate-all` so the v1 **generated types** exist now (usable as a type-safe source
+  for the first migrator, and as a durable v1 record).
+
+Reuses `FreezeAndBumpEngine`'s freeze half. It is idempotent with the first real bump: `freeze-and-bump`
+to v2 finds the v1 snapshot already present and skips re-freezing it, then bumps + scaffolds v1→v2.
+Default: **off** (leave the first snapshot to the first bump) unless the developer opts in.
+
+## 6. Surfaces
+
+- **Maven**: `emodel:adopt` (interactive or `-Demf.*`), plus `-Demf.freezeBaseline=true`,
+  `-Demf.baselineVersion=1.0.0`, `-Demf.nsUriStrategy=keep|reversion`.
+- **Eclipse**: right-click project ▸ **Configure ▸ Add EModel Evolution** — a short wizard collecting
+  the baseline version, strategy (A default), and the freeze-now toggle; it adds the nature/builder,
+  generates the artifacts, and opens the Lineage view.
+
+## 7. Framework changes required
+
+Small, additive, and independently useful:
+1. **Decoupled-nsURI baseline descriptor** — confirm/allow a descriptor whose `nsURI` does not embed
+   its `versionId` (the model already separates the two).
+2. **Evolution-backed version extractor** — a new `ContentHandler` that maps a resource's nsURI to a
+   version via the evolution's declared descriptors; register it for adopted models.
+3. **`check-lineage` baseline exemption** — skip the nsURI/version-suffix rule for the declared
+   baseline nsURI.
+4. **Freeze-only mode** — expose `FreezeAndBumpEngine`'s freeze step without a bump, for §5.
+
+## 8. Considerations / risks
+- **Data migration is a decision, not just config** — the A/B choice affects existing instances;
+  document it for the team.
+- **SE vs OSGi** — two registration targets; the generated facade is environment-aware.
+- **Generated baseline** — the current model is generated; the evolution records it as GENERATED
+  (auto-detect handles this).
+- **VCS/coordination** — under Strategy B the nsURI change is a breaking, coordinated commit; adopt
+  warns loudly. Under A, adoption is purely additive.
+
+## 9. Implementation plan
+
+```mermaid
+flowchart LR
+  P0 --> P1 --> P2 --> P3 --> P4 --> P5
+  P0["P0 framework affordances (§7): decoupled descriptor, evolution version extractor, check-lineage exemption, freeze-only"]
+  P1["P1 ModelIntrospector: read .ecore/.genmodel → adoption facts"]
+  P2["P2 emodel:adopt goal (Strategy A): detect → generate additively → wire → verify"]
+  P3["P3 optional baseline freeze + generate-all"]
+  P4["P4 Eclipse 'Add EModel Evolution' command + wizard"]
+  P5["P5 Strategy B option (re-version + legacy bridge); brown-field tutorial"]
+```
+
+1. **P0 — Framework affordances.** The four small changes in §7; each shippable and testable on its
+   own (baseline descriptor, version extractor, `check-lineage` exemption, freeze-only). *Prereq.*
+2. **P1 — Introspection.** A `ModelIntrospector` (tools-core) that reads an existing `.ecore` +
+   `.genmodel` and returns the adoption facts (nsURI, package, basePackage, extension, referenced
+   ecores). Pure, testable.
+3. **P2 — `adopt` goal (Strategy A).** Detect → generate base copier, evolution builder, facade,
+   `BatchUpgradeConfigurer`, deps, `.settings`/pom config pointed at the existing layout → wire
+   (SE/OSGi) → run `status`/`check-lineage`. Non-destructive, idempotent.
+4. **P3 — Baseline freeze.** `-Demf.freezeBaseline` → freeze-only + optional `generate-all`.
+5. **P4 — Eclipse command.** "Add EModel Evolution" over an existing EMF project (nature, generate,
+   open view).
+6. **P5 — Strategy B + tutorial.** The re-version path with a generated legacy bridge, and a
+   brown-field adoption tutorial teaching the baseline decision explicitly.
+```
