@@ -60,6 +60,27 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.2.5</version>
       </plugin>
+      <!--
+        The EModel toolchain. The <configuration> block sets this model's constants ONCE,
+        so the goals need only the parts that vary per invocation. For example, instead of
+          mvn com.humanfactor.emf:emodel-maven-plugin:add-version \
+              -Demf.modelName=${modelName} -Demf.version=1.1.0 \
+              -Demf.nsUriBase=${nsUriBase} -Demf.modelFileBaseName=${modelFileBaseName}
+        you write just
+          mvn com.humanfactor.emf:emodel-maven-plugin:add-version -Demf.version=1.1.0
+        Any goal still accepts -Demf.<name>=... on the command line to override a value here.
+      -->
+      <plugin>
+        <groupId>com.humanfactor.emf</groupId>
+        <artifactId>emodel-maven-plugin</artifactId>
+        <version>${emodelVersion}</version>
+        <configuration>
+          <modelName>${modelName}</modelName>
+          <basePackage>${package}</basePackage>
+          <nsUriBase>${nsUriBase}</nsUriBase>
+          <modelFileBaseName>${modelFileBaseName}</modelFileBaseName>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>

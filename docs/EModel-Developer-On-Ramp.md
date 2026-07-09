@@ -28,6 +28,32 @@ goal prompts for it. Under `-B`/`--batch-mode` (CI, scripts) it instead fails fa
 the exact `-Demf.*` property to pass — so the same goal is friendly at a terminal and
 deterministic in a pipeline.
 
+**Set the project's constants once.** A model's `modelName`, `basePackage`, `nsUriBase`,
+and `modelFileBaseName` don't change between goals — only the version numbers do. Bind the
+plugin in your `pom.xml` with a `<configuration>` block and Maven feeds those values to
+every CLI-invoked goal, so each command carries only what varies (the archetype ships this
+block):
+
+```xml
+<plugin>
+  <groupId>com.humanfactor.emf</groupId>
+  <artifactId>emodel-maven-plugin</artifactId>
+  <version>...</version>
+  <configuration>
+    <modelName>Widget</modelName>
+    <basePackage>com.acme.model</basePackage>
+    <nsUriBase>http://acme.com</nsUriBase>
+    <modelFileBaseName>widget</modelFileBaseName>
+  </configuration>
+</plugin>
+```
+
+Then `mvn emodel:add-version -Demf.version=1.1.0` and
+`mvn emodel:new-migrator -Demf.sourceVersion=1.0.0 -Demf.targetVersion=1.1.0` are the whole
+commands; a `-Demf.<name>=...` on the command line still overrides a configured value. The
+examples below spell out every `-Demf.*` for clarity, but in a configured project you omit
+the constant ones.
+
 ---
 
 ## 1. Start a new project (archetype)

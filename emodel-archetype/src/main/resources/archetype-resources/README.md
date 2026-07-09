@@ -24,37 +24,47 @@ src/main/java/.../builder/${modelName}EvolutionBuilder.java
 mvn clean install
 ```
 
+## Project constants are set once
+
+This project's `pom.xml` binds `emodel-maven-plugin` with a `<configuration>` block that
+sets the model's constants — `modelName` (`${modelName}`), `basePackage` (`${package}`),
+`nsUriBase`, `modelFileBaseName` — so the goals below need only the parts that vary per
+run (the version numbers). Any goal still accepts `-Demf.<name>=...` to override a value.
+
 ## Grow the model — add a version
 
 Each new version is one step in the migration chain. Two goals from the
 `emodel-maven-plugin` scaffold the mechanical parts (replace `X.Y.Z` with the new
 version and `${initialVersion}` with its predecessor):
 
-1. **Model side** — a new Ecore (add `-Demf.generated=true -Demf.basePackage=...` for a
-   generated version, which also emits a genmodel):
+1. **Model side** — a new Ecore (add `-Demf.generated=true` for a generated version,
+   which also emits a genmodel):
    ```
-   mvn com.humanfactor.emf:emodel-maven-plugin:add-version \
-       -Demf.modelName=${modelName} -Demf.version=X.Y.Z \
-       -Demf.modelDirectory=src/main/resources/model
+   mvn com.humanfactor.emf:emodel-maven-plugin:add-version -Demf.version=X.Y.Z
    ```
    Then edit the generated Ecore to describe the new schema.
 
 2. **Migration side** — the copier + migrator for the step:
    ```
    mvn com.humanfactor.emf:emodel-maven-plugin:new-migrator \
-       -Demf.modelName=${modelName} -Demf.sourceVersion=${initialVersion} -Demf.targetVersion=X.Y.Z \
-       -Demf.basePackage=<your.base.package> -Demf.outputDirectory=src/main/java
+       -Demf.sourceVersion=${initialVersion} -Demf.targetVersion=X.Y.Z
    ```
    Implement the copier's hooks (`copyAttribute` / `copyContainment` / `finalize` /
    `getTargetEPackage`) for whatever the schema delta requires.
 
-3. **Wire it** into `${modelName}EvolutionBuilder.buildEModels()` — create the new
-   EModel and link the predecessor's migrator to it (see the commented pattern in that
-   file).
+That's it — `${modelName}EvolutionBuilder.buildEModels()` is **fully scan-derived**: it
+discovers every version from the model resources and every migrator from the migrator
+package, so a new version needs no edit there.
 
-The EModel test corpus's `ScanningLibraryEvolutionBuilder` and its
-`docs/Library-Evolution-Test-Cases.md` are the fully-worked, multi-version reference for
-every step above.
+## Check your work
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-coverage -Demf.sourceVersion=${initialVersion} -Demf.targetVersion=X.Y.Z
+```
+
+reports any schema change the copier doesn't appear to handle. The EModel test corpus's
+`ScanningLibraryEvolutionBuilder` and its `docs/Library-Evolution-Test-Cases.md` are the
+fully-worked, multi-version reference.
 
 ## Runtime model discovery
 
