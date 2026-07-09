@@ -75,6 +75,7 @@ values **explicitly** to the engines and to any launched goal (no reliance on po
 | `repointPrevious` = true \| false | freeze-and-bump re-point default |
 | `severity.<check>` = error \| warning \| info \| ignore | per-check marker severity |
 | `preview` = true \| false | show preview pages |
+| `autoRepointOnSave` = true \| false | builder auto-runs copier re-point on save (default false) |
 
 The New Project wizard still writes the pom `<configuration>` block (so headless Maven works), but the
 IDE never depends on it for its own values.
@@ -141,7 +142,7 @@ steps.
 | Check (engine) | Trigger | Default severity | Marker on | Quick-fix resolution |
 |---|---|---|---|---|
 | Lineage integrity (`LineageIntegrityEngine`) | any Ecore/migrator change | error | project / offending file | explain; open the offending Ecore/migrator |
-| Copier targets (`CopierTargetGuardEngine`) | copier/migrator/living Ecore change | error | the stale copier | **Run re-point** (rewrite target to the frozen snapshot) |
+| Copier targets (`CopierTargetGuardEngine`) | copier/migrator/living Ecore change | error | the stale copier | **Run re-point** (rewrite target to the frozen snapshot) — or auto-applied (below) |
 | Coverage gap (`MigrationCoverageEngine`) | Ecore or copier change | warning | the copier | open copier at the hook; regenerate the scenario stub |
 | Unimplemented hook (status `STUB`) | copier has `TODO` | info | the copier `TODO` line | open the `TODO` |
 | Missing migrator (status `MISSING`) | version added, no migrator | warning | the target Ecore | **Open New-Migrator wizard** for the step |
@@ -162,12 +163,21 @@ sequenceDiagram
   PM->>U: open wizard / editor
 ```
 
+**Auto re-point on save.** When `autoRepointOnSave` is enabled (§3.2, default off), the builder
+does not just raise a copier-targets marker — it applies the re-point itself as part of the build,
+logging the edit, so the stale cast never reaches the developer. Off by default so the tooling
+doesn't silently rewrite source; on, it makes the invariant self-healing. The quick-fix remains
+available regardless.
+
 ## 6. Lineage view
 
 A view (`EModel ▸ Lineage`) rendering the whole-model dashboard.
 
-- **Tree/table**: versions and steps, each step badged `OK` / `STUB` / `GAP` / `MISSING`
-  (`LineageStatusEngine`); a header line with the integrity summary (`LineageIntegrityEngine`).
+- **Rendering**: a **native SWT** tree/graph of versions and steps (no external/browser
+  dependency), each step badged `OK` / `STUB` / `GAP` / `MISSING` (`LineageStatusEngine`), with a
+  header line carrying the integrity summary (`LineageIntegrityEngine`). An **Export as Mermaid**
+  action writes the same lineage as a Mermaid graph (the `lineage-doc` format) for embedding in
+  docs/PRs — SWT for viewing, Mermaid for sharing.
 - **Navigation**: double-click a version → open its Ecore; double-click a step → open its copier.
 - **Toolbar / context actions**:
   - Refresh; Run checks (re-run the builder checks on demand).
@@ -178,7 +188,8 @@ A view (`EModel ▸ Lineage`) rendering the whole-model dashboard.
     `BatchUpgradeConfigurer`, then runs `BatchUpgradeCli` via an Eclipse launch on the project's
     runtime classpath.
   - **Scaffold migration test** — `SampleInstanceEngine` + `MigrationTestScaffold` for the step.
-  - Open the generated lineage doc.
+  - **Export as Mermaid** — write the lineage as a Mermaid graph (`lineage-doc` format); open the
+    generated lineage doc.
 
 ```mermaid
 flowchart LR
@@ -228,11 +239,15 @@ through the **`emf-p2-mirror`**. Published as a p2 update site; users install th
 - The developer has EMF SDK installed (Ecore/GenModel editors, codegen).
 - Batch-upgrade requires the project to provide a `BatchUpgradeConfigurer` (as today).
 
-## 9. Open questions (to resolve during build)
-- Rendering the lineage graph: native SWT tree (spec default) vs. embedding the generated Mermaid
-  doc in a browser widget.
-- Whether the builder should also **auto-run** re-point on save (vs. quick-fix only) — default:
-  quick-fix only, to avoid surprising edits.
+## 9. Resolved decisions & open questions
+
+Resolved:
+- **Lineage graph** renders as a **native SWT** tree/graph, with an **Export as Mermaid** action
+  (§6) — SWT for viewing, Mermaid for sharing.
+- The builder can **auto-run re-point on save**, gated by the `autoRepointOnSave` preference (§3.2,
+  §5); default off.
+
+Open:
 - Multi-model projects: one nature, view groups by model (assumed) vs. per-model configuration.
 
 ## 10. Implementation steps plan
