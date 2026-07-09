@@ -1,3 +1,5 @@
+<img src="branding/cambium-wordmark.svg" alt="Cambium" width="300">
+
 # EModel Developer On-Ramp
 
 Tooling that gets a developer productive with the EModel framework quickly: start a new

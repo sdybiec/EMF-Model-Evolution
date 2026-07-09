@@ -1,3 +1,5 @@
+<img src="branding/cambium-wordmark.svg" alt="Cambium" width="300">
+
 # EModel Eclipse Tooling
 
 The EModel workflow inside the Eclipse IDE — a thin UI over the same dependency-free

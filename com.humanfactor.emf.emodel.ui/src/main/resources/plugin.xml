@@ -49,6 +49,7 @@
             id="com.humanfactor.emf.emodel.ui.lineageView"
             name="EModel Lineage"
             category="com.humanfactor.emf.emodel.ui.views"
+            icon="icons/cambium-lineage.svg"
             class="com.humanfactor.emf.emodel.ui.LineageView"/>
    </extension>
 
@@ -60,6 +61,7 @@
             name="EModel Project"
             category="com.humanfactor.emf.emodel.ui.wizards"
             project="true"
+            icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.NewEModelProjectWizard">
          <description>Create a new evolvable EModel project.</description>
       </wizard>
@@ -67,6 +69,7 @@
             id="com.humanfactor.emf.emodel.ui.addVersionWizard"
             name="EModel Version"
             category="com.humanfactor.emf.emodel.ui.wizards"
+            icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.AddVersionWizard">
          <description>Add the next version's Ecore to the selected EModel project.</description>
       </wizard>
@@ -74,6 +77,7 @@
             id="com.humanfactor.emf.emodel.ui.newMigratorWizard"
             name="EModel Migrator"
             category="com.humanfactor.emf.emodel.ui.wizards"
+            icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.NewMigratorWizard">
          <description>Scaffold a copier + migrator for a version step (with delta preview).</description>
       </wizard>
@@ -81,6 +85,7 @@
             id="com.humanfactor.emf.emodel.ui.freezeAndBumpWizard"
             name="EModel Freeze-and-Bump"
             category="com.humanfactor.emf.emodel.ui.wizards"
+            icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.FreezeAndBumpWizard">
          <description>Snapshot the current schema, bump the living nsURI, and scaffold the migrator.</description>
       </wizard>
@@ -88,6 +93,7 @@
             id="com.humanfactor.emf.emodel.ui.adoptWizard"
             name="EModel Evolution (Adopt existing model)"
             category="com.humanfactor.emf.emodel.ui.wizards"
+            icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.AdoptWizard">
          <description>Onboard an existing generated EMF model — the Strategy A/B baseline decision.</description>
       </wizard>

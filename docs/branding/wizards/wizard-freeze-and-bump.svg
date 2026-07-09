@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" width="144" height="144" role="img" aria-label="Freeze and Bump">
+  <title>Freeze-and-Bump — freeze current, grow next</title>
+  <g fill="none" stroke-linecap="round">
+    <circle cx="36" cy="36" r="9"  stroke="#B7AD9C" stroke-width="2.2"/>
+    <circle cx="36" cy="36" r="18" stroke="#7FB6C9" stroke-width="2.8"/>
+    <circle cx="36" cy="36" r="27" stroke="#2E9E7B" stroke-width="3.2" stroke-dasharray="4 4"/>
+  </g>
+  <g stroke="#7FB6C9" stroke-width="1.6" stroke-linecap="round">
+    <line x1="36" y1="14" x2="36" y2="22"/>
+    <line x1="32.5" y1="16.2" x2="39.5" y2="19.8"/>
+    <line x1="39.5" y1="16.2" x2="32.5" y2="19.8"/>
+  </g>
+  <circle cx="36" cy="9" r="3.6" fill="#2E9E7B"/>
+</svg>

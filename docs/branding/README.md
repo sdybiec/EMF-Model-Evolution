@@ -19,6 +19,8 @@ version**, and the **bud** on it is the growth point where the next version is a
 | [`cambium-favicon.svg`](cambium-favicon.svg) | favicon / small sizes (two rings + bud, reads to 16px) |
 | [`cambium-wordmark.svg`](cambium-wordmark.svg) | horizontal lockup (mark + wordmark + tagline), light |
 | [`cambium-wordmark-dark.svg`](cambium-wordmark-dark.svg) | horizontal lockup, dark |
+| [`cambium-mark-lineage.svg`](cambium-mark-lineage.svg) | expert variant — rings fused with a status-badged lineage chain; the Eclipse Lineage-view icon |
+| [`wizards/`](wizards/) | per-wizard banner images (see below) |
 
 ## Palette
 
@@ -50,8 +52,29 @@ to outlines** so it is pixel-identical everywhere.
 weights **2.2 / 2.4 / 3.4** (the living ring is heaviest so it dominates); bud at (32, 7) r 3.6, on the
 outer ring's top; centre origin dot r ~2.1. Keep clear space ≥ one inner-ring radius around the mark.
 
-## Alternate mark (not yet drawn)
+## Lineage mark
 
-Replace the single bud with a **vertical chain of small nodes** ascending from the centre through each
-ring to the accent tip — fusing the tree-rings (growth) with the lineage-graph nodes
-(`OK / STUB / GAP / MISSING`). Busier, but a fitting "expert" variant for the Eclipse Lineage view.
+`cambium-mark-lineage.svg` fuses the tree-rings (growth) with an ascending chain of **status-badged
+lineage nodes** climbing to the living tip — MISSING (`#D64545`), GAP (`#E0A32E`), STUB (`#3E7FB5`),
+OK (`#2E9E7B`), the four badge colours the Lineage view uses. It is wired as the Eclipse Lineage
+view's icon (`plugin.xml`).
+
+## Wizard banners (`wizards/`)
+
+One action-specific banner per authoring wizard, all built from the ring motif so the set reads as a
+family. Intended for each wizard page's banner (`WizardPage.setImageDescriptor`):
+
+| File | Wizard | Idea |
+|---|---|---|
+| `wizard-new-project.svg` | New Project | a single living ring — the first version |
+| `wizard-add-version.svg` | Add Version | a new outer ring forming (dashed) over the existing rings |
+| `wizard-new-migrator.svg` | New Migrator | two version nodes joined by an arrow — the step |
+| `wizard-freeze-and-bump.svg` | Freeze-and-Bump | a frozen ring (cool tint + frost tick) with the next ring forming |
+| `wizard-adopt.svg` | Adopt | an existing (grey) model wrapped by the first dashed Cambium ring — a graft |
+
+## Icons in the plug-in
+
+`plugin.xml` references the marks as SVG (`icons/cambium16.svg` for the wizards,
+`icons/cambium-lineage.svg` for the view). SVG icons render in recent Eclipse; if you target an older
+release, rasterise to PNG at 16/32/64px (e.g. `rsvg-convert -w 16 -h 16 cambium16.svg > cambium16.png`)
+and point the `icon=` attributes at the PNGs.
