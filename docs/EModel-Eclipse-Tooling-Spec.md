@@ -1,7 +1,9 @@
 # EModel Eclipse Tooling — Specification
 
 Status: draft spec (design only; no implementation). Companion to the
-[Developer On-Ramp](EModel-Developer-On-Ramp.md), which documents the equivalent Maven goals.
+[Developer On-Ramp](EModel-Developer-On-Ramp.md), which documents the equivalent Maven goals, and to
+the [brown-field adoption tutorial](EModel-Brownfield-Adoption-Tutorial.md) / [spec](EModel-Brownfield-Adoption-Spec.md),
+whose Strategy A/B on-ramp this tooling surfaces as the **Adopt** wizard (§4.5).
 
 ## 1. Purpose & scope
 
@@ -11,10 +13,13 @@ quick-fixes, and a **Lineage view** that shows evolution health and launches eve
 UI over the same dependency-free engines the Maven goals use — additive, not a replacement.
 
 ### In scope
-- Four wizards: New EModel Project, Add Version, New/Reconcile Migrator, Freeze-and-Bump.
-- An `EModel` project nature + incremental builder producing Problem markers with quick-fixes.
+- Five wizards: New EModel Project, **Adopt (Add EModel Evolution)** — the brown-field on-ramp with
+  the Strategy A/B baseline decision — Add Version, New/Reconcile Migrator, Freeze-and-Bump.
+- An `EModel` project nature + incremental builder producing Problem markers with quick-fixes
+  (including the brown-field baseline exemption and a "re-version" quick-fix).
 - A Lineage view (status dashboard) with secondary actions: run checks & refresh, generate model
-  code (EMF-native), batch-upgrade instances, scaffold a migration test.
+  code (EMF-native), **generate the runtime adapter** (facade + legacy bridge), batch-upgrade
+  instances, scaffold a migration test.
 - p2 feature + update site.
 
 ### Non-goals
@@ -69,7 +74,7 @@ flowchart TB
   subgraph UI["com.humanfactor.emf.emodel.ui"]
     direction TB
     subgraph WZ["Wizards"]
-      NPW["NewProjectWizard"]; AVW["AddVersionWizard"]; MGW["Migrator / Reconcile Wizard"]; FBW["FreezeAndBumpWizard"]
+      NPW["NewProjectWizard"]; ADW["AdoptWizard (brown-field)"]; AVW["AddVersionWizard"]; MGW["Migrator / Reconcile Wizard"]; FBW["FreezeAndBumpWizard"]
     end
     subgraph PL["Platform integration"]
       NAT["EModelNature"]; BLD["EModelBuilder"]; MRK["Marker type + Resolutions"]; LDG["BatchUpgrade LaunchDelegate"]
@@ -78,7 +83,7 @@ flowchart TB
       LV["LineageView (SWT tree)"]; ACT["Actions / Handlers"]; MEX["MermaidExporter"]
     end
     subgraph SVC["Services (shared, UI-agnostic)"]
-      SET["SettingsStore"]; DIS["ModelDiscovery"]; FAC["EngineFacade"]; CGN["CodegenService"]; PRV["PreviewService"]
+      SET["SettingsStore"]; DIS["ModelDiscovery"]; INT["ModelIntrospectionService"]; FAC["EngineFacade"]; CGN["CodegenService"]; PRV["PreviewService"]
     end
   end
   subgraph CORE["emodel-tools-core (OSGi, JDK-only engines)"]
@@ -102,6 +107,7 @@ flowchart TB
 | Component | Eclipse type | Responsibility |
 |---|---|---|
 | `NewProjectWizard` | `Wizard` + new-project page | scaffold layout, nature, pom, `.settings`; open Ecore |
+| `AdoptWizard` | `Wizard` | brown-field on-ramp: detect model, A/B baseline decision, additive scaffold (+ nsURI rewrite for B), `.settings`, optional freeze/regen |
 | `AddVersionWizard` | `Wizard` | add-version with preview |
 | `Migrator / Reconcile Wizard` | `Wizard` | new/reconcile with delta+rename+scenario preview |
 | `FreezeAndBumpWizard` | `Wizard` | freeze-and-bump with re-point preview |
@@ -112,8 +118,9 @@ flowchart TB
 | `MermaidExporter` | action | export the lineage in `lineage-doc` Mermaid form |
 | `BatchUpgradeLaunch` | `ILaunchConfigurationDelegate` | run `BatchUpgradeCli` on the project classpath |
 | `SettingsStore` | service | read/write `.settings` (per-model keys) |
-| `ModelDiscovery` | service | find models, versions, copiers/migrators |
-| `EngineFacade` | service | typed calls into the tools-core engines |
+| `ModelDiscovery` | service | find models, versions, copiers/migrators; recognize a pre-adoption flat model |
+| `ModelIntrospectionService` | service | wrap `ModelIntrospector` — read an existing `.ecore`/`.genmodel` into adoption facts |
+| `EngineFacade` | service | typed calls into the tools-core engines, incl. `adopt` (base copier + evolution builder + Strategy-B nsURI rewrite) and `generateRuntimeAdapter` (facade + configurer + legacy bridge) |
 | `CodegenService` | service | drive EMF-native `Generator` (one / all genmodels) |
 | `PreviewService` | service | compute wizard previews (delta, renames, file text, merge diff) |
 
@@ -121,8 +128,10 @@ flowchart TB
 
 ### 3.1 EModel nature & builder
 - A project becomes EModel-managed when it carries the **`com.humanfactor.emf.emodel.nature`**
-  nature. The New Project wizard adds it; a `Configure ▸ Add EModel Support` command toggles it on an
-  existing project.
+  nature. The New Project wizard adds it (green-field). For an **existing** project, `Configure ▸ Add
+  EModel Evolution` is context-sensitive: a project already in the corpus layout just gets the nature
+  toggled on; a **plain EMF project** (a flat `model/foo.ecore`, no versions) launches the **Adopt
+  wizard** (§4.5), which makes the baseline decision before adding the nature.
 - The nature installs the incremental **`EModelBuilder`** (§5) and gates the context menus/view.
 - **One nature per project**, regardless of how many models it hosts; the builder and view handle
   each model independently (§3.3, §6).
@@ -135,6 +144,10 @@ values **explicitly** to the engines and to any launched goal (no reliance on po
 |---|---|
 | `modelName`, `basePackage`, `nsUriBase`, `modelFileBaseName` | model constants |
 | `modelDirectory`, `outputDirectory`, `testOutputDirectory` | layout roots |
+| `nsUriStrategy` = keep \| reversion | brown-field baseline strategy chosen at adoption (§4.5) |
+| `baselineVersion` | the version the existing schema was declared as (e.g. `1.0.0`) |
+| `legacyNsUri` = `<old-nsURI>=<version>` | Strategy B legacy bridge; threaded into the generated runtime adapter |
+| `projectName` | runtime artifact/bundle the generated evolution builder scans |
 | `renameMatcher` = heuristic \| compare \| all | rename detection default |
 | `copierStyle` = typesafe \| reflective | copier default |
 | `repointPrevious` = true \| false | freeze-and-bump re-point default |
@@ -151,10 +164,17 @@ single-model project just uses the flat keys.
 
 ### 3.3 Model discovery
 Versions are discovered from `modelDirectory/<host>/<Model>/<version>/<base>.ecore` (the same layout
-the goals use); the living model (freeze-and-bump shape) is the unversioned `<base>.ecore` at the
+the goals use); the living model (freeze-and-bump shape) is the version-free `<base>.ecore` at the
 model root. Migrators/copiers are located by the scaffold naming conventions under `basePackage`. A
 project may host **several models** (several `<Model>` dirs under `<host>`); each is discovered and
 treated independently by the builder and view.
+
+**Pre-adoption models.** A flat `model/foo.ecore` with no versions directory and no nature is a
+*pre-adoption* brown-field model — discovery flags it and the view offers **Adopt** (§4.5) rather than
+the evolution actions. After adoption the project is in the normal mixed state (a frozen baseline
+snapshot plus a living model); under Strategy A the baseline node is badged **version-free (exempt)**
+with a *Re-version* affordance, and under Strategy B its `baselineVersion` node is annotated with the
+`legacyNsUri` bridge.
 
 ## 4. Wizards
 
@@ -204,7 +224,50 @@ stateDiagram-v2
   end note
 ```
 
-### 4.5 UI sketch — Migrator wizard (representative)
+### 4.5 Adopt (Add EModel Evolution) — brown-field on-ramp
+
+The Eclipse form of `emodel:adopt`. Reached from `Configure ▸ Add EModel Evolution` (or the view's
+**Adopt** action) on a plain EMF project. It centers on the one decision the brown-field tutorial
+names — the **baseline identity, Strategy A or B** — and is the only wizard whose Finish can be
+**destructive** (Strategy B rewrites the `.ecore` nsURI and regenerates), so the preview and warnings
+carry more weight.
+
+- **Detect page**: pick the existing `.ecore` (+ `.genmodel`); `ModelIntrospectionService` reports
+  nsURI, base package, model name, and whether the nsURI is **version-free**.
+- **Decision page**: the **A/B radio** with the trade-off stated inline —
+  - **A · keep** `http://acme.com/foo` — old data loads untouched, identity decision deferred; cannot
+    `freeze-and-bump` until re-versioned.
+  - **B · reversion** → `http://acme.com/foo/1.0.0` — standard loop unlocked now, legacy bridge keeps
+    old data loading, **but the model is regenerated**.
+  Default **A**; recommend **B** when the model is version-free *and* the developer indicates they are
+  about to add a version. Also collects `baselineVersion`, `projectName`, and a **freeze-now** toggle.
+- **Preview page**:
+  - **A** — the two additive files (`Base<Model>VersionCopier`, `<Model>EvolutionBuilder`);
+    non-destructive.
+  - **B** — a **diff of the `.ecore` nsURI rewrite**, a prominent **"breaking identity change — the
+    model will be regenerated"** banner (mirrors the Maven `adopt` warning), the recorded
+    **legacy alias**, plus the two files.
+- **Finish**: add the nature + builder; `EngineFacade.adopt` writes the base copier and evolution
+  builder (for B, rewrites the nsURI and re-introspects); write `.settings`
+  (`nsUriStrategy`/`baselineVersion`/`legacyNsUri`/`projectName`); **for B, run `CodegenService`** to
+  regenerate immediately; optionally freeze the baseline; open the Lineage view. The legacy alias is
+  remembered so **Generate Runtime Adapter** (§6) threads the bridge automatically.
+
+```
+┌─ Add EModel Evolution — Baseline ───────────────────────────────────────────┐
+│ Detected  foo.ecore   nsURI http://acme.com/foo   (version-free)             │
+│ Baseline version  [ 1.0.0 ]      Project to scan  [ com.acme.foo ]           │
+│                                                                              │
+│ Baseline identity                                                            │
+│  ( ) A · keep the nsURI          old data loads; defer the identity change   │
+│  (•) B · re-version → /1.0.0      standard loop now; regenerates the model    │
+│         ⚠ breaking identity change — existing instances bridged via legacy   │
+│ [ ] Freeze the baseline now                                                  │
+│                                       [ Next ▸ (preview) ]  [ Cancel ]       │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 4.6 UI sketch — Migrator wizard (representative)
 
 Page 1 collects inputs (defaults from `.settings`); Page 2 previews what the engines computed.
 
@@ -240,6 +303,13 @@ steps.
 | Coverage gap (`MigrationCoverageEngine`) | Ecore or copier change | warning | the copier | open copier at the hook; regenerate the scenario stub |
 | Unimplemented hook (status `STUB`) | copier has `TODO` | info | the copier `TODO` line | open the `TODO` |
 | Missing migrator (status `MISSING`) | version added, no migrator | warning | the target Ecore | **Open New-Migrator wizard** for the step |
+| Version-free baseline can't evolve | freeze-and-bump attempted on a Strategy-A version-free baseline | info | the living Ecore | **Re-version (Strategy B)** — launch Adopt in reversion mode |
+| Model not regenerated after reversion | Strategy-B nsURI rewrite with stale generated `eNS_URI` | warning | the genmodel / package | **Generate model code** |
+
+The builder passes the declared baseline nsURI (from `.settings` `baselineVersion`/`nsUriStrategy`)
+to `LineageIntegrityEngine.analyze(…, baselineNsUri)` so a Strategy-A **version-free baseline is
+exempt** from the "nsURI ends in its version" rule — the same P0 exemption the `check-lineage` goal
+uses — while uniqueness and the migrator-graph rules still apply.
 
 ```mermaid
 sequenceDiagram
@@ -293,6 +363,11 @@ A view (`EModel ▸ Lineage`) rendering the whole-model dashboard.
   - Add Version / New Migrator / Freeze-and-Bump (launch the wizards).
   - **Generate model code** — EMF-native generation for the selected version's genmodel, or all
     genmodels (equivalent to `generate-all`, driven through the EMF `Generator`).
+  - **Generate runtime adapter** — `RuntimeAdapterScaffold` (equivalent to `generate-runtime`):
+    writes `<Model>Upgrade` + `<Model>BatchUpgradeConfigurer`, **threading the `legacyNsUri` bridge
+    from `.settings`** so a Strategy-B project's old instances stay loadable with no extra input.
+  - **Adopt** — on a *pre-adoption* model (§3.3), launches the Adopt wizard (§4.5).
+  - **Re-version** — on a Strategy-A version-free baseline, launches Adopt in reversion mode.
   - **Batch-upgrade instances** — a wizard that picks an input/output folder and the app's
     `BatchUpgradeConfigurer`, then runs `BatchUpgradeCli` via an Eclipse launch on the project's
     runtime classpath.
@@ -339,11 +414,11 @@ flowchart LR
 ### 7.2 Eclipse extension points
 | Extension point | Use |
 |---|---|
-| `org.eclipse.ui.newWizards` | the four wizards |
+| `org.eclipse.ui.newWizards` | the five wizards (incl. **Adopt**) |
 | `org.eclipse.core.resources.natures` / `.builders` | EModel nature + `EModelBuilder` |
-| `org.eclipse.ui.ide.markerResolution` + a custom marker type | quick-fixes |
+| `org.eclipse.ui.ide.markerResolution` + a custom marker type | quick-fixes (incl. **Re-version**, **Generate model code**) |
 | `org.eclipse.ui.views` | the Lineage view |
-| `org.eclipse.ui.menus` / `commands` / `handlers` | context actions, `Add EModel Support` |
+| `org.eclipse.ui.menus` / `commands` / `handlers` | context actions, `Add EModel Evolution`, **Generate runtime adapter** |
 | `org.eclipse.debug.core.launchConfigurationTypes` | the batch-upgrade launch |
 
 ### 7.3 Dependencies
@@ -362,6 +437,10 @@ through the **`emf-p2-mirror`**. Published as a p2 update site; users install th
 - Model layout matches the goals' corpus/live-model conventions.
 - The developer has EMF SDK installed (Ecore/GenModel editors, codegen).
 - Batch-upgrade requires the project to provide a `BatchUpgradeConfigurer` (as today).
+- **Adoption Strategy B is destructive**: the Adopt wizard rewrites the `.ecore` nsURI and regenerates
+  the model. It always shows the diff + warning and never proceeds without confirmation; Strategy A is
+  additive-only. The legacy bridge is **opt-in**, lives in the generated runtime adapter, and is
+  driven by the `legacyNsUri` setting — matching the Maven contract.
 
 ## 9. Resolved decisions
 
@@ -371,6 +450,11 @@ through the **`emf-p2-mirror`**. Published as a p2 update site; users install th
   §5); default off.
 - **Multi-model projects** use a single nature; the view groups by model and the builder treats each
   model independently; model constants are keyed per model in `.settings` (§3.1–§3.3, §6).
+- **Brown-field adoption** is a first-class **Adopt wizard** (§4.5) surfacing the Strategy A/B baseline
+  decision, not a bare nature toggle; the destructive Strategy-B path is preview-gated; the runtime
+  adapter (with the legacy bridge) is a Lineage-view action; the builder honors the version-free
+  baseline exemption (§5). `emodel-tools-core` engines back all of it (`ModelIntrospector`,
+  `AdoptionScaffold`, `RuntimeAdapterScaffold`, `LineageIntegrityEngine` baseline overload).
 
 No open questions remain; the spec is ready for the §10 implementation plan.
 
@@ -378,10 +462,11 @@ No open questions remain; the spec is ready for the §10 implementation plan.
 
 ```mermaid
 flowchart LR
-  P0 --> P1 --> P2 --> P3 --> P4 --> P5 --> P6 --> P7 --> P8
+  P0 --> P1 --> P2 --> P2B --> P3 --> P4 --> P5 --> P6 --> P7 --> P8
   P0["P0 tools-core → OSGi bundle"]
   P1["P1 UI skeleton: nature + builder stub + .settings + New Project wizard"]
   P2["P2 Add-Version / Migrator / Freeze wizards + preview"]
+  P2B["P2.5 Adopt wizard (A/B) + runtime-adapter action + brown-field settings/markers"]
   P3["P3 builder runs checks → markers"]
   P4["P4 marker quick-fixes"]
   P5["P5 Lineage view + actions (incl. EMF-native generate, scaffold test)"]
@@ -397,16 +482,20 @@ flowchart LR
    makes projects the rest can target.
 3. **P2 — Authoring wizards.** Add-Version, New/Reconcile Migrator (with diff/rename/scenario
    preview and reconcile merge-diff), Freeze-and-Bump (with re-point preview). All call tools-core.
-4. **P3 — Checks as markers.** Implement `EModelBuilder` to run coverage / copier-targets / lineage /
+4. **P2.5 — Brown-field adoption.** The **Adopt** wizard (detect → A/B baseline decision →
+   preview → additive scaffold, with the Strategy-B nsURI rewrite + regen), the **Generate Runtime
+   Adapter** view action (facade + configurer + legacy bridge from `.settings`), the new `.settings`
+   keys (§3.2), and the baseline-exemption + **Re-version** / **Generate model code** markers (§5).
+   Depends on `ModelIntrospector` (already in tools-core).
+5. **P3 — Checks as markers.** Implement `EModelBuilder` to run coverage / copier-targets / lineage /
    status on deltas and produce markers at configurable severities.
-5. **P4 — Quick-fixes.** Marker resolutions: run re-point, open copier at hook, open New-Migrator
-   wizard for a missing step, explain integrity violations.
-6. **P5 — Lineage view.** Status/integrity dashboard, navigation, and the action toolbar including
-   **EMF-native generate** (single + all) and **scaffold migration test**.
-7. **P6 — Batch-upgrade.** A launch-configuration type that runs `BatchUpgradeCli` on the project
+6. **P4 — Quick-fixes.** Marker resolutions: run re-point, open copier at hook, open New-Migrator
+   wizard for a missing step, explain integrity violations, **re-version a version-free baseline**.
+7. **P5 — Lineage view.** Status/integrity dashboard, navigation, and the action toolbar including
+   **EMF-native generate** (single + all), **generate runtime adapter**, and **scaffold migration test**.
+8. **P6 — Batch-upgrade.** A launch-configuration type that runs `BatchUpgradeCli` on the project
    runtime classpath, with an input/output/configurer wizard.
-8. **P7 — Package & ship.** Tycho feature + p2 update site via `emf-p2-mirror`; install docs; a short
+9. **P7 — Package & ship.** Tycho feature + p2 update site via `emf-p2-mirror`; install docs; a short
    "Eclipse tooling" companion to the On-Ramp.
-9. **P8 — Optional.** Detect EMF Compare and enable the `compare`/`all` matcher in the migrator
+10. **P8 — Optional.** Detect EMF Compare and enable the `compare`/`all` matcher in the migrator
    wizard when present.
-```
