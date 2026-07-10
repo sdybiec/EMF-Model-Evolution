@@ -660,9 +660,17 @@ public class ModelVersionUpgradeTest extends TestCase {
 						(org.eclipse.emf.common.util.EList<EObject>) eObject.eGet(reference);
 				if (values.size() > 1) {
 					List<EObject> sorted = new ArrayList<EObject>(values);
+					// Decorate-sort-undecorate: compute each target's URI key ONCE. EcoreUtil.getURI ->
+					// getURIFragment is O(container size) for list/feature-map containments; calling it
+					// inside the comparator ran it O(k log k) times per list, which profiled as ~75% of
+					// this test's CPU. Precomputing the key makes it O(k) getURI calls per list.
+					final java.util.Map<EObject, String> uriKey = new java.util.IdentityHashMap<EObject, String>();
+					for (EObject value : sorted) {
+						uriKey.put(value, EcoreUtil.getURI(value).toString());
+					}
 					Collections.sort(sorted, new Comparator<EObject>() {
 						public int compare(EObject a, EObject b) {
-							return EcoreUtil.getURI(a).toString().compareTo(EcoreUtil.getURI(b).toString());
+							return uriKey.get(a).compareTo(uriKey.get(b));
 						}
 					});
 					org.eclipse.emf.common.util.ECollections.setEList(values, sorted);
