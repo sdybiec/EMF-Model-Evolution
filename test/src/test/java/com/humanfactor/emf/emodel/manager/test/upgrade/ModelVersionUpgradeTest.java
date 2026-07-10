@@ -645,14 +645,28 @@ public class ModelVersionUpgradeTest extends TestCase {
 	 * structure) is left untouched.
 	 */
 	private void normalizeReferenceOrder(EObject root) {
-		sortReferences(root);
+		// Assign every object a position number in one pre-order pass over the containment tree, then
+		// sort each set-valued reference below with O(1) key lookups. The old code sorted by
+		// EcoreUtil.getURI -> getURIFragment, which is O(container size) for list/feature-map
+		// containments (BasicFeatureMap.indexOf is a linear scan); called from inside the sort
+		// comparator it profiled as ~75% of the whole test's CPU and grew per step. eAllContents()
+		// visits containment depth-first in a deterministic order, so two models with the same
+		// structure at a given version number corresponding objects identically and the set-valued
+		// references still align for the positional equality check.
+		java.util.Map<EObject, Integer> positionIndex = new java.util.IdentityHashMap<EObject, Integer>();
+		int position = 0;
+		positionIndex.put(root, position++);
 		for (java.util.Iterator<EObject> it = root.eAllContents(); it.hasNext();) {
-			sortReferences(it.next());
+			positionIndex.put(it.next(), position++);
+		}
+		sortReferences(root, positionIndex);
+		for (java.util.Iterator<EObject> it = root.eAllContents(); it.hasNext();) {
+			sortReferences(it.next(), positionIndex);
 		}
 	}
 
 	@SuppressWarnings("unchecked")
-	private void sortReferences(EObject eObject) {
+	private void sortReferences(EObject eObject, final java.util.Map<EObject, Integer> positionIndex) {
 		for (org.eclipse.emf.ecore.EReference reference : eObject.eClass().getEAllReferences()) {
 			if (reference.isMany() && !reference.isContainment() && reference.isChangeable()
 					&& !reference.isDerived() && eObject.eIsSet(reference)) {
@@ -660,17 +674,23 @@ public class ModelVersionUpgradeTest extends TestCase {
 						(org.eclipse.emf.common.util.EList<EObject>) eObject.eGet(reference);
 				if (values.size() > 1) {
 					List<EObject> sorted = new ArrayList<EObject>(values);
-					// Decorate-sort-undecorate: compute each target's URI key ONCE. EcoreUtil.getURI ->
-					// getURIFragment is O(container size) for list/feature-map containments; calling it
-					// inside the comparator ran it O(k log k) times per list, which profiled as ~75% of
-					// this test's CPU. Precomputing the key makes it O(k) getURI calls per list.
-					final java.util.Map<EObject, String> uriKey = new java.util.IdentityHashMap<EObject, String>();
-					for (EObject value : sorted) {
-						uriKey.put(value, EcoreUtil.getURI(value).toString());
-					}
 					Collections.sort(sorted, new Comparator<EObject>() {
 						public int compare(EObject a, EObject b) {
-							return uriKey.get(a).compareTo(uriKey.get(b));
+							Integer pa = positionIndex.get(a);
+							Integer pb = positionIndex.get(b);
+							if (pa != null && pb != null) {
+								return Integer.compare(pa, pb);
+							}
+							// Targets outside this root's tree (e.g. cross-document references) are not
+							// indexed; order them after indexed ones, by their resource URI. A valid total
+							// order overall, and consistent across the two models being compared.
+							if (pa != null) {
+								return -1;
+							}
+							if (pb != null) {
+								return 1;
+							}
+							return EcoreUtil.getURI(a).toString().compareTo(EcoreUtil.getURI(b).toString());
 						}
 					});
 					org.eclipse.emf.common.util.ECollections.setEList(values, sorted);
