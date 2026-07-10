@@ -2,6 +2,7 @@ package com.humanfactor.csv;
 
 import java.util.*;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 
 /**
  * CSVFileReader is a class derived from CSVFile used to parse an existing CSV
@@ -40,7 +41,9 @@ public class CSVFileReader extends CSVFile {
     */
    public CSVFileReader(String inputFileName) throws FileNotFoundException {
       super();
-      in = new BufferedReader(new FileReader(inputFileName));
+      // Read as UTF-8 explicitly. FileReader(String) uses the platform default charset, so on a
+      // non-UTF-8 JVM (e.g. Windows-1252) a UTF-8 data file's multi-byte characters are mis-decoded.
+      in = new BufferedReader(new InputStreamReader(new FileInputStream(inputFileName), StandardCharsets.UTF_8));
    }
 
    /**
@@ -55,7 +58,9 @@ public class CSVFileReader extends CSVFile {
     */
    public CSVFileReader(String inputFileName, char sep) throws FileNotFoundException {
       super(sep);
-      in = new BufferedReader(new FileReader(inputFileName));
+      // Read as UTF-8 explicitly. FileReader(String) uses the platform default charset, so on a
+      // non-UTF-8 JVM (e.g. Windows-1252) a UTF-8 data file's multi-byte characters are mis-decoded.
+      in = new BufferedReader(new InputStreamReader(new FileInputStream(inputFileName), StandardCharsets.UTF_8));
    }
 
    /**
@@ -73,7 +78,9 @@ public class CSVFileReader extends CSVFile {
    public CSVFileReader(String inputFileName, char sep, char qual)
          throws FileNotFoundException {
       super(sep, qual);
-      in = new BufferedReader(new FileReader(inputFileName));
+      // Read as UTF-8 explicitly. FileReader(String) uses the platform default charset, so on a
+      // non-UTF-8 JVM (e.g. Windows-1252) a UTF-8 data file's multi-byte characters are mis-decoded.
+      in = new BufferedReader(new InputStreamReader(new FileInputStream(inputFileName), StandardCharsets.UTF_8));
    }
 
    /**

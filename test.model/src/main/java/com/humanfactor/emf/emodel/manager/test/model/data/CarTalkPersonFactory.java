@@ -72,7 +72,9 @@ public class CarTalkPersonFactory {
 		if (length == -1)
 			throw new IOException("Couldn't find file '" + url + "'");
 		InputStream is = conn.getInputStream();
-		InputStreamReader isr = new InputStreamReader(is);
+		// UTF-8 explicitly: the default InputStreamReader charset is platform-dependent, which
+		// mis-decodes the UTF-8 patron data on a non-UTF-8 JVM (e.g. Windows-1252).
+		InputStreamReader isr = new InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8);
 
 		return new BufferedReader(isr);
 	}
