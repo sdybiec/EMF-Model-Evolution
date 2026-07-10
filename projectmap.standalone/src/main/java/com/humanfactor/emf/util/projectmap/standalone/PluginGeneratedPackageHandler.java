@@ -99,8 +99,11 @@ class PluginGeneratedPackageHandler extends DefaultHandler {
 						inputStream = jarFile.getInputStream(entry);
 					}
 				} else {
-					inputStream = new FileInputStream(genModelURI.toString().substring(5)); // Lose
-																							// file:
+					// toFileString() decodes URI escapes (e.g. %20 -> space) and renders the correct
+					// platform path, including Windows drive letters. Hand-stripping "file:" via
+					// substring left %20 literal, so any path with a space (e.g. a "Scott Dybiec"
+					// home directory) produced a bogus path and a FileNotFoundException here.
+					inputStream = new FileInputStream(genModelURI.toFileString());
 				}
 				if (inputStream != null) {
 					saxParser.parse(inputStream, genModelEcorePackageHandler);
