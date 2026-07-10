@@ -139,31 +139,39 @@ public class ModelVersionUpgradeTest extends TestCase {
 
 	public void testStaticCopier() throws VersionException, EPackageEvolutionFactoryException, IOException {
 		VersionIdentifier sourceVID = new VersionIdentifier(0, 5, 0);
-		EPackage.Registry.INSTANCE.put("http://www.humanfactor.com/Library/0.5.0", LibraryPackage.eINSTANCE);
+		String ns = "http://www.humanfactor.com/Library/0.5.0";
+		// Referencing LibraryPackage.eINSTANCE runs the generated init(), which permanently sets
+		// LibraryPackageImpl.isInited=true. From then on init() is a one-shot that just returns
+		// EPackage.Registry.INSTANCE.getEPackage(eNS_URI). So the registry MUST keep resolving this
+		// nsURI to the generated package; capture any prior binding and restore it afterwards rather
+		// than remove()-ing. Removing left a later test's copier (which resolves the 0.5.0 generated
+		// target) with init()==null -> "Unable to invoke init()". JUnit 3 method order is
+		// reflection-derived and varies by JVM/platform, so the old remove() failed intermittently
+		// (green on this CI, red on a machine that happens to order testStaticCopier first).
+		Object previous = EPackage.Registry.INSTANCE.get(ns);
+		EPackage.Registry.INSTANCE.put(ns, LibraryPackage.eINSTANCE);
+		try {
+			ResourceSet resourceSet = new ResourceSetImpl();
+			Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("library",
+					new LibraryResourceFactoryImpl());
+			URI sourceModelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library",
+					sourceVID);
+			Resource libraryResource = resourceSet.createResource(sourceModelInstanceURI);
+			libraryResource.load(null);
 
-		ResourceSet resourceSet = new ResourceSetImpl();
-		Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("library", new LibraryResourceFactoryImpl());
-		URI sourceModelInstanceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", sourceVID);
-		Resource libraryResource = resourceSet.createResource(sourceModelInstanceURI);
-		libraryResource.load(null);
+			EObject library = libraryResource.getContents().get(0);
 
-		// URI fileURI = URI.createFileURI(new
-		// File("gutenberg-book-data/gutenberg.library").getAbsolutePath());
-		// LibraryResourceFactoryImpl libraryResourceFactory = new
-		// LibraryResourceFactoryImpl();
-		// Resource libraryResource =
-		// libraryResourceFactory.createResource(fileURI);
-		// libraryResource.load(null);
-
-		EObject library = libraryResource.getContents().get(0);
-
-		// EObject library =
-		// loadModelInstance(URI.createFileURI("model/1.0.0/gutenberg.library"),
-		// LibraryPackage.eINSTANCE);
-		EcoreUtil.Copier copier = new EcoreUtil.Copier();
-		EObject newLibrary = copier.copy(library);
-		copier.copyReferences();
-		EPackage.Registry.INSTANCE.remove("http://www.humanfactor.com/Library/0.5.0");
+			EcoreUtil.Copier copier = new EcoreUtil.Copier();
+			EObject newLibrary = copier.copy(library);
+			copier.copyReferences();
+			assertNotNull("copy produced a root", newLibrary);
+		} finally {
+			// Restore prior state. When there was no prior binding, leave the now-inited generated
+			// package registered so later init() calls keep resolving it (see note above).
+			if (previous != null) {
+				EPackage.Registry.INSTANCE.put(ns, previous);
+			}
+		}
 	}
 
 	public void testDynamicCopier() throws VersionException, EPackageEvolutionFactoryException, IOException,
