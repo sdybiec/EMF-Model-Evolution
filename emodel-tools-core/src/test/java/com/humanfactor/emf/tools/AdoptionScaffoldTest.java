@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -99,7 +100,9 @@ class AdoptionScaffoldTest {
 		Path written = AdoptionScaffold.generateEvolutionBuilder("Foo", "com.acme.model", "http://acme.com/foo", "foo",
 				"1.0.0", "com.acme.foo", out, false);
 		assertTrue(written != null && Files.isRegularFile(written), "builder written");
-		assertTrue(written.toString().endsWith("com/acme/model/builder/FooEvolutionBuilder.java"), "conventional path");
+		// Compare path elements, not the string form, so the separator (\ on Windows) does not matter.
+		assertTrue(written.endsWith(Paths.get("com", "acme", "model", "builder", "FooEvolutionBuilder.java")),
+				"conventional path");
 		assertNull(AdoptionScaffold.generateEvolutionBuilder("Foo", "com.acme.model", "http://acme.com/foo", "foo",
 				"1.0.0", "com.acme.foo", out, false), "existing file is skipped");
 	}
@@ -109,7 +112,7 @@ class AdoptionScaffoldTest {
 		Path out = root.resolve("java");
 		Path written = AdoptionScaffold.generateBaseCopier("Foo", "com.acme.model", "http://acme.com/foo", out, false);
 		assertTrue(written != null && Files.isRegularFile(written), "base copier written");
-		assertTrue(written.toString().endsWith("com/acme/model/upgrade/BaseFooVersionCopier.java"),
+		assertTrue(written.endsWith(Paths.get("com", "acme", "model", "upgrade", "BaseFooVersionCopier.java")),
 				"at the conventional path");
 
 		// Non-destructive: a second run does not clobber it.
