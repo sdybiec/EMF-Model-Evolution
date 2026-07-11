@@ -25,6 +25,8 @@ public final class EModelSettings {
 	public static final String MODEL_FILE_BASE_NAME = "modelFileBaseName";
 	public static final String MODEL_DIRECTORY = "modelDirectory";
 	public static final String OUTPUT_DIRECTORY = "outputDirectory";
+	public static final String TEST_OUTPUT_DIRECTORY = "testOutputDirectory";
+	public static final String TEST_RESOURCE_DIRECTORY = "testResourceDirectory";
 	public static final String NS_URI_STRATEGY = "nsUriStrategy";
 	public static final String BASELINE_VERSION = "baselineVersion";
 	public static final String LEGACY_NS_URI = "legacyNsUri";

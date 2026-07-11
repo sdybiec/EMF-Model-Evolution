@@ -1,0 +1,62 @@
+package com.humanfactor.emf.emodel.ui;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import org.eclipse.core.commands.AbstractHandler;
+import org.eclipse.core.commands.ExecutionEvent;
+import org.eclipse.core.commands.ExecutionException;
+import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.jface.dialogs.MessageDialog;
+import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.handlers.HandlerUtil;
+
+/**
+ * Command handler for <b>Generate Migration Tests</b>: scaffolds a delta-driven functional round-trip
+ * test (plus a sample source-version fixture) for every lineage step of the selected EModel project
+ * that lacks one, delegating to {@link MigrationTestGeneratorUI}. Already-tested steps are skipped, so
+ * it is safe to re-run after each add-version. The per-step {@code missing-test} builder marker offers
+ * the same generation as a quick-fix.
+ */
+public class GenerateMigrationTestHandler extends AbstractHandler {
+
+	public Object execute(ExecutionEvent event) throws ExecutionException {
+		IProject project = selectedProject(event);
+		if (project == null) {
+			return null;
+		}
+		try {
+			List<Path> written = MigrationTestGeneratorUI.generateMissing(project);
+			String message = written.isEmpty()
+					? "Every migration step already has a test — nothing to generate."
+					: "Generated " + written.size() + " file(s) for the untested step(s).";
+			MessageDialog.openInformation(shell(), "EModel", message);
+		} catch (Exception e) {
+			throw new ExecutionException("Generate migration tests failed: " + e.getMessage(), e);
+		}
+		return null;
+	}
+
+	private static org.eclipse.swt.widgets.Shell shell() {
+		return PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+	}
+
+	private IProject selectedProject(ExecutionEvent event) {
+		Object sel = HandlerUtil.getCurrentSelection(event);
+		if (sel instanceof IStructuredSelection) {
+			Object first = ((IStructuredSelection) sel).getFirstElement();
+			if (first instanceof IResource) {
+				return ((IResource) first).getProject();
+			}
+			if (first instanceof org.eclipse.core.runtime.IAdaptable) {
+				IResource res = ((org.eclipse.core.runtime.IAdaptable) first).getAdapter(IResource.class);
+				if (res != null) {
+					return res.getProject();
+				}
+			}
+		}
+		return null;
+	}
+}

@@ -64,6 +64,16 @@ public final class EModelProjectContext {
 		return root.resolve(setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java"));
 	}
 
+	/** The test Java source root the generated migration tests are written under. */
+	public Path testOutputDir() {
+		return root.resolve(setting(EModelSettings.TEST_OUTPUT_DIRECTORY, "src/test/java"));
+	}
+
+	/** The test resources root the generated sample fixtures are written under. */
+	public Path testResourceDir() {
+		return root.resolve(setting(EModelSettings.TEST_RESOURCE_DIRECTORY, "src/test/resources"));
+	}
+
 	/** The nsURI authority, from the {@code host} setting or derived from {@code nsUriBase}. */
 	public String host() {
 		String h = settings.get(EModelSettings.HOST);

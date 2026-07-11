@@ -88,6 +88,64 @@ class OpenCopierResolution implements IMarkerResolution2 {
 	}
 }
 
+/**
+ * Generates the missing migration test for the marker's step. The step's {@code from -> to} versions
+ * are recovered from the marker message ({@code "Step <from> -> <to>: ..."}); generation runs through
+ * {@link MigrationTestGeneratorUI}, the same core the Maven goal uses.
+ */
+class GenerateTestResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return "Generate the migration test";
+	}
+
+	public String getDescription() {
+		return "Scaffold a delta-driven round-trip test and a sample fixture for this step.";
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject project = marker.getResource().getProject();
+		String message = marker.getAttribute(IMarker.MESSAGE, "");
+		com.humanfactor.emf.tools.Version[] step = parseStep(message);
+		if (step == null) {
+			MessageDialog.openInformation(shell(), "EModel", "Could not determine the step from the marker.");
+			return;
+		}
+		try {
+			MigrationTestGeneratorUI.generateStep(project, step[0], step[1], false, false);
+		} catch (Exception e) {
+			MessageDialog.openError(shell(), "EModel", "Could not generate the migration test: " + e.getMessage());
+		}
+	}
+
+	/** Parses {@code "Step <from> -> <to>: ..."} into its two versions, or {@code null}. */
+	private static com.humanfactor.emf.tools.Version[] parseStep(String message) {
+		int start = message.indexOf("Step ");
+		int arrow = message.indexOf(" -> ");
+		if (start < 0 || arrow < 0) {
+			return null;
+		}
+		String from = message.substring(start + 5, arrow).trim();
+		String rest = message.substring(arrow + 4);
+		int colon = rest.indexOf(':');
+		String to = (colon < 0 ? rest : rest.substring(0, colon)).trim();
+		try {
+			return new com.humanfactor.emf.tools.Version[] { com.humanfactor.emf.tools.Version.parse(from),
+					com.humanfactor.emf.tools.Version.parse(to) };
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private static Shell shell() {
+		return PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+	}
+}
+
 /** Explains a lineage-integrity violation in a dialog. */
 class ExplainResolution implements IMarkerResolution2 {
 

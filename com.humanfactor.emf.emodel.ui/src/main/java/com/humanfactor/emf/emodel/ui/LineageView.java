@@ -41,7 +41,7 @@ import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
  * The EModel <b>Lineage view</b>: a native-SWT status dashboard for the selected project. It renders
  * the model, its version steps badged OK/STUB/GAP/MISSING, and the integrity summary
  * ({@link LineageOverviewEngine}), with an action toolbar (refresh, the authoring wizards, generate
- * runtime adapter, export Mermaid) and double-click navigation. The view is a thin renderer; the
+ * runtime adapter, generate migration tests, export Mermaid) and double-click navigation. The view is a thin renderer; the
  * overview it shows is computed by the tested tools-core engine.
  */
 public class LineageView extends ViewPart {
@@ -86,6 +86,7 @@ public class LineageView extends ViewPart {
 		bar.add(action("Freeze-and-Bump", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new FreezeAndBumpWizard())));
 		bar.add(action("Adopt", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AdoptWizard())));
 		bar.add(action("Generate Runtime Adapter", ISharedImages.IMG_OBJ_ELEMENT, this::generateRuntimeAdapter));
+		bar.add(action("Generate Migration Tests", ISharedImages.IMG_OBJ_ELEMENT, this::generateMigrationTests));
 		bar.add(action("Batch-upgrade instances", ISharedImages.IMG_OBJ_FOLDER, this::batchUpgrade));
 		bar.add(action("Export as Mermaid", ISharedImages.IMG_OBJ_FILE, this::exportMermaid));
 	}
@@ -140,6 +141,22 @@ public class LineageView extends ViewPart {
 		} catch (Exception e) {
 			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
 					"Generate runtime adapter failed: " + e.getMessage());
+		}
+	}
+
+	private void generateMigrationTests() {
+		if (currentProject == null) {
+			return;
+		}
+		try {
+			java.util.List<Path> written = MigrationTestGeneratorUI.generateMissing(currentProject);
+			refresh();
+			org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), "EModel",
+					written.isEmpty() ? "Every migration step already has a test — nothing to generate."
+							: "Generated " + written.size() + " file(s) for the untested step(s).");
+		} catch (Exception e) {
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
+					"Generate migration tests failed: " + e.getMessage());
 		}
 	}
 

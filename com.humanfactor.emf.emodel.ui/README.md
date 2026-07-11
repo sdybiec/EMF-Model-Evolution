@@ -10,6 +10,10 @@ The Eclipse IDE front end for authoring an EModel lineage. Like the Maven goals,
 - **Lineage view** — `LineageView`, an SWT dashboard of the version chain with actions.
 - **Runtime adapter** — `GenerateRuntimeAdapterHandler`/`RuntimeAdapterGenerator` generate the
   `<Model>Upgrade` facade.
+- **Migration tests** — `GenerateMigrationTestHandler`/`MigrationTestGeneratorUI` scaffold a
+  delta-driven functional round-trip test (plus a sample fixture) for every untested lineage step,
+  delegating to the shared `MigrationTestGenerator`. The builder's `missing-test` check offers the
+  same generation per step as a `GenerateTestResolution` quick-fix.
 - **Write evolution resource** — `WriteEvolutionResourceHandler` re-emits a portable
   `<model>.evolution` snapshot (for scan-free read-mode) by launching `WriteEvolutionCli` on the
   project's runtime classpath (`WriteEvolutionLaunchDelegate`/`WriteEvolutionLauncher`, mirroring the

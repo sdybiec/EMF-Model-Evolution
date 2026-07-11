@@ -30,6 +30,7 @@ public final class ProjectCheckEngine {
 	public static final String CAT_STUB = "stub";
 	public static final String CAT_BASELINE = "baseline";
 	public static final String CAT_EVOLUTION = "evolution-resource";
+	public static final String CAT_MISSING_TEST = "missing-test";
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -152,6 +153,14 @@ public final class ProjectCheckEngine {
 				if (step.hasStubs()) {
 					raw.add(new Finding(CAT_STUB, Severity.INFO, targetEcore,
 							"Step " + label + ": copier has unimplemented TODO hooks.", copierPath));
+				}
+				if (step.isMigratorExists() && step.isCopierExists()) {
+					Path testFile = MigrationTestGenerator.functionalTestPath(projectRoot.resolve("src/test/java"),
+							basePackage, modelName, Version.parse(step.getFrom()), Version.parse(step.getTo()));
+					if (!Files.isRegularFile(testFile)) {
+						raw.add(new Finding(CAT_MISSING_TEST, Severity.INFO, targetEcore,
+								"Step " + label + ": no migration test — generate one (new-migration-test).", copierPath));
+					}
 				}
 			}
 		} catch (ScaffoldException e) {

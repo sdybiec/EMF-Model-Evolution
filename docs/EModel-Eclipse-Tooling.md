@@ -12,13 +12,14 @@ architecture and the phase plan, this page is "what you get and how to install i
 | Surface | What it does |
 |---|---|
 | **EModel project nature + builder** | marks a project EModel-managed; on each build runs the checks (lineage integrity with the brown-field baseline exemption, per-step migrator/coverage/stub, version-free-baseline hint, and a **stale `.evolution` snapshot** check for read-mode projects) and reports **Problem markers** at configurable severities |
-| **Quick-fixes** | on those markers: open the New-Migrator wizard for a missing step, open the step's copier, **Re-version (Strategy B)** for a version-free baseline, explain an integrity violation |
+| **Quick-fixes** | on those markers: open the New-Migrator wizard for a missing step, open the step's copier, **Generate the migration test** for an untested step, **Re-version (Strategy B)** for a version-free baseline, explain an integrity violation |
 | **New EModel Project** wizard | scaffolds a compilable, EModel-managed project (initial Ecore [+ genmodel], base copier, evolution builder, pom, `.settings`, `.project`) |
 | **Adopt (Add EModel Evolution)** wizard | onboards an existing model — the Strategy **A (keep)** / **B (reversion)** baseline decision, additive scaffold, and the nsURI rewrite + settings for B |
 | **Add Version / New Migrator / Freeze-and-Bump** wizards | the authoring steps; New Migrator previews the live schema delta |
 | **Generate Runtime Adapter** | writes `<Model>Upgrade` + `<Model>BatchUpgradeConfigurer`, threading the Strategy-B legacy bridge from `.settings`; the generated facade supports both classpath-scan and scan-free `.evolution` read-mode |
 | **Write Evolution Resource** | re-emits a portable `<model>.evolution` snapshot for scan-free read-mode, via a launch running `WriteEvolutionCli` on the project's runtime classpath (run it after add-version / freeze-and-bump; the builder flags a stale snapshot) |
-| **Lineage view** | an SWT dashboard: the model, its steps badged `OK`/`STUB`/`GAP`/`MISSING`, the integrity summary; toolbar for the wizards, generate-runtime, batch-upgrade, and **Export as Mermaid** |
+| **Generate Migration Tests** | scaffolds a delta-driven functional round-trip test (plus a sample source-version fixture) for every lineage step that lacks one — the same `new-migration-test` engine; already-tested steps are skipped, so it is safe to re-run after each add-version; the builder's `missing-test` marker offers per-step generation as a quick-fix |
+| **Lineage view** | an SWT dashboard: the model, its steps badged `OK`/`STUB`/`GAP`/`MISSING`, the integrity summary; toolbar for the wizards, generate-runtime, generate-migration-tests, batch-upgrade, and **Export as Mermaid** |
 | **Batch-upgrade launch** | a launch type running `BatchUpgradeCli` on the project's runtime classpath (input/output/configurer dialog) |
 
 Everything mechanical is the shared engine, so the IDE and the Maven goals stay in lock-step. The
