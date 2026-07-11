@@ -69,7 +69,10 @@ public final class RuntimeAdapterScaffold {
 				"com.humanfactor.emf.emodel.ResourceDescriptor",
 				"com.humanfactor.emf.emodel.VersionedEPackageDescriptor",
 				"com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory",
+				"com.humanfactor.emf.emodel.registry.ClasspathMigratorScanner",
+				"com.humanfactor.emf.emodel.registry.IMigrator",
 				"com.humanfactor.emf.emodel.util.EModelEvolutionUtil",
+				"com.humanfactor.emf.emodel.util.ResourceEvolutionSource",
 				"com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader",
 				"com.humanfactor.emf.emodel.upgrade.contenthandler.EvolutionVersionExtractorContentHandler",
 				"com.humanfactor.emf.upgrade.IModelUpgrader",
@@ -87,7 +90,15 @@ public final class RuntimeAdapterScaffold {
 				.append(" * evolution grows. Drops to the raw UpgradingURIConverter seam under the hood.\n */\n");
 		sb.append("public final class ").append(cls).append(" {\n\n");
 		sb.append("\tpublic static final String NS_URI = \"").append(nsURI).append("\";\n");
-		sb.append("\tpublic static final String FILE_EXTENSION = \"").append(fileExtension).append("\";\n\n");
+		sb.append("\tpublic static final String FILE_EXTENSION = \"").append(fileExtension).append("\";\n");
+		sb.append("\tprivate static final String MIGRATOR_PACKAGE = \"").append(basePackage).append(".migrator\";\n");
+		sb.append("\t/**\n");
+		sb.append("\t * Set {@code -D").append(basePackage).append(".evolution.resource=<classpath .evolution>} to\n");
+		sb.append("\t * build the lineage by READING that resource instead of scanning the classpath — an opt-in for\n");
+		sb.append("\t * large classpaths where the bundle scan is expensive. Unset (default): scan, unchanged.\n");
+		sb.append("\t */\n");
+		sb.append("\tpublic static final String EVOLUTION_RESOURCE_PROPERTY = \"").append(basePackage)
+				.append(".evolution.resource\";\n\n");
 		if (hasLegacy) {
 			sb.append("\t/** Pre-reversion (Strategy B) nsURIs mapped to the version they now resolve to. */\n");
 			sb.append("\tpublic static final Map<String, String> LEGACY_NS_URIS;\n");
@@ -113,14 +124,32 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\t\tinstall(resourceSet, ValidationPolicy.WARN);\n\t}\n\n");
 
 		sb.append("\tpublic static void install(ResourceSet resourceSet, ValidationPolicy policy) throws Exception {\n");
-		sb.append("\t\tEModelRegistrySetup.initialize(resourceSet);\n");
 		sb.append("\t\tEModelEvolution evolution = evolution();\n");
+		sb.append("\t\tif (System.getProperty(EVOLUTION_RESOURCE_PROPERTY) != null) {\n");
+		sb.append("\t\t\t// Resource mode: no classpath scan; registerPackages() below wires packages +\n");
+		sb.append("\t\t\t// resource factories from the loaded evolution, and this wires the migrators.\n");
+		sb.append("\t\t\twireMigrators();\n");
+		sb.append("\t\t} else {\n");
+		sb.append("\t\t\tEModelRegistrySetup.initialize(resourceSet);\n");
+		sb.append("\t\t}\n");
 		sb.append("\t\tregisterPackages(resourceSet, evolution);\n");
 		sb.append("\t\tresourceSet.setURIConverter(converter(resourceSet, evolution, policy));\n\t}\n\n");
+
+		sb.append("\t/** Resource mode only: register the migrator copiers from the migrator package (a single\n");
+		sb.append("\t *  package scan, not the whole classpath). Scan mode wires them via the evolution builder. */\n");
+		sb.append("\tprivate static void wireMigrators() {\n");
+		sb.append("\t\tfor (IMigrator migrator : ClasspathMigratorScanner.scan(MIGRATOR_PACKAGE)) {\n");
+		sb.append("\t\t\tIMigrator.Registry.INSTANCE.put(migrator.getSourceEModelPackageURI(), migrator);\n");
+		sb.append("\t\t}\n\t}\n\n");
 
 		sb.append("\t/** Builds the evolution from the generated ").append(simpleName(evolutionBuilderFqn))
 				.append(" (declares every version + migrator). */\n");
 		sb.append("\tpublic static EModelEvolution evolution() throws Exception {\n");
+		sb.append("\t\tString resource = System.getProperty(EVOLUTION_RESOURCE_PROPERTY);\n");
+		sb.append("\t\tif (resource != null && !resource.isEmpty()) {\n");
+		sb.append("\t\t\treturn ResourceEvolutionSource.loadFromClasspath(resource, ").append(cls)
+				.append(".class.getClassLoader());\n");
+		sb.append("\t\t}\n");
 		sb.append("\t\treturn new EModelEvolutionBuilderFactory(new ").append(simpleName(evolutionBuilderFqn))
 				.append("()).createEModelEvolution();\n\t}\n\n");
 

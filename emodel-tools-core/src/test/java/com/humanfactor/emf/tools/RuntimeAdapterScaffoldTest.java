@@ -43,6 +43,20 @@ class RuntimeAdapterScaffoldTest {
 		assertTrue(src.contains("EModelEvolutionUtil.savePortableEModelEvolution(evolution(), outputFile);"),
 				"re-emits via the portable serializer");
 
+		// Optional read-mode: -D<basePackage>.evolution.resource=… reads the lineage instead of scanning.
+		assertTrue(src.contains("public static final String EVOLUTION_RESOURCE_PROPERTY = \"com.acme.model.evolution.resource\";"),
+				"the opt-in system property");
+		assertTrue(src.contains("import com.humanfactor.emf.emodel.util.ResourceEvolutionSource;"),
+				"imports the resource evolution source");
+		assertTrue(src.contains("ResourceEvolutionSource.loadFromClasspath(resource, FooUpgrade.class.getClassLoader())"),
+				"evolution() reads the resource when the property is set");
+		assertTrue(src.contains("if (System.getProperty(EVOLUTION_RESOURCE_PROPERTY) != null) {"),
+				"install() branches on the property");
+		assertTrue(src.contains("EModelRegistrySetup.initialize(resourceSet);"),
+				"install() still scans in the default (scan) mode");
+		assertTrue(src.contains("for (IMigrator migrator : ClasspathMigratorScanner.scan(MIGRATOR_PACKAGE)) {"),
+				"resource mode wires migrators from the migrator package");
+
 		// The seam it defaults: UpgradingURIConverter over an EModelEvolutionModelUpgrader.
 		assertTrue(src.contains("UpgradingURIConverter converter = new UpgradingURIConverter((IModelUpgrader) upgrader);"),
 				"the converter seam");

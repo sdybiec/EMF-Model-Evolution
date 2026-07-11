@@ -1,0 +1,137 @@
+package com.humanfactor.emf.emodel.util;
+
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.net.URL;
+
+import org.apache.log4j.Logger;
+import org.eclipse.emf.common.util.URI;
+
+import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
+import com.humanfactor.emf.emodel.EModelEvolution;
+import com.humanfactor.emf.emodel.EPackageEvolution;
+import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
+
+/**
+ * Builds an {@link EModelEvolution} by <b>reading a serialized {@code .evolution} resource</b>
+ * instead of scanning the classpath.
+ * <p>
+ * The default runtime path ({@code StandaloneProjectMap}) walks every entry on {@code
+ * java.class.path}, opening each jar to look for {@code plugin.xml} — O(number of bundles), which
+ * hurts on large classpaths. This is the opt-in alternative: it deserializes the lineage graph from
+ * one resource (O(1)), and makes its dynamic packages resolvable <em>without</em> the scan by
+ * registering, in the global {@link EcorePlugin#getPlatformResourceMap() platform resource map},
+ * only the projects the evolution actually references — each located via the {@link ClassLoader} in
+ * O(referenced-projects) lookups, not a jar walk. Generated packages already resolve by class name.
+ * <p>
+ * <b>Scope (stage 1).</b> This supplies the evolution structure and scan-free package resolution.
+ * The migrator <em>implementation</em> classes are still resolved from
+ * {@code IMigrator.Registry.INSTANCE}, which a caller must populate (e.g. the narrow
+ * {@code ClasspathMigratorScanner.scan(migratorPackage)} — one package, not the whole classpath).
+ * The {@code .evolution} file does not yet carry migrator class names.
+ */
+public final class ResourceEvolutionSource {
+
+	private static final Logger logger = Logger.getLogger(ResourceEvolutionSource.class);
+
+	private ResourceEvolutionSource() {
+	}
+
+	/**
+	 * Loads the evolution from a classpath resource (e.g. {@code "model/library.evolution"}), locating
+	 * it and its dynamic packages via {@code classLoader}. No classpath scan.
+	 */
+	public static EModelEvolution loadFromClasspath(String classpathResource, ClassLoader classLoader)
+			throws IOException {
+		ClassLoader loader = classLoader != null ? classLoader : ResourceEvolutionSource.class.getClassLoader();
+		URL url = loader.getResource(classpathResource);
+		if (url == null) {
+			throw new FileNotFoundException("Evolution resource not found on the classpath: " + classpathResource);
+		}
+		return load(url.toString(), loader);
+	}
+
+	/**
+	 * Loads the evolution from an explicit resource URI (a {@code file:}/{@code archive:}/{@code
+	 * platform:} URI), using {@code classLoader} to resolve the dynamic packages' {@code
+	 * platform:/plugin} URIs. No classpath scan.
+	 */
+	public static EModelEvolution load(String evolutionResourceURI, ClassLoader classLoader) throws IOException {
+		EModelEvolution evolution = EModelEvolutionUtil.loadEModelEvolution(evolutionResourceURI);
+		resolvePackageUris(evolution, classLoader != null ? classLoader
+				: ResourceEvolutionSource.class.getClassLoader());
+		return evolution;
+	}
+
+	/**
+	 * Rewrites each descriptor's {@code platform:/plugin/<project>/<tail>} URI to a directly-loadable
+	 * absolute URI resolved through the {@link ClassLoader} — {@code archive:file:…jar!/<tail>} for a
+	 * jar, or the exploded classes dir. That is what lets a dynamic package's ecore load without the
+	 * classpath scan: the scan records absolute {@code archive:} URIs, and this reproduces that at load
+	 * time from the portable form, one class-loader lookup per descriptor. (Rewriting the URI is more
+	 * robust than populating {@code EcorePlugin.getPlatformResourceMap()}, whose platform URI map is
+	 * computed and cached before a fresh {@code ResourceSetImpl} would consult it.) Operates on the
+	 * in-memory evolution; unresolvable or non-portable URIs are left as-is.
+	 */
+	public static void resolvePackageUris(EModelEvolution evolution, ClassLoader classLoader) {
+		for (EPackageEvolution packageEvolution : evolution.getPackageEvolutions()) {
+			for (DynamicEPackageDescriptor descriptor : packageEvolution.getDynamicEPackageDescriptors()) {
+				URI resolved = resolveViaClassLoader(descriptor.getEcoreFileURI(), descriptor.getProjectName(),
+						classLoader);
+				if (resolved != null) {
+					descriptor.setEcoreFileURI(resolved);
+				}
+			}
+			for (GeneratedEPackageDescriptor descriptor : packageEvolution.getGeneratedEPackageDescriptors()) {
+				URI resolved = resolveViaClassLoader(descriptor.getGenModelURI(), descriptor.getProjectName(),
+						classLoader);
+				if (resolved != null) {
+					descriptor.setGenModelURI(resolved);
+				}
+			}
+		}
+	}
+
+	private static URI resolveViaClassLoader(URI uri, String project, ClassLoader classLoader) {
+		if (uri == null) {
+			return null;
+		}
+		// A nested package's URI carries a fragment (e.g. library.ecore#//person105); resolve the file
+		// part and re-attach the fragment.
+		String fragment = uri.fragment();
+		URI fileURI = fragment != null ? uri.trimFragment() : uri;
+		String tail = projectRelativeTail(fileURI, project);
+		if (tail == null) {
+			return null;
+		}
+		URL resource = classLoader.getResource(tail);
+		if (resource == null) {
+			logger.debug("Cannot locate '" + tail + "' on the class loader; leaving " + uri + " unresolved");
+			return null;
+		}
+		String text = resource.toString();
+		if (text.startsWith("jar:")) {
+			// jar:file:/x.jar!/<tail>  ->  archive:file:/x.jar!/<tail>  (EMF's archive scheme)
+			text = "archive:" + text.substring("jar:".length());
+		}
+		URI resolved = URI.createURI(text);
+		return fragment != null ? resolved.appendFragment(fragment) : resolved;
+	}
+
+	/** The path inside the project for a {@code platform:/plugin/<project>/<tail>} (or absolute) URI. */
+	private static String projectRelativeTail(URI uri, String project) {
+		String text = uri.toString();
+		if (project != null) {
+			String prefix = "platform:/plugin/" + project + "/";
+			if (text.startsWith(prefix)) {
+				return text.substring(prefix.length());
+			}
+		}
+		int bang = text.indexOf("!/");
+		if (bang >= 0) {
+			return text.substring(bang + 2);
+		}
+		int model = text.indexOf("/model/");
+		return model >= 0 ? text.substring(model + 1) : null;
+	}
+}

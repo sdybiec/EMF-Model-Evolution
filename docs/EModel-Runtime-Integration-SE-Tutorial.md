@@ -164,6 +164,26 @@ Run it after `add-version` / `freeze-and-bump` (e.g. via `exec:java` or a tiny `
 `.evolution` stays valid on any machine. The scaffolding goals update `plugin.xml` (new `<migrator>`,
 bumped terminal `<resource uri>`) but do **not** rewrite the `.evolution` file itself — this step does.
 
+### Optional: read the `.evolution` file instead of scanning the classpath
+
+By default the facade builds the lineage by **scanning** `java.class.path` for `plugin.xml`
+contributions — O(number of bundles), which can be slow with a large classpath. As an opt-in, point
+the facade at the re-emitted resource and it builds the lineage by **reading** it instead:
+
+```
+java -Dcom.acme.model.evolution.resource=model/library.evolution  …
+```
+
+(the property name is `<basePackage>.evolution.resource`, exposed as
+`LibraryUpgrade.EVOLUTION_RESOURCE_PROPERTY`.) In this mode `install()` skips the full classpath scan:
+`ResourceEvolutionSource` deserializes the lineage and resolves each package's ecore via the class
+loader (one lookup per file, not a jar walk). Generated packages resolve by class name.
+
+**Caveats (stage 1).** The migrator *implementation* classes still come from a scan — but a narrow one,
+of the single migrator package (`<basePackage>.migrator`), not the whole classpath. And the resource is
+a snapshot: **regenerate it** with `writeEvolutionResource(...)` on every version bump, or read-mode
+sees a stale lineage. Leave the property unset to keep the default scan behavior, unchanged.
+
 ### Brown-field Strategy B: bridging a re-versioned nsURI
 
 If you adopted the framework by **re-versioning** your nsURI (`emodel:adopt

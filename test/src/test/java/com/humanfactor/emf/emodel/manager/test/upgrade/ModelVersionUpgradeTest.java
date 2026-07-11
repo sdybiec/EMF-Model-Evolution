@@ -60,6 +60,7 @@ import com.humanfactor.emf.emodel.manager.test.util.TestModelUtil;
 import com.humanfactor.emf.upgrade.BatchUpgradeReport;
 import com.humanfactor.emf.upgrade.BatchUpgrader;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
+import com.humanfactor.emf.emodel.util.ResourceEvolutionSource;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.MultipleAttributeVersionExtractorContentHandler;
@@ -113,6 +114,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testAllSingleStepModelUpgrades"));
 		ts.addTest(new ModelVersionUpgradeTest("testGeneratedInstancesRoundTripThrough2_4_0"));
 		ts.addTest(new ModelVersionUpgradeTest("testBatchUpgradeIsolatesFailures"));
+		ts.addTest(new ModelVersionUpgradeTest("testResourceModeEvolutionUpgradesLikeScan"));
 		return ts;
 	}
 
@@ -484,7 +486,11 @@ public class ModelVersionUpgradeTest extends TestCase {
 
 	/** Builds the upgrade pipeline converter (upgrader + version content-handlers) over the evolution. */
 	private UpgradingURIConverter buildUpgradingConverter() {
-		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		return buildUpgradingConverter(eModelEvolution);
+	}
+
+	private UpgradingURIConverter buildUpgradingConverter(EModelEvolution evolution) {
+		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(evolution);
 		upgrader.setResourceSet(resourceSet);
 		UpgradingURIConverter upgradingConverter = new UpgradingURIConverter(upgrader);
 		upgradingConverter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.NAMESPACE));
@@ -550,10 +556,15 @@ public class ModelVersionUpgradeTest extends TestCase {
 	 */
 	private EObject runUpgradePipeline(URI sourceModelInstanceURI, VersionIdentifier targetVID)
 			throws IOException, ModelEvolutionException {
-		UpgradingURIConverter upgradingConverter = buildUpgradingConverter();
+		return runUpgradePipeline(eModelEvolution, sourceModelInstanceURI, targetVID);
+	}
+
+	private EObject runUpgradePipeline(EModelEvolution evolution, URI sourceModelInstanceURI,
+			VersionIdentifier targetVID) throws IOException, ModelEvolutionException {
+		UpgradingURIConverter upgradingConverter = buildUpgradingConverter(evolution);
 
 		Map<String, Object> options = new HashMap<String, Object>();
-		String nsURI = eModelEvolution.findEModel(targetVID).getResourceDescriptor().getContentType();
+		String nsURI = evolution.findEModel(targetVID).getResourceDescriptor().getContentType();
 		options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, nsURI);
 		options.put(UpgradingURIConverter.OPTION_PROGRESS_MONITOR, new Printing(System.out));
 		InputStream inputStream = upgradingConverter.createInputStream(sourceModelInstanceURI, options);
@@ -570,6 +581,39 @@ public class ModelVersionUpgradeTest extends TestCase {
 		assertFalse("Upgrade to " + targetVID + " produced no root object",
 				upgradedResource.getContents().isEmpty());
 		return upgradedResource.getContents().get(0);
+	}
+
+	/**
+	 * Stage-1 opt-in: build the evolution by <b>reading the {@code .evolution} resource</b> (no
+	 * classpath scan) and confirm it upgrades identically to the scanned evolution. {@code setUp}
+	 * wrote a portable {@code library.evolution}; {@link ResourceEvolutionSource} loads it and makes
+	 * its dynamic packages resolve via the class loader (populating the platform resource map).
+	 */
+	public void testResourceModeEvolutionUpgradesLikeScan() throws Exception {
+		File evolutionFile = new File("library.evolution");
+		assertTrue("setUp should have written library.evolution", evolutionFile.isFile());
+		EModelEvolution resourceEvolution = ResourceEvolutionSource.load(
+				URI.createFileURI(evolutionFile.getAbsolutePath()).toString(), getClass().getClassLoader());
+		assertFalse("resource-loaded evolution has models", resourceEvolution.getModels().isEmpty());
+
+		// Scan-free package resolution: a dynamic descriptor resolves its EPackage via the platform
+		// resource map that ResourceEvolutionSource populated from the class loader — no classpath scan.
+		VersionedEPackageDescriptor dynamic = resourceEvolution.findEPackageDescriptor("Library",
+				new VersionIdentifier(0, 5, 0), EPackageDescriptorType.DYNAMIC);
+		assertNotNull("dynamic 0.5.0 descriptor present", dynamic);
+		assertNotNull("dynamic 0.5.0 EPackage resolves scan-free", dynamic.getEPackage());
+
+		// Functional equivalence: upgrade 2.0.0 -> 2.1.0 through the resource-loaded evolution and
+		// check it matches the same known-good corpus instance the scan-mode test verifies against.
+		VersionIdentifier source = new VersionIdentifier(2, 0, 0);
+		VersionIdentifier target = new VersionIdentifier(2, 1, 0);
+		URI sourceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", source);
+		EObject upgraded = runUpgradePipeline(resourceEvolution, sourceURI, target);
+
+		String nsURI = resourceEvolution.findEModel(target).getResourceDescriptor().getContentType();
+		EPackage targetVersionEPackage = resourceSet.getPackageRegistry().getEPackage(nsURI);
+		EObject expected = loadReferenceInstance(target, targetVersionEPackage);
+		assertModelsEqual(source, target, expected, upgraded);
 	}
 
 	/**
