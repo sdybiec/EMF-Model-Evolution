@@ -123,6 +123,7 @@
       <genFeatures property="None" notify="false" createChild="false" ecoreFeature="ecore:EReference emodel.ecore#//Migrator/sourceEModel"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//Migrator/sourceEModelPackageURI"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//Migrator/targetEModelPackageURI"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute emodel.ecore#//Migrator/migratorClassName"/>
       <genOperations ecoreOperation="emodel.ecore#//Migrator/migrate">
         <genParameters ecoreParameter="emodel.ecore#//Migrator/migrate/sourceEObject"/>
         <genParameters ecoreParameter="emodel.ecore#//Migrator/migrate/monitor"/>

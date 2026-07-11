@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ecore:EPackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="emodel" nsURI="http://humanfactor.com/eModel/1.0.0"
-    nsPrefix="emodel">
+    xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" name="emodel" nsURI="http://humanfactor.com/eModel/1.0.0" nsPrefix="emodel">
   <eClassifiers xsi:type="ecore:EClass" name="EModelEvolution">
     <eOperations name="findEPackageDescriptor" eType="#//VersionedEPackageDescriptor"
         eExceptions="#//VersionedEPackageException">
@@ -61,8 +60,7 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="versionId" eType="#//VersionIdentifier"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="nsURI" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="declaredPackageExtension"
-        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"
-        defaultValueLiteral="false"/>
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean" defaultValueLiteral="false"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="ePackage" lowerBound="1"
         eType="ecore:EClass http://www.eclipse.org/emf/2002/Ecore#//EPackage" transient="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="eModel" upperBound="-1"
@@ -92,6 +90,7 @@
         eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="targetEModelPackageURI"
         eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="migratorClassName" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="ContentHandlerDescriptor" abstract="true">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="id" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
@@ -120,8 +119,8 @@
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="GeneratedResourceDescriptor" eSuperTypes="#//ResourceDescriptor">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="resourceFactoryClassName"
-        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"
-        changeable="false" volatile="true" transient="true" derived="true"/>
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString" changeable="false"
+        volatile="true" transient="true" derived="true"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="SerializationOption">
     <eStructuralFeatures xsi:type="ecore:EReference" name="key" eType="#//OptionKey"/>
@@ -197,7 +196,7 @@
   <eClassifiers xsi:type="ecore:EDataType" name="VersionedEPackageException" instanceClassName="com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException"/>
   <eClassifiers xsi:type="ecore:EDataType" name="ModelEvolutionException" instanceClassName="com.humanfactor.emf.upgrade.ModelEvolutionException"/>
   <eClassifiers xsi:type="ecore:EDataType" name="ResourceFactoryDescriptor" instanceClassName="org.eclipse.emf.ecore.resource.Resource$Factory$Descriptor"/>
-  <eClassifiers xsi:type="ecore:EDataType" name="Map" instanceClassName="java.util.Map" instanceTypeName="java.util.Map&lt;String, Object>"/>
+  <eClassifiers xsi:type="ecore:EDataType" name="Map" instanceTypeName="java.util.Map&lt;String, Object>"/>
   <eClassifiers xsi:type="ecore:EDataType" name="Monitor" instanceClassName="org.eclipse.emf.common.util.Monitor"/>
   <eClassifiers xsi:type="ecore:EDataType" name="EPackageEvolutionFactoryException"
       instanceClassName="com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException"/>
