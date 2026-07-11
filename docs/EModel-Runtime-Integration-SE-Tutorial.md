@@ -186,6 +186,26 @@ that attribute existed carries no class names; read-mode detects this (`Resource
 .needsMigratorScan(...)`) and falls back to a narrow scan of the single migrator package
 (`<basePackage>.migrator`) — never the whole classpath. Regenerate the resource to drop even that.
 
+**Why it's faster on a big classpath.** The default scan opens every jar to look for a `plugin.xml`
+and SAX-parses each it finds — so its cost grows with the number of bundles, while reading the
+`.evolution` is independent of the classpath. `ClasspathScanBenchmarkTest` (in the `test` module)
+measures exactly this: it times a fresh classpath scan over N synthetic OSGi bundles against a
+`.evolution` read at N = 50 → 400. A representative run:
+
+```
+bundles      scan (ms)      read (ms)
+50           10.1           6.9
+100          21.1           6.2
+200          25.7           4.9
+400          59.9           4.0
+```
+
+Scan cost climbs roughly linearly with the bundle count; read cost stays flat. (Absolute numbers are
+host-dependent; the *shapes* — O(bundles) vs O(1) — are the point. The scan here is timed over the
+synthetic bundles alone, so it understates a real app, which re-pays the base-classpath scan every
+time too.) Run it with `mvn -pl test test -Dtest=ClasspathScanBenchmarkTest`
+(`-Demodel.benchmark.pad=<N>` to change the top bundle count).
+
 **Caveats.** The resource is a snapshot: **regenerate it** with `writeEvolutionResource(...)` on every
 version bump, or read-mode sees a stale lineage. Leave the property unset to keep the default scan
 behavior, unchanged.
