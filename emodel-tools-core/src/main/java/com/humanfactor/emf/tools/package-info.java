@@ -19,7 +19,8 @@
  * SPI and its implementations.</li>
  * <li><b>Report / guard the lineage</b> — {@link com.humanfactor.emf.tools.LineageDocEngine},
  * {@link com.humanfactor.emf.tools.LineageStatusEngine}, {@link com.humanfactor.emf.tools.LineageIntegrityEngine},
- * {@link com.humanfactor.emf.tools.ProjectCheckEngine}, {@link com.humanfactor.emf.tools.CopierTargetGuardEngine}.</li>
+ * {@link com.humanfactor.emf.tools.ProjectCheckEngine}, {@link com.humanfactor.emf.tools.CopierTargetGuardEngine},
+ * {@link com.humanfactor.emf.tools.SchemaShapeLintEngine} (performance-risky schema shapes).</li>
  * <li><b>Introspect / discover</b> — {@link com.humanfactor.emf.tools.ModelIntrospector},
  * {@link com.humanfactor.emf.tools.ModelDiscovery}, {@link com.humanfactor.emf.tools.Version}.</li>
  * </ul>

@@ -78,12 +78,28 @@ container** — in your own copiers' `finalize` hooks, in validation, or in equa
 
 | Lever | Guidance |
 |---|---|
-| **Model shape** | Prefer plain containment references over `FeatureMap`s where the schema allows; feature maps make per-object URI/ID work superlinear on large instances. Very wide containers (one parent with tens of thousands of children) amplify the same effect. |
+| **Model shape** | Prefer plain containment references over `FeatureMap`s where the schema allows; feature maps make per-object URI/ID work superlinear on large instances. Very wide containers (one parent with tens of thousands of children) amplify the same effect. The `emodel:check-schema-shape` goal (below) flags feature-map shapes automatically. |
 | **Versions traversed** | An instance jumping many versions pays every step. Periodically **re-baseline** persisted data (batch-upgrade everything to the current version) so live loads traverse few steps; use `freeze-and-bump` to collapse authoring history. |
 | **Generated vs dynamic** | Generated (compiled) packages copy faster than dynamic (`.ecore`-only, reflective) ones. Ship generated packages for versions that large corpora still sit at. |
 | **Copier `finalize` hooks** | Keep them O(n): avoid `EcoreUtil.getURI`, `resolveAll`, or nested scans per object. |
 | **Validation policy** | `ValidationPolicy.STRICT` validates every migrated instance; use `WARN` (or off) for bulk runs where you validate separately. |
 | **Stable XMI IDs** | Let the copier carry IDs across (it does by default) rather than recomputing identity. |
+
+## Linting the schema for risky shapes
+
+Catch the feature-map hazard at authoring time, before it reaches a large instance, with the
+`check-schema-shape` goal — it scans a version's Ecore for feature-map-backed shapes (mixed content,
+XSD `group`/wildcard) and warns:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-schema-shape \
+    -Demf.modelName=Library -Demf.targetVersion=2.4.0 \
+    -Demf.modelDirectory=src/main/resources/model            # add -Demf.failOnFinding=true to gate CI
+```
+
+Pass `-Demf.sourceVersion=<prev>` too and it reports only the shapes the new version *adds*, so it
+fits a per-version gate next to `check-coverage` / `check-lineage`. It deliberately flags only
+feature-map shapes — not every unbounded container — to stay signal, not noise.
 
 ## Measuring your own migration
 

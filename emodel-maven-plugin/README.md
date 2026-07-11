@@ -10,6 +10,7 @@ engines (and, for `batch-upgrade`, over the `emodel` runtime). Goal prefix: **`e
 | `emodel:reconcile-migrator` | Regenerate-or-merge a copier as the schema evolves |
 | `emodel:diff-versions` | Diff two versions (rename/move detection) |
 | `emodel:check-coverage` | Guard that a copier handles its step's delta |
+| `emodel:check-schema-shape` | Lint a version's Ecore for performance-risky shapes (feature maps) |
 | `emodel:new-migration-test` | Scaffold a migration test |
 | `emodel:freeze-and-bump` | One-step live-model evolution |
 | `emodel:adopt` | Brown-field: adopt an existing EMF model |

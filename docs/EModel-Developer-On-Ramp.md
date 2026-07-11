@@ -525,6 +525,22 @@ Each violation prints with a category (`duplicate-nsuri`, `multiple-terminals`, 
 `orphan-migrator`, `unreachable-terminal`, …); the build fails on any unless `-Demf.failOnViolations=false`.
 Like `status` it reads the versioned-directory layout.
 
+### Guard migration performance (`check-schema-shape`)
+
+Lints a version's Ecore for **performance-risky shapes** — feature maps (mixed content, XSD
+`group`/wildcard), which make large-instance migration O(n²) (see
+[Migration Performance](EModel-Migration-Performance.md)). Advisory by default; gate CI with
+`-Demf.failOnFinding=true`.
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-schema-shape \
+    -Demf.modelName=Library -Demf.targetVersion=2.4.0 [-Demf.sourceVersion=2.3.0] \
+    -Demf.modelDirectory=test.model/src/main/resources/model
+```
+
+Pass a `sourceVersion` and it reports only the shapes the new version *adds*. It flags only
+feature-map shapes (not every unbounded container), to stay signal rather than noise.
+
 ## 5. Evolve a live model in one step (`freeze-and-bump`)
 
 There are two shapes for adding a version, and they place the "current" model differently:
