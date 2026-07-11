@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -13,6 +15,8 @@ import org.apache.maven.plugins.annotations.Parameter;
 import com.humanfactor.emf.tools.MigrationTestScaffold;
 import com.humanfactor.emf.tools.SampleInstanceEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
+import com.humanfactor.emf.tools.SchemaDelta;
+import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.Version;
 import com.humanfactor.emf.tools.VersionSpec;
 
@@ -63,6 +67,14 @@ public class NewMigrationTestMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
 
+	/**
+	 * Also scaffold a performance and a memory profile test for the model (with sized fixtures),
+	 * driven through the generated {@code <Model>Upgrade} facade. Requires the runtime adapter
+	 * (emodel:generate-runtime).
+	 */
+	@Parameter(property = "emf.withProfiles", defaultValue = "false")
+	private boolean withProfiles;
+
 	public void execute() throws MojoFailureException {
 		modelName = require(modelName, "modelName", "Model name (e.g. Widget)");
 		sourceVersion = require(sourceVersion, "sourceVersion", "Source version (e.g. 1.0.0)");
@@ -82,24 +94,51 @@ public class NewMigrationTestMojo extends AbstractScaffoldMojo {
 		try {
 			Version srcV = Version.parse(sourceVersion);
 			Version tgtV = Version.parse(targetVersion);
-
-			// 1. Fixture: a sample source-version instance, under src/test/resources/fixtures/.
 			String ecoreXml = new String(Files.readAllBytes(source), StandardCharsets.UTF_8);
-			SampleInstanceEngine.Result fixture = SampleInstanceEngine.generate(ecoreXml, modelName);
+			String testPackage = basePackage + ".upgrade";
+			String facadeFqn = basePackage + ".runtime." + modelName + "Upgrade";
+			Path testPackageDir = testOutputDirectory.toPath().resolve(testPackage.replace('.', '/'));
+
+			// The schema diff drives the functional test's per-change checklist (if the target is present).
+			SchemaDelta delta = null;
+			Path target = modelDirectory.toPath().resolve(conventions.getHost()).resolve(modelName)
+					.resolve(targetVersion).resolve(ext + ".ecore");
+			if (Files.isRegularFile(target)) {
+				delta = SchemaDiffEngine.diff(source, target, true);
+			}
+
+			// 1. Functional: a populated source-version fixture + a delta-driven round-trip test.
 			String fixtureFileName = modelName.toLowerCase() + "-" + sourceVersion + "." + ext;
 			String fixtureResourcePath = "fixtures/" + fixtureFileName;
-			Path fixtureFile = testResourceDirectory.toPath().resolve("fixtures").resolve(fixtureFileName);
-			write(fixtureFile, fixture.getXmi(), "fixture (" + fixture.getAttributeCount() + " sample attribute(s))");
+			SampleInstanceEngine.Result fixture = SampleInstanceEngine.generateSized(ecoreXml, modelName, 12, 1L);
+			write(testResourceDirectory.toPath().resolve("fixtures").resolve(fixtureFileName), fixture.getXmi(),
+					"fixture (" + fixture.getObjectCount() + " objects)");
+			String functional = MigrationTestScaffold.renderFunctional(modelName, srcV, tgtV, testPackage, facadeFqn,
+					fixtureResourcePath, delta);
+			String functionalClass = modelName + "Migration" + srcV.classSuffix() + "To" + tgtV.classSuffix() + "Test";
+			write(testPackageDir.resolve(functionalClass + ".java"), functional, "functional test");
 
-			// 2. Test: a round-trip skeleton next to the copiers, red until implemented.
-			String testPackage = basePackage + ".upgrade";
-			String testSource = MigrationTestScaffold.render(modelName, srcV, tgtV, testPackage, fixtureResourcePath);
-			String className = modelName + "Migration" + srcV.classSuffix() + "To" + tgtV.classSuffix() + "Test";
-			Path testFile = testOutputDirectory.toPath().resolve(testPackage.replace('.', '/'))
-					.resolve(className + ".java");
-			write(testFile, testSource, "test skeleton");
+			// 2. Optional performance + memory profiles over sized fixtures of the source version.
+			if (withProfiles) {
+				List<String[]> sized = new ArrayList<String[]>();
+				for (int size : new int[] { 20, 200 }) {
+					String name = modelName.toLowerCase() + "-" + sourceVersion + "-" + size + "." + ext;
+					SampleInstanceEngine.Result data = SampleInstanceEngine.generateSized(ecoreXml, modelName, size, 1L);
+					write(testResourceDirectory.toPath().resolve("fixtures").resolve(name), data.getXmi(),
+							"sized fixture (" + data.getObjectCount() + " objects)");
+					sized.add(new String[] { String.valueOf(size), "fixtures/" + name });
+				}
+				String largest = sized.get(sized.size() - 1)[1];
+				write(testPackageDir.resolve(modelName + "MigrationPerformanceTest.java"),
+						MigrationTestScaffold.renderPerformance(modelName, testPackage, facadeFqn, sized),
+						"performance profile test");
+				write(testPackageDir.resolve(modelName + "MigrationMemoryTest.java"),
+						MigrationTestScaffold.renderMemory(modelName, testPackage, facadeFqn, largest),
+						"memory profile test");
+			}
 
-			getLog().info("Next: fill in the three TODOs in " + className + " to assert the migration.");
+			getLog().info("Next: strengthen " + functionalClass + " with the value assertions in its delta checklist"
+					+ (withProfiles ? "; the profile tests run as-is." : "."));
 		} catch (ScaffoldException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {

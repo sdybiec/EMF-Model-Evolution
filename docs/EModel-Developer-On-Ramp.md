@@ -21,7 +21,7 @@ wizards, Lineage view) — two front-ends over one engine.
 | See the whole lineage's health at a glance | goal `emodel:status` | per-step copier/migrator presence, coverage, and unimplemented-hook status for every version step (optionally fails the build) |
 | Guard the lineage's structural integrity | goal `emodel:check-lineage` | unique version nsURIs + a single-terminal, acyclic, fully-reachable migrator graph (fails the build on any violation) |
 | List the goals / a goal's parameters | goal `emodel:help` | every goal (`mvn emodel:help`) and, with `-Ddetail -Dgoal=<name>`, its parameters |
-| Start testing a migration step | goal `emodel:new-migration-test` | a sample source-version instance fixture + a JUnit round-trip test skeleton (red until you implement the assertions) |
+| Start testing a migration step | goal `emodel:new-migration-test` | a populated source-version fixture + a delta-driven functional test (green: it drives the facade and asserts the migration's invariants, with a per-change checklist to strengthen); `-Demf.withProfiles` also adds performance + memory profile tests |
 | Generate lineage documentation | goal `emodel:lineage-doc` | a Mermaid version graph + per-step delta table, generated from the version Ecores |
 | Bulk-upgrade a directory of instances | goal `emodel:batch-upgrade` | every instance in a directory migrated to the target version, per-file failures isolated into a report (optionally fails the build) |
 | Onboard an existing generated EMF model | goal `emodel:adopt` | establishes a baseline version and generates the missing `Base<Model>VersionCopier`, additively — Strategy A (`keep` the nsURI, default) or B (`-Demf.nsUriStrategy=reversion`, re-version to a conventional identity + legacy bridge); see the [brown-field tutorial](EModel-Brownfield-Adoption-Tutorial.md) / [spec](EModel-Brownfield-Adoption-Spec.md) |
@@ -441,23 +441,27 @@ flags `Book.pages`, `Library.books` (×2), and the containment change as unaddre
 ### Test the migration (`new-migration-test`)
 
 `check-coverage` confirms a copier *mentions* each change; only a test proves it *migrates*
-correctly. Migrators are the logic-heavy artifacts, so this goal gives a step a running start
-instead of a blank page: a **sample source-version instance** (generated from the source Ecore
-— one root object with a sample value per scalar attribute) and a **JUnit round-trip test
-skeleton** that names the fixture, leaves TODOs for driving the upgrade and asserting, and
-`fail()`s until you implement it (so a new step is red until verified).
+correctly. This goal gives a step a running start instead of a blank page. It generates a
+**populated source-version fixture** (from the source Ecore, via `SampleInstanceEngine`) and a
+**functional round-trip test** that drives the upgrade through your generated `<Model>Upgrade`
+facade, asserts the invariants that hold for *any* correct migration (the root upgraded, the
+result validates, no reference dangles), and appends a **delta-derived checklist** — one line per
+change from the schema diff — for the value-specific assertions only you can write. Unlike a blank
+stub it is green from the start (the structural checks are real); you strengthen it per change.
 
 ```
 mvn com.humanfactor.emf:emodel-maven-plugin:new-migration-test \
     -Demf.modelName=Widget -Demf.sourceVersion=1.0.0 -Demf.targetVersion=2.0.0 \
-    -Demf.basePackage=com.acme.model
+    -Demf.basePackage=com.acme.model [-Demf.withProfiles=true]
 ```
 
-The fixture lands under `src/test/resources/fixtures/` and the test under
-`<basePackage>.upgrade` in `src/test/java`. Fill in the three TODOs to load the fixture,
-upgrade it through your evolution's pipeline (the app's `BatchUpgradeConfigurer` /
-`BatchUpgrader`, or the `EModelEvolution` built from your `...EvolutionBuilder`), and assert
-the result — the EModel corpus's `ModelVersionUpgradeTest` is the worked reference.
+The fixture lands under `src/test/resources/fixtures/` and the test under `<basePackage>.upgrade`.
+Add `-Demf.withProfiles=true` to also scaffold a **performance** profile (upgrade cost vs model
+size, over sized fixtures) and a **memory** profile (repeated upgrades must not accumulate —
+`ResourceSetLeakWatch` + `HeapUsage`), both driven through the same facade and runnable as-is; see
+[Migration Performance](EModel-Migration-Performance.md) / [Memory](EModel-Migration-Memory.md). The
+tests target the runtime adapter, so run `emodel:generate-runtime` first. The corpus's
+`ModelVersionUpgradeTest` is the worked reference.
 
 ### Generate the lineage doc (`lineage-doc`)
 
