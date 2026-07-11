@@ -6,6 +6,9 @@ what each module is, how they layer, and where to go for a given change. For *wh
 does* and *how to use it*, start with the [Developer On-Ramp](EModel-Developer-On-Ramp.md) and the
 [Framework Specification](EModel-Framework-Specification.md); this page is about the code.
 
+New to the vocabulary (`EModelEvolution`, `EModel`, `Migrator`, …)? See the
+[Glossary & Object Model](EModel-Glossary.md).
+
 ## The one-paragraph model
 
 A model's whole version history is an **`EModelEvolution`**: a chain of **`EModel`** version nodes,

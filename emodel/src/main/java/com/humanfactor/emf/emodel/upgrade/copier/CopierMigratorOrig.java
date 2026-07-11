@@ -24,6 +24,17 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
  * Subclasses supply the copier for the transition into {@code getNextEModel()}
  * via {@link #createCopier(EModel)}.
  * </p>
+ *
+ * <p>
+ * <b>Which to use.</b> Production code uses {@link CopierMigrator}: an
+ * {@code IMigrator} discovered by {@code ClasspathMigratorScanner} and looked up
+ * by nsURI in {@code IMigrator.Registry}, so a migrator joins the lineage simply
+ * by existing in the scanned package. {@code CopierMigratorOrig} is the earlier,
+ * <em>directly-set</em> mechanism — no registry, the migrator is attached to its
+ * {@code EModel} by hand — and is retained because the acceptance harness's
+ * {@code testStaticCopier}/{@code testDynamicCopier} exercise this path to keep
+ * both wiring styles honest. Prefer {@code CopierMigrator} for new work.
+ * </p>
  */
 public abstract class CopierMigratorOrig extends MigratorImpl {
 

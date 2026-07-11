@@ -1,0 +1,75 @@
+# Contributing to Cambium (EMF Model Evolution)
+
+This guide covers the mechanics of working in the source tree. For *what the framework does* see the
+[Developer On-Ramp](docs/EModel-Developer-On-Ramp.md); for *how the code is organized* see the
+[Architecture & Module Map](docs/EModel-Architecture.md) and the [Glossary](docs/EModel-Glossary.md).
+
+## Build
+
+**Requires JDK 17 or newer** — the whole reactor compiles with `maven.compiler.release=17`, so Maven
+itself must run under a JDK ≥ 17 (check the *Java version* line of `mvn -version`, not just
+`java -version`). A too-old JDK fails fast via the maven-enforcer guard.
+
+```bash
+mvn clean install                 # Central-only core reactor
+mvn -Peclipse-ui install          # + the Eclipse tooling plug-in
+mvn -Pemf-compare install         # + the EMF Compare rename detector (needs the p2 mirror)
+```
+
+Run a single module's tests with `mvn -pl <module> test` (e.g. `mvn -pl test test` for the
+acceptance harness).
+
+## Branch & PR conventions
+
+- Do development on a feature branch; do not push directly to the default branch.
+- A merged pull request is finished — start follow-up work as a fresh branch off the latest default
+  branch rather than reusing merged history.
+- Keep changes scoped; update the relevant docs and the module `README.md` alongside code.
+
+## Changing the EModel metamodel
+
+The types in `com.humanfactor.emf.emodel` (`EModelEvolution`, `EModel`, `Migrator`, …) are **EMF-
+generated code**. The source of truth is:
+
+```
+emodel/model/emodel.ecore
+emodel/model/emodel.genmodel
+```
+
+**Do not hand-edit the generated `*Impl` classes as the authoritative change.** Instead:
+
+1. Edit `emodel.ecore` (and `emodel.genmodel`) to add/modify the feature.
+2. Regenerate:
+   ```
+   mvn -pl emodel -Pgenerate-model generate-sources
+   ```
+   EMF JMerge preserves members marked `@generated NOT` (hand-written behavior) while regenerating the
+   rest. The output lands under `target/generated-sources/emodel`; adopt the changed files into
+   `emodel/src/main/java`.
+3. Build and run the tests (`mvn -pl emodel test`, then the `test` harness).
+
+Hand-editing the generated Java without updating the `.ecore`/`.genmodel` leaves the model stale: the
+next codegen run reconciles against the old model and silently drops the change. (Adding a feature
+touches the interface, the `*Impl`, `EModelPackage`, and `EModelPackageImpl` — regeneration keeps all
+four consistent; doing it by hand rarely does.)
+
+Other models (user models, the test corpus) are generated the same way via the
+[emf-codegen-maven-plugin](docs/EMF-Codegen-Maven-Plugin.md) / [Headless Code Generation](docs/Headless-Code-Generation.md).
+
+## Authoring logic goes in `emodel-tools-core`
+
+Scaffolding, diffing, and lineage-check logic lives in the dependency-free
+[emodel-tools-core](emodel-tools-core/README.md) so the Maven mojos, the Eclipse wizards, and tests
+share one implementation. Add a `*Spec` + `*Scaffold`/`*Engine` there and a thin adapter in
+[emodel-maven-plugin](emodel-maven-plugin/README.md) (and, if relevant, the UI). Keep
+`emodel-tools-core` free of Maven and Eclipse dependencies — EMF Compare-based logic belongs in
+[emodel-tools-compare](emodel-tools-compare/README.md).
+
+## Documentation expectations
+
+- Public extension points and runtime entry points carry class-level Javadoc; each core package has a
+  `package-info.java` overview.
+- New vocabulary → add it to the [Glossary](docs/EModel-Glossary.md).
+- A new module → add a `README.md` and a row in the [Architecture map](docs/EModel-Architecture.md).
+- A behavior/perf claim in the docs should be backed by a test (see `ClasspathScanBenchmarkTest` for
+  the pattern: report the measurement, assert only the robust invariant).

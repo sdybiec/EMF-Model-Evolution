@@ -1,0 +1,21 @@
+# emodel-maven-plugin — the Maven goals
+
+The `emodel` Maven goals: thin mojo adapters over the [emodel-tools-core](../emodel-tools-core)
+engines (and, for `batch-upgrade`, over the `emodel` runtime). Goal prefix: **`emodel`**.
+
+| Goal | Does |
+|---|---|
+| `emodel:add-version` | Scaffold a new version's Ecore/genmodel |
+| `emodel:new-migrator` | Scaffold a migrator + type-safe copier for a step |
+| `emodel:reconcile-migrator` | Regenerate-or-merge a copier as the schema evolves |
+| `emodel:diff-versions` | Diff two versions (rename/move detection) |
+| `emodel:check-coverage` | Guard that a copier handles its step's delta |
+| `emodel:new-migration-test` | Scaffold a migration test |
+| `emodel:freeze-and-bump` | One-step live-model evolution |
+| `emodel:adopt` | Brown-field: adopt an existing EMF model |
+| `emodel:generate-runtime` | Generate the `<Model>Upgrade` runtime facade |
+| `emodel:lineage-doc` / `status` / `check-lineage` / `check-copier-targets` | Lineage docs & guards |
+| `emodel:batch-upgrade` | Bulk-upgrade real instances (drives the runtime CLI) |
+
+The full authoring workflow is in the [Developer On-Ramp](../docs/EModel-Developer-On-Ramp.md).
+Depends on `emodel-tools-core`. See the [Architecture map](../docs/EModel-Architecture.md).

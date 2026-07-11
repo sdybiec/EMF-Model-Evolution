@@ -20,6 +20,7 @@ backs both a Maven toolchain and an Eclipse plug-in.
 | Use the IDE tooling | [Eclipse Tooling](docs/EModel-Eclipse-Tooling.md) |
 | Understand the design | [Framework Specification](docs/EModel-Framework-Specification.md) |
 | Navigate the source (modules, layers) | [Architecture & Module Map](docs/EModel-Architecture.md) |
+| Learn the vocabulary (terms, object model) | [Glossary & Object Model](docs/EModel-Glossary.md) |
 
 Brand assets and guidelines: [`docs/branding/`](docs/branding/README.md).
 
@@ -38,3 +39,8 @@ mvn -Pemf-compare install         # + the EMF Compare rename detector (needs the
 
 > **Cambium** is the product name; the Maven artifacts and the `emodel:` goal prefix keep the
 > `com.humanfactor.emf.emodel` library identity — brand on top, library underneath.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) — build requirements, the metamodel-regeneration workflow,
+where authoring logic lives, and documentation expectations.
