@@ -100,7 +100,9 @@ p2 dependencies — see its own README.)
    (`CopierMigrator` + `VersionCopier`), feed the result into the next step.
 4. The current-version objects are returned; the result is validated per the `ValidationPolicy`.
 
-An N-version jump is N chained single-step copies. Migrators are found in `IMigrator.Registry` —
+An N-version jump is N chained single-step copies (see
+[Migration Performance](EModel-Migration-Performance.md) for the cost model and how to measure it).
+Migrators are found in `IMigrator.Registry` —
 populated by the classpath scan, by a generated evolution builder, or (scan-free) from a serialized
 `.evolution` file; see the [SE Runtime Integration tutorial](EModel-Runtime-Integration-SE-Tutorial.md).
 

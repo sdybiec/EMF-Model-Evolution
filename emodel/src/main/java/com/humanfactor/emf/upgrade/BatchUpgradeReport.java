@@ -14,9 +14,16 @@ public class BatchUpgradeReport {
 
 	private final List<String> succeeded = new ArrayList<String>();
 	private final Map<String, String> failed = new LinkedHashMap<String, String>();
+	/** File name → wall-clock milliseconds for each successful upgrade, for a performance view. */
+	private final Map<String, Long> durationsMillis = new LinkedHashMap<String, Long>();
 
 	void recordSuccess(String fileName) {
 		succeeded.add(fileName);
+	}
+
+	void recordSuccess(String fileName, long millis) {
+		succeeded.add(fileName);
+		durationsMillis.put(fileName, millis);
 	}
 
 	void recordFailure(String fileName, String reason) {
@@ -31,6 +38,11 @@ public class BatchUpgradeReport {
 	/** File name → failure reason for each file that could not be upgraded. */
 	public Map<String, String> getFailed() {
 		return Collections.unmodifiableMap(failed);
+	}
+
+	/** File name → upgrade wall-clock in milliseconds (successful files only). */
+	public Map<String, Long> getDurationsMillis() {
+		return Collections.unmodifiableMap(durationsMillis);
 	}
 
 	public int total() {
@@ -55,6 +67,23 @@ public class BatchUpgradeReport {
 				.append(failureCount()).append(" failed\n");
 		for (Map.Entry<String, String> entry : failed.entrySet()) {
 			sb.append("  FAILED ").append(entry.getKey()).append(": ").append(entry.getValue()).append('\n');
+		}
+		if (!durationsMillis.isEmpty()) {
+			long total = 0;
+			String slowestFile = null;
+			long slowestMillis = -1;
+			for (Map.Entry<String, Long> entry : durationsMillis.entrySet()) {
+				total += entry.getValue();
+				if (entry.getValue() > slowestMillis) {
+					slowestMillis = entry.getValue();
+					slowestFile = entry.getKey();
+				}
+			}
+			sb.append("Timing: ").append(total).append(" ms total");
+			if (slowestFile != null) {
+				sb.append(", slowest ").append(slowestFile).append(' ').append(slowestMillis).append(" ms");
+			}
+			sb.append('\n');
 		}
 		return sb.toString();
 	}

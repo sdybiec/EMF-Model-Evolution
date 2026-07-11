@@ -24,6 +24,7 @@ import com.humanfactor.emf.emodel.Migrator;
 import com.humanfactor.emf.emodel.SerializationOption;
 import com.humanfactor.emf.emodel.epackage.util.EModelEvolutionResourceSet;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
+import com.humanfactor.emf.upgrade.MigrationMetrics;
 import com.humanfactor.emf.upgrade.MigrationValidator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.upgrade.ResourceLoadException;
@@ -58,6 +59,9 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	private ResourceSet resourceSet;
 	private EModelEvolution eModelEvolution;
 
+	/** Timing for the most recent {@link #upgradeModel} call; see {@link #getLastRunMetrics()}. */
+	private MigrationMetrics lastRunMetrics;
+
 	/** Post-migration validation stage; defaults to {@link ValidationPolicy#WARN}. */
 	private final MigrationValidator migrationValidator = new MigrationValidator();
 
@@ -67,6 +71,25 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		// resourceSet = new EModelEvolutionResourceSet();
 		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
 		this.eModelEvolution = eModelEvolution;
+	}
+
+	/**
+	 * The per-step timing of the most recent {@link #upgradeModel} call on this upgrader, or {@code
+	 * null} if none has run. Use it to see which transition in a multi-version upgrade dominates —
+	 * see <a href="../../../../../../../docs/EModel-Migration-Performance.md">EModel-Migration-Performance</a>.
+	 * (Not thread-safe: reflects the last call on this instance.)
+	 */
+	public MigrationMetrics getLastRunMetrics() {
+		return lastRunMetrics;
+	}
+
+	/** Number of EObjects in a tree (root included) — one traversal, used to size a migration run. */
+	private static int countObjects(EObject root) {
+		int count = 1;
+		for (java.util.Iterator<EObject> it = root.eAllContents(); it.hasNext(); it.next()) {
+			count++;
+		}
+		return count;
 	}
 
 	public EModel getMostRecentEModel() {
@@ -147,6 +170,12 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 				// EObject sourceEObject = loadModelInstance(inputStream,
 				// sourceEPackage);
 
+				// Collect per-step timing for a performance-analysis view. Counting the source tree is
+				// one O(n) traversal — negligible against the O(n)-per-step copy — and characterizes the
+				// scale a chained upgrade runs against. See MigrationMetrics / EModel-Migration-Performance.
+				MigrationMetrics metrics = new MigrationMetrics(originalVersionId.toString(),
+						targetVersionId.toString(), countObjects(sourceEObject));
+
 				/*
 				 * Iterate through the series of upgrading model transformations until we arrive
 				 * at the target version.
@@ -169,7 +198,10 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 					logger.debug("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
 					monitor.subTask("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
 					SubMonitor migrationSubMonitor = new SubMonitor(monitor, ONE_UPGRADE_WORK);
+					long stepStartNanos = System.nanoTime();
 					upgradedEObject = migrator.migrate(sourceEObject, migrationSubMonitor);
+					metrics.addStep(sourceVersionId.toString(), upgradedVersionId.toString(),
+							System.nanoTime() - stepStartNanos);
 					// VersionCopier copier = eModel.getVersionCopier();
 					// upgradedEObject = copier.copy(sourceEObject);
 					// copier.copyReferences();
@@ -186,6 +218,11 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 					sourceVersionId = upgradedVersionId;
 					sourceEModel = upgradedEModel;
 
+				}
+
+				lastRunMetrics = metrics;
+				if (logger.isDebugEnabled() && !metrics.getSteps().isEmpty()) {
+					logger.debug(metrics.render().trim());
 				}
 			}
 

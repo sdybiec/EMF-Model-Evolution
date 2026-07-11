@@ -81,6 +81,7 @@ public class BatchUpgrader {
 			options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, targetContentType);
 			URI uri = URI.createFileURI(file.getAbsolutePath());
 
+			long startNanos = System.nanoTime();
 			InputStream upgraded = converter.createInputStream(uri, options);
 			try {
 				Files.copy(upgraded, new File(outputDir, file.getName()).toPath(),
@@ -88,8 +89,9 @@ public class BatchUpgrader {
 			} finally {
 				upgraded.close();
 			}
-			report.recordSuccess(file.getName());
-			logger.debug("Upgraded " + file.getName());
+			long millis = (System.nanoTime() - startNanos) / 1_000_000L;
+			report.recordSuccess(file.getName(), millis);
+			logger.debug("Upgraded " + file.getName() + " in " + millis + " ms");
 		} catch (Throwable t) {
 			// Isolate ANY failure — parse, migration, or STRICT validation — and continue.
 			report.recordFailure(file.getName(), rootCauseMessage(t));

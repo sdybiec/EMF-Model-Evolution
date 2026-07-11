@@ -63,6 +63,7 @@ import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFact
 import com.humanfactor.emf.emodel.util.ResourceEvolutionSource;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
+import com.humanfactor.emf.upgrade.MigrationMetrics;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.MultipleAttributeVersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.NamespaceVersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.SingleAttributeVersionExtractorContentHandler;
@@ -115,6 +116,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testGeneratedInstancesRoundTripThrough2_4_0"));
 		ts.addTest(new ModelVersionUpgradeTest("testBatchUpgradeIsolatesFailures"));
 		ts.addTest(new ModelVersionUpgradeTest("testResourceModeEvolutionUpgradesLikeScan"));
+		ts.addTest(new ModelVersionUpgradeTest("testMigrationPerformanceProfile"));
 		return ts;
 	}
 
@@ -690,6 +692,94 @@ public class ModelVersionUpgradeTest extends TestCase {
 			resourceSet.getResources().remove(sourceResource);
 		}
 		logger.info("Property round-trip: " + iterations + " generated instances migrated 2.3.0 -> 2.4.0 cleanly");
+	}
+
+	/**
+	 * A migration <b>performance profile</b> a developer can read to see what drives cost, using the
+	 * upgrader's {@link MigrationMetrics}. Two views:
+	 * <ol>
+	 * <li><b>Per-step breakdown</b> — one corpus instance up the whole 2.0.0 → 2.4.0 chain, so the
+	 * table shows which single-version transition dominates (the original observation that motivated
+	 * this: cost is not evenly spread across steps).</li>
+	 * <li><b>Cost vs model size</b> — deterministic 2.3.0 instances of growing size upgraded to
+	 * 2.4.0, showing migration cost tracks the number of objects.</li>
+	 * </ol>
+	 * It reports both tables and asserts the robust structural facts (metrics captured, object counts
+	 * scale); absolute timings are host-dependent and reported, not asserted. See
+	 * {@code docs/EModel-Migration-Performance.md}.
+	 */
+	public void testMigrationPerformanceProfile() throws Exception {
+		// (1) Per-step breakdown over the corpus 2.0.0 -> 2.4.0 chain.
+		URI corpusSource = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", VERSION_2_0_0);
+		MigrationMetrics chain = upgradeAndCollectMetrics(corpusSource, VERSION_2_4_0);
+		assertNotNull("per-step metrics captured", chain);
+		assertTrue("a multi-version upgrade records at least two steps", chain.getSteps().size() >= 2);
+
+		StringBuilder perStep = new StringBuilder("\n=== Per-step migration timing (corpus 2.0.0 -> 2.4.0) ===\n");
+		perStep.append(String.format("%-20s %-10s%n", "step", "ms"));
+		for (MigrationMetrics.Step step : chain.getSteps()) {
+			perStep.append(String.format("%-20s %-10.1f%n", step.getFromVersion() + " -> " + step.getToVersion(),
+					step.getElapsedMillis()));
+		}
+		perStep.append(String.format("total %.1f ms over %d source object(s); slowest step: %s%n",
+				chain.getTotalElapsedMillis(), chain.getSourceObjectCount(), chain.getSlowestStep()));
+		logger.info(perStep.toString());
+		System.out.println(perStep);
+
+		// (2) Cost vs model size: generated 2.3.0 instances of growing size, upgraded to 2.4.0.
+		int[][] sizes = { { 5, 10, 5 }, { 10, 20, 10 }, { 20, 40, 20 }, { 40, 50, 40 } };
+		StringBuilder scaling = new StringBuilder("\n=== Migration cost vs model size (generated 2.3.0 -> 2.4.0) ===\n");
+		scaling.append(String.format("%-14s %-10s%n", "objects", "ms"));
+		int previousObjects = -1;
+		for (int[] size : sizes) {
+			EObject instance = GeneratedLibraryFactory.generateSized(size[0], size[1], size[2]);
+			File temp = File.createTempFile("perf-lib-", ".library");
+			temp.deleteOnExit();
+			URI uri = URI.createFileURI(temp.getAbsolutePath());
+			Resource resource = resourceSet.createResource(uri, GeneratedLibraryFactory.currentNsUri());
+			resource.getContents().add(instance);
+			resource.save(null);
+			resource.unload();
+			resourceSet.getResources().remove(resource);
+
+			MigrationMetrics metrics = upgradeAndCollectMetrics(uri, VERSION_2_4_0);
+			assertNotNull("scaling metrics captured", metrics);
+			int objects = metrics.getSourceObjectCount();
+			assertTrue("object count grows with requested size (" + objects + " > " + previousObjects + ")",
+					objects > previousObjects);
+			previousObjects = objects;
+			scaling.append(String.format("%-14d %-10.1f%n", objects, metrics.getTotalElapsedMillis()));
+		}
+		logger.info(scaling.toString());
+		System.out.println(scaling);
+	}
+
+	/**
+	 * Upgrades {@code sourceURI} to {@code targetVID} through a dedicated upgrader, and returns that
+	 * upgrader's {@link MigrationMetrics} (per-step timing + source object count). Mirrors
+	 * {@link #buildUpgradingConverter} but keeps the upgrader reference so its metrics are readable.
+	 */
+	private MigrationMetrics upgradeAndCollectMetrics(URI sourceURI, VersionIdentifier targetVID) throws Exception {
+		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		upgrader.setResourceSet(resourceSet);
+		UpgradingURIConverter converter = new UpgradingURIConverter(upgrader);
+		converter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.NAMESPACE));
+		converter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.MULTIPLE_ATTRIBUTE));
+		converter.getContentHandlers().add(createVersionExtractor(VersionExtractorType.SINGLE_ATTRIBUTE));
+
+		Map<String, Object> options = new HashMap<String, Object>();
+		options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE,
+				eModelEvolution.findEModel(targetVID).getResourceDescriptor().getContentType());
+		InputStream in = converter.createInputStream(sourceURI, options);
+		try {
+			byte[] buffer = new byte[8192];
+			while (in.read(buffer) != -1) {
+				// drain so the upgrade pipeline runs to completion
+			}
+		} finally {
+			in.close();
+		}
+		return upgrader.getLastRunMetrics();
 	}
 
 	/**

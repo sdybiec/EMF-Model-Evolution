@@ -89,6 +89,60 @@ public final class GeneratedLibraryFactory {
 	}
 
 	/**
+	 * A deterministic, <b>size-controlled</b> 2.3.0 instance for performance benchmarking: exactly
+	 * {@code writers} writers, {@code booksPerWriter} books per writer (each authored, split
+	 * borrowed/returned), and {@code patrons} patrons — object count ≈
+	 * {@code 1 + writers * (1 + booksPerWriter) + patrons}. Unlike {@link #generate(Random)} it is
+	 * repeatable and scales linearly, so a benchmark can upgrade instances of growing size. Valid for
+	 * the 2.3.0 → 2.4.0 migration (every book keeps a required author).
+	 */
+	public static EObject generateSized(int writers, int booksPerWriter, int patrons) {
+		LibraryFactory factory = LibraryFactory.eINSTANCE;
+		Library library = factory.createLibrary();
+		library.setName("BenchmarkLibrary");
+
+		List<Writer> writerList = new ArrayList<Writer>();
+		for (int w = 0; w < writers; w++) {
+			Writer writer = factory.createWriter();
+			writer.setFirstName("First" + w);
+			writer.setLastName("Last" + w);
+			writer.setBirthYear(1700 + (w % 300));
+			writer.setDeathYear(writer.getBirthYear() + 50);
+			library.getWriters().add(writer);
+			writerList.add(writer);
+		}
+
+		int bookIndex = 0;
+		for (Writer writer : writerList) {
+			for (int b = 0; b < booksPerWriter; b++) {
+				Book book = factory.createBook();
+				book.setTitle("Title" + bookIndex);
+				book.setPages(100 + (bookIndex % 900));
+				book.setCategory(BookCategory.VALUES.get(bookIndex % BookCategory.VALUES.size()));
+				book.setAuthor(writer);
+				if (bookIndex % 2 == 0) {
+					library.getBorrowedBooks().add(book);
+				} else {
+					library.getReturnedBooks().add(book);
+				}
+				bookIndex++;
+			}
+		}
+
+		PersonFactory personFactory = PersonFactory.eINSTANCE;
+		for (int p = 0; p < patrons; p++) {
+			Person patron = personFactory.createPerson();
+			patron.setFirstName("Pat" + p);
+			patron.setLastName("Ron" + p);
+			patron.setGender(Gender.VALUES.get(p % Gender.VALUES.size()));
+			patron.setProfession("Job" + p);
+			patron.setMemberId(p);
+			library.getPatrons().add(patron);
+		}
+		return library;
+	}
+
+	/**
 	 * Asserts the properties a 2.3.0 → 2.4.0 migration must hold for any instance: the two book
 	 * containments merge without loss, writers/patrons are preserved, {@code pages} is carried
 	 * across as its string form, every book keeps a (required) author, the result validates, and

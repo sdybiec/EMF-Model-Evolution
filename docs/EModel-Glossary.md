@@ -78,4 +78,5 @@ Where the migrators come from — three options, same runtime path:
 - **`.evolution` file (scan-free)** — `ResourceEvolutionSource.load` wires migrators by `migratorClassName`.
 
 See the [SE Runtime Integration tutorial](EModel-Runtime-Integration-SE-Tutorial.md) for the
-end-to-end wiring and the scan-vs-read trade-off.
+end-to-end wiring and the scan-vs-read trade-off, and
+[Migration Performance](EModel-Migration-Performance.md) for what makes the chain fast or slow.
