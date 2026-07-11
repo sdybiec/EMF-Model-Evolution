@@ -19,6 +19,7 @@ backs both a Maven toolchain and an Eclipse plug-in.
 | Onboard an existing EMF model | [Brown-field Adoption](docs/EModel-Brownfield-Adoption-Tutorial.md) |
 | Use the IDE tooling | [Eclipse Tooling](docs/EModel-Eclipse-Tooling.md) |
 | Understand the design | [Framework Specification](docs/EModel-Framework-Specification.md) |
+| Navigate the source (modules, layers) | [Architecture & Module Map](docs/EModel-Architecture.md) |
 
 Brand assets and guidelines: [`docs/branding/`](docs/branding/README.md).
 

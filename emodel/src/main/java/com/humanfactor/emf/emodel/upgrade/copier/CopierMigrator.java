@@ -12,6 +12,21 @@ import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 
+/**
+ * The migrator base a hand-written step normally extends: it implements {@link AbstractMigrator}'s
+ * four phases in terms of a {@link VersionCopier}, so a subclass supplies only
+ * {@link #createCopier(EModel) createCopier} (and, via the copier, the name/feature mapping). {@code
+ * prepare} checks the instance's nsURI matches this step's {@code sourceEModelPackageURI} and builds
+ * the copier for the {@code nextEModel} target; {@code upgrade} runs {@link VersionCopier#copy copy} +
+ * {@link VersionCopier#copyReferences copyReferences}, attaches the result to a fresh resource of the
+ * target content type, and carries over XMI IDs; {@code finalize} calls the copier's {@code finalize}
+ * hook for post-copy fix-ups.
+ * <p>
+ * A migrator joins the lineage simply by existing in the scanned migrator package —
+ * {@code ClasspathMigratorScanner} discovers {@code CopierMigrator} subclasses and the evolution
+ * builder registers each in the {@link IMigrator.Registry}. The generated {@code new-migrator}
+ * tooling scaffolds a {@code CopierMigrator} + its {@code NameMatchingVersionCopier} for each step.
+ */
 public abstract class CopierMigrator extends AbstractMigrator<VersionCopier> implements IMigrator {
 
 	// private static Logger logger = Logger.getLogger(CopierMigrator.class);

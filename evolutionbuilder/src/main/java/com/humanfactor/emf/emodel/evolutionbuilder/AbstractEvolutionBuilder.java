@@ -37,6 +37,30 @@ import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 
+/**
+ * The base {@link IEvolutionBuilder} that supplies everything about a lineage a scan can't derive,
+ * leaving a subclass only the model-specific parts. {@link #buildEModelEvolution()} runs the fixed
+ * sequence — content handler, load/save {@code OptionKey}s, {@link #buildPackageEvolutions()}, then
+ * {@link #buildEModels()} — and the abstract hooks ({@link #getNSURIRegExPattern()},
+ * {@link #getPackageIds()}, {@code buildPackageEvolutions}, {@code buildEModels},
+ * {@link #getFileExtension}) are what a subclass fills in.
+ * <p>
+ * Two families of helpers do the heavy lifting so a subclass stays declarative:
+ * <ul>
+ * <li>{@link #createEModel createEModel} / {@link #createEModelAutoDetect createEModelAutoDetect}
+ * turn a (packageId, version) into an {@code EModel}, auto-detecting GENERATED (compiled Java) vs
+ * DYNAMIC ({@code .ecore}-only) from what is actually on the classpath.</li>
+ * <li>{@link #autoWireScannedMigrators(String) autoWireScannedMigrators} and
+ * {@link #buildEModelsFromScan buildEModelsFromScan} discover the migrator chain by scanning a
+ * migrator package (see {@code ClasspathMigratorScanner}) and link each step's {@code nextEModel},
+ * replacing the drift-prone hand-listed {@code new XMigrator(); setNextEModel(); registry.put()}.</li>
+ * </ul>
+ * A single-package model can often reduce {@code buildEModels()} to one call to
+ * {@code buildEModelsFromScan}; a multi-package model keeps an explicit {@code buildEModels} because
+ * a scan cannot derive cross-package dependencies. See {@link BatchEvolutionBuilder} for the
+ * directory-driven variant and the reference {@code ScanningLibraryEvolutionBuilder} in the test
+ * corpus for a worked example.
+ */
 public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 
 	private static Logger logger = LogManager.getLogger(AbstractEvolutionBuilder.class);

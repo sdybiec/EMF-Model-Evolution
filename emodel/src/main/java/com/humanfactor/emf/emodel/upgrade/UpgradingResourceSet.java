@@ -28,6 +28,20 @@ import com.humanfactor.emf.upgrade.IModelUpgrader;
 import com.humanfactor.emf.upgrade.UpgradingURIConverter;
 import com.humanfactor.emf.util.TempURIHandler;
 
+/**
+ * A self-wiring {@link ResourceSet} for a given {@link EModelEvolution}: after construction, call
+ * {@link #init()} and every {@code getResource(uri, true)} transparently upgrades an older-version
+ * instance to the most recent version on load. {@code init()} installs an
+ * {@link UpgradingURIConverter} backed by an {@link EModelEvolutionModelUpgrader}, registers the
+ * lineage's content handlers (for nsURI→version detection), and populates the package and
+ * resource-factory registries from the evolution's descriptors so every version's format can be read
+ * and written. It also isolates its own {@code Resource.Factory.Registry} so content-type resolution
+ * uses only the evolution's factories, not the global defaults.
+ * <p>
+ * It is the all-in-one alternative to assembling the pieces by hand (the seam the generated {@code
+ * <Model>Upgrade} facade and the runtime tutorials otherwise show explicitly: build the evolution →
+ * {@code EModelEvolutionModelUpgrader} → {@code UpgradingURIConverter} → {@code setURIConverter}).
+ */
 public class UpgradingResourceSet extends BaseResourceSet {
 
 	private static Logger logger = LogManager.getLogger(UpgradingResourceSet.class);

@@ -32,6 +32,22 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 import com.humanfactor.emf.util.EMFUtil;
 import com.humanfactor.emf.util.progress.SubMonitor;
 
+/**
+ * The runtime migration engine: given an {@link EModelEvolution} lineage, it upgrades a serialized
+ * instance from its source version to a target version by walking the migrator chain one step at a
+ * time. {@link #upgradeModel(InputStream, String, String, Monitor) upgradeModel} resolves the source
+ * and target {@link EModel}s (by content type or version), loads the instance under the source
+ * version's packages, then loops: while the target version is newer than the current one it follows
+ * {@code sourceEModel.getMigrator().getNextEModel()}, invokes that {@link Migrator} (which delegates
+ * to the registered {@link com.humanfactor.emf.emodel.registry.IMigrator}/{@code CopierMigrator}),
+ * and feeds the migrated object into the next step — so an N-version jump is N chained single-step
+ * copies, not one big transform. The re-serialized result is validated per the configured
+ * {@link ValidationPolicy} (default {@link ValidationPolicy#WARN}).
+ * <p>
+ * This is the {@link IModelUpgrader} that {@code UpgradingURIConverter} drives, so an ordinary
+ * {@code resourceSet.getResource(oldInstanceUri, true)} transparently returns current-version
+ * objects. It is also what {@code batch-upgrade} and the generated {@code <Model>Upgrade} facade wrap.
+ */
 public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
 	private static Logger logger = Logger.getLogger(EModelEvolutionModelUpgrader.class);

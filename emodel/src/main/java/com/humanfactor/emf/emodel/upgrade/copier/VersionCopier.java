@@ -31,6 +31,20 @@ import com.humanfactor.emf.emodel.packageevolution.factory.Problem;
 import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.MetadataExtractor;
 import com.humanfactor.emf.emodel.util.EMFModelUtil;
 
+/**
+ * The structural engine of one migration step: an {@link EcoreUtil.Copier} that copies a source
+ * instance into the <b>target version's</b> EPackages. Where the stock EMF copier maps each source
+ * {@code EClass}/{@code EStructuralFeature} to itself, this resolves the <em>corresponding</em> type
+ * and feature in the target model — {@link #getMatchingTargetEClass} and
+ * {@link #getMatchingTargetEStructuralFeature} are the abstract hooks a subclass implements to define
+ * that correspondence (e.g. {@code NameMatchingVersionCopier} matches by name, with rename
+ * overrides). It locates the target EPackage for a source class through the {@code targetEModel}'s
+ * package descriptors, skips container back-references, preserves XMI IDs
+ * ({@link #copyXMIIDs}), and collects {@link #getErrors errors}/{@link #getWarnings warnings} as
+ * {@code Problem}s. A subclass also implements {@link #finalize} for post-copy fix-ups that a
+ * structural copy can't express. Instances are single-use and step-specific — one per
+ * {@link CopierMigrator} invocation, constructed with the target {@link EModel}.
+ */
 public abstract class VersionCopier extends EcoreUtil.Copier {
 
 	private static final long serialVersionUID = 1L;

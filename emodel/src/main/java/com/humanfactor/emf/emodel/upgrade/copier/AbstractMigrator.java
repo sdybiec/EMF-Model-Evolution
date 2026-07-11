@@ -7,6 +7,16 @@ import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 
+/**
+ * Base {@link IMigrator} for a single evolution step (one version → the next). It fixes the
+ * {@link #migrate migrate} skeleton as a four-phase, context-carrying template —
+ * {@link #prepare prepare} → {@link #upgrade upgrade} → {@link #finalize finalize} →
+ * {@link #cleanup cleanup} (the last two always run, in a {@code finally}) — and holds the wiring the
+ * runtime needs: the {@code sourceEModelPackageURI}/{@code targetEModelPackageURI} that key the step
+ * in the {@link IMigrator.Registry} and the resolved {@code nextEModel} target. Subclasses supply the
+ * four phases and the context type {@code <C>}; most do not extend this directly but go through
+ * {@link CopierMigrator}, which implements the phases in terms of an {@link VersionCopier}.
+ */
 public abstract class AbstractMigrator<C> implements IMigrator {
 
 	protected EModel nextEModel;

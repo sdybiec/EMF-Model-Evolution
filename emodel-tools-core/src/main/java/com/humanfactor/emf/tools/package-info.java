@@ -1,0 +1,29 @@
+/**
+ * The <b>authoring engines</b> — plain-Java, dependency-free (no Maven, no Eclipse) logic that backs
+ * every scaffolding/analysis goal, so the Maven mojos, a future Eclipse wizard, and tests can all
+ * drive the same code with no duplication.
+ * <p>
+ * The pattern is a {@code *Spec} (inputs) + {@code *Scaffold}/{@code *Engine} (renders files or
+ * computes a result). Grouped by what they do:
+ * <ul>
+ * <li><b>Scaffold new artifacts</b> — {@link com.humanfactor.emf.tools.ProjectScaffold},
+ * {@link com.humanfactor.emf.tools.VersionScaffold} (add-version),
+ * {@link com.humanfactor.emf.tools.MigratorScaffold} (new-migrator, incl. type-safe copiers and
+ * generate-or-merge reconcile), {@link com.humanfactor.emf.tools.MigrationTestScaffold},
+ * {@link com.humanfactor.emf.tools.RuntimeAdapterScaffold} (the {@code <Model>Upgrade} facade),
+ * {@link com.humanfactor.emf.tools.AdoptionScaffold} (brown-field adopt).</li>
+ * <li><b>Analyze / evolve schema</b> — {@link com.humanfactor.emf.tools.SchemaDiffEngine} /
+ * {@link com.humanfactor.emf.tools.SchemaDelta} (version diff with rename/move detection),
+ * {@link com.humanfactor.emf.tools.FreezeAndBumpEngine} (one-step live-model evolution),
+ * {@link com.humanfactor.emf.tools.MigrationCoverageEngine}, the {@link com.humanfactor.emf.tools.RenameDetector}
+ * SPI and its implementations.</li>
+ * <li><b>Report / guard the lineage</b> — {@link com.humanfactor.emf.tools.LineageDocEngine},
+ * {@link com.humanfactor.emf.tools.LineageStatusEngine}, {@link com.humanfactor.emf.tools.LineageIntegrityEngine},
+ * {@link com.humanfactor.emf.tools.ProjectCheckEngine}, {@link com.humanfactor.emf.tools.CopierTargetGuardEngine}.</li>
+ * <li><b>Introspect / discover</b> — {@link com.humanfactor.emf.tools.ModelIntrospector},
+ * {@link com.humanfactor.emf.tools.ModelDiscovery}, {@link com.humanfactor.emf.tools.Version}.</li>
+ * </ul>
+ * The {@code emodel-maven-plugin} mojos are thin adapters over these engines; the EMF Compare rename
+ * detector lives in the separate {@code emodel-tools-compare} module to keep this one dependency-free.
+ */
+package com.humanfactor.emf.tools;
