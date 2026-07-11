@@ -72,7 +72,7 @@ around it:
 
 | Hazard | Avoid it by |
 |---|---|
-| **Accumulating resources in a reused resource set.** Calling `getResource(oldUri, true)` for many files on one long-lived `UpgradingResourceSet` keeps every loaded (and upgraded) resource reachable. | After each load, `resource.unload()` **and** `resourceSet.getResources().remove(resource)` — the pattern the corpus tests use. Or use a fresh resource set per instance. |
+| **Accumulating resources in a reused resource set.** Calling `getResource(oldUri, true)` for many files on one long-lived `UpgradingResourceSet` keeps every loaded (and upgraded) resource reachable. | After each load, `resource.unload()` **and** `resourceSet.getResources().remove(resource)` — the pattern the corpus tests use. Or use a fresh resource set per instance. Install `ResourceSetLeakWatch` (below) to be warned if the set grows past a ceiling. |
 | **Holding the source root across the upgrade.** Keeping a reference to the pre-upgrade objects pins that tree (and can pin the copier). | Let the source go out of scope once the upgrade returns; don't cache pre-migration roots. |
 | **Rebuilding the evolution per call.** Re-running the evolution builder reloads every version's EPackages. | Build one `EModelEvolution` (or one `<Model>Upgrade` facade) and reuse it. |
 | **Bulk upgrades.** Loading a whole directory into one resource set. | `BatchUpgrader` already streams **file-by-file** to disk, isolating failures and releasing each file's working set before the next. |
@@ -103,17 +103,45 @@ registry/resource-set sizes and used heap, run N upgrades, and assert nothing gr
 **deterministic** checks (registry size, `resourceSet.getResources().size()`) over raw heap deltas,
 which flake.
 
-**Precise attribution.** For "what is retaining this object", take a heap dump and read the
-dominator tree:
+**Runtime leak detection (`ResourceSetLeakWatch`).** The accumulating-resource-set hazard is the
+common one, and you can catch it without a profiler. Install an opt-in watch on the resource set you
+upgrade through; it logs a WARN once the resource count crosses a ceiling you choose, and again each
+further threshold's growth:
+
+```java
+ResourceSetLeakWatch.install(resourceSet, 500);   // warn past 500 resources
+// … your many getResource(oldUri, true) / batch loads …
+```
+
+It is an EMF adapter on the resource set, so it costs nothing until the threshold is hit. A healthy,
+well-behaved loop (unload + remove after each instance) never trips it; a run that forgets to release
+resources warns you with the fix in the message. It is opt-in because a legitimately large resource
+set is not a leak — only you know a sensible ceiling.
+
+## Reading a heap dump
+
+When a number looks wrong and you need "what is retaining this?", capture a dump and read the
+**dominator tree** (Eclipse MAT, VisualVM, or `jmap`/`jhat`):
 
 ```
--XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=heap.hprof
--Xlog:gc*:file=gc.log:time,uptime          # watch live-set after each GC across many upgrades
+-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=heap.hprof     # dump on OOM
+jcmd <pid> GC.heap_dump heap.hprof                              # or dump on demand
+-Xlog:gc*:file=gc.log:time,uptime                              # watch the live set settle after GC
 ```
 
-A healthy dump shows the `EModelEvolution` graph + EPackages retained by `IMigrator.Registry`
-(expected), and **no** growing set of instance `Resource`s or duplicate migrators (those would be the
-leak).
+What the dominator tree should — and should not — show:
+
+| Entry | Verdict |
+|---|---|
+| A single `EModelEvolution` graph (its `EModel`s, `Migrator`s, `ResourceDescriptor`s) retained via `IMigrator.Registry` / your `<Model>Upgrade` facade | **Expected.** The lineage you upgrade against, resident by design — one copy. |
+| One `EPackage` per version under that graph | **Expected.** Each version's schema, loaded once and reused. |
+| A `VersionCopier` (a `LinkedHashMap`) retaining two full object trees | **Expected only mid-step.** After an upgrade returns it must be gone; if a copier survives, something is pinning a source/target root (see the hazards). |
+| A `ResourceSet` whose `resources` list keeps **growing** run over run, retaining many instance trees | **Leak.** The accumulating-resource-set hazard — unload + remove, or use a fresh set. `ResourceSetLeakWatch` flags this live. |
+| **Duplicate** `EModelEvolution` graphs or a `Migrator` count that climbs each upgrade | **Leak.** The evolution is being rebuilt per call, or migrators re-registered — build/reuse one evolution. |
+
+Rule of thumb: after a few GCs at rest between upgrades, the live set should return to a flat
+baseline (the lineage + EPackages). A baseline that ratchets upward across upgrades is the leak; the
+dominator tree names the retaining root.
 
 ## See also
 

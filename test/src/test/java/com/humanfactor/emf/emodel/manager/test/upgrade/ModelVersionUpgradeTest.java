@@ -65,6 +65,7 @@ import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
 import com.humanfactor.emf.upgrade.HeapUsage;
 import com.humanfactor.emf.upgrade.MigrationMetrics;
+import com.humanfactor.emf.upgrade.ResourceSetLeakWatch;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.MultipleAttributeVersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.NamespaceVersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.SingleAttributeVersionExtractorContentHandler;
@@ -830,10 +831,15 @@ public class ModelVersionUpgradeTest extends TestCase {
 		int resourcesBefore = resourceSet.getResources().size();
 		long heapBefore = usedHeapAfterGc();
 
+		// The runtime leak guard should stay silent on this clean path (nothing accumulates).
+		ResourceSetLeakWatch leakWatch = ResourceSetLeakWatch.install(resourceSet, resourcesBefore + 5);
+
 		for (int i = 0; i < iterations; i++) {
 			upgradeAndCollectMetrics(leakSource, VERSION_2_4_0);
 		}
 
+		int leakWarnings = leakWatch.getWarningCount();
+		ResourceSetLeakWatch.uninstall(resourceSet);
 		long heapAfter = usedHeapAfterGc();
 		int registryAfter = IMigrator.Registry.INSTANCE.size();
 		int resourcesAfter = resourceSet.getResources().size();
@@ -848,6 +854,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		assertEquals("no migrator accumulates in the global registry across upgrades", registryBefore, registryAfter);
 		assertEquals("no resource accumulates in the shared resource set across upgrades", resourcesBefore,
 				resourcesAfter);
+		assertEquals("the runtime leak watch stays silent on the clean upgrade path", 0, leakWarnings);
 		// Backstop: heap must not balloon (generous bound; a per-upgrade retention leak over 30 runs
 		// would blow far past this, while GC/JIT noise stays well under it).
 		long backstopBytes = 128L * 1024 * 1024;
