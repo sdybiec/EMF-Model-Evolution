@@ -10,6 +10,11 @@ The Eclipse IDE front end for authoring an EModel lineage. Like the Maven goals,
 - **Lineage view** — `LineageView`, an SWT dashboard of the version chain with actions.
 - **Runtime adapter** — `GenerateRuntimeAdapterHandler`/`RuntimeAdapterGenerator` generate the
   `<Model>Upgrade` facade.
+- **Write evolution resource** — `WriteEvolutionResourceHandler` re-emits a portable
+  `<model>.evolution` snapshot (for scan-free read-mode) by launching `WriteEvolutionCli` on the
+  project's runtime classpath (`WriteEvolutionLaunchDelegate`/`WriteEvolutionLauncher`, mirroring the
+  batch-upgrade launch). The builder's `evolution-resource` check (in `ProjectCheckEngine`) flags a
+  snapshot that has fallen behind the lineage.
 - **Batch upgrade** — `BatchUpgradeLaunchDelegate`/`BatchUpgradeDialog` run `batch-upgrade` from a
   launch config.
 

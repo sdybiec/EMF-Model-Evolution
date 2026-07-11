@@ -15,6 +15,8 @@ engines (and, for `batch-upgrade`, over the `emodel` runtime). Goal prefix: **`e
 | `emodel:freeze-and-bump` | One-step live-model evolution |
 | `emodel:adopt` | Brown-field: adopt an existing EMF model |
 | `emodel:generate-runtime` | Generate the `<Model>Upgrade` runtime facade |
+| `emodel:write-evolution` | Re-emit a portable `<model>.evolution` snapshot (for scan-free read-mode) |
+| `emodel:check-evolution` | Check that a committed `.evolution` snapshot is current with the lineage |
 | `emodel:lineage-doc` / `status` / `check-lineage` / `check-copier-targets` | Lineage docs & guards |
 | `emodel:batch-upgrade` | Bulk-upgrade real instances (drives the runtime CLI) |
 

@@ -1,9 +1,13 @@
 package com.humanfactor.emf.tools;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Runs the EModel checks for a project and returns typed {@link Finding}s — the UI-agnostic core the
@@ -25,6 +29,7 @@ public final class ProjectCheckEngine {
 	public static final String CAT_COVERAGE = "coverage";
 	public static final String CAT_STUB = "stub";
 	public static final String CAT_BASELINE = "baseline";
+	public static final String CAT_EVOLUTION = "evolution-resource";
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -152,7 +157,68 @@ public final class ProjectCheckEngine {
 		} catch (ScaffoldException e) {
 			raw.add(new Finding(CAT_LINEAGE, Severity.ERROR, null, "Check failed: " + e.getMessage()));
 		}
+
+		checkEvolutionResource(projectRoot, versions, ecores, raw);
 		return applyOverrides(raw, settings);
+	}
+
+	/**
+	 * If the project ships a {@code .evolution} snapshot (opt-in read-mode), flag it when it predates
+	 * the authored lineage — a stale snapshot would make read-mode upgrade against an old lineage.
+	 * An absent snapshot is not flagged (read-mode is opt-in). Any error here is non-fatal.
+	 */
+	private static void checkEvolutionResource(Path projectRoot, List<Version> versions, List<Path> ecores,
+			List<Finding> raw) {
+		try {
+			Map<String, String> versionToNsUri = new LinkedHashMap<String, String>();
+			for (int i = 0; i < versions.size(); i++) {
+				try {
+					versionToNsUri.put(versions.get(i).toString(), EvolutionResourceCheckEngine.readNsUri(ecores.get(i)));
+				} catch (ScaffoldException ignored) {
+					// unreadable ecore — skip this version
+				}
+			}
+			if (versionToNsUri.isEmpty()) {
+				return;
+			}
+			for (Path evolution : findEvolutionResources(projectRoot)) {
+				EvolutionResourceCheckEngine.Report report = EvolutionResourceCheckEngine.check(evolution,
+						versionToNsUri);
+				if (report.isStale()) {
+					String rel = relativize(projectRoot, evolution);
+					for (String missing : report.getMissingVersions()) {
+						raw.add(new Finding(CAT_EVOLUTION, Severity.WARNING, rel,
+								"Evolution snapshot " + rel + " is stale: missing version " + missing
+										+ ". Regenerate it (writeEvolutionResource / emodel:write-evolution)."));
+					}
+				}
+			}
+		} catch (IOException ignored) {
+			// discovery/read error — a stale-snapshot check is advisory, never fail the whole check
+		}
+	}
+
+	/** Every {@code *.evolution} file under the project (excluding build output), sorted for stability. */
+	private static List<Path> findEvolutionResources(Path projectRoot) throws IOException {
+		List<Path> found = new ArrayList<Path>();
+		if (!Files.isDirectory(projectRoot)) {
+			return found;
+		}
+		try (Stream<Path> walk = Files.walk(projectRoot)) {
+			walk.filter(Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().endsWith(".evolution"))
+					.filter(p -> {
+						for (Path part : projectRoot.relativize(p)) {
+							if (part.toString().equals("target") || part.toString().startsWith(".")) {
+								return false;
+							}
+						}
+						return true;
+					})
+					.sorted()
+					.forEach(found::add);
+		}
+		return found;
 	}
 
 	/** Applies {@code severity.<category>} overrides; {@code ignore} drops the finding. */

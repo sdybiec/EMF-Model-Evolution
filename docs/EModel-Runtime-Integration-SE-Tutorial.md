@@ -160,9 +160,27 @@ elsewhere. The facade exposes a re-emit that rewrites those to portable `platfor
 LibraryUpgrade.writeEvolutionResource("src/main/resources/library.evolution");
 ```
 
-Run it after `add-version` / `freeze-and-bump` (e.g. via `exec:java` or a tiny `main`) so the committed
-`.evolution` stays valid on any machine. The scaffolding goals update `plugin.xml` (new `<migrator>`,
-bumped terminal `<resource uri>`) but do **not** rewrite the `.evolution` file itself — this step does.
+Run it after `add-version` / `freeze-and-bump` so the committed `.evolution` stays valid on any
+machine. The scaffolding goals update `plugin.xml` (new `<migrator>`, bumped terminal `<resource
+uri>`) but do **not** rewrite the `.evolution` file itself — this step does. Rather than a hand-rolled
+`main`, use the Maven goal (or the Eclipse **Write Evolution Resource** action), which invokes the
+facade on your project's runtime classpath:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:write-evolution \
+    -Demf.modelName=Library -Demf.basePackage=com.acme.model \
+    -Demf.output=src/main/resources/library.evolution
+```
+
+Guard it in CI with `emodel:check-evolution` (or the Eclipse builder's `evolution-resource` marker),
+which fails when the committed snapshot has fallen behind the lineage — so read-mode never upgrades
+against a stale snapshot:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:check-evolution \
+    -Demf.modelName=Library -Demf.evolution=src/main/resources/library.evolution \
+    -Demf.modelDirectory=src/main/resources/model -Demf.failOnStale=true
+```
 
 ### Optional: read the `.evolution` file instead of scanning the classpath
 

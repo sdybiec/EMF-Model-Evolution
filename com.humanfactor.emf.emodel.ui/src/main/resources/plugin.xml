@@ -42,6 +42,18 @@
             sourcePathComputerId="org.eclipse.jdt.launching.sourceLookup.javaSourcePathComputer"/>
    </extension>
 
+   <!-- Write-evolution launch: runs WriteEvolutionCli on the project's runtime classpath to
+        re-emit a portable <model>.evolution snapshot for scan-free read-mode. -->
+   <extension point="org.eclipse.debug.core.launchConfigurationTypes">
+      <launchConfigurationType
+            id="com.humanfactor.emf.emodel.ui.writeEvolution"
+            name="EModel Write Evolution"
+            modes="run"
+            delegate="com.humanfactor.emf.emodel.ui.WriteEvolutionLaunchDelegate"
+            sourceLocatorId="org.eclipse.jdt.debug.ui.javaSourceLocator"
+            sourcePathComputerId="org.eclipse.jdt.launching.sourceLookup.javaSourcePathComputer"/>
+   </extension>
+
    <!-- The Lineage view: status/integrity dashboard + action toolbar. -->
    <extension point="org.eclipse.ui.views">
       <category id="com.humanfactor.emf.emodel.ui.views" name="EModel"/>
@@ -116,6 +128,27 @@
          <command
                commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
                label="EModel: Generate Runtime Adapter"
+               style="push"/>
+      </menuContribution>
+   </extension>
+
+   <!-- Re-emit a portable <model>.evolution snapshot for scan-free read-mode. -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
+            name="Write EModel Evolution Resource"
+            categoryId="org.eclipse.ui.category.project"/>
+   </extension>
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
+            class="com.humanfactor.emf.emodel.ui.WriteEvolutionResourceHandler"/>
+   </extension>
+   <extension point="org.eclipse.ui.menus">
+      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
+         <command
+               commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
+               label="EModel: Write Evolution Resource"
                style="push"/>
       </menuContribution>
    </extension>
