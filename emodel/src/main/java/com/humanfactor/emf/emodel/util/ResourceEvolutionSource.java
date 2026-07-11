@@ -8,9 +8,12 @@ import org.apache.log4j.Logger;
 import org.eclipse.emf.common.util.URI;
 
 import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
+import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.EPackageEvolution;
 import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
+import com.humanfactor.emf.emodel.Migrator;
+import com.humanfactor.emf.emodel.registry.IMigrator;
 
 /**
  * Builds an {@link EModelEvolution} by <b>reading a serialized {@code .evolution} resource</b>
@@ -24,11 +27,11 @@ import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
  * only the projects the evolution actually references — each located via the {@link ClassLoader} in
  * O(referenced-projects) lookups, not a jar walk. Generated packages already resolve by class name.
  * <p>
- * <b>Scope (stage 1).</b> This supplies the evolution structure and scan-free package resolution.
- * The migrator <em>implementation</em> classes are still resolved from
- * {@code IMigrator.Registry.INSTANCE}, which a caller must populate (e.g. the narrow
- * {@code ClasspathMigratorScanner.scan(migratorPackage)} — one package, not the whole classpath).
- * The {@code .evolution} file does not yet carry migrator class names.
+ * <b>Migrators.</b> {@link #load load} also wires each step's migrator into
+ * {@code IMigrator.Registry.INSTANCE} by {@code Class.forName} on the {@code migratorClassName}
+ * recorded in the resource — no scan. A pre-migrator-class-name resource carries no such names;
+ * {@link #needsMigratorScan(EModelEvolution)} reports this so a caller can fall back to a narrow
+ * {@code ClasspathMigratorScanner.scan(migratorPackage)} (one package, not the whole classpath).
  */
 public final class ResourceEvolutionSource {
 
@@ -57,10 +60,53 @@ public final class ResourceEvolutionSource {
 	 * platform:/plugin} URIs. No classpath scan.
 	 */
 	public static EModelEvolution load(String evolutionResourceURI, ClassLoader classLoader) throws IOException {
+		ClassLoader loader = classLoader != null ? classLoader : ResourceEvolutionSource.class.getClassLoader();
 		EModelEvolution evolution = EModelEvolutionUtil.loadEModelEvolution(evolutionResourceURI);
-		resolvePackageUris(evolution, classLoader != null ? classLoader
-				: ResourceEvolutionSource.class.getClassLoader());
+		resolvePackageUris(evolution, loader);
+		wireMigratorsByClassName(evolution, loader);
 		return evolution;
+	}
+
+	/**
+	 * Wires each step's migrator into the global {@link IMigrator.Registry} by {@code Class.forName} on
+	 * the class name recorded in the resource (stage 2) — no classpath scan. Steps without a recorded
+	 * class name are skipped; {@link #needsMigratorScan(EModelEvolution)} reports whether any remain, so
+	 * a caller can fall back to a narrow package scan for a pre-stage-2 resource.
+	 */
+	public static void wireMigratorsByClassName(EModelEvolution evolution, ClassLoader classLoader) {
+		for (EModel model : evolution.getModels()) {
+			Migrator migrator = model.getMigrator();
+			if (migrator == null) {
+				continue;
+			}
+			String className = migrator.getMigratorClassName();
+			if (className == null || className.trim().isEmpty()) {
+				continue;
+			}
+			try {
+				IMigrator wired = (IMigrator) Class.forName(className, true, classLoader).getDeclaredConstructor()
+						.newInstance();
+				IMigrator.Registry.INSTANCE.put(wired.getSourceEModelPackageURI(), wired);
+				logger.debug("Wired migrator " + className + " by name (" + wired.getSourceEModelPackageURI() + ")");
+			} catch (Throwable t) {
+				logger.warn("Could not wire migrator '" + className + "' by name: " + t);
+			}
+		}
+	}
+
+	/**
+	 * Whether the evolution still has a migrator step with no recorded class name — i.e. a pre-stage-2
+	 * resource whose migrators a reader must still discover by a (narrow) classpath scan.
+	 */
+	public static boolean needsMigratorScan(EModelEvolution evolution) {
+		for (EModel model : evolution.getModels()) {
+			Migrator migrator = model.getMigrator();
+			if (migrator != null
+					&& (migrator.getMigratorClassName() == null || migrator.getMigratorClassName().trim().isEmpty())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

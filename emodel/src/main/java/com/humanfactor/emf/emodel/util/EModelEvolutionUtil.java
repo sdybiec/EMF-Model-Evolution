@@ -102,7 +102,34 @@ public class EModelEvolutionUtil {
 				descriptor.setGenModelURI(toPortableURI(descriptor.getGenModelURI(), descriptor.getProjectName()));
 			}
 		}
+		recordMigratorClassNames(portable);
 		saveEModelEvolution(portable, fileNameURI);
+	}
+
+	/**
+	 * Records each step's migrator implementation class in the {@code .evolution} so a runtime that
+	 * reads the resource can wire the migrators by name — {@code Class.forName} — instead of scanning
+	 * the classpath for them. The class comes from the wired {@code IMigrator.Registry}, keyed by the
+	 * source model's nsURI (the same key the upgrade path uses). Only fills a blank; a class name that
+	 * cannot be found is left blank (the reader then falls back to a scan).
+	 */
+	private static void recordMigratorClassNames(EModelEvolution evolution) {
+		for (com.humanfactor.emf.emodel.EModel model : evolution.getModels()) {
+			com.humanfactor.emf.emodel.Migrator migrator = model.getMigrator();
+			if (migrator == null || (migrator.getMigratorClassName() != null
+					&& !migrator.getMigratorClassName().isEmpty())) {
+				continue;
+			}
+			com.humanfactor.emf.emodel.VersionedEPackageDescriptor root = model.getRootEPackage();
+			if (root == null) {
+				continue;
+			}
+			com.humanfactor.emf.emodel.registry.IMigrator wired =
+					com.humanfactor.emf.emodel.registry.IMigrator.Registry.INSTANCE.getMigrator(root.getNsURI());
+			if (wired != null) {
+				migrator.setMigratorClassName(wired.getClass().getName());
+			}
+		}
 	}
 
 	/**

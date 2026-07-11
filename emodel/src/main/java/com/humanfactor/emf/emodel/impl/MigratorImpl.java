@@ -36,6 +36,7 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
  *   <li>{@link com.humanfactor.emf.emodel.impl.MigratorImpl#getSourceEModel <em>Source EModel</em>}</li>
  *   <li>{@link com.humanfactor.emf.emodel.impl.MigratorImpl#getSourceEModelPackageURI <em>Source EModel Package URI</em>}</li>
  *   <li>{@link com.humanfactor.emf.emodel.impl.MigratorImpl#getTargetEModelPackageURI <em>Target EModel Package URI</em>}</li>
+ *   <li>{@link com.humanfactor.emf.emodel.impl.MigratorImpl#getMigratorClassName <em>Migrator Class Name</em>}</li>
  * </ul>
  *
  * @generated
@@ -89,6 +90,24 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	 * @ordered
 	 */
 	protected String targetEModelPackageURI = TARGET_EMODEL_PACKAGE_URI_EDEFAULT;
+
+	/**
+	 * The default value of the '{@link #getMigratorClassName() <em>Migrator Class Name</em>}' attribute.
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
+	 * @see #getMigratorClassName()
+	 * @generated
+	 * @ordered
+	 */
+	protected static final String MIGRATOR_CLASS_NAME_EDEFAULT = null;
+
+	/**
+	 * The cached value of the '{@link #getMigratorClassName() <em>Migrator Class Name</em>}' attribute.
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
+	 * @see #getMigratorClassName()
+	 * @generated
+	 * @ordered
+	 */
+	protected String migratorClassName = MIGRATOR_CLASS_NAME_EDEFAULT;
 
 	/**
 	 * <!-- begin-user-doc --> <!-- end-user-doc -->
@@ -220,6 +239,25 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 
 	/**
 	 * <!-- begin-user-doc --> <!-- end-user-doc -->
+	 * @generated
+	 */
+	public String getMigratorClassName() {
+		return migratorClassName;
+	}
+
+	/**
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
+	 * @generated
+	 */
+	public void setMigratorClassName(String newMigratorClassName) {
+		String oldMigratorClassName = migratorClassName;
+		migratorClassName = newMigratorClassName;
+		if (eNotificationRequired())
+			eNotify(new ENotificationImpl(this, Notification.SET, EModelPackage.MIGRATOR__MIGRATOR_CLASS_NAME, oldMigratorClassName, migratorClassName));
+	}
+
+	/**
+	 * <!-- begin-user-doc --> <!-- end-user-doc -->
 	 * 
 	 * @generated NOT
 	 */
@@ -315,6 +353,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 				return getSourceEModelPackageURI();
 			case EModelPackage.MIGRATOR__TARGET_EMODEL_PACKAGE_URI:
 				return getTargetEModelPackageURI();
+			case EModelPackage.MIGRATOR__MIGRATOR_CLASS_NAME:
+				return getMigratorClassName();
 		}
 		return super.eGet(featureID, resolve, coreType);
 	}
@@ -337,6 +377,9 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 				return;
 			case EModelPackage.MIGRATOR__TARGET_EMODEL_PACKAGE_URI:
 				setTargetEModelPackageURI((String)newValue);
+				return;
+			case EModelPackage.MIGRATOR__MIGRATOR_CLASS_NAME:
+				setMigratorClassName((String)newValue);
 				return;
 		}
 		super.eSet(featureID, newValue);
@@ -361,6 +404,9 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 			case EModelPackage.MIGRATOR__TARGET_EMODEL_PACKAGE_URI:
 				setTargetEModelPackageURI(TARGET_EMODEL_PACKAGE_URI_EDEFAULT);
 				return;
+			case EModelPackage.MIGRATOR__MIGRATOR_CLASS_NAME:
+				setMigratorClassName(MIGRATOR_CLASS_NAME_EDEFAULT);
+				return;
 		}
 		super.eUnset(featureID);
 	}
@@ -380,6 +426,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 				return SOURCE_EMODEL_PACKAGE_URI_EDEFAULT == null ? sourceEModelPackageURI != null : !SOURCE_EMODEL_PACKAGE_URI_EDEFAULT.equals(sourceEModelPackageURI);
 			case EModelPackage.MIGRATOR__TARGET_EMODEL_PACKAGE_URI:
 				return TARGET_EMODEL_PACKAGE_URI_EDEFAULT == null ? targetEModelPackageURI != null : !TARGET_EMODEL_PACKAGE_URI_EDEFAULT.equals(targetEModelPackageURI);
+			case EModelPackage.MIGRATOR__MIGRATOR_CLASS_NAME:
+				return MIGRATOR_CLASS_NAME_EDEFAULT == null ? migratorClassName != null : !MIGRATOR_CLASS_NAME_EDEFAULT.equals(migratorClassName);
 		}
 		return super.eIsSet(featureID);
 	}
@@ -397,6 +445,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 		result.append(sourceEModelPackageURI);
 		result.append(", targetEModelPackageURI: ");
 		result.append(targetEModelPackageURI);
+		result.append(", migratorClassName: ");
+		result.append(migratorClassName);
 		result.append(')');
 		return result.toString();
 	}

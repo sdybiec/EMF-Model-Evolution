@@ -668,6 +668,15 @@ public class EModelPackageImpl extends EPackageImpl implements EModelPackage {
 	 * <!-- end-user-doc -->
 	 * @generated
 	 */
+	public EAttribute getMigrator_MigratorClassName() {
+		return (EAttribute)migratorEClass.getEStructuralFeatures().get(4);
+	}
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
 	public EClass getContentHandlerDescriptor() {
 		return contentHandlerDescriptorEClass;
 	}
@@ -1138,6 +1147,7 @@ public class EModelPackageImpl extends EPackageImpl implements EModelPackage {
 		createEReference(migratorEClass, MIGRATOR__SOURCE_EMODEL);
 		createEAttribute(migratorEClass, MIGRATOR__SOURCE_EMODEL_PACKAGE_URI);
 		createEAttribute(migratorEClass, MIGRATOR__TARGET_EMODEL_PACKAGE_URI);
+		createEAttribute(migratorEClass, MIGRATOR__MIGRATOR_CLASS_NAME);
 
 		contentHandlerDescriptorEClass = createEClass(CONTENT_HANDLER_DESCRIPTOR);
 		createEAttribute(contentHandlerDescriptorEClass, CONTENT_HANDLER_DESCRIPTOR__ID);
@@ -1302,6 +1312,7 @@ public class EModelPackageImpl extends EPackageImpl implements EModelPackage {
 		initEReference(getMigrator_SourceEModel(), this.getEModel(), this.getEModel_Migrator(), "sourceEModel", null, 0, 1, Migrator.class, !IS_TRANSIENT, !IS_VOLATILE, IS_CHANGEABLE, !IS_COMPOSITE, !IS_RESOLVE_PROXIES, !IS_UNSETTABLE, IS_UNIQUE, !IS_DERIVED, IS_ORDERED);
 		initEAttribute(getMigrator_SourceEModelPackageURI(), ecorePackage.getEString(), "sourceEModelPackageURI", null, 0, 1, Migrator.class, !IS_TRANSIENT, !IS_VOLATILE, IS_CHANGEABLE, !IS_UNSETTABLE, !IS_ID, IS_UNIQUE, !IS_DERIVED, IS_ORDERED);
 		initEAttribute(getMigrator_TargetEModelPackageURI(), ecorePackage.getEString(), "targetEModelPackageURI", null, 0, 1, Migrator.class, !IS_TRANSIENT, !IS_VOLATILE, IS_CHANGEABLE, !IS_UNSETTABLE, !IS_ID, IS_UNIQUE, !IS_DERIVED, IS_ORDERED);
+		initEAttribute(getMigrator_MigratorClassName(), ecorePackage.getEString(), "migratorClassName", null, 0, 1, Migrator.class, !IS_TRANSIENT, !IS_VOLATILE, IS_CHANGEABLE, !IS_UNSETTABLE, !IS_ID, IS_UNIQUE, !IS_DERIVED, IS_ORDERED);
 
 		op = addEOperation(migratorEClass, ecorePackage.getEObject(), "migrate", 0, 1, IS_UNIQUE, IS_ORDERED);
 		addEParameter(op, ecorePackage.getEObject(), "sourceEObject", 0, 1, IS_UNIQUE, IS_ORDERED);

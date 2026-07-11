@@ -551,13 +551,22 @@ public interface EModelPackage extends EPackage {
 	int MIGRATOR__TARGET_EMODEL_PACKAGE_URI = 3;
 
 	/**
+	 * The feature id for the '<em><b>Migrator Class Name</b></em>' attribute.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 * @ordered
+	 */
+	int MIGRATOR__MIGRATOR_CLASS_NAME = 4;
+
+	/**
 	 * The number of structural features of the '<em>Migrator</em>' class.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
 	 * @ordered
 	 */
-	int MIGRATOR_FEATURE_COUNT = 4;
+	int MIGRATOR_FEATURE_COUNT = 5;
 
 	/**
 	 * The meta object id for the '{@link com.humanfactor.emf.emodel.impl.ContentHandlerDescriptorImpl <em>Content Handler Descriptor</em>}' class.
@@ -1604,6 +1613,17 @@ public interface EModelPackage extends EPackage {
 	EAttribute getMigrator_TargetEModelPackageURI();
 
 	/**
+	 * Returns the meta object for the attribute '{@link com.humanfactor.emf.emodel.Migrator#getMigratorClassName <em>Migrator Class Name</em>}'.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @return the meta object for the attribute '<em>Migrator Class Name</em>'.
+	 * @see com.humanfactor.emf.emodel.Migrator#getMigratorClassName()
+	 * @see #getMigrator()
+	 * @generated
+	 */
+	EAttribute getMigrator_MigratorClassName();
+
+	/**
 	 * Returns the meta object for class '{@link com.humanfactor.emf.emodel.ContentHandlerDescriptor <em>Content Handler Descriptor</em>}'.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
@@ -2407,6 +2427,14 @@ public interface EModelPackage extends EPackage {
 		 * @generated
 		 */
 		EAttribute MIGRATOR__TARGET_EMODEL_PACKAGE_URI = eINSTANCE.getMigrator_TargetEModelPackageURI();
+
+		/**
+		 * The meta object literal for the '<em><b>Migrator Class Name</b></em>' attribute feature.
+		 * <!-- begin-user-doc -->
+		 * <!-- end-user-doc -->
+		 * @generated
+		 */
+		EAttribute MIGRATOR__MIGRATOR_CLASS_NAME = eINSTANCE.getMigrator_MigratorClassName();
 
 		/**
 		 * The meta object literal for the '{@link com.humanfactor.emf.emodel.impl.ContentHandlerDescriptorImpl <em>Content Handler Descriptor</em>}' class.

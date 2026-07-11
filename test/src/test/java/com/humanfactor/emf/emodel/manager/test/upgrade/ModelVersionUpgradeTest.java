@@ -603,6 +603,52 @@ public class ModelVersionUpgradeTest extends TestCase {
 		assertNotNull("dynamic 0.5.0 descriptor present", dynamic);
 		assertNotNull("dynamic 0.5.0 EPackage resolves scan-free", dynamic.getEPackage());
 
+		// Stage 2: the portable re-emit recorded each step's migrator implementation class in the
+		// .evolution, so read-mode needs no migrator scan at all.
+		assertFalse("stage-2 .evolution records migrator class names (no scan needed)",
+				ResourceEvolutionSource.needsMigratorScan(resourceEvolution));
+		int migratorsWithClassName = 0;
+		for (EModel model : resourceEvolution.getModels()) {
+			Migrator migrator = model.getMigrator();
+			if (migrator != null) {
+				assertNotNull("recorded migrator class name for " + model.getRootEPackage().getNsURI(),
+						migrator.getMigratorClassName());
+				assertFalse("recorded migrator class name is non-empty",
+						migrator.getMigratorClassName().trim().isEmpty());
+				migratorsWithClassName++;
+			}
+		}
+		assertTrue("evolution has at least one migrator step", migratorsWithClassName > 0);
+
+		// Prove the wiring is scan-free: drop every recorded migrator from the global registry, then
+		// re-wire purely from the class names in the file, and confirm each source nsURI resolves again
+		// to a freshly-instantiated migrator (no ClasspathMigratorScanner involved).
+		java.util.Map<String, IMigrator> saved = new java.util.LinkedHashMap<String, IMigrator>();
+		for (EModel model : resourceEvolution.getModels()) {
+			if (model.getMigrator() != null) {
+				String key = model.getRootEPackage().getNsURI();
+				saved.put(key, IMigrator.Registry.INSTANCE.getMigrator(key));
+			}
+		}
+		try {
+			for (String key : saved.keySet()) {
+				IMigrator.Registry.INSTANCE.remove(key);
+				assertNull("migrator cleared before name-wiring: " + key,
+						IMigrator.Registry.INSTANCE.getMigrator(key));
+			}
+			ResourceEvolutionSource.wireMigratorsByClassName(resourceEvolution, getClass().getClassLoader());
+			for (String key : saved.keySet()) {
+				assertNotNull("migrator re-wired by class name (scan-free): " + key,
+						IMigrator.Registry.INSTANCE.getMigrator(key));
+			}
+		} finally {
+			for (java.util.Map.Entry<String, IMigrator> entry : saved.entrySet()) {
+				if (entry.getValue() != null) {
+					IMigrator.Registry.INSTANCE.put(entry.getKey(), entry.getValue());
+				}
+			}
+		}
+
 		// Functional equivalence: upgrade 2.0.0 -> 2.1.0 through the resource-loaded evolution and
 		// check it matches the same known-good corpus instance the scan-mode test verifies against.
 		VersionIdentifier source = new VersionIdentifier(2, 0, 0);

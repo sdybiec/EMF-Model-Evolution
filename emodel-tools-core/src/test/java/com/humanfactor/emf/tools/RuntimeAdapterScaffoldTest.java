@@ -55,7 +55,11 @@ class RuntimeAdapterScaffoldTest {
 		assertTrue(src.contains("EModelRegistrySetup.initialize(resourceSet);"),
 				"install() still scans in the default (scan) mode");
 		assertTrue(src.contains("for (IMigrator migrator : ClasspathMigratorScanner.scan(MIGRATOR_PACKAGE)) {"),
-				"resource mode wires migrators from the migrator package");
+				"resource-mode fallback wires migrators from the migrator package");
+		// Stage 2: a current .evolution records migrator class names, so the narrow scan is only a
+		// fallback for a pre-stage-2 file — gated on needsMigratorScan.
+		assertTrue(src.contains("if (ResourceEvolutionSource.needsMigratorScan(evolution)) {"),
+				"resource mode only scans migrators when the file records no class names");
 
 		// The seam it defaults: UpgradingURIConverter over an EModelEvolutionModelUpgrader.
 		assertTrue(src.contains("UpgradingURIConverter converter = new UpgradingURIConverter((IModelUpgrader) upgrader);"),

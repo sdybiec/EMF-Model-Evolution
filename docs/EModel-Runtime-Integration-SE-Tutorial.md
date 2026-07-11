@@ -179,10 +179,16 @@ java -Dcom.acme.model.evolution.resource=model/library.evolution  …
 `ResourceEvolutionSource` deserializes the lineage and resolves each package's ecore via the class
 loader (one lookup per file, not a jar walk). Generated packages resolve by class name.
 
-**Caveats (stage 1).** The migrator *implementation* classes still come from a scan — but a narrow one,
-of the single migrator package (`<basePackage>.migrator`), not the whole classpath. And the resource is
-a snapshot: **regenerate it** with `writeEvolutionResource(...)` on every version bump, or read-mode
-sees a stale lineage. Leave the property unset to keep the default scan behavior, unchanged.
+The migrator *implementation* classes are also read from the file: `writeEvolutionResource(...)` records
+each step's migrator class name (a `migratorClassName` attribute on the metamodel's `Migrator`), and
+read-mode instantiates each by `Class.forName` — **no migrator scan at all**. A file re-emitted before
+that attribute existed carries no class names; read-mode detects this (`ResourceEvolutionSource
+.needsMigratorScan(...)`) and falls back to a narrow scan of the single migrator package
+(`<basePackage>.migrator`) — never the whole classpath. Regenerate the resource to drop even that.
+
+**Caveats.** The resource is a snapshot: **regenerate it** with `writeEvolutionResource(...)` on every
+version bump, or read-mode sees a stale lineage. Leave the property unset to keep the default scan
+behavior, unchanged.
 
 ### Brown-field Strategy B: bridging a re-versioned nsURI
 

@@ -126,17 +126,22 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\tpublic static void install(ResourceSet resourceSet, ValidationPolicy policy) throws Exception {\n");
 		sb.append("\t\tEModelEvolution evolution = evolution();\n");
 		sb.append("\t\tif (System.getProperty(EVOLUTION_RESOURCE_PROPERTY) != null) {\n");
-		sb.append("\t\t\t// Resource mode: no classpath scan; registerPackages() below wires packages +\n");
-		sb.append("\t\t\t// resource factories from the loaded evolution, and this wires the migrators.\n");
-		sb.append("\t\t\twireMigrators();\n");
+		sb.append("\t\t\t// Resource mode: no classpath scan. evolution() (ResourceEvolutionSource.load) already\n");
+		sb.append("\t\t\t// wired the migrators from the class names in the .evolution file, and registerPackages()\n");
+		sb.append("\t\t\t// below wires packages + resource factories. Only a pre-stage-2 file with no recorded\n");
+		sb.append("\t\t\t// class names still needs the narrow migrator-package scan.\n");
+		sb.append("\t\t\tif (ResourceEvolutionSource.needsMigratorScan(evolution)) {\n");
+		sb.append("\t\t\t\twireMigrators();\n");
+		sb.append("\t\t\t}\n");
 		sb.append("\t\t} else {\n");
 		sb.append("\t\t\tEModelRegistrySetup.initialize(resourceSet);\n");
 		sb.append("\t\t}\n");
 		sb.append("\t\tregisterPackages(resourceSet, evolution);\n");
 		sb.append("\t\tresourceSet.setURIConverter(converter(resourceSet, evolution, policy));\n\t}\n\n");
 
-		sb.append("\t/** Resource mode only: register the migrator copiers from the migrator package (a single\n");
-		sb.append("\t *  package scan, not the whole classpath). Scan mode wires them via the evolution builder. */\n");
+		sb.append("\t/** Resource fallback only: register the migrator copiers from the migrator package (a single\n");
+		sb.append("\t *  package scan, not the whole classpath), for a pre-stage-2 .evolution file that records no\n");
+		sb.append("\t *  migrator class names. A current file wires them by name; scan mode uses the evolution builder. */\n");
 		sb.append("\tprivate static void wireMigrators() {\n");
 		sb.append("\t\tfor (IMigrator migrator : ClasspathMigratorScanner.scan(MIGRATOR_PACKAGE)) {\n");
 		sb.append("\t\t\tIMigrator.Registry.INSTANCE.put(migrator.getSourceEModelPackageURI(), migrator);\n");

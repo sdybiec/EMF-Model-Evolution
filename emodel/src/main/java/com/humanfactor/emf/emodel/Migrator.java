@@ -21,6 +21,7 @@ import org.eclipse.emf.ecore.EObject;
  *   <li>{@link com.humanfactor.emf.emodel.Migrator#getSourceEModel <em>Source EModel</em>}</li>
  *   <li>{@link com.humanfactor.emf.emodel.Migrator#getSourceEModelPackageURI <em>Source EModel Package URI</em>}</li>
  *   <li>{@link com.humanfactor.emf.emodel.Migrator#getTargetEModelPackageURI <em>Target EModel Package URI</em>}</li>
+ *   <li>{@link com.humanfactor.emf.emodel.Migrator#getMigratorClassName <em>Migrator Class Name</em>}</li>
  * </ul>
  *
  * @see com.humanfactor.emf.emodel.EModelPackage#getMigrator()
@@ -117,6 +118,33 @@ public interface Migrator extends EObject {
 	 * @generated
 	 */
 	void setTargetEModelPackageURI(String value);
+
+	/**
+	 * Returns the value of the '<em><b>Migrator Class Name</b></em>' attribute.
+	 * <!-- begin-user-doc -->
+	 * <p>
+	 * The fully-qualified name of the migrator implementation class (the copier) for this step, so a
+	 * runtime that reads a serialized {@code .evolution} resource can wire the migrator by name
+	 * instead of scanning the classpath for it.
+	 * </p>
+	 * <!-- end-user-doc -->
+	 * @return the value of the '<em>Migrator Class Name</em>' attribute.
+	 * @see #setMigratorClassName(String)
+	 * @see com.humanfactor.emf.emodel.EModelPackage#getMigrator_MigratorClassName()
+	 * @model
+	 * @generated
+	 */
+	String getMigratorClassName();
+
+	/**
+	 * Sets the value of the '{@link com.humanfactor.emf.emodel.Migrator#getMigratorClassName <em>Migrator Class Name</em>}' attribute.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @param value the new value of the '<em>Migrator Class Name</em>' attribute.
+	 * @see #getMigratorClassName()
+	 * @generated
+	 */
+	void setMigratorClassName(String value);
 
 	/**
 	 * <!-- begin-user-doc -->
