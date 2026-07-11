@@ -11,7 +11,9 @@
  * {@link com.humanfactor.emf.tools.MigratorScaffold} (new-migrator, incl. type-safe copiers and
  * generate-or-merge reconcile), {@link com.humanfactor.emf.tools.MigrationTestScaffold},
  * {@link com.humanfactor.emf.tools.RuntimeAdapterScaffold} (the {@code <Model>Upgrade} facade),
- * {@link com.humanfactor.emf.tools.AdoptionScaffold} (brown-field adopt).</li>
+ * {@link com.humanfactor.emf.tools.AdoptionScaffold} (brown-field adopt),
+ * {@link com.humanfactor.emf.tools.SampleInstanceEngine} (schema-derived test instances — a minimal
+ * fixture, or a size-parameterized deep one for performance/memory tests).</li>
  * <li><b>Analyze / evolve schema</b> — {@link com.humanfactor.emf.tools.SchemaDiffEngine} /
  * {@link com.humanfactor.emf.tools.SchemaDelta} (version diff with rename/move detection),
  * {@link com.humanfactor.emf.tools.FreezeAndBumpEngine} (one-step live-model evolution),

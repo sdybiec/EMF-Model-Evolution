@@ -101,7 +101,9 @@ These figures are order-of-magnitude signals, not precise accounting — JVM hea
 **Leak checking.** `testMigrationMemoryProfile` is a copyable template: warm up, snapshot the
 registry/resource-set sizes and used heap, run N upgrades, and assert nothing grew. Prefer the
 **deterministic** checks (registry size, `resourceSet.getResources().size()`) over raw heap deltas,
-which flake.
+which flake. For the instances it upgrades, generate them from your Ecore with
+`SampleInstanceEngine.generateSized(...)` (size-parameterized, seeded) rather than hand-writing a
+factory.
 
 **Runtime leak detection (`ResourceSetLeakWatch`).** The accumulating-resource-set hazard is the
 common one, and you can catch it without a profiler. Install an opt-in watch on the resource set you

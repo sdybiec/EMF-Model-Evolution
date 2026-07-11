@@ -117,6 +117,13 @@ Metrics are collected always (a few `nanoTime` reads plus one object count — n
 at DEBUG; the batch/benchmark tools print them explicitly. `BatchUpgradeReport` additionally records
 per-file wall-clock (`getDurationsMillis()`), so a `batch-upgrade` run shows the slowest files.
 
+**Test data.** The benchmark needs valid instances of growing size. The corpus hand-writes
+`GeneratedLibraryFactory.generateSized`, but you don't have to: `SampleInstanceEngine.generateSized(
+ecoreXml, rootClass, size, seed)` (in `emodel-tools-core`) derives a deep, reference-populated,
+**deterministic** instance straight from your Ecore — enough objects to exercise the migration,
+reproducible by seed. (Single-package models are covered directly; a feature typed in another Ecore
+is left for you to fill.)
+
 **The benchmark.** `ModelVersionUpgradeTest#testMigrationPerformanceProfile` produces the two tables
 above; copy it as a template to characterize your own model:
 
