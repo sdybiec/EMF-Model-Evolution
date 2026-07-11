@@ -63,6 +63,7 @@ import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFact
 import com.humanfactor.emf.emodel.util.ResourceEvolutionSource;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
+import com.humanfactor.emf.upgrade.HeapUsage;
 import com.humanfactor.emf.upgrade.MigrationMetrics;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.MultipleAttributeVersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.NamespaceVersionExtractorContentHandler;
@@ -117,6 +118,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testBatchUpgradeIsolatesFailures"));
 		ts.addTest(new ModelVersionUpgradeTest("testResourceModeEvolutionUpgradesLikeScan"));
 		ts.addTest(new ModelVersionUpgradeTest("testMigrationPerformanceProfile"));
+		ts.addTest(new ModelVersionUpgradeTest("testMigrationMemoryProfile"));
 		return ts;
 	}
 
@@ -780,6 +782,123 @@ public class ModelVersionUpgradeTest extends TestCase {
 			in.close();
 		}
 		return upgrader.getLastRunMetrics();
+	}
+
+	/**
+	 * A migration <b>memory profile</b>: peak heap vs model size, and a <b>leak guard</b> proving the
+	 * framework releases per-migration memory across many upgrades. See
+	 * {@code docs/EModel-Migration-Memory.md}.
+	 * <p>
+	 * The leak guard's primary assertions are <em>deterministic</em> — the global migrator registry
+	 * and the shared resource set must not grow across upgrades (the two real EMF accumulation
+	 * vectors) — because in-process heap deltas are GC-dependent and would flake. The heap delta is
+	 * reported and only loosely bounded, as a catastrophic-leak backstop. Peak figures come from
+	 * {@link HeapUsage} and are approximate.
+	 */
+	public void testMigrationMemoryProfile() throws Exception {
+		// Warm up class loading / JIT so the first peak measurement isn't dominated by one-time setup.
+		upgradeAndCollectMetrics(writeGeneratedInstance(GeneratedLibraryFactory.generateSized(10, 20, 10)),
+				VERSION_2_4_0);
+
+		// (1) Peak heap vs model size (report-only; peak is approximate/GC-dependent). Each sample
+		// settles GC to a clean baseline, then resets the JVM peak counter, so the figure reflects the
+		// upgrade's footprint above that baseline rather than uncollected garbage from earlier work.
+		int[][] sizes = { { 5, 10, 5 }, { 20, 40, 20 }, { 40, 50, 40 } };
+		StringBuilder peakTable = new StringBuilder("\n=== Peak heap vs model size (generated 2.3.0 -> 2.4.0) ===\n");
+		peakTable.append(String.format("%-14s %-14s%n", "objects", "peak heap"));
+		for (int[] size : sizes) {
+			URI uri = writeGeneratedInstance(GeneratedLibraryFactory.generateSized(size[0], size[1], size[2]));
+			usedHeapAfterGc();
+			HeapUsage.resetPeak();
+			MigrationMetrics metrics = upgradeAndCollectMetrics(uri, VERSION_2_4_0);
+			peakTable.append(String.format("%-14d %-14s%n", metrics.getSourceObjectCount(),
+					HeapUsage.formatBytes(HeapUsage.peakUsedBytes())));
+		}
+		logger.info(peakTable.toString());
+		System.out.println(peakTable);
+
+		// (2) Leak guard: upgrade one instance many times and confirm nothing accumulates.
+		final int warmup = 5;
+		final int iterations = 30;
+		URI leakSource = writeGeneratedInstance(GeneratedLibraryFactory.generateSized(30, 40, 30));
+
+		for (int i = 0; i < warmup; i++) {
+			upgradeAndCollectMetrics(leakSource, VERSION_2_4_0);
+		}
+
+		int registryBefore = IMigrator.Registry.INSTANCE.size();
+		int resourcesBefore = resourceSet.getResources().size();
+		long heapBefore = usedHeapAfterGc();
+
+		for (int i = 0; i < iterations; i++) {
+			upgradeAndCollectMetrics(leakSource, VERSION_2_4_0);
+		}
+
+		long heapAfter = usedHeapAfterGc();
+		int registryAfter = IMigrator.Registry.INSTANCE.size();
+		int resourcesAfter = resourceSet.getResources().size();
+		long growthBytes = heapAfter - heapBefore;
+
+		logger.info(String.format(
+				"Leak guard: %d upgrades — registry %d->%d, shared resources %d->%d, heap %s -> %s (delta %s)",
+				iterations, registryBefore, registryAfter, resourcesBefore, resourcesAfter,
+				HeapUsage.formatBytes(heapBefore), HeapUsage.formatBytes(heapAfter), HeapUsage.formatBytes(growthBytes)));
+
+		// Deterministic: the two real accumulation vectors must not grow.
+		assertEquals("no migrator accumulates in the global registry across upgrades", registryBefore, registryAfter);
+		assertEquals("no resource accumulates in the shared resource set across upgrades", resourcesBefore,
+				resourcesAfter);
+		// Backstop: heap must not balloon (generous bound; a per-upgrade retention leak over 30 runs
+		// would blow far past this, while GC/JIT noise stays well under it).
+		long backstopBytes = 128L * 1024 * 1024;
+		assertTrue("heap growth over " + iterations + " upgrades (" + HeapUsage.formatBytes(growthBytes)
+				+ ") should stay within the leak backstop", growthBytes < backstopBytes);
+
+		// (3) Exercise the opt-in batch peak-heap report (feature under test in BatchUpgradeReport).
+		File inputDir = java.nio.file.Files.createTempDirectory("mem-batch-in-").toFile();
+		File outputDir = java.nio.file.Files.createTempDirectory("mem-batch-out-").toFile();
+		for (int i = 0; i < 3; i++) {
+			EObject instance = GeneratedLibraryFactory.generateSized(10, 20, 10);
+			Resource resource = resourceSet.createResource(
+					URI.createFileURI(new File(inputDir, "lib-" + i + ".library").getAbsolutePath()),
+					GeneratedLibraryFactory.currentNsUri());
+			resource.getContents().add(instance);
+			resource.save(null);
+			resource.unload();
+			resourceSet.getResources().remove(resource);
+		}
+		String targetContentType = eModelEvolution.findEModel(VERSION_2_4_0).getResourceDescriptor().getContentType();
+		BatchUpgrader batchUpgrader = new BatchUpgrader(buildUpgradingConverter(), targetContentType, true);
+		BatchUpgradeReport report = batchUpgrader.upgrade(inputDir, outputDir, "library");
+		assertEquals("all batch instances upgraded", 3, report.successCount());
+		assertTrue("opt-in batch run records a peak-heap figure", report.getPeakHeapBytes() > 0);
+		assertTrue("the report renders the peak-heap line", report.render().contains("Peak heap:"));
+	}
+
+	/** Serializes a generated 2.3.0 instance to a temp file and leaves the shared resource set clean. */
+	private URI writeGeneratedInstance(EObject instance) throws IOException {
+		File temp = File.createTempFile("mem-lib-", ".library");
+		temp.deleteOnExit();
+		URI uri = URI.createFileURI(temp.getAbsolutePath());
+		Resource resource = resourceSet.createResource(uri, GeneratedLibraryFactory.currentNsUri());
+		resource.getContents().add(instance);
+		resource.save(null);
+		resource.unload();
+		resourceSet.getResources().remove(resource);
+		return uri;
+	}
+
+	/** A GC-settled used-heap reading (best-effort; {@link System#gc()} is a hint, not a guarantee). */
+	private static long usedHeapAfterGc() {
+		for (int i = 0; i < 4; i++) {
+			System.gc();
+			try {
+				Thread.sleep(60);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}
+		return HeapUsage.usedBytes();
 	}
 
 	/**

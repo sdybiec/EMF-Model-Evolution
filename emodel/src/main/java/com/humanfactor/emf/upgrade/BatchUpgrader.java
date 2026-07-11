@@ -31,10 +31,21 @@ public class BatchUpgrader {
 
 	private final UpgradingURIConverter converter;
 	private final String targetContentType;
+	private final boolean measurePeakHeap;
 
 	public BatchUpgrader(UpgradingURIConverter converter, String targetContentType) {
+		this(converter, targetContentType, false);
+	}
+
+	/**
+	 * As {@link #BatchUpgrader(UpgradingURIConverter, String)}, optionally recording the run's
+	 * approximate <b>peak heap</b> in the {@link BatchUpgradeReport}. It is opt-in because it resets
+	 * the JVM-wide peak-usage counters (see {@link HeapUsage}); leave it off for production runs.
+	 */
+	public BatchUpgrader(UpgradingURIConverter converter, String targetContentType, boolean measurePeakHeap) {
 		this.converter = converter;
 		this.targetContentType = targetContentType;
+		this.measurePeakHeap = measurePeakHeap;
 	}
 
 	/**
@@ -68,8 +79,14 @@ public class BatchUpgrader {
 		});
 
 		logger.info("Batch upgrade: " + files.size() + " '" + suffix + "' file(s) in " + inputDir + " -> " + outputDir);
+		if (measurePeakHeap) {
+			HeapUsage.resetPeak();
+		}
 		for (File file : files) {
 			upgradeOne(file, outputDir, report);
+		}
+		if (measurePeakHeap) {
+			report.recordPeakHeap(HeapUsage.peakUsedBytes());
 		}
 		logger.info(report.render().trim());
 		return report;

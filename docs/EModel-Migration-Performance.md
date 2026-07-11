@@ -122,6 +122,8 @@ re-baseline to shorten the chain).
 
 ## See also
 
+- [Migration Memory & Leaks](EModel-Migration-Memory.md) — the heap companion: peak-heap model,
+  what's retained by design, developer leak hazards, and a leak-detection template.
 - [Glossary & Object Model](EModel-Glossary.md) — `VersionCopier`, `Migrator`, the runtime lifecycle.
 - [SE Runtime Integration](EModel-Runtime-Integration-SE-Tutorial.md) — wiring, and the classpath
   scan-vs-read trade-off (a *startup* cost, distinct from *migration* cost).

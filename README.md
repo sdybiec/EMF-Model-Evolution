@@ -22,6 +22,7 @@ backs both a Maven toolchain and an Eclipse plug-in.
 | Navigate the source (modules, layers) | [Architecture & Module Map](docs/EModel-Architecture.md) |
 | Learn the vocabulary (terms, object model) | [Glossary & Object Model](docs/EModel-Glossary.md) |
 | Understand migration performance | [Migration Performance](docs/EModel-Migration-Performance.md) |
+| Understand migration memory & leaks | [Migration Memory & Leaks](docs/EModel-Migration-Memory.md) |
 
 Brand assets and guidelines: [`docs/branding/`](docs/branding/README.md).
 

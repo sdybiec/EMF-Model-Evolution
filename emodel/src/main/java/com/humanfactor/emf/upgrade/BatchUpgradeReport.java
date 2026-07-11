@@ -16,6 +16,8 @@ public class BatchUpgradeReport {
 	private final Map<String, String> failed = new LinkedHashMap<String, String>();
 	/** File name → wall-clock milliseconds for each successful upgrade, for a performance view. */
 	private final Map<String, Long> durationsMillis = new LinkedHashMap<String, Long>();
+	/** Peak heap used during the run in bytes, or -1 if not measured. Approximate; see HeapUsage. */
+	private long peakHeapBytes = -1;
 
 	void recordSuccess(String fileName) {
 		succeeded.add(fileName);
@@ -43,6 +45,15 @@ public class BatchUpgradeReport {
 	/** File name → upgrade wall-clock in milliseconds (successful files only). */
 	public Map<String, Long> getDurationsMillis() {
 		return Collections.unmodifiableMap(durationsMillis);
+	}
+
+	void recordPeakHeap(long bytes) {
+		this.peakHeapBytes = bytes;
+	}
+
+	/** Peak heap used during the run in bytes, or -1 if peak measurement was not enabled. */
+	public long getPeakHeapBytes() {
+		return peakHeapBytes;
 	}
 
 	public int total() {
@@ -84,6 +95,9 @@ public class BatchUpgradeReport {
 				sb.append(", slowest ").append(slowestFile).append(' ').append(slowestMillis).append(" ms");
 			}
 			sb.append('\n');
+		}
+		if (peakHeapBytes >= 0) {
+			sb.append("Peak heap: ").append(HeapUsage.formatBytes(peakHeapBytes)).append(" (approximate)\n");
 		}
 		return sb.toString();
 	}
