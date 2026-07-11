@@ -35,6 +35,14 @@ class RuntimeAdapterScaffoldTest {
 		assertFalse(src.contains("EMFPlugin"), "no EMFPlugin env branch");
 		assertFalse(src.contains("IEvolutionBuilder"), "no IEvolutionBuilder symbol");
 
+		// The re-emit step: writeEvolutionResource(path) dumps a portable <model>.evolution.
+		assertTrue(src.contains("import com.humanfactor.emf.emodel.util.EModelEvolutionUtil;"),
+				"imports the evolution util");
+		assertTrue(src.contains("public static void writeEvolutionResource(String outputFile) throws Exception {"),
+				"the portable re-emit step");
+		assertTrue(src.contains("EModelEvolutionUtil.savePortableEModelEvolution(evolution(), outputFile);"),
+				"re-emits via the portable serializer");
+
 		// The seam it defaults: UpgradingURIConverter over an EModelEvolutionModelUpgrader.
 		assertTrue(src.contains("UpgradingURIConverter converter = new UpgradingURIConverter((IModelUpgrader) upgrader);"),
 				"the converter seam");

@@ -69,6 +69,7 @@ public final class RuntimeAdapterScaffold {
 				"com.humanfactor.emf.emodel.ResourceDescriptor",
 				"com.humanfactor.emf.emodel.VersionedEPackageDescriptor",
 				"com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory",
+				"com.humanfactor.emf.emodel.util.EModelEvolutionUtil",
 				"com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader",
 				"com.humanfactor.emf.emodel.upgrade.contenthandler.EvolutionVersionExtractorContentHandler",
 				"com.humanfactor.emf.upgrade.IModelUpgrader",
@@ -122,6 +123,15 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\tpublic static EModelEvolution evolution() throws Exception {\n");
 		sb.append("\t\treturn new EModelEvolutionBuilderFactory(new ").append(simpleName(evolutionBuilderFqn))
 				.append("()).createEModelEvolution();\n\t}\n\n");
+
+		sb.append("\t/**\n");
+		sb.append("\t * Re-emits the scanned evolution to {@code outputFile} (e.g.\n");
+		sb.append("\t * {@code \"src/main/resources/").append(fileExtension).append(".evolution\"}) with portable\n");
+		sb.append("\t * platform:/plugin URIs. Run it after add-version / freeze-and-bump so a committed\n");
+		sb.append("\t * &lt;model&gt;.evolution resource stays valid on any machine as the lineage grows.\n");
+		sb.append("\t */\n");
+		sb.append("\tpublic static void writeEvolutionResource(String outputFile) throws Exception {\n");
+		sb.append("\t\tEModelEvolutionUtil.savePortableEModelEvolution(evolution(), outputFile);\n\t}\n\n");
 
 		sb.append("\t/** The upgrading converter — shared by install() and the BatchUpgradeConfigurer. */\n");
 		sb.append("\tpublic static UpgradingURIConverter converter(ResourceSet resourceSet, EModelEvolution evolution,\n");

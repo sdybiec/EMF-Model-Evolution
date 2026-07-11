@@ -149,6 +149,21 @@ and `LibraryUpgrade.evolution()` are public, so anything you would have hand-tun
 Regenerate it (or just re-run the goal with `-Demf.overwrite=true`) whenever you add a version — it is
 generated code, not something to maintain by hand.
 
+### Re-emitting a portable `<model>.evolution` resource
+
+If you declare an `emodel_evolution` `<resource location="library.evolution" …>` in `plugin.xml`, that
+`.evolution` file is a serialized snapshot of the lineage. Built by scanning, a live evolution carries
+**machine-specific** URIs (`archive:file:/…/.m2/…!/model/…`), so a snapshot dumped naïvely won't resolve
+elsewhere. The facade exposes a re-emit that rewrites those to portable `platform:/plugin/<project>/…`:
+
+```java
+LibraryUpgrade.writeEvolutionResource("src/main/resources/library.evolution");
+```
+
+Run it after `add-version` / `freeze-and-bump` (e.g. via `exec:java` or a tiny `main`) so the committed
+`.evolution` stays valid on any machine. The scaffolding goals update `plugin.xml` (new `<migrator>`,
+bumped terminal `<resource uri>`) but do **not** rewrite the `.evolution` file itself — this step does.
+
 ### Brown-field Strategy B: bridging a re-versioned nsURI
 
 If you adopted the framework by **re-versioning** your nsURI (`emodel:adopt

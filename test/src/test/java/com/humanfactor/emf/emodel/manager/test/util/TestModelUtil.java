@@ -47,6 +47,7 @@ import com.humanfactor.emf.emodel.manager.test.ScanningLibraryEvolutionBuilder;
 import com.humanfactor.emf.emodel.manager.test.RegistryEvolutionBuilder;
 import com.humanfactor.emf.emodel.manager.test.model.plugin.EModelManagerTestModelPlugin;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
+import com.humanfactor.emf.emodel.util.EModelEvolutionUtil;
 import com.humanfactor.emf.emodel.test.model.library.LibraryPackage;
 import com.humanfactor.emf.emodel.util.EModelResourceFactoryImpl;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
@@ -390,14 +391,11 @@ public class TestModelUtil {
 	}
 
 	public static void saveEModelEvolution(EModelEvolution evolution) throws IOException {
-		ResourceSet resourceSet = new ResourceSetImpl();
-		Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("evolution", new EModelResourceFactoryImpl());
-		// resourceSet.getPackageRegistry().put("http://humanfactor.com/1.0.0/eModel",
-		// EModelPackage.eINSTANCE);
-		URI evolutionURI = URI.createFileURI("library.evolution");
-		Resource resource = resourceSet.createResource(evolutionURI);
-		logger.debug("Saved emodel '" + evolutionURI.toFileString());
-		resource.getContents().add(evolution);
-		resource.save(null);
+		// Emit portable platform:/plugin URIs so the committed library.evolution resolves on any
+		// machine — a live, scanned evolution otherwise carries machine-specific
+		// archive:file:/…/.m2/… descriptor URIs. This is the same re-emit the generated runtime
+		// facade's writeEvolutionResource(...) performs after add-version / freeze-and-bump.
+		EModelEvolutionUtil.savePortableEModelEvolution(evolution, "library.evolution");
+		logger.debug("Saved portable emodel 'library.evolution'");
 	}
 }

@@ -79,6 +79,63 @@ public class EModelEvolutionUtil {
 		resource.save(null);
 	}
 
+	/**
+	 * Serializes {@code evolution} to {@code fileNameURI} with <b>portable</b> package URIs.
+	 * <p>
+	 * A live evolution built by scanning the classpath carries machine-specific descriptor URIs — a
+	 * dynamic package's {@code ecoreFileURI} looks like
+	 * {@code archive:file:/home/…/.m2/…/model-1.0.0.jar!/model/…/library.ecore}. Committing that as
+	 * {@code <model>.evolution} produces a file that only resolves on the machine that wrote it. This
+	 * rewrites every such URI to {@code platform:/plugin/<projectName>/<path-inside-the-project>} —
+	 * the same form generated descriptors already use — so the re-emitted resource is valid on any
+	 * machine. Operates on a copy; the live {@code evolution} is left untouched.
+	 */
+	public static void savePortableEModelEvolution(EModelEvolution evolution, String fileNameURI) throws IOException {
+		EModelEvolution portable = org.eclipse.emf.ecore.util.EcoreUtil.copy(evolution);
+		for (com.humanfactor.emf.emodel.EPackageEvolution packageEvolution : portable.getPackageEvolutions()) {
+			for (com.humanfactor.emf.emodel.DynamicEPackageDescriptor descriptor : packageEvolution
+					.getDynamicEPackageDescriptors()) {
+				descriptor.setEcoreFileURI(toPortableURI(descriptor.getEcoreFileURI(), descriptor.getProjectName()));
+			}
+			for (com.humanfactor.emf.emodel.GeneratedEPackageDescriptor descriptor : packageEvolution
+					.getGeneratedEPackageDescriptors()) {
+				descriptor.setGenModelURI(toPortableURI(descriptor.getGenModelURI(), descriptor.getProjectName()));
+			}
+		}
+		saveEModelEvolution(portable, fileNameURI);
+	}
+
+	/**
+	 * Rewrites a machine-specific descriptor URI to a portable {@code platform:/plugin/<project>/…}
+	 * form. Already-portable ({@code platform:/…}) or unrecognized URIs are returned unchanged, so it
+	 * never corrupts a URI it does not understand.
+	 */
+	static URI toPortableURI(URI uri, String projectName) {
+		if (uri == null) {
+			return null;
+		}
+		String text = uri.toString();
+		if (text.startsWith("platform:/")) {
+			return uri;
+		}
+		// The path inside the project is the jar-internal path (after "!/") or the "/model/…" tail.
+		String inProject;
+		int bang = text.indexOf("!/");
+		if (bang >= 0) {
+			inProject = text.substring(bang + 2);
+		} else {
+			int model = text.indexOf("/model/");
+			if (model < 0) {
+				return uri;
+			}
+			inProject = text.substring(model + 1);
+		}
+		if (projectName == null || projectName.trim().isEmpty()) {
+			return URI.createURI(inProject);
+		}
+		return URI.createURI("platform:/plugin/" + projectName + "/" + inProject);
+	}
+
 	public static EModelEvolution loadEModelEvolution(String fileNameURI) throws IOException {
 		ResourceSet resourceSet = createResourceSet();
 		URI fileURI = URI.createURI(fileNameURI);
