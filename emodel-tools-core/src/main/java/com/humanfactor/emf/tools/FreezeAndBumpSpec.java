@@ -33,6 +33,7 @@ public final class FreezeAndBumpSpec {
 	private boolean repointPrevious = true;
 	private CopierStyle copierStyle = CopierStyle.TYPESAFE;
 	private boolean freezeOnly;
+	private Path pluginXml;   // optional: register the migrator + bump terminal uri here
 
 	public String getModelName() {
 		return modelName;
@@ -195,6 +196,21 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setFreezeOnly(boolean freezeOnly) {
 		this.freezeOnly = freezeOnly;
+		return this;
+	}
+
+	/**
+	 * Optional {@code plugin.xml} to register the freeze-and-bump's migrator in: when set (and not
+	 * freeze-only), the engine adds the {@code <migrator>} element and bumps the {@code emodel_evolution}
+	 * terminal {@code uri} to the new version via {@link EvolutionWiringEngine}. {@code null} (default)
+	 * leaves {@code plugin.xml} untouched.
+	 */
+	public Path getPluginXml() {
+		return pluginXml;
+	}
+
+	public FreezeAndBumpSpec setPluginXml(Path pluginXml) {
+		this.pluginXml = pluginXml;
 		return this;
 	}
 }

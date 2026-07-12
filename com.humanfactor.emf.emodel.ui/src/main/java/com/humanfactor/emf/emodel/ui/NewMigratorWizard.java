@@ -14,6 +14,7 @@ import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
 
 import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.EvolutionWiringEngine;
 import com.humanfactor.emf.tools.MigratorScaffold;
 import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.ModelDiscovery;
@@ -57,10 +58,17 @@ public class NewMigratorWizard extends EModelWizardBase {
 				applyDetectedRenames(spec, s);
 			}
 			List<Path> written = MigratorScaffold.generate(spec, context().outputDir(), false);
+			boolean wired = false;
+			if (page.wirePluginXml()) {
+				Path pluginXml = context().root().resolve(page.pluginXmlPath());
+				EvolutionWiringEngine.Result wiring = EvolutionWiringEngine.wire(pluginXml,
+						EvolutionWiringEngine.wiringSpecFor(spec));
+				wired = wiring.isChanged();
+			}
 			context().refresh();
-			if (written.isEmpty()) {
-				page.setMessage("Nothing written — the copier/migrator already exist (use Reconcile).",
-						WizardPage.WARNING);
+			if (written.isEmpty() && !wired) {
+				page.setMessage("Nothing written — the copier/migrator already exist and plugin.xml was already wired "
+						+ "(use Reconcile to update generated code).", WizardPage.WARNING);
 				return false;
 			}
 			return true;
@@ -99,6 +107,8 @@ class MigratorPage extends WizardPage {
 	private Button heuristic;
 	private Button compare;
 	private Button all;
+	private Button wirePluginXml;
+	private Text pluginXmlPath;
 
 	MigratorPage(EModelProjectContext context) {
 		super("newMigrator");
@@ -131,6 +141,7 @@ class MigratorPage extends WizardPage {
 		preview.setLayoutData(pd);
 
 		createRenameControls(root);
+		createPluginXmlControls(root);
 
 		setControl(root);
 		refreshPreview();
@@ -161,6 +172,20 @@ class MigratorPage extends WizardPage {
 		all.setEnabled(compareAvailable);
 		all.setToolTipText(compareAvailable ? "Run every matcher and union the results"
 				: "Requires EMF Compare; with only the heuristic present it equals 'heuristic'.");
+	}
+
+	/** Opt-in to register the migrator (and bump the terminal uri) in the project's plugin.xml. */
+	private void createPluginXmlControls(Composite parent) {
+		wirePluginXml = new Button(parent, SWT.CHECK);
+		wirePluginXml.setText("Register the migrator in plugin.xml (and bump the terminal evolution uri)");
+		wirePluginXml.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
+
+		new Label(parent, SWT.NONE).setText("plugin.xml (project-relative)");
+		pluginXmlPath = new Text(parent, SWT.BORDER);
+		pluginXmlPath.setText("plugin.xml");
+		pluginXmlPath.setEnabled(false);
+		pluginXmlPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		wirePluginXml.addListener(SWT.Selection, e -> pluginXmlPath.setEnabled(wirePluginXml.getSelection()));
 	}
 
 	private String[] discoverVersions() {
@@ -218,6 +243,15 @@ class MigratorPage extends WizardPage {
 
 	boolean autoDetectRenames() {
 		return autoDetect != null && autoDetect.getSelection();
+	}
+
+	boolean wirePluginXml() {
+		return wirePluginXml != null && wirePluginXml.getSelection();
+	}
+
+	String pluginXmlPath() {
+		String p = pluginXmlPath == null ? null : pluginXmlPath.getText().trim();
+		return p == null || p.isEmpty() ? "plugin.xml" : p;
 	}
 
 	/** The selected matcher name for {@code RenameDetector.forName}. */

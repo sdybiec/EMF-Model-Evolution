@@ -54,6 +54,9 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					.setModelDirectory(context().modelDir())
 					.setOutputDirectory(context().outputDir())
 					.setRepointPrevious(page.repoint());
+			if (page.wirePluginXml()) {
+				spec.setPluginXml(context().root().resolve(page.pluginXmlPath()));
+			}
 			FreezeAndBumpEngine.run(spec);
 			context().refresh();
 			return true;
@@ -70,6 +73,8 @@ class FreezeAndBumpPage extends WizardPage {
 	private Text livingEcore;
 	private Text newVersion;
 	private Button repoint;
+	private Button wirePluginXml;
+	private Text pluginXmlPath;
 
 	FreezeAndBumpPage(EModelProjectContext context) {
 		super("freezeAndBump");
@@ -104,6 +109,16 @@ class FreezeAndBumpPage extends WizardPage {
 		repoint = new Button(root, SWT.CHECK);
 		repoint.setSelection(true);
 
+		wirePluginXml = new Button(root, SWT.CHECK);
+		wirePluginXml.setText("Register the migrator in plugin.xml (and bump the terminal evolution uri)");
+		wirePluginXml.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
+		new Label(root, SWT.NONE).setText("plugin.xml (project-relative)");
+		pluginXmlPath = new Text(root, SWT.BORDER);
+		pluginXmlPath.setText("plugin.xml");
+		pluginXmlPath.setEnabled(false);
+		pluginXmlPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		wirePluginXml.addListener(SWT.Selection, e -> pluginXmlPath.setEnabled(wirePluginXml.getSelection()));
+
 		setControl(root);
 		validate();
 	}
@@ -124,5 +139,14 @@ class FreezeAndBumpPage extends WizardPage {
 
 	boolean repoint() {
 		return repoint.getSelection();
+	}
+
+	boolean wirePluginXml() {
+		return wirePluginXml != null && wirePluginXml.getSelection();
+	}
+
+	String pluginXmlPath() {
+		String p = pluginXmlPath == null ? null : pluginXmlPath.getText().trim();
+		return p == null || p.isEmpty() ? "plugin.xml" : p;
 	}
 }

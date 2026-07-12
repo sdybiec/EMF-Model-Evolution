@@ -185,6 +185,12 @@ conventions the scaffold uses) and bumps the `emodel_evolution` uri to the targe
 The edit is **textual, minimal-diff, and idempotent** (keyed by `source-package-uri`), so re-running
 is a no-op and the rest of the file is untouched; the file is created if absent.
 
+In the IDE the same wiring is a checkbox on the **New Migrator** and **Freeze-and-Bump** wizards
+("Register the migrator in plugin.xml"). And the project builder now **flags a lagging terminal**: a
+`plugin.xml` that registers migrators but whose `emodel_evolution` `uri` is missing or older than the
+newest version's nsURI shows up as a `terminal-uri` Problem marker — so the drift is visible before it
+bites, whether you author through the goals or the wizards.
+
 **And the code-side builder discovers migrators too.** `AbstractEvolutionBuilder.autoWireScannedMigrators(migratorPackage)`
 scans the classpath for `CopierMigrator` subclasses, registers each in the `IMigrator.Registry` by its
 own source nsURI, and links it to its target `EModel` — so a migrator joins the chain simply by

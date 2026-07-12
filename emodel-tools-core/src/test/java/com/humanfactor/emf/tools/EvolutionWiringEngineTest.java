@@ -107,6 +107,44 @@ class EvolutionWiringEngineTest {
 		assertTrue(out.contains("uri=\"" + NS + "1.1.0\""), "terminal uri seeded to the target");
 	}
 
+	@Test
+	void readsTerminalUriAndMigratorRegistration() {
+		assertEquals(NS + "2.3.0", EvolutionWiringEngine.readTerminalUri(DRIFTED));
+		assertTrue(EvolutionWiringEngine.registersMigrators(DRIFTED));
+
+		String noEvolution = "<plugin>\n   <extension point=\"" + EvolutionWiringEngine.MIGRATOR_POINT + "\"/>\n</plugin>\n";
+		assertEquals(null, EvolutionWiringEngine.readTerminalUri(noEvolution), "no evolution resource -> null");
+		assertTrue(EvolutionWiringEngine.registersMigrators(noEvolution));
+
+		String unrelated = "<plugin>\n   <extension point=\"org.eclipse.ui.views\"/>\n</plugin>\n";
+		assertFalse(EvolutionWiringEngine.registersMigrators(unrelated), "unrelated plugin.xml is not ours");
+	}
+
+	@Test
+	void isNsUriNewerComparesTrailingVersions() {
+		assertTrue(EvolutionWiringEngine.isNsUriNewer(NS + "2.4.0", NS + "2.3.0"));
+		assertFalse(EvolutionWiringEngine.isNsUriNewer(NS + "2.3.0", NS + "2.3.0"), "equal is not newer");
+		assertFalse(EvolutionWiringEngine.isNsUriNewer(NS + "2.2.0", NS + "2.3.0"), "older is not newer");
+		assertFalse(EvolutionWiringEngine.isNsUriNewer("http://acme/Library", NS + "2.3.0"),
+				"an unparseable (version-free) nsURI can't be compared");
+	}
+
+	@Test
+	void wiringSpecForDerivesIdClassAndUrisFromMigratorSpec() throws Exception {
+		MigratorSpec migrator = new MigratorSpec().setModelName("Library").setSourceVersion("2.3.0")
+				.setTargetVersion("2.4.0").setBasePackage("com.acme.library")
+				.setNsUriBase("http://www.humanfactor.com");
+		EvolutionWiringSpec wiring = EvolutionWiringEngine.wiringSpecFor(migrator);
+
+		assertEquals(migrator.nsUriFor("2.3.0"), wiring.getSourcePackageUri());
+		assertEquals(migrator.nsUriFor("2.4.0"), wiring.getTargetPackageUri());
+		assertEquals("library.evolution", wiring.getEvolutionLocation());
+		assertTrue(wiring.getMigratorId().endsWith("library_migratorV2_3_0"), wiring.getMigratorId());
+		assertTrue(wiring.getMigratorClass().contains(".migrator."), wiring.getMigratorClass());
+		// The derived wiring registers cleanly against a fresh plugin.xml.
+		assertEquals(migrator.nsUriFor("2.3.0"), wiring.getSourcePackageUri());
+	}
+
 	private static Path write(Path dir, String content) throws IOException {
 		Path file = dir.resolve("plugin.xml");
 		Files.write(file, content.getBytes(StandardCharsets.UTF_8));

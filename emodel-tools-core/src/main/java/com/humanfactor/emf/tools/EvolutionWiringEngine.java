@@ -84,6 +84,57 @@ public final class EvolutionWiringEngine {
 		}
 	}
 
+	/**
+	 * Derives the {@link EvolutionWiringSpec} for a migrator step from its {@link MigratorSpec}, by the
+	 * same id / class / nsURI / evolution-location conventions the scaffold uses. Shared by the Maven
+	 * goals and the Eclipse wizards so both register a step identically.
+	 */
+	public static EvolutionWiringSpec wiringSpecFor(MigratorSpec spec) throws ScaffoldException {
+		String suffix = Version.parse(spec.getSourceVersion()).classSuffix();
+		String migratorClass = spec.getMigratorPackage() + "." + spec.getMigratorClassPrefix() + suffix;
+		String migratorId = spec.getBasePackage() + "." + spec.getModelName().toLowerCase() + "_migrator" + suffix;
+		return new EvolutionWiringSpec()
+				.setMigratorId(migratorId)
+				.setMigratorClass(migratorClass)
+				.setSourcePackageUri(spec.nsUriFor(spec.getSourceVersion()))
+				.setTargetPackageUri(spec.nsUriFor(spec.getTargetVersion()))
+				.setEvolutionLocation(spec.getModelName().toLowerCase() + ".evolution");
+	}
+
+	/**
+	 * The {@code uri} of the {@code emodel_evolution} resource declared in this {@code plugin.xml}
+	 * content — the registered terminal version — or {@code null} if the extension or attribute is
+	 * absent. A read-only companion to {@link #wire}, used by the project checks.
+	 */
+	public static String readTerminalUri(String pluginXmlContent) {
+		int evo = pluginXmlContent.indexOf(EVOLUTION_POINT);
+		if (evo < 0) {
+			return null;
+		}
+		int u = pluginXmlContent.indexOf("uri=\"", evo);
+		if (u < 0) {
+			return null;
+		}
+		int start = u + "uri=\"".length();
+		int end = pluginXmlContent.indexOf('"', start);
+		return end < 0 ? null : pluginXmlContent.substring(start, end);
+	}
+
+	/** Whether this {@code plugin.xml} registers migrators via the {@code emodel_migrator} extension. */
+	public static boolean registersMigrators(String pluginXmlContent) {
+		return pluginXmlContent.indexOf(MIGRATOR_POINT) >= 0;
+	}
+
+	/**
+	 * Whether {@code candidateNsUri}'s trailing version is strictly newer than {@code currentNsUri}'s.
+	 * {@code false} when either nsURI has no parseable trailing version (they cannot be compared).
+	 */
+	public static boolean isNsUriNewer(String candidateNsUri, String currentNsUri) {
+		Version candidate = versionOf(candidateNsUri);
+		Version current = versionOf(currentNsUri);
+		return candidate != null && current != null && candidate.compareTo(current) > 0;
+	}
+
 	public static Result wire(Path pluginXml, EvolutionWiringSpec spec) throws ScaffoldException, IOException {
 		if (isBlank(spec.getMigratorClass())) {
 			throw new ScaffoldException("migratorClass is required");
@@ -167,7 +218,7 @@ public final class EvolutionWiringEngine {
 	 * newer version, or creates the evolution extension if absent. Returns
 	 * {@code [newContent, previousUri, newUri]} when it changed anything, else null.
 	 */
-	private static String[] bumpTerminalUri(String content, EvolutionWiringSpec spec) throws ScaffoldException {
+	private static String[] bumpTerminalUri(String content, EvolutionWiringSpec spec) {
 		int evo = content.indexOf(EVOLUTION_POINT);
 		if (evo < 0) {
 			String extension = "   <extension\n"
@@ -189,7 +240,7 @@ public final class EvolutionWiringEngine {
 			return null;
 		}
 		String current = content.substring(valueStart, valueEnd);
-		if (!isNewer(spec.getTargetPackageUri(), current)) {
+		if (!isNsUriNewer(spec.getTargetPackageUri(), current)) {
 			return null;
 		}
 		String bumped = content.substring(0, valueStart) + spec.getTargetPackageUri() + content.substring(valueEnd);
@@ -200,16 +251,6 @@ public final class EvolutionWiringEngine {
 		int close = content.lastIndexOf("</plugin>");
 		int lineStart = content.lastIndexOf('\n', close) + 1;
 		return content.substring(0, lineStart) + block + content.substring(lineStart);
-	}
-
-	/** True when {@code candidateUri}'s trailing version is strictly greater than {@code currentUri}'s. */
-	private static boolean isNewer(String candidateUri, String currentUri) throws ScaffoldException {
-		Version candidate = versionOf(candidateUri);
-		Version current = versionOf(currentUri);
-		if (candidate == null || current == null) {
-			return false; // can't compare — leave the uri alone
-		}
-		return candidate.compareTo(current) > 0;
 	}
 
 	private static Version versionOf(String nsUri) {

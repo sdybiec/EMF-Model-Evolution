@@ -31,6 +31,7 @@ public final class ProjectCheckEngine {
 	public static final String CAT_BASELINE = "baseline";
 	public static final String CAT_EVOLUTION = "evolution-resource";
 	public static final String CAT_MISSING_TEST = "missing-test";
+	public static final String CAT_TERMINAL_URI = "terminal-uri";
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -168,6 +169,7 @@ public final class ProjectCheckEngine {
 		}
 
 		checkEvolutionResource(projectRoot, versions, ecores, raw);
+		checkTerminalUri(projectRoot, ecores, raw);
 		return applyOverrides(raw, settings);
 	}
 
@@ -230,6 +232,77 @@ public final class ProjectCheckEngine {
 		return found;
 	}
 
+	/**
+	 * For a project that registers migrators via {@code plugin.xml}, flags the {@code emodel_evolution}
+	 * terminal {@code uri} when it lags the lineage — missing entirely, or an older version than the
+	 * newest Ecore's nsURI. Projects that don't register migrators in {@code plugin.xml} (scan-based or
+	 * {@code .evolution} read-mode) are not flagged. Any error here is non-fatal.
+	 */
+	private static void checkTerminalUri(Path projectRoot, List<Path> ecores, List<Finding> raw) {
+		if (ecores.isEmpty()) {
+			return;
+		}
+		String terminalNsUri = nsUriOf(ecores.get(ecores.size() - 1));
+		if (terminalNsUri == null) {
+			return; // can't determine the lineage terminal (e.g. version-free nsURI) — nothing to compare
+		}
+		try {
+			for (Path pluginXml : findPluginXmls(projectRoot)) {
+				String content = new String(Files.readAllBytes(pluginXml), java.nio.charset.StandardCharsets.UTF_8);
+				if (!EvolutionWiringEngine.registersMigrators(content)) {
+					continue; // this plugin.xml doesn't use plugin.xml-based migrator registration
+				}
+				String rel = relativize(projectRoot, pluginXml);
+				String current = EvolutionWiringEngine.readTerminalUri(content);
+				if (current == null) {
+					raw.add(new Finding(CAT_TERMINAL_URI, Severity.WARNING, rel,
+							rel + " registers migrators but declares no terminal version (emodel_evolution uri) — "
+									+ "add one for " + terminalNsUri
+									+ " (emodel:new-migrator -Demf.pluginXml, or the New Migrator wizard)."));
+				} else if (EvolutionWiringEngine.isNsUriNewer(terminalNsUri, current)) {
+					raw.add(new Finding(CAT_TERMINAL_URI, Severity.WARNING, rel,
+							"Terminal version in " + rel + " lags the lineage: uri " + current + " but the newest "
+									+ "version is " + terminalNsUri
+									+ " — bump it (emodel:new-migrator / freeze-and-bump -Demf.pluginXml, or the wizard)."));
+				}
+			}
+		} catch (IOException ignored) {
+			// discovery/read error — a terminal-uri check is advisory, never fail the whole check
+		}
+	}
+
+	/** Every {@code plugin.xml} under the project (excluding build output), sorted for stability. */
+	private static List<Path> findPluginXmls(Path projectRoot) throws IOException {
+		List<Path> found = new ArrayList<Path>();
+		if (!Files.isDirectory(projectRoot)) {
+			return found;
+		}
+		try (Stream<Path> walk = Files.walk(projectRoot)) {
+			walk.filter(Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().equals("plugin.xml"))
+					.filter(p -> {
+						for (Path part : projectRoot.relativize(p)) {
+							if (part.toString().equals("target") || part.toString().startsWith(".")) {
+								return false;
+							}
+						}
+						return true;
+					})
+					.sorted()
+					.forEach(found::add);
+		}
+		return found;
+	}
+
+	/** The nsURI of an Ecore, or {@code null} if it can't be read. */
+	private static String nsUriOf(Path ecore) {
+		try {
+			return ModelIntrospector.introspect(ecore, null).getNsURI();
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
 	/** Applies {@code severity.<category>} overrides; {@code ignore} drops the finding. */
 	private static List<Finding> applyOverrides(List<Finding> findings, EModelSettings settings) {
 		List<Finding> result = new ArrayList<Finding>();
@@ -264,11 +337,7 @@ public final class ProjectCheckEngine {
 	}
 
 	private static String baselineNsUri(Path ecore) {
-		try {
-			return ModelIntrospector.introspect(ecore, null).getNsURI();
-		} catch (Exception e) {
-			return null;
-		}
+		return nsUriOf(ecore);
 	}
 
 	private static String hostOf(EModelSettings settings) {

@@ -96,6 +96,57 @@ class ProjectCheckEngineTest {
 				"ignored category is dropped");
 	}
 
+	/** Writes a plugin.xml at the project root that registers a migrator and (optionally) a terminal uri. */
+	private void pluginXml(Path root, String terminalUri) throws Exception {
+		StringBuilder sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n");
+		if (terminalUri != null) {
+			sb.append("   <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n")
+					.append("      <resource location=\"widget.evolution\" uri=\"").append(terminalUri).append("\"/>\n")
+					.append("   </extension>\n");
+		}
+		sb.append("   <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n")
+				.append("      <migrator id=\"m\" migrator=\"c\" source-package-uri=\"http://acme.com/Widget/1.0.0\" "
+						+ "target-package-uri=\"http://acme.com/Widget/2.0.0\"/>\n")
+				.append("   </extension>\n</plugin>\n");
+		Files.write(root.resolve("plugin.xml"), sb.toString().getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void flagsAStaleTerminalUriInPluginXml(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		pluginXml(root, "http://acme.com/Widget/1.0.0"); // terminal uri lags the 2.0.0 lineage tip
+
+		List<Finding> findings = ProjectCheckEngine.check(root, settings());
+		assertTrue(has(findings, ProjectCheckEngine.CAT_TERMINAL_URI, Severity.WARNING), "stale terminal uri flagged");
+		assertTrue(findings.stream().anyMatch(f -> f.getCategory().equals(ProjectCheckEngine.CAT_TERMINAL_URI)
+				&& f.getMessage().contains("2.0.0")), "message names the lineage terminal");
+	}
+
+	@Test
+	void flagsAMissingTerminalUriWhenPluginXmlRegistersMigrators(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		pluginXml(root, null); // registers migrators but declares no evolution terminal uri
+
+		List<Finding> findings = ProjectCheckEngine.check(root, settings());
+		assertTrue(has(findings, ProjectCheckEngine.CAT_TERMINAL_URI, Severity.WARNING), "missing terminal uri flagged");
+	}
+
+	@Test
+	void doesNotFlagAnUpToDateTerminalUri(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		pluginXml(root, "http://acme.com/Widget/2.0.0"); // terminal uri already at the tip
+
+		List<Finding> findings = ProjectCheckEngine.check(root, settings());
+		assertFalse(has(findings, ProjectCheckEngine.CAT_TERMINAL_URI, Severity.WARNING),
+				"a current terminal uri is not flagged");
+	}
+
 	@Test
 	void emptyForANonEModelProject(@TempDir Path root) throws Exception {
 		assertTrue(ProjectCheckEngine.check(root, new EModelSettings()).isEmpty(), "no modelName/basePackage -> no checks");

@@ -60,15 +60,17 @@ public final class FreezeAndBumpEngine {
 		private final List<Path> migrator;
 		private final boolean bumpApplied;
 		private final Path repointedCopier;
+		private final EvolutionWiringEngine.Result pluginXmlWiring;
 
 		Result(String outgoingVersion, List<Path> frozen, Path bumped, boolean bumpApplied, List<Path> migrator,
-				Path repointedCopier) {
+				Path repointedCopier, EvolutionWiringEngine.Result pluginXmlWiring) {
 			this.outgoingVersion = outgoingVersion;
 			this.frozen = frozen;
 			this.bumped = bumped;
 			this.bumpApplied = bumpApplied;
 			this.migrator = migrator;
 			this.repointedCopier = repointedCopier;
+			this.pluginXmlWiring = pluginXmlWiring;
 		}
 
 		/** The outgoing version read from the living Ecore (the one that was frozen). */
@@ -102,6 +104,14 @@ public final class FreezeAndBumpEngine {
 		 */
 		public Path getRepointedCopier() {
 			return repointedCopier;
+		}
+
+		/**
+		 * The {@code plugin.xml} wiring result when {@link FreezeAndBumpSpec#getPluginXml()} was set,
+		 * else {@code null} (plugin.xml was not touched).
+		 */
+		public EvolutionWiringEngine.Result getPluginXmlWiring() {
+			return pluginXmlWiring;
 		}
 	}
 
@@ -174,7 +184,7 @@ public final class FreezeAndBumpEngine {
 		// with codegen, its generated types) up front.
 		if (spec.isFreezeOnly()) {
 			return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), false,
-					new ArrayList<Path>(), null);
+					new ArrayList<Path>(), null, null);
 		}
 
 		// 2. Bump: rewrite the living nsURI in place (targeted string replace → minimal diff).
@@ -220,8 +230,16 @@ public final class FreezeAndBumpEngine {
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());
 
+		// 4. Optionally register the migrator + bump the terminal uri in plugin.xml — the same wiring
+		//    the new-migrator/reconcile-migrator goals do with -Demf.pluginXml.
+		EvolutionWiringEngine.Result pluginXmlWiring = null;
+		if (spec.getPluginXml() != null) {
+			pluginXmlWiring = EvolutionWiringEngine.wire(spec.getPluginXml(),
+					EvolutionWiringEngine.wiringSpecFor(migratorSpec));
+		}
+
 		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
-				repointedCopier);
+				repointedCopier, pluginXmlWiring);
 	}
 
 	/**

@@ -4,7 +4,9 @@ The Eclipse IDE front end for authoring an EModel lineage. Like the Maven goals,
 [emodel-tools-core](../emodel-tools-core) engines — the UI is a thin front, the logic is shared.
 
 - **Authoring wizards** — `NewEModelProjectWizard`, `AddVersionWizard`, `NewMigratorWizard`,
-  `FreezeAndBumpWizard`, `AdoptWizard`.
+  `FreezeAndBumpWizard`, `AdoptWizard`. New Migrator and Freeze-and-Bump can optionally register the
+  migrator in `plugin.xml` (via `EvolutionWiringEngine`), bumping the `emodel_evolution` terminal
+  `uri` — the same wiring as the Maven goals' `-Demf.pluginXml`.
 - **Project builder + markers** — `EModelNature`/`EModelBuilder` run the lineage checks and surface
   them as problem markers, with quick-fixes (`EModelMarkerResolutions`).
 - **Lineage view** — `LineageView`, an SWT dashboard of the version chain with actions.

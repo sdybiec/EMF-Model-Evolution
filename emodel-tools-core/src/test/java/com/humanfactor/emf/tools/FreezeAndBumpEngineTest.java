@@ -48,6 +48,30 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void optionallyWiresThePluginXml(@TempDir Path root) throws Exception {
+		Path pluginXml = root.resolve("plugin.xml");
+		FreezeAndBumpSpec spec = spec(root).setPluginXml(pluginXml);
+
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		assertTrue(Files.isRegularFile(pluginXml), "plugin.xml was created");
+		assertTrue(result.getPluginXmlWiring() != null && result.getPluginXmlWiring().isChanged(), "wiring reported");
+		String out = read(pluginXml);
+		// The 2.3.0 -> 2.4.0 migrator is registered and the terminal uri seeded to the new version.
+		assertTrue(out.contains("source-package-uri=\"http://www.humanfactor.com/Library/2.3.0\""), "migrator registered");
+		assertTrue(out.contains("target-package-uri=\"http://www.humanfactor.com/Library/2.4.0\""));
+		assertEquals("http://www.humanfactor.com/Library/2.4.0", EvolutionWiringEngine.readTerminalUri(out),
+				"terminal uri is the new version");
+	}
+
+	@Test
+	void leavesPluginXmlUntouchedByDefault(@TempDir Path root) throws Exception {
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
+		assertNull(result.getPluginXmlWiring(), "no plugin.xml wiring when none requested");
+		assertFalse(Files.exists(root.resolve("plugin.xml")), "no plugin.xml created");
+	}
+
+	@Test
 	void freezesSnapshotBumpsLivingAndScaffoldsMigrator(@TempDir Path root) throws Exception {
 		FreezeAndBumpSpec spec = spec(root);
 		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
