@@ -4,6 +4,10 @@
 
 **Cambium — your EMF models grow; your data keeps up.**
 
+> 📖 A rendered, visual version of this guide — every mark on its correct ground, live palette
+> swatches, the geometry spec, and the wizard family — is in [`brand-guide.html`](brand-guide.html)
+> (self-contained; open it in a browser). This README is the plain-text reference.
+
 The cambium is the thin living layer of a tree that lays down each new growth ring while every older
 ring stays intact. That is the framework: each frozen version is a ring, the migrators are the living
 layer that carries persisted data outward to the current ring, and old instances keep loading. The

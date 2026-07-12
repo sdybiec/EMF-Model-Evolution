@@ -1,0 +1,598 @@
+<style>
+  /* ============================================================================
+     Cambium — Brand Guide
+     Dressed in the brand's own system: one living green against warm wood,
+     humanist-sans wordmark voice, the growth-ring motif throughout.
+     Self-contained: every mark is inlined SVG, no external assets.
+     ============================================================================ */
+
+  :root {
+    /* Warm-wood grounds — neutrals biased toward the mark's old-wood taupe, never grey. */
+    --paper:  #F7F3EC;
+    --panel:  #EFE8DC;
+    --sunk:   #E7DFD1;
+    --ink:    #22201D;
+    --muted:  #8F8474;
+    --living: #2E9E7B;   /* the one accent — the living layer */
+    --line:   rgba(34, 32, 29, 0.12);
+    --line-2: rgba(34, 32, 29, 0.07);
+
+    --display: Optima, 'Gill Sans MT', 'Gill Sans', Calibri, 'Segoe UI', sans-serif;
+    --body: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+
+    --measure: 66ch;
+    --gap: clamp(2.75rem, 6vw, 5rem);
+    --radius: 14px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper:  #1A1815;
+      --panel:  #221F1A;
+      --sunk:   #2A261F;
+      --ink:    #F2EEE8;
+      --muted:  #A99E8F;
+      --living: #46C79A;
+      --line:   rgba(242, 238, 232, 0.14);
+      --line-2: rgba(242, 238, 232, 0.07);
+    }
+  }
+  :root[data-theme="light"] {
+    --paper: #F7F3EC; --panel: #EFE8DC; --sunk: #E7DFD1; --ink: #22201D;
+    --muted: #8F8474; --living: #2E9E7B; --line: rgba(34,32,29,.12); --line-2: rgba(34,32,29,.07);
+  }
+  :root[data-theme="dark"] {
+    --paper: #1A1815; --panel: #221F1A; --sunk: #2A261F; --ink: #F2EEE8;
+    --muted: #A99E8F; --living: #46C79A; --line: rgba(242,238,232,.14); --line-2: rgba(242,238,232,.07);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 17px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 5vw, 4rem) 5rem;
+  }
+
+  /* ---- Type scale --------------------------------------------------------- */
+  h1, h2, h3 { font-family: var(--display); font-weight: 500; text-wrap: balance; margin: 0; }
+  h2 { font-size: clamp(1.5rem, 3.2vw, 2.15rem); letter-spacing: .3px; line-height: 1.15; }
+  h3 { font-size: 1.16rem; letter-spacing: .2px; }
+  p  { max-width: var(--measure); }
+  a  { color: var(--living); text-decoration-color: color-mix(in srgb, var(--living) 45%, transparent); text-underline-offset: 3px; }
+  a:focus-visible, .swatch:focus-visible { outline: 2px solid var(--living); outline-offset: 3px; border-radius: 4px; }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 .9rem;
+  }
+
+  code, .mono { font-family: var(--mono); font-size: .88em; }
+  code { background: var(--sunk); padding: .12em .42em; border-radius: 5px; }
+
+  /* ---- Section rhythm ----------------------------------------------------- */
+  section { padding-top: var(--gap); }
+  section + section { border-top: 1px solid var(--line-2); }
+  .lead { font-size: 1.12rem; color: color-mix(in srgb, var(--ink) 88%, var(--muted)); }
+
+  /* ============================================================================
+     Hero
+     ============================================================================ */
+  .hero {
+    padding-top: clamp(1rem, 3vw, 2.5rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 3rem);
+    align-items: center;
+  }
+  .hero .thesis { font-family: var(--display); font-size: clamp(2.1rem, 5.4vw, 3.4rem); line-height: 1.06; letter-spacing: .3px; margin: .6rem 0 1rem; }
+  .hero .thesis em { font-style: normal; color: var(--living); }
+  .hero p { color: color-mix(in srgb, var(--ink) 86%, var(--muted)); }
+  .hero-mark {
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(120% 120% at 50% 30%, color-mix(in srgb, var(--living) 8%, var(--panel)), var(--panel));
+    border: 1px solid var(--line);
+    border-radius: 22px;
+  }
+  .hero-mark svg { width: min(74%, 300px); height: auto; }
+
+  @media (max-width: 720px) {
+    .hero { grid-template-columns: 1fr; }
+    .hero-mark { max-width: 320px; }
+  }
+
+  /* Growth: the living ring draws itself, then the bud buds. */
+  .living-ring { stroke-dasharray: 157.08; stroke-dashoffset: 157.08; animation: draw 1.5s cubic-bezier(.4, .1, .2, 1) .15s both; }
+  .bud { transform-box: fill-box; transform-origin: center; opacity: 0; animation: bud .55s ease-out 1.25s both; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes bud  { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) {
+    .living-ring { animation: none; stroke-dashoffset: 0; }
+    .bud { animation: none; opacity: 1; }
+  }
+
+  /* ============================================================================
+     Reusable pieces
+     ============================================================================ */
+  .grid { display: grid; gap: 1.15rem; }
+  .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 640px) { .cols-2, .cols-3 { grid-template-columns: 1fr; } }
+
+  /* Specimen tiles carry the mark on its CORRECT ground, independent of page theme. */
+  .tile { border-radius: var(--radius); border: 1px solid var(--line); padding: 1.6rem; display: grid; gap: 1rem; place-items: center; text-align: center; }
+  .tile svg { width: 100%; height: auto; max-width: 168px; }
+  .tile .cap { font-size: .82rem; color: inherit; opacity: .72; font-family: var(--mono); letter-spacing: .04em; }
+  .tile-light { background: #F7F3EC; color: #22201D; }
+  .tile-dark  { background: #1A1815; color: #F2EEE8; border-color: rgba(255,255,255,.1); }
+
+  .wordmark-tile { padding: clamp(1.4rem, 4vw, 2.6rem); }
+  .wordmark-tile svg { max-width: 420px; }
+
+  figure { margin: 0; }
+  figcaption { font-size: .84rem; color: var(--muted); margin-top: .55rem; }
+
+  /* ---- Palette ------------------------------------------------------------ */
+  .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .9rem; }
+  .swatch { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+  .swatch .chip { height: 74px; }
+  .swatch .meta { padding: .6rem .7rem .75rem; display: grid; gap: .12rem; }
+  .swatch .role { font-size: .82rem; font-weight: 600; }
+  .swatch .hex { font-family: var(--mono); font-size: .76rem; color: var(--muted); font-variant-numeric: tabular-nums; text-transform: uppercase; }
+
+  .rule {
+    display: flex; gap: .85rem; align-items: flex-start;
+    background: color-mix(in srgb, var(--living) 9%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--living) 30%, var(--line));
+    border-left: 3px solid var(--living);
+    border-radius: 10px; padding: 1rem 1.2rem; max-width: var(--measure);
+  }
+  .rule strong { color: var(--living); }
+
+  /* ---- Spec / mapping tables ---------------------------------------------- */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+  th, td { text-align: left; padding: .68rem .95rem; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+  thead th { font-family: var(--mono); font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--panel); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.mono, td .hex { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .term { color: var(--living); font-weight: 600; white-space: nowrap; }
+
+  /* ---- Lineage badges ----------------------------------------------------- */
+  .badges { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .4rem; }
+  .badge { display: inline-flex; align-items: center; gap: .5rem; font-size: .82rem; font-family: var(--mono); letter-spacing: .03em; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: .3rem .75rem .3rem .55rem; }
+  .badge .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+
+  /* ---- Do / Don't --------------------------------------------------------- */
+  .dodont { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+  @media (max-width: 640px) { .dodont { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem 1.35rem; background: var(--panel); }
+  .card h3 { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+  .card ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .5rem; }
+  .card li { max-width: 42ch; }
+  .tick, .cross { font-family: var(--mono); font-weight: 700; }
+  .tick { color: var(--living); }
+  .cross { color: #C25B4E; }
+  :root[data-theme="dark"] .cross, .none { }
+  @media (prefers-color-scheme: dark) { .cross { color: #E08579; } }
+
+  .filelist { columns: 2; column-gap: 2rem; font-size: .92rem; }
+  .filelist div { break-inside: avoid; margin-bottom: .35rem; }
+  @media (max-width: 560px) { .filelist { columns: 1; } }
+
+  footer { margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+</style>
+
+<div class="wrap">
+
+  <!-- ===================== HERO ===================== -->
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Cambium · Brand Guide</p>
+      <p class="thesis">Your EMF models grow;<br><em>your data keeps up.</em></p>
+      <p class="lead">
+        Cambium evolves EMF models across Ecore versions and carries the persisted data with them.
+        The brand is the framework's own idea made visible: <strong>growth that never breaks the rings
+        beneath it.</strong>
+      </p>
+    </div>
+    <div class="hero-mark" aria-hidden="false">
+      <svg viewBox="0 0 64 64" role="img" aria-label="Cambium logomark">
+        <title>Cambium</title>
+        <g fill="none" stroke-linecap="round">
+          <circle cx="32" cy="32" r="9"  stroke="#B7AD9C" stroke-width="2.2"/>
+          <circle cx="32" cy="32" r="17" stroke="#9C907E" stroke-width="2.4"/>
+          <circle class="living-ring" cx="32" cy="32" r="25" stroke="#2E9E7B" stroke-width="3.4"/>
+        </g>
+        <circle cx="32" cy="32" r="2.1" fill="#B7AD9C"/>
+        <circle class="bud" cx="32" cy="7" r="3.6" fill="#2E9E7B"/>
+      </svg>
+    </div>
+  </header>
+
+  <!-- ===================== THE NAME ===================== -->
+  <section id="rationale">
+    <p class="eyebrow">01 · The rationale</p>
+    <h2>Why “Cambium”</h2>
+    <p class="lead">
+      The <strong>cambium</strong> is the thin living layer of a tree that lays down each new growth
+      ring while every older ring stays intact. That <em>is</em> the framework — so it is the name, and
+      the mark is a cross-section of the trunk.
+    </p>
+    <p>
+      Each frozen schema version is a ring. The migrators are the living layer that carries persisted
+      data outward to the current ring. Old instances keep loading because the inner rings are never
+      disturbed — they only recede. The mark reads exactly that way: older rings sit quietly inward,
+      the <strong>living outer ring is the current version</strong>, and the <strong>bud</strong> on it
+      is the growth point where the next version is added.
+    </p>
+
+    <div class="tablewrap" style="margin-top:1.6rem; max-width: var(--measure);">
+      <table>
+        <thead>
+          <tr><th>In the tree</th><th>In Cambium</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="term">A growth ring</span></td><td>A frozen schema version (its Ecore + generated model)</td></tr>
+          <tr><td><span class="term">The cambium layer</span></td><td>The migrators — the living code that carries data outward, version to version</td></tr>
+          <tr><td><span class="term">The living outer ring</span></td><td>The current version: the one identity new instances are written against</td></tr>
+          <tr><td><span class="term">The bud</span></td><td><code>freeze-and-bump</code> — the growth point where the next version begins</td></tr>
+          <tr><td><span class="term">The intact inner rings</span></td><td>Backward compatibility: old persisted instances still load, untouched</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rule" style="margin-top:1.6rem;">
+      <div>
+        <strong>Brand on top, library underneath.</strong> Cambium is the product name. The Maven
+        artifacts and the <code>emodel:</code> goal prefix keep the <code>com.humanfactor.emf.emodel</code>
+        library identity. The brand names the story; the coordinates name the code.
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== LOGOMARK ===================== -->
+  <section id="mark">
+    <p class="eyebrow">02 · The logomark</p>
+    <h2>The mark</h2>
+    <p class="lead">Three concentric growth rings, a centre origin, and the living bud. Shown on each of its correct grounds.</p>
+
+    <div class="grid cols-3" style="margin-top:1.4rem;">
+      <div class="tile tile-light">
+        <svg viewBox="0 0 64 64" role="img" aria-label="Cambium mark, light">
+          <g fill="none" stroke-linecap="round">
+            <circle cx="32" cy="32" r="9"  stroke="#B7AD9C" stroke-width="2.2"/>
+            <circle cx="32" cy="32" r="17" stroke="#9C907E" stroke-width="2.4"/>
+            <circle cx="32" cy="32" r="25" stroke="#2E9E7B" stroke-width="3.4"/>
+          </g>
+          <circle cx="32" cy="32" r="2.1" fill="#B7AD9C"/>
+          <circle cx="32" cy="7" r="3.6" fill="#2E9E7B"/>
+        </svg>
+        <span class="cap">cambium-mark.svg · on wood</span>
+      </div>
+
+      <div class="tile" style="background:var(--panel);">
+        <svg viewBox="0 0 64 64" role="img" aria-label="Cambium mark, mono">
+          <g fill="none" stroke="#22201D" stroke-linecap="round">
+            <circle cx="32" cy="32" r="9"  stroke-width="1.8" opacity="0.55"/>
+            <circle cx="32" cy="32" r="17" stroke-width="2.2" opacity="0.7"/>
+            <circle cx="32" cy="32" r="25" stroke-width="3.6"/>
+          </g>
+          <circle cx="32" cy="32" r="2" fill="#22201D" opacity="0.55"/>
+          <circle cx="32" cy="7" r="3.6" fill="#22201D"/>
+        </svg>
+        <span class="cap" style="color:var(--muted);">cambium-mark-mono.svg · single ink</span>
+      </div>
+
+      <div class="tile tile-dark">
+        <svg viewBox="0 0 32 32" role="img" aria-label="Cambium favicon" style="max-width:110px;">
+          <g fill="none" stroke-linecap="round">
+            <circle cx="16" cy="16" r="6.5" stroke="#9C907E" stroke-width="2.4"/>
+            <circle cx="16" cy="16" r="12"  stroke="#46C79A" stroke-width="3.4"/>
+          </g>
+          <circle cx="16" cy="16" r="1.7" fill="#9C907E"/>
+          <circle cx="16" cy="4" r="2.9" fill="#46C79A"/>
+        </svg>
+        <span class="cap">cambium-favicon.svg · reads to 16px</span>
+      </div>
+    </div>
+
+    <h3 style="margin-top:2.2rem;">Construction</h3>
+    <p>On a 64×64 canvas centred at (32, 32). Even ~8-unit growth spacing; the living ring is the heaviest stroke so it dominates. Keep clear space of at least one inner-ring radius on every side.</p>
+    <div class="tablewrap" style="max-width: 560px;">
+      <table>
+        <thead><tr><th>Element</th><th>Radius</th><th>Stroke</th><th>Colour (light)</th></tr></thead>
+        <tbody>
+          <tr><td>Inner ring (oldest)</td><td class="mono">9</td><td class="mono">2.2</td><td class="mono">#B7AD9C</td></tr>
+          <tr><td>Middle ring</td><td class="mono">17</td><td class="mono">2.4</td><td class="mono">#9C907E</td></tr>
+          <tr><td>Living outer ring</td><td class="mono">25</td><td class="mono">3.4</td><td class="mono term">#2E9E7B</td></tr>
+          <tr><td>Origin dot</td><td class="mono">2.1</td><td class="mono">—</td><td class="mono">#B7AD9C</td></tr>
+          <tr><td>Bud @ (32, 7)</td><td class="mono">3.6</td><td class="mono">—</td><td class="mono term">#2E9E7B</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== WORDMARK ===================== -->
+  <section id="wordmark">
+    <p class="eyebrow">03 · The lockup</p>
+    <h2>Wordmark</h2>
+    <p class="lead">The horizontal lockup: mark, wordmark, and tagline. Light and dark are the two sanctioned lockups.</p>
+
+    <div class="grid cols-2" style="margin-top:1.4rem;">
+      <figure class="tile tile-light wordmark-tile">
+        <svg viewBox="0 0 348 88" role="img" aria-label="Cambium wordmark, light">
+          <g transform="translate(12,12)">
+            <g fill="none" stroke-linecap="round">
+              <circle cx="32" cy="32" r="9"  stroke="#B7AD9C" stroke-width="2.2"/>
+              <circle cx="32" cy="32" r="17" stroke="#9C907E" stroke-width="2.4"/>
+              <circle cx="32" cy="32" r="25" stroke="#2E9E7B" stroke-width="3.4"/>
+            </g>
+            <circle cx="32" cy="32" r="2.1" fill="#B7AD9C"/>
+            <circle cx="32" cy="7" r="3.6" fill="#2E9E7B"/>
+          </g>
+          <text x="94" y="52" font-family="Optima,'Gill Sans MT','Gill Sans',Calibri,'Segoe UI',sans-serif" font-size="44" font-weight="500" letter-spacing="1.5" fill="#22201D">Cambium</text>
+          <text x="96" y="72" font-family="'Segoe UI',system-ui,sans-serif" font-size="11.5" font-weight="600" letter-spacing="3.4" fill="#8F8474">SCHEMA EVOLUTION FOR EMF</text>
+        </svg>
+      </figure>
+      <figure class="tile tile-dark wordmark-tile">
+        <svg viewBox="0 0 348 88" role="img" aria-label="Cambium wordmark, dark">
+          <g transform="translate(12,12)">
+            <g fill="none" stroke-linecap="round">
+              <circle cx="32" cy="32" r="9"  stroke="#6E6456" stroke-width="2.2"/>
+              <circle cx="32" cy="32" r="17" stroke="#8A7E6C" stroke-width="2.4"/>
+              <circle cx="32" cy="32" r="25" stroke="#46C79A" stroke-width="3.4"/>
+            </g>
+            <circle cx="32" cy="32" r="2.1" fill="#6E6456"/>
+            <circle cx="32" cy="7" r="3.6" fill="#46C79A"/>
+          </g>
+          <text x="94" y="52" font-family="Optima,'Gill Sans MT','Gill Sans',Calibri,'Segoe UI',sans-serif" font-size="44" font-weight="500" letter-spacing="1.5" fill="#F2EEE8">Cambium</text>
+          <text x="96" y="72" font-family="'Segoe UI',system-ui,sans-serif" font-size="11.5" font-weight="600" letter-spacing="3.4" fill="#A99E8F">SCHEMA EVOLUTION FOR EMF</text>
+        </svg>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== PALETTE ===================== -->
+  <section id="palette">
+    <p class="eyebrow">04 · Colour</p>
+    <h2>Palette</h2>
+    <div class="rule" style="margin:1rem 0 1.6rem;">
+      <div><strong>One rule makes it read as cambium:</strong> exactly one green — the living layer —
+      against warm neutral wood. Never colour the inner rings; their whole job is to recede.</div>
+    </div>
+
+    <div class="palette">
+      <div class="swatch"><div class="chip" style="background:#2E9E7B;"></div><div class="meta"><span class="role">Living accent</span><span class="hex">#2E9E7B · light</span></div></div>
+      <div class="swatch"><div class="chip" style="background:#46C79A;"></div><div class="meta"><span class="role">Living accent</span><span class="hex">#46C79A · dark</span></div></div>
+      <div class="swatch"><div class="chip" style="background:#9C907E;"></div><div class="meta"><span class="role">Old wood, outer</span><span class="hex">#9C907E</span></div></div>
+      <div class="swatch"><div class="chip" style="background:#B7AD9C;"></div><div class="meta"><span class="role">Old wood, inner</span><span class="hex">#B7AD9C</span></div></div>
+      <div class="swatch"><div class="chip" style="background:#22201D;"></div><div class="meta"><span class="role">Wordmark ink</span><span class="hex">#22201D · light</span></div></div>
+      <div class="swatch"><div class="chip" style="background:#F2EEE8; border-bottom:1px solid var(--line);"></div><div class="meta"><span class="role">Wordmark ink</span><span class="hex">#F2EEE8 · dark</span></div></div>
+      <div class="swatch"><div class="chip" style="background:#8F8474;"></div><div class="meta"><span class="role">Tagline / muted</span><span class="hex">#8F8474</span></div></div>
+      <div class="swatch"><div class="chip" style="background:#1A1815;"></div><div class="meta"><span class="role">Dark ground</span><span class="hex">#1A1815</span></div></div>
+    </div>
+  </section>
+
+  <!-- ===================== TYPOGRAPHY ===================== -->
+  <section id="type">
+    <p class="eyebrow">05 · Type</p>
+    <h2>Typography</h2>
+    <div class="grid cols-2" style="margin-top:1.3rem; align-items:start;">
+      <figure class="card">
+        <div style="font-family:var(--display); font-size:3.1rem; font-weight:500; letter-spacing:1px; line-height:1;">Cambium</div>
+        <figcaption>Wordmark — humanist / flared sans (Optima-like), medium weight, title case, gentle positive tracking. Organic and faintly calligraphic, to rhyme with the botanical mark.</figcaption>
+      </figure>
+      <figure class="card">
+        <div style="font-family:var(--body); font-weight:600; letter-spacing:.34em; font-size:.92rem; color:var(--muted);">SCHEMA EVOLUTION FOR EMF</div>
+        <figcaption>Tagline — plain UI sans, semibold, all-caps, wide tracking, in muted taupe. It states the category; the wordmark carries the personality.</figcaption>
+      </figure>
+    </div>
+    <p style="margin-top:1.4rem;">
+      The SVGs use a system-font stack (<code>Optima → Gill Sans → Calibri → Segoe UI</code>) so they
+      render anywhere, but rendering varies by machine. <strong>For production, set the wordmark in one
+      licensed humanist sans</strong> (Optima, Gill Sans, or a free equivalent such as Work Sans / Fira
+      Sans medium) and <strong>convert the letters to outlines</strong> so it is pixel-identical
+      everywhere.
+    </p>
+  </section>
+
+  <!-- ===================== LINEAGE MARK ===================== -->
+  <section id="lineage">
+    <p class="eyebrow">06 · Expert variant</p>
+    <h2>The lineage mark</h2>
+    <p class="lead">A specialist form that fuses the rings with the framework's status vocabulary — the icon for the Eclipse <strong>Lineage view</strong>.</p>
+
+    <div class="grid cols-2" style="margin-top:1.4rem; align-items:center;">
+      <div class="tile tile-light">
+        <svg viewBox="0 0 64 64" role="img" aria-label="Cambium lineage mark">
+          <g fill="none" stroke-linecap="round">
+            <circle cx="32" cy="32" r="9"  stroke="#CBC1B0" stroke-width="2"/>
+            <circle cx="32" cy="32" r="17" stroke="#C0B6A4" stroke-width="2.2"/>
+            <circle cx="32" cy="32" r="25" stroke="#2E9E7B" stroke-width="3.4"/>
+          </g>
+          <line x1="32" y1="30" x2="32" y2="9" stroke="#C0B6A4" stroke-width="1.4" stroke-linecap="round"/>
+          <circle cx="32" cy="32" r="2" fill="#B7AD9C"/>
+          <circle cx="32" cy="25" r="2.5" fill="#D64545"/>
+          <circle cx="32" cy="19" r="2.5" fill="#E0A32E"/>
+          <circle cx="32" cy="13" r="2.5" fill="#3E7FB5"/>
+          <circle cx="32" cy="7"  r="3.6" fill="#2E9E7B"/>
+        </svg>
+        <span class="cap">cambium-mark-lineage.svg</span>
+      </div>
+      <div>
+        <p>An ascending chain of version nodes climbs the growth ray from the origin to the living tip.
+        Each node is badged with the state the checker reports for that step — the same four colours the
+        Lineage view paints:</p>
+        <div class="badges">
+          <span class="badge"><span class="dot" style="background:#D64545;"></span>MISSING</span>
+          <span class="badge"><span class="dot" style="background:#E0A32E;"></span>GAP</span>
+          <span class="badge"><span class="dot" style="background:#3E7FB5;"></span>STUB</span>
+          <span class="badge"><span class="dot" style="background:#2E9E7B;"></span>OK</span>
+        </div>
+        <p style="margin-top:1rem; font-size:.95rem; color:var(--muted);">Oldest step at the bottom, the current version at the living tip. These badge hues are status signals — they are the one sanctioned exception to the “one green” rule, and they live only here and in the view.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== WIZARD FAMILY ===================== -->
+  <section id="wizards">
+    <p class="eyebrow">07 · The set</p>
+    <h2>Wizard banners</h2>
+    <p class="lead">One action-specific banner per authoring wizard, all built from the ring motif so the set reads as a family.</p>
+
+    <div class="grid cols-3" style="margin-top:1.4rem;">
+      <figure class="tile tile-light">
+        <svg viewBox="0 0 72 72" role="img" aria-label="New Project banner">
+          <circle cx="36" cy="36" r="24" fill="none" stroke="#2E9E7B" stroke-width="3.4"/>
+          <circle cx="36" cy="36" r="2.2" fill="#B7AD9C"/>
+          <circle cx="36" cy="12" r="3.6" fill="#2E9E7B"/>
+        </svg>
+        <span class="cap">New Project — the first ring</span>
+      </figure>
+      <figure class="tile tile-light">
+        <svg viewBox="0 0 72 72" role="img" aria-label="Add Version banner">
+          <g fill="none" stroke-linecap="round">
+            <circle cx="36" cy="36" r="10" stroke="#B7AD9C" stroke-width="2.2"/>
+            <circle cx="36" cy="36" r="19" stroke="#9C907E" stroke-width="2.4"/>
+            <circle cx="36" cy="36" r="28" stroke="#2E9E7B" stroke-width="3.4" stroke-dasharray="4 4"/>
+          </g>
+          <circle cx="36" cy="36" r="2" fill="#B7AD9C"/>
+          <circle cx="36" cy="8" r="3.8" fill="#2E9E7B"/>
+        </svg>
+        <span class="cap">Add Version — the next ring, forming</span>
+      </figure>
+      <figure class="tile tile-light">
+        <svg viewBox="0 0 72 72" role="img" aria-label="New Migrator banner">
+          <path d="M20 36 h26" fill="none" stroke="#9C907E" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M40 30 l8 6 l-8 6" fill="none" stroke="#2E9E7B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="20" cy="36" r="5.5" fill="#B7AD9C"/>
+          <circle cx="52" cy="36" r="6.5" fill="#2E9E7B"/>
+        </svg>
+        <span class="cap">New Migrator — the step</span>
+      </figure>
+      <figure class="tile tile-light">
+        <svg viewBox="0 0 72 72" role="img" aria-label="Freeze and Bump banner">
+          <g fill="none" stroke-linecap="round">
+            <circle cx="36" cy="36" r="9"  stroke="#B7AD9C" stroke-width="2.2"/>
+            <circle cx="36" cy="36" r="18" stroke="#7FB6C9" stroke-width="2.8"/>
+            <circle cx="36" cy="36" r="27" stroke="#2E9E7B" stroke-width="3.2" stroke-dasharray="4 4"/>
+          </g>
+          <g stroke="#7FB6C9" stroke-width="1.6" stroke-linecap="round">
+            <line x1="36" y1="14" x2="36" y2="22"/>
+            <line x1="32.5" y1="16.2" x2="39.5" y2="19.8"/>
+            <line x1="39.5" y1="16.2" x2="32.5" y2="19.8"/>
+          </g>
+          <circle cx="36" cy="9" r="3.6" fill="#2E9E7B"/>
+        </svg>
+        <span class="cap">Freeze-and-Bump — freeze, then grow</span>
+      </figure>
+      <figure class="tile tile-light">
+        <svg viewBox="0 0 72 72" role="img" aria-label="Adopt banner">
+          <circle cx="36" cy="36" r="13" fill="#C6BCAB"/>
+          <circle cx="36" cy="36" r="24" fill="none" stroke="#2E9E7B" stroke-width="3.4" stroke-dasharray="3 3"/>
+          <circle cx="36" cy="12" r="3.6" fill="#2E9E7B"/>
+        </svg>
+        <span class="cap">Adopt — a ring grafted onto an existing model</span>
+      </figure>
+      <figure class="tile" style="background:var(--panel); place-content:center;">
+        <span class="cap" style="color:var(--muted); max-width:20ch;">A frost tick marks the frozen ring; a dashed ring is one still forming. Green appears once per banner.</span>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== USAGE ===================== -->
+  <section id="usage">
+    <p class="eyebrow">08 · Usage</p>
+    <h2>Do &amp; don’t</h2>
+    <div class="dodont" style="margin-top:1.3rem;">
+      <div class="card">
+        <h3><span class="tick">✓</span> Do</h3>
+        <ul>
+          <li>Keep exactly one green — the living outer ring and the bud.</li>
+          <li>Let the inner rings recede in warm wood tones.</li>
+          <li>Preserve clear space of at least one inner-ring radius.</li>
+          <li>Use the dark lockup on the <span class="mono">#1A1815</span> ground; the light lockup on wood.</li>
+          <li>Outline the wordmark for production so it is identical everywhere.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="cross">✕</span> Don’t</h3>
+        <ul>
+          <li>Colour the inner rings, or add a second accent hue.</li>
+          <li>Swap the living green for another colour, or tint the whole mark green.</li>
+          <li>Move the bud off the outer ring, or re-stack the rings out of order.</li>
+          <li>Set the wordmark in a geometric or slab face — it must stay humanist.</li>
+          <li>Place the light mark on a dark ground (or vice versa) without switching variants.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== IN THE PRODUCT ===================== -->
+  <section id="product">
+    <p class="eyebrow">09 · In the product</p>
+    <h2>Where the assets live</h2>
+    <p class="lead">The plug-in references the marks as SVG; the wizard pages load their banners through <code>EModelImages</code>.</p>
+    <div class="tablewrap" style="margin-top:1.2rem;">
+      <table>
+        <thead><tr><th>Surface</th><th>Asset</th><th>Wired in</th></tr></thead>
+        <tbody>
+          <tr><td>Wizard icons</td><td class="mono">icons/cambium16.svg</td><td class="mono">plugin.xml</td></tr>
+          <tr><td>Lineage view icon</td><td class="mono">icons/cambium-lineage.svg</td><td class="mono">plugin.xml</td></tr>
+          <tr><td>Wizard page banners</td><td class="mono">icons/wizards/*.svg</td><td class="mono">EModelImages</td></tr>
+          <tr><td>Docs &amp; README</td><td class="mono">docs/branding/*.svg</td><td class="mono">Markdown</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:1.2rem;">
+      SVG renders in recent Eclipse. For an older release, generate PNG fallbacks with
+      <code>releng/rasterize-icons.sh</code> and repoint the references (see <code>releng/README.md</code>).
+    </p>
+  </section>
+
+  <!-- ===================== INDEX ===================== -->
+  <section id="index">
+    <p class="eyebrow">10 · Asset index</p>
+    <h2>Files</h2>
+    <p class="lead">All under <code>docs/branding/</code>. The plug-in copies its runtime set into <code>com.humanfactor.emf.emodel.ui/…/icons/</code>.</p>
+    <div class="filelist" style="margin-top:1.1rem;">
+      <div><code>cambium-mark.svg</code> — logomark, light</div>
+      <div><code>cambium-mark-mono.svg</code> — single-ink stamp</div>
+      <div><code>cambium-favicon.svg</code> — favicon, ≥16px</div>
+      <div><code>cambium-wordmark.svg</code> — lockup, light</div>
+      <div><code>cambium-wordmark-dark.svg</code> — lockup, dark</div>
+      <div><code>cambium-mark-lineage.svg</code> — lineage view icon</div>
+      <div><code>wizards/wizard-new-project.svg</code></div>
+      <div><code>wizards/wizard-add-version.svg</code></div>
+      <div><code>wizards/wizard-new-migrator.svg</code></div>
+      <div><code>wizards/wizard-freeze-and-bump.svg</code></div>
+      <div><code>wizards/wizard-adopt.svg</code></div>
+    </div>
+  </section>
+
+  <footer>
+    Cambium — schema evolution for EMF. This guide documents the brand system; the plain-text reference
+    lives in <code>docs/branding/README.md</code>. One green, warm wood, growth that keeps the rings beneath it.
+  </footer>
+
+</div>
