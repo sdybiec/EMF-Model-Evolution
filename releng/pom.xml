@@ -31,6 +31,67 @@
     <module>com.humanfactor.emf.emodel.repository</module>
   </modules>
 
+  <!-- The Maven-built (maven-bundle-plugin) OSGi jars for the whole EModel stack. Declared on the
+       PARENT so they are inherited by every releng module, and thus folded into each module's Tycho
+       target platform via pomDependencies=consider (below). This is why they must be visible here and
+       not only in the repository module: a feature module resolves the bundles it lists in feature.xml
+       against ITS OWN target platform, so the pomDependency has to be in scope for the feature build,
+       not just the aggregating repository. Install them first with a single
+       `mvn -Peclipse-ui install` from the repo root (it builds the runtime framework bundles in the
+       default reactor and the UI bundle in the -Peclipse-ui profile). -->
+  <dependencies>
+    <!-- EModel Tooling feature bundles. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel-tools-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+
+    <!-- EModel Runtime feature bundles (the framework a scaffolded project runs against). -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+
+    <!-- log4j 1.2 is a MANDATORY package import (org.apache.log4j) of the runtime framework bundles,
+         but is NOT provided by the Eclipse platform / EMF SDK. It is folded into the target platform
+         here so the runtime feature's bundles RESOLVE at build time, but it is deliberately not listed
+         in any feature or category, so it is NOT published into the repository — it stays an external
+         install-time prerequisite the user supplies on their target platform (see README.md).
+         NOTE: log4j 1.2.x is end-of-life. -->
+    <dependency>
+      <groupId>log4j</groupId>
+      <artifactId>log4j</artifactId>
+      <version>1.2.17</version>
+    </dependency>
+  </dependencies>
+
   <build>
     <plugins>
       <plugin>
