@@ -39,14 +39,20 @@ mvn -Peclipse-ui install          # + the Eclipse tooling plug-in
 mvn -Pemf-compare install         # + the EMF Compare rename detector (needs the p2 mirror)
 ```
 
-The reactor is a CI-friendly `${revision}` version — it develops as `1.0.0-SNAPSHOT`. To publish a
-**release**, add `-Prelease` (optionally `-Drelease.version=1.2.3`), which sets the whole reactor to
-the clean, non-SNAPSHOT version — run it on both the reactor and the p2 build:
+The reactor is a CI-friendly `${revision}` version with a single source of truth — the
+`release.version` property (root + releng poms). Dev builds are `${release.version}-SNAPSHOT`; the
+`release` profile drops the `-SNAPSHOT`. **Bump every place the number lives (the property + the two
+Tycho feature versions) with one command**, then cut the release:
 
 ```bash
-mvn -Peclipse-ui -Prelease install            # release the framework + tooling bundles (…:1.0.0)
+./bump-version.sh 1.2.0                         # updates release.version + both feature.xml versions
+git commit -am "Release 1.2.0" && git tag v1.2.0
+mvn -Peclipse-ui -Prelease install             # release the framework + tooling bundles (…:1.2.0)
 mvn -Prelease -f releng/pom.xml clean verify   # build the p2 site against those release bundles
 ```
+
+`-Drelease.version=1.2.3` overrides the number for a one-off build without editing the poms. See
+[`releng/README.md`](releng/README.md) for the full release flow.
 
 > **Cambium** is the product name; the Maven artifacts and the `emodel:` goal prefix keep the
 > `com.humanfactor.emf.emodel` library identity — brand on top, library underneath.

@@ -111,9 +111,28 @@ profile) — kept out of the box here so the default build needs no native raste
   while the Maven reactor stays `1.0.0-SNAPSHOT` for development. Two settings produce that: the root
   `pom.xml` forces each bundle's `Bundle-Version` to the numeric `major.minor.incremental` (via
   build-helper `parse-version` + the maven-bundle-plugin `Bundle-Version` instruction), and here the
-  features carry a literal `1.0.0` version with `tycho-packaging-plugin`'s `strictVersions=false` so
-  Tycho accepts that clean version on a SNAPSHOT reactor. (For a formal release, set the reactor to a
-  non-SNAPSHOT version and these stay clean automatically.)
+  features carry a literal version with `tycho-packaging-plugin`'s `strictVersions=false` so Tycho
+  accepts that clean version on a SNAPSHOT reactor.
+
+## Releasing
+
+The version is a single source of truth — the `release.version` property (in the root and this
+`releng` pom). Dev builds are `${release.version}-SNAPSHOT`; the `release` profile drops the
+`-SNAPSHOT`. The one thing that can't reference that property is the two Tycho `feature.xml` versions
+(literal OSGi versions), so **[`bump-version.sh`](../bump-version.sh) bumps the property and the two
+feature versions together** — keeping the Maven coordinates, the derived bundle `Bundle-Version`s, and
+the p2 features all on one number:
+
+```bash
+./bump-version.sh 1.2.0                         # from the repo root
+git commit -am "Release 1.2.0" && git tag v1.2.0
+mvn -Peclipse-ui -Prelease install             # framework + tooling bundles at :1.2.0
+mvn -Prelease -f releng/pom.xml clean verify   # p2 site, all _1.2.0.jar
+```
+
+(On Windows run it from Git Bash, or make the same four edits by hand — the `release.version` in the
+two poms and the `version="…"` in the two `feature.xml`. `-Drelease.version=1.2.3` overrides the
+number for a one-off `-Prelease` build without editing anything.)
 - Each feature lists only EModel's own bundles; the Eclipse platform + EMF come from the target Eclipse
   at install time (assumption §8 of the tooling spec), and the runtime feature's `org.slf4j` is an
   external prerequisite (above).

@@ -30,10 +30,13 @@
   </modules>
 
   <properties>
-    <!-- CI-friendly version: the whole reactor is ${revision}. Default is the development SNAPSHOT;
-         `mvn -Prelease …` (or -Drevision=1.0.0) publishes a clean release. flatten-maven-plugin
-         resolves ${revision} in the installed/deployed poms so consumers never see the literal. -->
-    <revision>1.0.0-SNAPSHOT</revision>
+    <!-- CI-friendly version, single source of truth. `release.version` is THE number to bump (one
+         edit, via ./bump-version.sh X.Y.Z). Dev builds are ${release.version}-SNAPSHOT; the `release`
+         profile drops the -SNAPSHOT so `mvn -Prelease` publishes ${release.version}. Every pom is
+         <version>${revision}</version>; flatten-maven-plugin resolves it in the installed/deployed
+         poms so consumers never see the property. -->
+    <release.version>1.0.0</release.version>
+    <revision>${release.version}-SNAPSHOT</revision>
     <!-- OSGi source-bundle production (for the p2 source feature). Off by default; each OSGi bundle
          module turns it on and sets its symbolic name, so maven-source-plugin stamps the sources jar
          with an Eclipse-SourceBundle manifest (see the shared config below). -->
@@ -316,16 +319,15 @@
   </build>
 
   <profiles>
-    <!-- Publish a clean release: sets the whole ${revision} reactor to a non-SNAPSHOT version, so
-         `mvn -Prelease install` produces com.humanfactor.emf:*:1.0.0 (not 1.0.0-SNAPSHOT). Override
-         the number per release with -Drelease.version=1.2.3. The OSGi/p2 side is already clean 1.0.0
-         (bundle Bundle-Version + feature versions), so this only cleans the Maven coordinates; run it
-         on the releng build too (`mvn -Prelease -f releng/pom.xml clean verify`) so its bundle
-         dependencies resolve to the release jars. -->
+    <!-- Publish a clean release: drops the -SNAPSHOT so the whole reactor becomes ${release.version},
+         i.e. `mvn -Prelease install` produces com.humanfactor.emf:*:1.0.0. The number itself lives in
+         the release.version property above (bump it with ./bump-version.sh); override ad hoc with
+         -Drelease.version=1.2.3. Run it on the releng build too
+         (`mvn -Prelease -f releng/pom.xml clean verify`) so its bundle dependencies resolve to the
+         release jars. -->
     <profile>
       <id>release</id>
       <properties>
-        <release.version>1.0.0</release.version>
         <revision>${release.version}</revision>
       </properties>
     </profile>

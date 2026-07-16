@@ -19,9 +19,11 @@
     The p2 site lands in com.humanfactor.emf.emodel.repository/target/repository.</description>
 
   <properties>
-    <!-- CI-friendly version, matching the main reactor. Default develops as SNAPSHOT; `mvn -Prelease`
-         builds against the release bundles (see the release profile below). -->
-    <revision>1.0.0-SNAPSHOT</revision>
+    <!-- CI-friendly version, matching the main reactor (keep release.version in sync — bump-version.sh
+         updates both). Dev develops as ${release.version}-SNAPSHOT; `mvn -Prelease` builds against the
+         release bundles (see the release profile below). -->
+    <release.version>1.0.0</release.version>
+    <revision>${release.version}-SNAPSHOT</revision>
     <tycho.version>4.0.8</tycho.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- The Eclipse release providing the platform + EMF SDK the tooling compiles/installs against. -->
@@ -197,7 +199,6 @@
     <profile>
       <id>release</id>
       <properties>
-        <release.version>1.0.0</release.version>
         <revision>${release.version}</revision>
       </properties>
     </profile>
