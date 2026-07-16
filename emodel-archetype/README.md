@@ -11,5 +11,10 @@ mvn archetype:generate -DarchetypeGroupId=com.humanfactor.emf \
 From there, grow the lineage with the [Maven goals](../emodel-maven-plugin/README.md)
 (`add-version`, `new-migrator`, …) — see the
 [Developer On-Ramp](../docs/EModel-Developer-On-Ramp.md). Packaged as a `maven-archetype`; a
-post-generation integration test verifies the generated project builds. See the
-[Architecture map](../docs/EModel-Architecture.md).
+post-generation integration test verifies the generated project builds.
+
+The IT is **opt-in** and **skipped by default** — it spawns a nested Maven build that needs a real
+`maven.home`, which an embedded/daemon Maven (m2e, an IDE-launched build, or `mvnd`) doesn't provide
+(`maven.home` is the sentinel `EMBEDDED`, and the IT fails). So the default reactor stays portable;
+run the IT from a real Maven CLI with `mvn -Parchetype-it -pl emodel-archetype verify` (or
+`-Darchetype.test.skip=false`). See the [Architecture map](../docs/EModel-Architecture.md).

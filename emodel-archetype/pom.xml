@@ -19,6 +19,16 @@
     and a README walkthrough. The greenfield on-ramp — grow the chain afterwards with
     the emodel-maven-plugin add-version / new-migrator goals.</description>
 
+  <properties>
+    <!-- The archetype post-generation integration-test spawns a NESTED Maven build (via the
+         maven-invoker), which needs a real ${maven.home}. Under an embedded / daemon Maven — m2e,
+         an IDE-launched build, or mvnd — maven.home is the sentinel "EMBEDDED" and the IT fails with
+         "${maven.home} is not specified as a directory: '.../EMBEDDED'". Skip it by default so the
+         reactor (and the -Peclipse-ui / p2 build) is portable; opt in from a real Maven CLI with
+         -Darchetype.test.skip=false or the `archetype-it` profile. -->
+    <archetype.test.skip>true</archetype.test.skip>
+  </properties>
+
   <build>
     <extensions>
       <extension>
@@ -34,8 +44,23 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-archetype-plugin</artifactId>
           <version>3.2.1</version>
+          <configuration>
+            <!-- Honours the archetype.test.skip property above; skips the nested-Maven IT by default. -->
+            <skip>${archetype.test.skip}</skip>
+          </configuration>
         </plugin>
       </plugins>
     </pluginManagement>
   </build>
+
+  <profiles>
+    <!-- Opt in to the archetype post-generation integration-test. Run from a real Maven CLI (one with
+         a resolvable maven.home), e.g. `mvn -Parchetype-it -pl emodel-archetype verify`. -->
+    <profile>
+      <id>archetype-it</id>
+      <properties>
+        <archetype.test.skip>false</archetype.test.skip>
+      </properties>
+    </profile>
+  </profiles>
 </project>

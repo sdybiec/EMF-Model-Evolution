@@ -104,12 +104,15 @@ reference `ScanningLibraryEvolutionBuilder` uses; see its `getProjectNames()`.
 | `modelFileBaseName` | `model` | Ecore/genmodel base name → `<base>.ecore` |
 | `emodelVersion` | `1.0.0-SNAPSHOT` | framework version to depend on |
 
-> The archetype is self-tested: building it (`mvn verify`/`install`, run after the
-> framework artifacts are installed) generates a sample project from
-> `src/test/resources/projects/basic` and builds it via `archetype:integration-test`,
-> so a regression in the template or the generated starter fails the reactor. Because the
-> generated sample depends on the framework SNAPSHOTs, the archetype module builds **last**
-> in the reactor.
+> The archetype is self-tested: `archetype:integration-test` generates a sample project from
+> `src/test/resources/projects/basic` and builds it, so a regression in the template or the
+> generated starter is caught. This IT is **opt-in** (`-Parchetype-it`, or
+> `-Darchetype.test.skip=false`) and is **skipped by default**, because it spawns a nested Maven
+> build that needs a real `maven.home` — under an embedded/daemon Maven (m2e, an IDE-launched build,
+> or `mvnd`) `maven.home` is the sentinel `EMBEDDED` and the IT fails. Skipping by default keeps the
+> reactor (including `-Peclipse-ui install` for the p2 build) portable; run the IT from a real Maven
+> CLI: `mvn -Parchetype-it -pl emodel-archetype verify`. Because the generated sample depends on the
+> framework SNAPSHOTs, the archetype module builds **last** in the reactor.
 
 ---
 
