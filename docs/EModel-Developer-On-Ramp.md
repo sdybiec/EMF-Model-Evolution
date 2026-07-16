@@ -102,7 +102,7 @@ reference `ScanningLibraryEvolutionBuilder` uses; see its `getProjectNames()`.
 | `nsUriBase` | `http://www.example.com` | nsURI is `<nsUriBase>/<modelName>/<version>` |
 | `host` | `www.example.com` | first directory under `model/` (host segment of `nsUriBase`) |
 | `modelFileBaseName` | `model` | Ecore/genmodel base name → `<base>.ecore` |
-| `emodelVersion` | `1.0.0-SNAPSHOT` | framework version to depend on |
+| `emodelVersion` | the archetype's own version | framework version to depend on — defaults to the version the archetype was built/released from (stamped at build time), so a starter matches its archetype |
 
 > The archetype is self-tested: `archetype:integration-test` generates a sample project from
 > `src/test/resources/projects/basic` and builds it, so a regression in the template or the

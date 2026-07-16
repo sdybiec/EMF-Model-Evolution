@@ -38,6 +38,62 @@
       </extension>
     </extensions>
 
+    <!-- Filter ONLY the archetype descriptor, so its emodelVersion default (@project.version@) is
+         stamped with the reactor version at build time. The archetype-resources/** templates are
+         copied unfiltered — they carry ${...} Velocity tokens that must survive to generation time —
+         and the @-only delimiter (below) leaves those ${...} alone even here. -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>META-INF/maven/archetype-metadata.xml</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+        <excludes>
+          <exclude>META-INF/maven/archetype-metadata.xml</exclude>
+        </excludes>
+      </resource>
+    </resources>
+
+    <!-- The archetype IT reads its archetype.properties from target/test-classes/projects (the
+         integration-test goal's default testProjectsDirectory), so filter ONLY that file to stamp its
+         emodelVersion (@project.version@) with the reactor version; copy the rest of the IT's project
+         fixture unfiltered. -->
+    <testResources>
+      <testResource>
+        <directory>src/test/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>projects/basic/archetype.properties</include>
+        </includes>
+      </testResource>
+      <testResource>
+        <directory>src/test/resources</directory>
+        <filtering>false</filtering>
+        <excludes>
+          <exclude>projects/basic/archetype.properties</exclude>
+        </excludes>
+      </testResource>
+    </testResources>
+
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <configuration>
+          <!-- Expand only @token@, never ${token}, so the archetype templates are safe. -->
+          <delimiters>
+            <delimiter>@</delimiter>
+          </delimiters>
+          <useDefaultDelimiters>false</useDefaultDelimiters>
+        </configuration>
+      </plugin>
+    </plugins>
+
     <pluginManagement>
       <plugins>
         <plugin>

@@ -26,9 +26,12 @@
     <requiredProperty key="modelFileBaseName">
       <defaultValue>model</defaultValue>
     </requiredProperty>
-    <!-- Version of the EModel framework this project depends on. -->
+    <!-- Version of the EModel framework this project depends on. Stamped at archetype build time
+         with the reactor version (resource filtering, @-delimited), so a starter defaults to the same
+         framework version the archetype was released from — 1.0.0-SNAPSHOT in dev, the release version
+         under -Prelease. -->
     <requiredProperty key="emodelVersion">
-      <defaultValue>1.0.0-SNAPSHOT</defaultValue>
+      <defaultValue>@project.version@</defaultValue>
     </requiredProperty>
   </requiredProperties>
 
