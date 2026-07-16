@@ -27,6 +27,7 @@
 
   <modules>
     <module>com.humanfactor.emf.emodel.feature</module>
+    <module>com.humanfactor.emf.emodel.runtime.feature</module>
     <module>com.humanfactor.emf.emodel.repository</module>
   </modules>
 

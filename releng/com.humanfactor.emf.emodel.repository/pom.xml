@@ -12,9 +12,11 @@
   <packaging>eclipse-repository</packaging>
 
   <!-- The maven-bundle-built OSGi jars Tycho folds into the target platform
-       (pomDependencies=consider in the parent). Install them first:
-       mvn -Peclipse-ui install. -->
+       (pomDependencies=consider in the parent). Install them first with a single
+       `mvn -Peclipse-ui install` from the repo root — it builds the runtime framework bundles
+       (default reactor) and the UI bundle (the -Peclipse-ui profile) together. -->
   <dependencies>
+    <!-- Tooling feature bundles. -->
     <dependency>
       <groupId>com.humanfactor.emf</groupId>
       <artifactId>emodel-tools-core</artifactId>
@@ -24,6 +26,45 @@
       <groupId>com.humanfactor.emf</groupId>
       <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
       <version>${project.version}</version>
+    </dependency>
+
+    <!-- Runtime feature bundles (the EModel framework a scaffolded project runs against). -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+
+    <!-- log4j 1.2 is a MANDATORY package import (org.apache.log4j) of the runtime framework bundles,
+         but is NOT provided by the Eclipse platform / EMF SDK. It is folded into the target platform
+         here so the runtime feature's bundles RESOLVE at build time, but it is deliberately not listed
+         in any feature or category, so it is NOT published into this repository — it stays an external
+         install-time prerequisite the user supplies on their target platform (see releng/README.md).
+         NOTE: log4j 1.2.x is end-of-life. -->
+    <dependency>
+      <groupId>log4j</groupId>
+      <artifactId>log4j</artifactId>
+      <version>1.2.17</version>
     </dependency>
   </dependencies>
 </project>

@@ -3,5 +3,13 @@
    <feature id="com.humanfactor.emf.emodel.feature" version="0.0.0">
       <category name="com.humanfactor.emf.emodel"/>
    </feature>
-   <category-def name="com.humanfactor.emf.emodel" label="EModel Tooling"/>
+   <feature id="com.humanfactor.emf.emodel.runtime.feature" version="0.0.0">
+      <category name="com.humanfactor.emf.emodel.runtime"/>
+   </feature>
+   <category-def name="com.humanfactor.emf.emodel" label="EModel Tooling">
+      <description>The Eclipse IDE tooling for authoring an EModel lineage: nature, incremental checks (Problem markers + quick-fixes), the wizards, the Lineage view, and the batch-upgrade / write-evolution launches.</description>
+   </category-def>
+   <category-def name="com.humanfactor.emf.emodel.runtime" label="EModel Runtime">
+      <description>The EModel model-evolution framework runtime — the bundles a scaffolded project depends on to load and upgrade persisted instances. Add to your project's target platform (not needed to run the IDE tooling itself). Requires the EMF runtime (EMF SDK) and the log4j 1.2 API (org.apache.log4j) on the target.</description>
+   </category-def>
 </site>

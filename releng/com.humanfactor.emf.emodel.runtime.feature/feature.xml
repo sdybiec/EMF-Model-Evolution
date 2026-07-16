@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="com.humanfactor.emf.emodel.runtime.feature"
+      label="EModel Runtime"
+      version="1.0.0.qualifier"
+      provider-name="Human Factor">
+
+   <description>
+      The EModel model-evolution framework runtime: the bundles a project built with the EModel
+      tooling depends on to load and upgrade persisted instances across Ecore versions. Add this
+      feature to your target platform (it is not needed to run the IDE tooling itself). Requires the
+      EMF runtime (from the EMF SDK) and the log4j 1.2 API bundle (org.apache.log4j) on the target —
+      see the release-engineering README.
+   </description>
+
+   <!-- The core framework: metamodel, the per-step upgrader / UpgradingURIConverter, batch upgrade. -->
+   <plugin
+         id="com.humanfactor.emf.emodel"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+   <!-- The evolution-builder SPI + factories (IEvolutionBuilder, scan-driven auto-wiring). -->
+   <plugin
+         id="com.humanfactor.emf.emodel.evolutionbuilder"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+   <!-- The plugin.xml-scanning evolution-builder factory (Eclipse registry-driven lineage). -->
+   <plugin
+         id="com.humanfactor.emf.emodel.evolutionbuilder.projectmap"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+   <!-- The workspace-aware ProjectMap (tracks workspace changes when running in the IDE). -->
+   <plugin
+         id="com.humanfactor.emf.util.projectmap"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+   <!-- The standalone ProjectMap / classpath scanner (the scan-free, non-IDE base). -->
+   <plugin
+         id="com.humanfactor.emf.util.projectmap.standalone"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+</feature>
