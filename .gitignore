@@ -10,3 +10,7 @@ bin/
 # stray evolution artifacts written by harness runs
 /test/*.evolution
 /test/*-evolution.emodel
+
+# flatten-maven-plugin CI-friendly-version output (regenerated each build)
+.flattened-pom.xml
+**/.flattened-pom.xml

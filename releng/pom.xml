@@ -6,7 +6,7 @@
 
   <groupId>com.humanfactor.emf</groupId>
   <artifactId>emodel-releng</artifactId>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>${revision}</version>
   <packaging>pom</packaging>
 
   <name>EModel Eclipse Tooling — release engineering (Tycho)</name>
@@ -19,6 +19,9 @@
     The p2 site lands in com.humanfactor.emf.emodel.repository/target/repository.</description>
 
   <properties>
+    <!-- CI-friendly version, matching the main reactor. Default develops as SNAPSHOT; `mvn -Prelease`
+         builds against the release bundles (see the release profile below). -->
+    <revision>1.0.0-SNAPSHOT</revision>
     <tycho.version>4.0.8</tycho.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- The Eclipse release providing the platform + EMF SDK the tooling compiles/installs against. -->
@@ -139,4 +142,17 @@
       <url>${eclipse.p2.repo}</url>
     </repository>
   </repositories>
+
+  <profiles>
+    <!-- Match the main reactor's `release` profile: build the p2 site against the release bundles
+         (its ${project.version} dependencies then resolve to com.humanfactor.emf:*:1.0.0). Use the
+         same -Drelease.version as the main build. -->
+    <profile>
+      <id>release</id>
+      <properties>
+        <release.version>1.0.0</release.version>
+        <revision>${release.version}</revision>
+      </properties>
+    </profile>
+  </profiles>
 </project>

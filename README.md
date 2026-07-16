@@ -39,6 +39,15 @@ mvn -Peclipse-ui install          # + the Eclipse tooling plug-in
 mvn -Pemf-compare install         # + the EMF Compare rename detector (needs the p2 mirror)
 ```
 
+The reactor is a CI-friendly `${revision}` version — it develops as `1.0.0-SNAPSHOT`. To publish a
+**release**, add `-Prelease` (optionally `-Drelease.version=1.2.3`), which sets the whole reactor to
+the clean, non-SNAPSHOT version — run it on both the reactor and the p2 build:
+
+```bash
+mvn -Peclipse-ui -Prelease install            # release the framework + tooling bundles (…:1.0.0)
+mvn -Prelease -f releng/pom.xml clean verify   # build the p2 site against those release bundles
+```
+
 > **Cambium** is the product name; the Maven artifacts and the `emodel:` goal prefix keep the
 > `com.humanfactor.emf.emodel` library identity — brand on top, library underneath.
 
