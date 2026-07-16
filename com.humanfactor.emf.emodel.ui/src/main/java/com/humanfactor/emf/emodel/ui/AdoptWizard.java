@@ -95,7 +95,7 @@ public class AdoptWizard extends EModelWizardBase {
 			}
 			return true;
 		} catch (Exception e) {
-			page.setErrorMessage("Adopt failed: " + e.getMessage());
+			page.setErrorMessage("Adopt failed: " + describe(e));
 			return false;
 		}
 	}

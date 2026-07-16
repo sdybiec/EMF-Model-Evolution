@@ -127,8 +127,8 @@ flowchart TB
 ## 3. Project model
 
 ### 3.1 EModel nature & builder
-- A project becomes EModel-managed when it carries the **`com.humanfactor.emf.emodel.nature`**
-  nature. The New Project wizard adds it (green-field). For an **existing** project, `Configure ▸ Add
+- A project becomes EModel-managed when it carries the **`com.humanfactor.emf.emodel.ui.nature`**
+  nature (the `nature` extension of the `com.humanfactor.emf.emodel.ui` bundle). The New Project wizard adds it (green-field). For an **existing** project, `Configure ▸ Add
   EModel Evolution` is context-sensitive: a project already in the corpus layout just gets the nature
   toggled on; a **plain EMF project** (a flat `model/foo.ecore`, no versions) launches the **Adopt
   wizard** (§4.5), which makes the baseline decision before adding the nature.

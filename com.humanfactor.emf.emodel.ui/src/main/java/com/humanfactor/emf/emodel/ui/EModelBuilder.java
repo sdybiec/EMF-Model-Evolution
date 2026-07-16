@@ -25,7 +25,10 @@ import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;
  */
 public class EModelBuilder extends IncrementalProjectBuilder {
 
-	public static final String BUILDER_ID = "com.humanfactor.emf.emodel.builder";
+	/** The registered builder id: the {@code com.humanfactor.emf.emodel.ui} bundle's {@code builder}
+	 *  extension. MUST include the {@code .ui} segment to match the registry (and the nature's
+	 *  {@code <builder id="…"/>} association in plugin.xml), or the builder never runs. */
+	public static final String BUILDER_ID = "com.humanfactor.emf.emodel.ui.builder";
 
 	/** The Problem marker type declared in plugin.xml. */
 	public static final String MARKER_TYPE = "com.humanfactor.emf.emodel.ui.problem";

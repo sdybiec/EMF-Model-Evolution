@@ -17,11 +17,14 @@ import java.util.List;
  */
 public final class ProjectScaffold {
 
-	/** The EModel project nature id (declared by the UI bundle's plugin.xml). */
-	public static final String NATURE_ID = "com.humanfactor.emf.emodel.nature";
+	/** The EModel project nature id (declared by the {@code com.humanfactor.emf.emodel.ui} bundle's
+	 *  plugin.xml). MUST include the {@code .ui} segment, or Eclipse rejects the {@code .project}
+	 *  nature as unregistered. */
+	public static final String NATURE_ID = "com.humanfactor.emf.emodel.ui.nature";
 
-	/** The EModel incremental builder id (declared by the UI bundle's plugin.xml). */
-	public static final String BUILDER_ID = "com.humanfactor.emf.emodel.builder";
+	/** The EModel incremental builder id (declared by the {@code com.humanfactor.emf.emodel.ui}
+	 *  bundle's plugin.xml). MUST include the {@code .ui} segment to match the registry. */
+	public static final String BUILDER_ID = "com.humanfactor.emf.emodel.ui.builder";
 
 	private ProjectScaffold() {
 	}

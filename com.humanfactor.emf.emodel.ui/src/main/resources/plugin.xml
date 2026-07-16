@@ -7,7 +7,7 @@
       <runtime>
          <run class="com.humanfactor.emf.emodel.ui.EModelNature"/>
       </runtime>
-      <builder id="com.humanfactor.emf.emodel.builder"/>
+      <builder id="com.humanfactor.emf.emodel.ui.builder"/>
    </extension>
 
    <!-- The incremental builder installed by the nature; runs the checks and reports markers. -->

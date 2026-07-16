@@ -13,7 +13,13 @@ import org.eclipse.core.runtime.CoreException;
  */
 public class EModelNature implements IProjectNature {
 
-	public static final String NATURE_ID = "com.humanfactor.emf.emodel.nature";
+	/**
+	 * The registered nature id: {@code <plugin-id>.<extension-id>} = the {@code com.humanfactor.emf.emodel.ui}
+	 * bundle's {@code nature} extension. It MUST include the {@code .ui} segment — {@code setDescription}
+	 * validates the nature set against the registry, so a mismatched id fails with the opaque
+	 * "Problems encountered while setting project description".
+	 */
+	public static final String NATURE_ID = "com.humanfactor.emf.emodel.ui.nature";
 
 	private IProject project;
 
