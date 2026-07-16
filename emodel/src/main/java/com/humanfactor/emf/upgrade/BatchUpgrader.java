@@ -11,7 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 
 /**
@@ -27,7 +28,7 @@ import org.eclipse.emf.common.util.URI;
  */
 public class BatchUpgrader {
 
-	private static final Logger logger = Logger.getLogger(BatchUpgrader.class);
+	private static final Logger logger = LoggerFactory.getLogger(BatchUpgrader.class);
 
 	private final UpgradingURIConverter converter;
 	private final String targetContentType;

@@ -25,7 +25,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.core.runtime.FileLocator;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.emf.common.EMFPlugin;
@@ -56,7 +57,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 public class TestModelUtil {
 
-	private static Logger logger = Logger.getLogger(TestModelUtil.class);
+	private static Logger logger = LoggerFactory.getLogger(TestModelUtil.class);
 
 	private static final String PLUGIN_ID = "com.humanfactor.emf.emodel.test.model";
 	private static final String CLASS_FILE = "com/humanfactor/emf/emodel/manager/test/model/data/CarTalkPersonFactory.class";

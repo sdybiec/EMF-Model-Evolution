@@ -6,8 +6,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
 
-import org.apache.log4j.Logger;
-import org.apache.log4j.PropertyConfigurator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.codegen.ecore.genmodel.GenModel;
 import org.eclipse.emf.codegen.ecore.genmodel.GenModelPackage;
 import org.eclipse.emf.codegen.ecore.genmodel.GenPackage;
@@ -34,7 +34,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 public class GeneratedEPackageEvolutionBuilder extends ModelDirectoryEPackageEvolutionBuilder {
 
-	private static Logger logger = Logger.getLogger(GeneratedEPackageEvolutionBuilder.class);
+	private static Logger logger = LoggerFactory.getLogger(GeneratedEPackageEvolutionBuilder.class);
 
 	private String[] genModelFileNames;
 	protected String packageId;
@@ -205,15 +205,7 @@ public class GeneratedEPackageEvolutionBuilder extends ModelDirectoryEPackageEvo
 	 */
 	public static void main(String[] args) {
 
-		Properties props = new Properties();
-		props.setProperty("log4j.rootLogger", "DEBUG, stdout");
-		props.setProperty("log4j.appender.stdout", "org.apache.log4j.ConsoleAppender");
-		props.setProperty("log4j.appender.stdout.layout", "org.apache.log4j.PatternLayout");
-		props.setProperty("log4j.appender.stdout.layout.ConversionPattern", "%-4r [%t] %-5p %c %x - %m%n");
-		props.setProperty("log4j.logger.com.humanfactor", "DEBUG");
-		props.setProperty("log4j.logger.org.apache", "ERROR");
-
-		PropertyConfigurator.configure(props);
+		// Logging goes through whatever SLF4J backend is on the classpath (e.g. slf4j-simple); no programmatic setup.
 
 		GeneratedEPackageEvolutionBuilder factory = new GeneratedEPackageEvolutionBuilder(
 				"../com.humanfactor.emf.emodel.manager.test.model/model", new String[] { "library.genmodel" });

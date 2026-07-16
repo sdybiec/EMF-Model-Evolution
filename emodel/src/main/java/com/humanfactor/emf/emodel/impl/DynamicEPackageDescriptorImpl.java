@@ -9,7 +9,8 @@ import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
 
 import java.io.IOException;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.eclipse.emf.common.notify.Notification;
 
@@ -94,7 +95,7 @@ public class DynamicEPackageDescriptorImpl extends VersionedEPackageDescriptorIm
 			eNotify(new ENotificationImpl(this, Notification.SET, EModelPackage.DYNAMIC_EPACKAGE_DESCRIPTOR__ECORE_FILE_URI, oldEcoreFileURI, ecoreFileURI));
 	}
 
-	private static Logger logger = Logger.getLogger(DynamicEPackageDescriptorImpl.class);
+	private static Logger logger = LoggerFactory.getLogger(DynamicEPackageDescriptorImpl.class);
 
 	/**
 	 * <!-- begin-user-doc -->

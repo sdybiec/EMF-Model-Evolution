@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import org.apache.log4j.LogManager;
-import org.apache.log4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelFactory;
@@ -29,7 +29,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 public class ScanningLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 
 	@SuppressWarnings("unused")
-	private static Logger logger = LogManager.getLogger(ScanningLibraryEvolutionBuilder.class);
+	private static Logger logger = LoggerFactory.getLogger(ScanningLibraryEvolutionBuilder.class);
 
 	public static VersionIdentifier VERSION_0_5_0;
 	public static VersionIdentifier VERSION_0_6_0;

@@ -3,7 +3,8 @@ package com.humanfactor.emf.util.projectmap.standalone;
 import java.util.Map;
 import java.util.jar.JarFile;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.xml.sax.Attributes;
 import org.xml.sax.SAXException;
@@ -16,7 +17,7 @@ import org.xml.sax.helpers.DefaultHandler;
  */
 class PluginMigratorHandler extends DefaultHandler {
 
-	private static Logger logger = Logger.getLogger(PluginMigratorHandler.class);
+	private static Logger logger = LoggerFactory.getLogger(PluginMigratorHandler.class);
 
 	public static final String pluginTag = "plugin";
 	public static final String extensionTag = "extension";

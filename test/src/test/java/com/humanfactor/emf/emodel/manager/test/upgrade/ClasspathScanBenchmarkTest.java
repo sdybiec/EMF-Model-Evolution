@@ -11,7 +11,8 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 
@@ -52,7 +53,7 @@ import junit.framework.TestCase;
  */
 public class ClasspathScanBenchmarkTest extends TestCase {
 
-	private static final Logger logger = Logger.getLogger(ClasspathScanBenchmarkTest.class);
+	private static final Logger logger = LoggerFactory.getLogger(ClasspathScanBenchmarkTest.class);
 
 	/** Synthetic OSGi-style bundles on the timed {@code java.class.path} at the top level. */
 	private static final int MAX_PAD = Integer.getInteger("emodel.benchmark.pad", 400);

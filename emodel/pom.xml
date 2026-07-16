@@ -58,8 +58,13 @@
       <version>${emf.codegen.ecore.version}</version>
     </dependency>
     <dependency>
-      <groupId>log4j</groupId>
-      <artifactId>log4j</artifactId>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <scope>test</scope>
     </dependency>
     <!-- Needed only to compile EModelPlugin / the registry classes / LoggingUtils.
          Present in every Eclipse/OSGi runtime; not required (or bundled) for a pure

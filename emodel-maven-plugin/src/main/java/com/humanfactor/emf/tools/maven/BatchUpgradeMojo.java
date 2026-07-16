@@ -147,7 +147,7 @@ public class BatchUpgradeMojo extends AbstractMojo {
 			}
 		}
 		// Isolate from the plugin realm (parent = platform classloader) so the project's emodel/EMF
-		// and log4j are the ones used, not any the plugin happens to carry.
+		// and SLF4J are the ones used, not any the plugin happens to carry.
 		return new URLClassLoader(urls.toArray(new URL[0]), ClassLoader.getSystemClassLoader().getParent());
 	}
 }

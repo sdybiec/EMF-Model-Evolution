@@ -6,7 +6,8 @@
  */
 package com.humanfactor.emf.emodel.impl;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.Resource.Factory;
@@ -34,7 +35,7 @@ import com.humanfactor.emf.emodel.util.ExceptionUtil;
  */
 public class GeneratedResourceDescriptorImpl extends ResourceDescriptorImpl implements GeneratedResourceDescriptor {
 
-	private static Logger logger = Logger.getLogger(GeneratedResourceDescriptorImpl.class);
+	private static Logger logger = LoggerFactory.getLogger(GeneratedResourceDescriptorImpl.class);
 	/**
 	 * The default value of the '{@link #getResourceFactoryClassName() <em>Resource Factory Class Name</em>}' attribute.
 	 * <!-- begin-user-doc --> <!--

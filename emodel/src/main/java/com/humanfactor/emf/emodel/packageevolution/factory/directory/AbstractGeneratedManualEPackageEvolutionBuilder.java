@@ -5,7 +5,8 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EPackage;
 
@@ -19,7 +20,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 public abstract class AbstractGeneratedManualEPackageEvolutionBuilder extends BatchEPackageEvolutionBuilder {
 
-	private static Logger logger = Logger.getLogger(AbstractGeneratedManualEPackageEvolutionBuilder.class);
+	private static Logger logger = LoggerFactory.getLogger(AbstractGeneratedManualEPackageEvolutionBuilder.class);
 
 	protected List<VersionIdentifier> versionIds;
 

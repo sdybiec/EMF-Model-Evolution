@@ -25,7 +25,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.notify.impl.SingletonAdapterImpl;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EPackage;
@@ -155,7 +156,7 @@ import com.humanfactor.emf.emodel.registry.IMigrator;
  */
 public class StandaloneProjectMap extends SingletonAdapterImpl {
 
-	private static Logger logger = Logger.getLogger(StandaloneProjectMap.class);
+	private static Logger logger = LoggerFactory.getLogger(StandaloneProjectMap.class);
 
 	protected IProjectScanner projectScanner;
 

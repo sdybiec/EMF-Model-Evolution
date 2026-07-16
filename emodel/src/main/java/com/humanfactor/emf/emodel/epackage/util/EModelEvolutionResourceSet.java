@@ -4,7 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EPackage.Registry;
@@ -27,7 +28,7 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
 
 public class EModelEvolutionResourceSet extends ResourceSetImpl {
 
-	private static Logger logger = Logger.getLogger(EModelEvolutionResourceSet.class);
+	private static Logger logger = LoggerFactory.getLogger(EModelEvolutionResourceSet.class);
 
 	EModelEvolution eModelEvolution;
 	List<EModel> registeredEModels;

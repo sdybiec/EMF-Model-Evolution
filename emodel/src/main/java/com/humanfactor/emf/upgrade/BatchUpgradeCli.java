@@ -3,7 +3,8 @@ package com.humanfactor.emf.upgrade;
 import java.io.File;
 import java.io.PrintStream;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * A thin command-line entry point that wires an application's evolution to {@link BatchUpgrader}.
@@ -32,7 +33,7 @@ import org.apache.log4j.Logger;
  */
 public class BatchUpgradeCli {
 
-	private static final Logger logger = Logger.getLogger(BatchUpgradeCli.class);
+	private static final Logger logger = LoggerFactory.getLogger(BatchUpgradeCli.class);
 
 	public static final int EXIT_OK = 0;
 	public static final int EXIT_FAILURES = 1;

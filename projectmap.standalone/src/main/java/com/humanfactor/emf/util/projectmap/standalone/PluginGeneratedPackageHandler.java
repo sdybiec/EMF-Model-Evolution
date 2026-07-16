@@ -10,7 +10,8 @@ import java.util.zip.ZipEntry;
 
 import javax.xml.parsers.SAXParser;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.xml.sax.Attributes;
 import org.xml.sax.SAXException;
@@ -25,7 +26,7 @@ import org.xml.sax.helpers.DefaultHandler;
  */
 class PluginGeneratedPackageHandler extends DefaultHandler {
 
-	private static Logger logger = Logger.getLogger(PluginGeneratedPackageHandler.class);
+	private static Logger logger = LoggerFactory.getLogger(PluginGeneratedPackageHandler.class);
 
 	public static final String pluginTag = "plugin";
 

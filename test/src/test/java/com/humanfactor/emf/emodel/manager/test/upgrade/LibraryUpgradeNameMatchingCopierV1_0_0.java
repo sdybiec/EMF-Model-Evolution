@@ -9,7 +9,8 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
@@ -22,7 +23,7 @@ import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFact
 public class LibraryUpgradeNameMatchingCopierV1_0_0 extends BaseLibraryVersionCopier {
 
 	private static final long serialVersionUID = 1L;
-	private static Logger logger = Logger.getLogger(LibraryUpgradeNameMatchingCopierV1_0_0.class);
+	private static Logger logger = LoggerFactory.getLogger(LibraryUpgradeNameMatchingCopierV1_0_0.class);
 
 	Pattern birthAndDeathDatePattern = Pattern.compile("\\d+-\\d+");
 	Pattern birthDateOnlyPattern = Pattern.compile("\\d+-");

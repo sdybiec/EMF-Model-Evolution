@@ -4,7 +4,8 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.common.util.WrappedException;
 import org.eclipse.emf.ecore.EFactory;
@@ -31,7 +32,7 @@ import com.humanfactor.emf.util.projectmap.standalone.plugin.StandaloneProjectMa
  */
 public final class PackageDescriptor implements IPackageDescriptor.Internal {
 	
-	private static Logger logger = Logger.getLogger(PackageDescriptor.class);
+	private static Logger logger = LoggerFactory.getLogger(PackageDescriptor.class);
 
 	protected final IProjectDescriptor projectDescriptor;
 

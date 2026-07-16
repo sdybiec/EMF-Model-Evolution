@@ -2,7 +2,8 @@ package com.humanfactor.emf.emodel.manager.test.upgrade;
 
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
@@ -40,7 +41,7 @@ import com.humanfactor.emf.emodel.test.model.library.Writer;
 public class LibraryUpgradeNameMatchingCopierV2_3_0 extends BaseLibraryVersionCopier {
 
 	private static final long serialVersionUID = 1L;
-	private static Logger logger = Logger.getLogger(LibraryUpgradeNameMatchingCopierV2_3_0.class);
+	private static Logger logger = LoggerFactory.getLogger(LibraryUpgradeNameMatchingCopierV2_3_0.class);
 
 	public LibraryUpgradeNameMatchingCopierV2_3_0(EModel targetEModel) {
 		super(targetEModel);

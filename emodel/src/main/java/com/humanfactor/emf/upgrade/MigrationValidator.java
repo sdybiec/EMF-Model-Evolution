@@ -1,6 +1,7 @@
 package com.humanfactor.emf.upgrade;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.Diagnostician;
@@ -16,7 +17,7 @@ import org.eclipse.emf.ecore.util.Diagnostician;
  */
 public class MigrationValidator {
 
-	private static final Logger logger = Logger.getLogger(MigrationValidator.class);
+	private static final Logger logger = LoggerFactory.getLogger(MigrationValidator.class);
 
 	private ValidationPolicy policy = ValidationPolicy.WARN;
 	private Diagnostic lastDiagnostic;

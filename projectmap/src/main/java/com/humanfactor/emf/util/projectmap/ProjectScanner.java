@@ -7,7 +7,8 @@ import java.util.Map;
 
 import javax.xml.parsers.SAXParser;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -28,7 +29,7 @@ import com.humanfactor.emf.util.projectmap.standalone.StandaloneProjectScanner;
 
 public class ProjectScanner extends StandaloneProjectScanner {
 
-	private static Logger logger = Logger.getLogger(ProjectMap.class);
+	private static Logger logger = LoggerFactory.getLogger(ProjectMap.class);
 
 	@Override
 	protected void scanClassPath(Map<String, IProjectDescriptor.Internal> projectDescriptors, SAXParser saxParser) {

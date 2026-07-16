@@ -15,7 +15,8 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
@@ -32,7 +33,7 @@ import org.eclipse.emf.ecore.xml.type.AnyType;
  */
 public class Version2VersionResourceHandler extends MigrationResourceHandler {
 
-	private static Logger logger = Logger.getLogger(Version2VersionResourceHandler.class);
+	private static Logger logger = LoggerFactory.getLogger(Version2VersionResourceHandler.class);
 	private static final boolean DEBUG = true;
 
 	private List<MoveInfo> moveInfos;

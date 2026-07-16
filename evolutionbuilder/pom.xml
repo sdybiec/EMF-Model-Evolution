@@ -32,8 +32,8 @@
       <artifactId>org.eclipse.emf.ecore</artifactId>
     </dependency>
     <dependency>
-      <groupId>log4j</groupId>
-      <artifactId>log4j</artifactId>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
     </dependency>
     <!-- org.osgi.framework (Activator) is provided transitively by core.runtime;
          only touched inside Eclipse, so scoped provided. -->

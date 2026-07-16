@@ -43,8 +43,8 @@ mvn -f releng/pom.xml clean verify       # build the features + p2 site
 Then **Help ▸ Install New Software… ▸ Add… ▸ Local…**, point at
 `releng/com.humanfactor.emf.emodel.repository/target/repository`. The site offers two categories:
 **EModel Tooling** (install into your authoring Eclipse) and **EModel Runtime** (the framework bundles
-a scaffolded project runs against — add to a project's target platform; needs the EMF runtime and a
-`org.apache.log4j` provider, e.g. Eclipse Orbit). See [`releng/README.md`](../releng/README.md).
+a scaffolded project runs against — add to a project's target platform; needs the EMF runtime and the
+`org.slf4j` API plus an SLF4J backend, e.g. from Eclipse Orbit). See [`releng/README.md`](../releng/README.md).
 
 ## How it relates to the Maven goals
 

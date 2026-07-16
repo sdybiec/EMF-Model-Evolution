@@ -9,8 +9,8 @@
       The EModel model-evolution framework runtime: the bundles a project built with the EModel
       tooling depends on to load and upgrade persisted instances across Ecore versions. Add this
       feature to your target platform (it is not needed to run the IDE tooling itself). Requires the
-      EMF runtime (from the EMF SDK) and the log4j 1.2 API bundle (org.apache.log4j) on the target —
-      see the release-engineering README.
+      EMF runtime (from the EMF SDK) and the SLF4J API bundle (org.slf4j) on the target, plus an SLF4J
+      backend of your choice (logback, log4j2, slf4j-simple, …) — see the release-engineering README.
    </description>
 
    <!-- The core framework: metamodel, the per-step upgrader / UpgradingURIConverter, batch upgrade. -->

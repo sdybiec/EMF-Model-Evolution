@@ -4,7 +4,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.URL;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 
 import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
@@ -35,7 +36,7 @@ import com.humanfactor.emf.emodel.registry.IMigrator;
  */
 public final class ResourceEvolutionSource {
 
-	private static final Logger logger = Logger.getLogger(ResourceEvolutionSource.class);
+	private static final Logger logger = LoggerFactory.getLogger(ResourceEvolutionSource.class);
 
 	private ResourceEvolutionSource() {
 	}

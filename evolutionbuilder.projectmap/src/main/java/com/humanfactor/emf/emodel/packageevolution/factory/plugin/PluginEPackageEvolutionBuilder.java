@@ -4,7 +4,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.EMFPlugin;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -29,7 +30,7 @@ import com.humanfactor.emf.util.projectmap.standalone.StandaloneProjectMap;
  */
 public class PluginEPackageEvolutionBuilder extends BatchEPackageEvolutionBuilder {
 
-	private static Logger logger = Logger.getLogger(PluginEPackageEvolutionBuilder.class);
+	private static Logger logger = LoggerFactory.getLogger(PluginEPackageEvolutionBuilder.class);
 
 	ResourceSet resourceSet;
 	StandaloneProjectMap projectMap;

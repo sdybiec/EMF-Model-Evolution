@@ -11,7 +11,8 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.codegen.ecore.genmodel.GenModel;
 import org.eclipse.emf.codegen.ecore.genmodel.GenPackage;
 import org.eclipse.emf.common.CommonPlugin;
@@ -49,7 +50,7 @@ import com.humanfactor.emf.emodel.util.ExceptionUtil;
 public class GeneratedEPackageDescriptorImpl extends VersionedEPackageDescriptorImpl
 		implements GeneratedEPackageDescriptor {
 
-	private static Logger logger = Logger.getLogger(GeneratedEPackageDescriptorImpl.class);
+	private static Logger logger = LoggerFactory.getLogger(GeneratedEPackageDescriptorImpl.class);
 
 	/**
 	 * The default value of the '{@link #getGenModelURI() <em>Gen Model URI</em>}' attribute.

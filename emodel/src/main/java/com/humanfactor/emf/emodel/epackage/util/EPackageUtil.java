@@ -9,7 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.StringTokenizer;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.BasicEList;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
@@ -36,7 +37,7 @@ import com.humanfactor.emf.emodel.EModelPlugin;
 
 public class EPackageUtil {
 
-	private static Logger logger = Logger.getLogger(EPackageUtil.class);
+	private static Logger logger = LoggerFactory.getLogger(EPackageUtil.class);
 
 	/**
 	 * Search all the classifiers recursively in a package.

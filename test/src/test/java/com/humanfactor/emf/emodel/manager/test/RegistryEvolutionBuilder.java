@@ -2,8 +2,8 @@ package com.humanfactor.emf.emodel.manager.test;
 
 import java.util.Set;
 
-import org.apache.log4j.LogManager;
-import org.apache.log4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 
 import com.humanfactor.emf.common.LoggingUtils;
 import com.humanfactor.emf.emodel.EModel;
@@ -16,7 +16,7 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
 
 public class RegistryEvolutionBuilder implements IEvolutionBuilder {
 
-	private static Logger logger = LogManager.getLogger(RegistryEvolutionBuilder.class);
+	private static Logger logger = LoggerFactory.getLogger(RegistryEvolutionBuilder.class);
 
 	private String evolutionContentType;
 	private EModelEvolution evolution;

@@ -13,7 +13,8 @@ import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Discovers {@link IMigrator} implementations on the classpath by scanning a package for concrete
@@ -30,7 +31,7 @@ import org.apache.log4j.Logger;
  */
 public final class ClasspathMigratorScanner {
 
-	private static final Logger logger = Logger.getLogger(ClasspathMigratorScanner.class);
+	private static final Logger logger = LoggerFactory.getLogger(ClasspathMigratorScanner.class);
 
 	private ClasspathMigratorScanner() {
 	}

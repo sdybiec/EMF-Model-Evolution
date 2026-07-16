@@ -4,7 +4,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EObject;
 
 import com.humanfactor.emf.emodel.EModel;
@@ -15,7 +16,7 @@ import com.humanfactor.emf.emodel.manager.test.model.library210.person100.Person
 public class LibraryUpgradeNameMatchingCopierV2_0_0 extends BaseLibraryVersionCopier {
 
 	private static final long serialVersionUID = 1L;
-	private static Logger logger = Logger.getLogger(LibraryUpgradeNameMatchingCopierV2_0_0.class);
+	private static Logger logger = LoggerFactory.getLogger(LibraryUpgradeNameMatchingCopierV2_0_0.class);
 
 	/*
 	 * Upgrades from v2.0.0 to v2.1.0

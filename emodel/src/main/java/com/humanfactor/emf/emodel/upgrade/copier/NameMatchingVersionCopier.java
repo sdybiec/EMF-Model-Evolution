@@ -5,7 +5,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.Enumerator;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
@@ -42,7 +43,7 @@ public abstract class NameMatchingVersionCopier extends VersionCopier {
 
 	private static final long serialVersionUID = 1L;
 
-	private static Logger logger = Logger.getLogger(NameMatchingVersionCopier.class);
+	private static Logger logger = LoggerFactory.getLogger(NameMatchingVersionCopier.class);
 
 	/** Declared feature renames, keyed by {@code sourceEClassName#oldFeatureName} → new feature name. */
 	private final Map<String, String> featureRenames = new HashMap<String, String>();

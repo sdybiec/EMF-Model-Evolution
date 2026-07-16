@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Vector;
 
-import org.apache.log4j.Logger;
-import org.apache.log4j.PropertyConfigurator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.humanfactor.csv.CSVFileReader;
 import com.humanfactor.emf.emodel.manager.test.model.library210.person100.Gender;
@@ -23,7 +23,7 @@ import com.humanfactor.emf.emodel.manager.test.model.library210.person100.Person
 
 public class CarTalkPersonFactory {
 
-	private static Logger logger = Logger.getLogger(CarTalkPersonFactory.class);
+	private static Logger logger = LoggerFactory.getLogger(CarTalkPersonFactory.class);
 
 	PersonFactory factory = PersonFactory.eINSTANCE;
 
@@ -123,18 +123,7 @@ public class CarTalkPersonFactory {
 	 * @param args
 	 */
 	public static void main(String[] args) throws Exception {
-		Properties props = new Properties();
-		props.setProperty("log4j.rootLogger", "DEBUG, stdout");
-		props.setProperty("log4j.appender.stdout", "org.apache.log4j.ConsoleAppender");
-		props.setProperty("log4j.appender.stdout.layout", "org.apache.log4j.PatternLayout");
-		props.setProperty("log4j.appender.stdout.layout.ConversionPattern",
-				"%-4r [%t] %-5p %c %x - %m%n");
-		props.setProperty("log4j.logger.com.humanfactor.rw", "DEBUG");
-		props.setProperty("log4j.logger.com.humanfactor.rw", "DEBUG");
-		props.setProperty("log4j.logger.org.apache", "ERROR");
-		props.setProperty("log4j.logger.net.sf.jasperreports", "DEBUG");
-
-		PropertyConfigurator.configure(props);
+		// Logging goes through whatever SLF4J backend is on the classpath (e.g. slf4j-simple); no programmatic setup.
 
 		CarTalkPersonFactory nameFactory = new CarTalkPersonFactory();
 

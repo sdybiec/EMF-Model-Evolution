@@ -13,5 +13,5 @@
 
   <!-- The OSGi bundles this repository publishes (both features' plugins) are declared once on the
        parent releng pom and inherited here, so they are in this module's Tycho target platform too.
-       See the parent pom for the list and the log4j note. -->
+       See the parent pom for the list and the SLF4J note. -->
 </project>

@@ -6,7 +6,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.emf.common.CommonPlugin;
 import org.eclipse.emf.common.util.URI;
@@ -23,7 +24,7 @@ import com.humanfactor.emf.emodel.util.URIUtil;
 
 public abstract class ModelDirectoryEPackageEvolutionBuilder extends BatchEPackageEvolutionBuilder {
 
-	private static Logger logger = Logger.getLogger(ModelDirectoryEPackageEvolutionBuilder.class);
+	private static Logger logger = LoggerFactory.getLogger(ModelDirectoryEPackageEvolutionBuilder.class);
 
 	protected URI modelDirectoryURI;
 	protected MetadataExtractor extractor;

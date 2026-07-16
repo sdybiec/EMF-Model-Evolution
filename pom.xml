@@ -44,7 +44,7 @@
     <eclipse.runtime.version>3.31.100</eclipse.runtime.version>
     <eclipse.resources.version>3.20.100</eclipse.resources.version>
     <osgi.core.version>8.0.0</osgi.core.version>
-    <log4j.version>1.2.17</log4j.version>
+    <slf4j.version>2.0.16</slf4j.version>
     <junit.version>5.10.2</junit.version>
     <felix.bundle.plugin.version>5.1.9</felix.bundle.plugin.version>
   </properties>
@@ -81,10 +81,16 @@
         <artifactId>org.osgi.core</artifactId>
         <version>${osgi.core.version}</version>
       </dependency>
+      <!-- SLF4J: the framework logs through the API only; the app/tests supply a backend. -->
       <dependency>
-        <groupId>log4j</groupId>
-        <artifactId>log4j</artifactId>
-        <version>${log4j.version}</version>
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-api</artifactId>
+        <version>${slf4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-simple</artifactId>
+        <version>${slf4j.version}</version>
       </dependency>
       <dependency>
         <groupId>org.junit.jupiter</groupId>

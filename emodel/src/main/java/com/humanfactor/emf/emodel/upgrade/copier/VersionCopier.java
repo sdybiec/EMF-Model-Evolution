@@ -5,7 +5,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EClassifier;
@@ -49,7 +50,7 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 
 	private static final long serialVersionUID = 1L;
 
-	private static Logger logger = Logger.getLogger(VersionCopier.class);
+	private static Logger logger = LoggerFactory.getLogger(VersionCopier.class);
 
 	protected EModel targetEModel;
 	protected List<EStructuralFeature> loggedFeatureProblems = new ArrayList<EStructuralFeature>();

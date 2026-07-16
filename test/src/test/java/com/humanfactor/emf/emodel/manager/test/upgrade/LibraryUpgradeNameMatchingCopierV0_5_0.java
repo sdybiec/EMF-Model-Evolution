@@ -1,6 +1,7 @@
 package com.humanfactor.emf.emodel.manager.test.upgrade;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EObject;
 
@@ -13,7 +14,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 public class LibraryUpgradeNameMatchingCopierV0_5_0 extends BaseLibraryVersionCopier {
 
 	private static final long serialVersionUID = 1L;
-	private static Logger logger = Logger.getLogger(LibraryUpgradeNameMatchingCopierV0_5_0.class);
+	private static Logger logger = LoggerFactory.getLogger(LibraryUpgradeNameMatchingCopierV0_5_0.class);
 
 	/*
 	 * Upgrades from v0.5.0 to v0.6.0

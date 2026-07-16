@@ -16,9 +16,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import org.apache.log4j.LogManager;
-import org.apache.log4j.Logger;
-import org.apache.log4j.PropertyConfigurator;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import org.eclipse.emf.common.util.BasicMonitor.Printing;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
@@ -87,7 +86,7 @@ import junit.framework.TestSuite;
 
 public class ModelVersionUpgradeTest extends TestCase {
 
-	private static Logger logger = LogManager.getLogger(ModelVersionUpgradeTest.class);
+	private static Logger logger = LoggerFactory.getLogger(ModelVersionUpgradeTest.class);
 
 	public static VersionIdentifier VERSION_0_5_0;
 	public static VersionIdentifier VERSION_0_6_0;
@@ -1074,15 +1073,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 
 	@Override
 	protected void setUp() throws Exception {
-		Properties props = new Properties();
-		props.setProperty("log4j.rootLogger", "DEBUG, stdout");
-		props.setProperty("log4j.appender.stdout", "org.apache.log4j.ConsoleAppender");
-		props.setProperty("log4j.appender.stdout.layout", "org.apache.log4j.PatternLayout");
-		props.setProperty("log4j.appender.stdout.layout.ConversionPattern", "%-4r [%t] %-5p %c %x - %m%n");
-		props.setProperty("log4j.logger.com.humanfactor.rw", "DEBUG");
-		props.setProperty("log4j.logger.org.apache", "ERROR");
-
-		PropertyConfigurator.configure(props);
+		// Logging goes through whatever SLF4J backend is on the classpath (e.g. slf4j-simple); no programmatic setup.
 
 		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
 

@@ -6,7 +6,8 @@
  */
 package com.humanfactor.emf.emodel.impl;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
@@ -38,7 +39,7 @@ import com.humanfactor.emf.emodel.SerializationOption;
  */
 public class DynamicResourceDescriptorImpl extends ResourceDescriptorImpl implements DynamicResourceDescriptor {
 
-	private static Logger logger = Logger.getLogger(DynamicResourceDescriptorImpl.class);
+	private static Logger logger = LoggerFactory.getLogger(DynamicResourceDescriptorImpl.class);
 	/**
 	 * The default value of the '{@link #getType() <em>Type</em>}' attribute. <!-- begin-user-doc --> <!-- end-user-doc
 	 * -->

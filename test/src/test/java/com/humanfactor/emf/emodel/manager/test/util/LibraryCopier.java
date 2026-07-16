@@ -10,8 +10,8 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.apache.log4j.Logger;
-import org.apache.log4j.PropertyConfigurator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
@@ -33,7 +33,7 @@ import com.humanfactor.emf.emodel.manager.test.upgrade.ModelVersionUpgradeTest;
 public class LibraryCopier extends HashMap<EObject, EObject> {
 
 	private static final long serialVersionUID = 5365228588308743385L;
-	private static Logger logger = Logger.getLogger(LibraryCopier.class);
+	private static Logger logger = LoggerFactory.getLogger(LibraryCopier.class);
 	public static LibraryCopier INSTANCE = new LibraryCopier();
 
 	private com.humanfactor.emf.emodel.manager.test.model.library110.LibraryFactory targetLibraryFactory = com.humanfactor.emf.emodel.manager.test.model.library110.LibraryFactory.eINSTANCE;
@@ -313,15 +313,7 @@ public class LibraryCopier extends HashMap<EObject, EObject> {
 	}
 
 	public static void main(String[] args) throws Exception {
-		Properties props = new Properties();
-		props.setProperty("log4j.rootLogger", "DEBUG, stdout");
-		props.setProperty("log4j.appender.stdout", "org.apache.log4j.ConsoleAppender");
-		props.setProperty("log4j.appender.stdout.layout", "org.apache.log4j.PatternLayout");
-		props.setProperty("log4j.appender.stdout.layout.ConversionPattern", "%-4r [%t] %-5p %c %x - %m%n");
-		props.setProperty("log4j.logger.com.humanfactor", "DEBUG");
-		props.setProperty("log4j.logger.org.apache", "ERROR");
-
-		PropertyConfigurator.configure(props);
+		// Logging goes through whatever SLF4J backend is on the classpath (e.g. slf4j-simple); no programmatic setup.
 		URI sourceModelInstanceURI = TestModelUtil.getTestLibraryInstanceURI(ModelVersionUpgradeTest.VERSION_1_0_0);
 		logger.debug("Loading library instance file " + sourceModelInstanceURI.toFileString());
 

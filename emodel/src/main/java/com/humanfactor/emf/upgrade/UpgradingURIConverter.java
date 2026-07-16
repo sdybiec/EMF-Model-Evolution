@@ -9,7 +9,8 @@ import java.text.NumberFormat;
 import java.util.Collection;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.BasicMonitor;
 import org.eclipse.emf.common.util.Monitor;
 import org.eclipse.emf.common.util.URI;
@@ -21,7 +22,7 @@ import org.eclipse.emf.ecore.resource.impl.ExtensibleURIConverterImpl;
 import com.humanfactor.emf.util.progress.SubMonitor;
 
 public class UpgradingURIConverter extends ExtensibleURIConverterImpl {
-	private static Logger logger = Logger.getLogger(UpgradingURIConverter.class);
+	private static Logger logger = LoggerFactory.getLogger(UpgradingURIConverter.class);
 	private static final int LOAD_PROGRESS_INCREMENT = 32768;
 	public static final int SINGLE_WORK_UNIT = 10;
 	public static String OPTION_PROGRESS_MONITOR = "progressMonitor";

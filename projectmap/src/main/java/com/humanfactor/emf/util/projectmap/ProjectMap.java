@@ -18,7 +18,8 @@ package com.humanfactor.emf.util.projectmap;
 
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.EMFPlugin;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EPackage;
@@ -77,7 +78,7 @@ import com.humanfactor.emf.util.projectmap.standalone.StandaloneProjectMap;
  */
 public class ProjectMap extends StandaloneProjectMap {
 
-	private static Logger logger = Logger.getLogger(ProjectMap.class);
+	private static Logger logger = LoggerFactory.getLogger(ProjectMap.class);
 
 	public static StandaloneProjectMap findProjectMap(ResourceSet resourceSet) {
 		//return (ProjectMap) EcoreUtil.getAdapter(resourceSet.eAdapters(), ProjectMap.class);

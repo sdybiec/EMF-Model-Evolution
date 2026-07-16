@@ -3,7 +3,8 @@ package com.humanfactor.emf.emodel.manager.test.upgrade;
 import java.util.List;
 import java.util.regex.Pattern;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
 
@@ -14,7 +15,7 @@ import com.humanfactor.emf.emodel.manager.test.model.library110.Library;
 public class LibraryUpgradeNameMatchingCopierV1_1_0 extends BaseLibraryVersionCopier {
 
 	private static final long serialVersionUID = 1L;
-	private static Logger logger = Logger.getLogger(LibraryUpgradeNameMatchingCopierV1_1_0.class);
+	private static Logger logger = LoggerFactory.getLogger(LibraryUpgradeNameMatchingCopierV1_1_0.class);
 
 	Pattern birthAndDeathDatePattern = Pattern.compile("\\d+-\\d+");
 	Pattern birthDateOnlyPattern = Pattern.compile("\\d+-");

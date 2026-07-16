@@ -8,7 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.Monitor;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
@@ -51,7 +52,7 @@ import com.humanfactor.emf.util.progress.SubMonitor;
  */
 public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
-	private static Logger logger = Logger.getLogger(EModelEvolutionModelUpgrader.class);
+	private static Logger logger = LoggerFactory.getLogger(EModelEvolutionModelUpgrader.class);
 
 	private static final int ONE_UPGRADE_WORK = 100;
 

@@ -23,7 +23,6 @@ import java.io.InputStreamReader;
 import java.util.Arrays;
 import java.util.Properties;
 
-import org.apache.log4j.PropertyConfigurator;
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
@@ -71,15 +70,7 @@ public final class FileUtils {
 	}
 
 	public static void main(String[] args) {
-		Properties props = new Properties();
-		props.setProperty("log4j.rootLogger", "DEBUG, stdout");
-		props.setProperty("log4j.appender.stdout", "org.apache.log4j.ConsoleAppender");
-		props.setProperty("log4j.appender.stdout.layout", "org.apache.log4j.PatternLayout");
-		props.setProperty("log4j.appender.stdout.layout.ConversionPattern", "%-4r [%t] %-5p %c %x - %m%n");
-		props.setProperty("log4j.logger.com.humanfactor", "DEBUG");
-		props.setProperty("log4j.logger.org.apache", "ERROR");
-
-		PropertyConfigurator.configure(props);
+		// Logging goes through whatever SLF4J backend is on the classpath (e.g. slf4j-simple); no programmatic setup.
 		URI uri = URI.createFileURI("model/0.5.0/library.ecore");
 		System.out.println("Path: " + uri.path());
 		System.out.println("Last segment: " + uri.lastSegment());

@@ -1,6 +1,7 @@
 package com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
@@ -25,7 +26,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
  */
 public class URISegmentMetadataExtractor extends BaseMetadataExtractor {
 
-	private static Logger logger = Logger.getLogger(URISegmentMetadataExtractor.class);
+	private static Logger logger = LoggerFactory.getLogger(URISegmentMetadataExtractor.class);
 
 	public static String DEFAULT_VERSION = "0.9.0";
 

@@ -1,6 +1,7 @@
 package com.humanfactor.emf.upgrade;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.notify.Adapter;
 import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.common.notify.impl.AdapterImpl;
@@ -27,7 +28,7 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
  */
 public final class ResourceSetLeakWatch extends AdapterImpl {
 
-	private static final Logger logger = Logger.getLogger(ResourceSetLeakWatch.class);
+	private static final Logger logger = LoggerFactory.getLogger(ResourceSetLeakWatch.class);
 
 	private final int threshold;
 	private int nextWarnAt;

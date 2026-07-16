@@ -6,8 +6,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.log4j.LogManager;
-import org.apache.log4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.ContentHandler;
@@ -44,7 +44,7 @@ import com.humanfactor.emf.util.TempURIHandler;
  */
 public class UpgradingResourceSet extends BaseResourceSet {
 
-	private static Logger logger = LogManager.getLogger(UpgradingResourceSet.class);
+	private static Logger logger = LoggerFactory.getLogger(UpgradingResourceSet.class);
 
 	EModelEvolution eModelEvolution;
 	Map<Object, Object> options;

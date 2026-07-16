@@ -1,6 +1,7 @@
 package com.humanfactor.emf.emodel.manager.test.upgrade;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
@@ -13,7 +14,7 @@ import com.humanfactor.emf.emodel.manager.test.model.library220.Library;
 public class LibraryUpgradeNameMatchingCopierV2_1_5 extends BaseLibraryVersionCopier {
 
 	private static final long serialVersionUID = 1L;
-	private static Logger logger = Logger.getLogger(LibraryUpgradeNameMatchingCopierV2_1_5.class);
+	private static Logger logger = LoggerFactory.getLogger(LibraryUpgradeNameMatchingCopierV2_1_5.class);
 
 	private static String SOURCE_PERSON_NS_URI = "http://www.humanfactor.com/Person/1.0.5";
 	private static String TARGET_PERSON_NS_URI = "http://www.humanfactor.com/Person/1.1.0";

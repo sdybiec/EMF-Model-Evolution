@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import org.apache.log4j.LogManager;
-import org.apache.log4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 
 import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
 import com.humanfactor.emf.emodel.DynamicResourceDescriptor;
@@ -63,7 +63,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
  */
 public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 
-	private static Logger logger = LogManager.getLogger(AbstractEvolutionBuilder.class);
+	private static Logger logger = LoggerFactory.getLogger(AbstractEvolutionBuilder.class);
 
 	protected EModelEvolution eModelEvolution;
 
