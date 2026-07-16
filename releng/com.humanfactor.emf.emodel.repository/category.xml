@@ -3,7 +3,13 @@
    <feature id="com.humanfactor.emf.emodel.feature" version="0.0.0">
       <category name="com.humanfactor.emf.emodel"/>
    </feature>
+   <feature id="com.humanfactor.emf.emodel.feature.source" version="0.0.0">
+      <category name="com.humanfactor.emf.emodel"/>
+   </feature>
    <feature id="com.humanfactor.emf.emodel.runtime.feature" version="0.0.0">
+      <category name="com.humanfactor.emf.emodel.runtime"/>
+   </feature>
+   <feature id="com.humanfactor.emf.emodel.runtime.feature.source" version="0.0.0">
       <category name="com.humanfactor.emf.emodel.runtime"/>
    </feature>
    <category-def name="com.humanfactor.emf.emodel" label="EModel Tooling">

@@ -13,6 +13,12 @@
   <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
   <packaging>bundle</packaging>
 
+  <properties>
+    <!-- Emit an OSGi source bundle (for the p2 source feature). -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.util.projectmap.standalone</osgi.symbolic.name>
+  </properties>
+
   <name>EMF Standalone ProjectMap</name>
   <description>Scans the classpath for plugin.xml and populates the EMF package,
     resource factory, migrator and evolution registries — the standalone

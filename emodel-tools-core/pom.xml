@@ -15,6 +15,12 @@
        Eclipse tooling (Eclipse spec P0). Still a normal jar on the classpath. -->
   <packaging>bundle</packaging>
 
+  <properties>
+    <!-- Emit an OSGi source bundle (for the p2 source feature). -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.tools</osgi.symbolic.name>
+  </properties>
+
   <name>EModel Tools (core)</name>
   <description>UI-agnostic scaffolding engine for the EModel developer on-ramp
     (add a version / build a migrator). Plain Java — no Maven or Eclipse dependency —

@@ -13,6 +13,12 @@
   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
   <packaging>bundle</packaging>
 
+  <properties>
+    <!-- Emit an OSGi source bundle (for the p2 source feature). -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</osgi.symbolic.name>
+  </properties>
+
   <name>EModel Evolution Builder (ProjectMap)</name>
   <description>ProjectMap/plugin.xml-scanning package-evolution builder: discovers
     versioned .ecore/.genmodel models by mining EMF metadata from the classpath

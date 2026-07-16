@@ -82,6 +82,53 @@
       <version>${project.version}</version>
     </dependency>
 
+    <!-- The matching OSGi source bundles (classifier 'sources', built with an Eclipse-SourceBundle
+         header). pomDependencies=consider folds them into the target platform as <bsn>.source bundles,
+         which the tycho-source-plugin feature-source goal (in each feature module) references to build
+         the "… Source" features published in the p2 site. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel-tools-core</artifactId>
+      <version>${project.version}</version>
+      <classifier>sources</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
+      <version>${project.version}</version>
+      <classifier>sources</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+      <version>${project.version}</version>
+      <classifier>sources</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+      <version>${project.version}</version>
+      <classifier>sources</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
+      <version>${project.version}</version>
+      <classifier>sources</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
+      <version>${project.version}</version>
+      <classifier>sources</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+      <version>${project.version}</version>
+      <classifier>sources</classifier>
+    </dependency>
+
     <!-- SLF4J is the framework bundles' logging API (mandatory package import org.slf4j), and is NOT
          provided by the Eclipse platform / EMF SDK. It is folded into the target platform here so the
          runtime feature's bundles RESOLVE at build time, but it is deliberately not listed in any

@@ -10,4 +10,39 @@
   </parent>
   <artifactId>com.humanfactor.emf.emodel.runtime.feature</artifactId>
   <packaging>eclipse-feature</packaging>
+
+  <build>
+    <plugins>
+      <!-- Generate a "…runtime.feature.source" feature bundling the source bundles of this feature's
+           plugins, then attach its p2 metadata so the repository publishes it. -->
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-source-plugin</artifactId>
+        <version>${tycho.version}</version>
+        <executions>
+          <execution>
+            <id>feature-source</id>
+            <phase>package</phase>
+            <goals>
+              <goal>feature-source</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-p2-plugin</artifactId>
+        <version>${tycho.version}</version>
+        <executions>
+          <execution>
+            <id>attach-p2-metadata</id>
+            <phase>package</phase>
+            <goals>
+              <goal>p2-metadata</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

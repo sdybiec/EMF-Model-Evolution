@@ -19,6 +19,9 @@
   <name>EModel Framework</name>
 
   <properties>
+    <!-- Emit an OSGi source bundle (for the p2 source feature). -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.emodel</osgi.symbolic.name>
     <!-- Where the headless EMF generator writes the regenerated model code. -->
     <emf.gen.outputDir>${project.build.directory}/generated-sources/emodel</emf.gen.outputDir>
   </properties>

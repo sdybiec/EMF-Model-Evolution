@@ -15,8 +15,23 @@ environment (it resolves the Eclipse platform + EMF SDK from a p2 repository).
   `com.humanfactor.emf.emodel` (core), `…evolutionbuilder`, `…evolutionbuilder.projectmap`,
   `…util.projectmap`, and `…util.projectmap.standalone`. Add this to a **project's target platform**;
   it is not needed to run the IDE tooling itself.
-- **`com.humanfactor.emf.emodel.repository`** — a **p2 update site** categorizing both features. The
-  built repository lands in `com.humanfactor.emf.emodel.repository/target/repository/`.
+- **`… .feature.source` / `… .runtime.feature.source`** — the matching **source features**, generated
+  by `tycho-source-plugin:feature-source`, bundling a `<bundle>.source` bundle (the plugin's `.java`
+  sources) for every plugin in each feature. Categorized alongside their binary features, so a
+  developer can install **EModel Tooling Source** / **EModel Runtime Source** to browse and debug the
+  framework in the IDE.
+- **`com.humanfactor.emf.emodel.repository`** — a **p2 update site** categorizing the features (binary
+  + source). The built repository lands in `com.humanfactor.emf.emodel.repository/target/repository/`.
+
+## Source bundles
+
+Each OSGi bundle module emits an **OSGi source bundle** (`<bsn>.source`, a sources jar carrying an
+`Eclipse-SourceBundle` manifest header) — enabled by `skip.osgi.source=false` +
+`osgi.symbolic.name` in the module and the shared `maven-source-plugin` config in the root `pom.xml`.
+The releng `<dependencies>` pull these in with `classifier=sources`, so `pomDependencies=consider`
+folds them into the target platform, and each feature's `feature-source` execution assembles them into
+a source feature. Result: the p2 site carries `<bundle>.source_<version>.jar` for every plugin plus the
+two source features.
 
 ## How the bundles get in
 

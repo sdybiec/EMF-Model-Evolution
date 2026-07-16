@@ -13,6 +13,12 @@
   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
   <packaging>bundle</packaging>
 
+  <properties>
+    <!-- Emit an OSGi source bundle (for the p2 source feature). -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.emodel.evolutionbuilder</osgi.symbolic.name>
+  </properties>
+
   <name>EModel Evolution Builder</name>
   <description>Assembles an EModelEvolution by scanning a versioned model directory
     tree (.ecore/.genmodel per version), on top of the packageevolution.factory

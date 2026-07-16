@@ -19,6 +19,9 @@
     platform jars for compile/package verification; P7 repackages it with Tycho for a real p2 feature.</description>
 
   <properties>
+    <!-- Emit an OSGi source bundle (for the p2 source feature). -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.emodel.ui</osgi.symbolic.name>
     <!-- SWT is platform-specific; the linux fragment is used here for CI/verification.
          Tycho (P7) resolves the right fragment per target platform. -->
     <eclipse.jface.version>3.35.0</eclipse.jface.version>

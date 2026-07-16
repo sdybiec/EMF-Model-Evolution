@@ -34,6 +34,11 @@
          `mvn -Prelease …` (or -Drevision=1.0.0) publishes a clean release. flatten-maven-plugin
          resolves ${revision} in the installed/deployed poms so consumers never see the literal. -->
     <revision>1.0.0-SNAPSHOT</revision>
+    <!-- OSGi source-bundle production (for the p2 source feature). Off by default; each OSGi bundle
+         module turns it on and sets its symbolic name, so maven-source-plugin stamps the sources jar
+         with an Eclipse-SourceBundle manifest (see the shared config below). -->
+    <skip.osgi.source>true</skip.osgi.source>
+    <osgi.symbolic.name>unset</osgi.symbolic.name>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
     <emf.ecore.version>2.35.0</emf.ecore.version>
@@ -205,6 +210,37 @@
             <goals>
               <goal>clean</goal>
             </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- Attach a sources jar that is also a valid OSGi source bundle (Eclipse-SourceBundle header),
+           so Tycho can publish source bundles into the p2 site. Inherited by every module but skipped
+           unless the module sets skip.osgi.source=false and osgi.symbolic.name (only the OSGi bundle
+           modules do). The Bundle-Version matches the clean numeric bundle version. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.3.1</version>
+        <executions>
+          <execution>
+            <id>osgi-source-bundle</id>
+            <phase>package</phase>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+            <configuration>
+              <skipSource>${skip.osgi.source}</skipSource>
+              <archive>
+                <manifestEntries>
+                  <Bundle-ManifestVersion>2</Bundle-ManifestVersion>
+                  <Bundle-SymbolicName>${osgi.symbolic.name}.source</Bundle-SymbolicName>
+                  <Bundle-Version>${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}</Bundle-Version>
+                  <Bundle-Name>${project.name} Source</Bundle-Name>
+                  <Bundle-Vendor>Human Factor</Bundle-Vendor>
+                  <Eclipse-SourceBundle>${osgi.symbolic.name};version="${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}";roots:="."</Eclipse-SourceBundle>
+                </manifestEntries>
+              </archive>
+            </configuration>
           </execution>
         </executions>
       </plugin>

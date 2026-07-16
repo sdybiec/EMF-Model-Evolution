@@ -13,6 +13,12 @@
   <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
   <packaging>bundle</packaging>
 
+  <properties>
+    <!-- Emit an OSGi source bundle (for the p2 source feature). -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.util.projectmap</osgi.symbolic.name>
+  </properties>
+
   <name>EMF ProjectMap</name>
   <description>Eclipse-workspace-aware ProjectMap; extends StandaloneProjectMap to
     track workspace changes when running in the IDE.</description>
