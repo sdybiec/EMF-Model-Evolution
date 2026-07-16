@@ -92,6 +92,13 @@ profile) — kept out of the box here so the default build needs no native raste
 
 - `tycho.version` and the `eclipse.p2.repo` (Eclipse release) are set in `pom.xml`; bump them to
   target a newer Eclipse.
+- **Clean OSGi versions.** The published jars are `<id>_1.0.0.jar` (no `.SNAPSHOT`, no timestamp)
+  while the Maven reactor stays `1.0.0-SNAPSHOT` for development. Two settings produce that: the root
+  `pom.xml` forces each bundle's `Bundle-Version` to the numeric `major.minor.incremental` (via
+  build-helper `parse-version` + the maven-bundle-plugin `Bundle-Version` instruction), and here the
+  features carry a literal `1.0.0` version with `tycho-packaging-plugin`'s `strictVersions=false` so
+  Tycho accepts that clean version on a SNAPSHOT reactor. (For a formal release, set the reactor to a
+  non-SNAPSHOT version and these stay clean automatically.)
 - Each feature lists only EModel's own bundles; the Eclipse platform + EMF come from the target Eclipse
   at install time (assumption §8 of the tooling spec), and the runtime feature's `org.slf4j` is an
   external prerequisite (above).

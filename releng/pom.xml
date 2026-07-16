@@ -101,6 +101,19 @@
         <extensions>true</extensions>
       </plugin>
       <plugin>
+        <!-- The features declare a literal 1.0.0 OSGi version (no .qualifier), so the published p2
+             artifacts are "<id>_1.0.0.jar" rather than "..._1.0.0.<timestamp>.jar". Relax Tycho's
+             strict SNAPSHOT<->.qualifier check so that clean version is allowed while the reactor
+             stays 1.0.0-SNAPSHOT for development (the framework bundles' Bundle-Version is forced to
+             the numeric 1.0.0 in the root pom for the same reason). -->
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-packaging-plugin</artifactId>
+        <version>${tycho.version}</version>
+        <configuration>
+          <strictVersions>false</strictVersions>
+        </configuration>
+      </plugin>
+      <plugin>
         <groupId>org.eclipse.tycho</groupId>
         <artifactId>target-platform-configuration</artifactId>
         <version>${tycho.version}</version>

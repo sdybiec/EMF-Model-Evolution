@@ -159,6 +159,23 @@
           </execution>
         </executions>
       </plugin>
+      <!-- Expose the numeric version (major.minor.incremental, without the -SNAPSHOT / qualifier) as
+           ${parsedVersion.*} so the OSGi Bundle-Version can drop the qualifier — see the
+           maven-bundle-plugin Bundle-Version override below. Runs at validate, inherited by every
+           module. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>parse-version</id>
+            <phase>validate</phase>
+            <goals>
+              <goal>parse-version</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
     <pluginManagement>
       <plugins>
@@ -206,6 +223,15 @@
           <artifactId>maven-bundle-plugin</artifactId>
           <version>${felix.bundle.plugin.version}</version>
           <extensions>true</extensions>
+          <configuration>
+            <instructions>
+              <!-- Ship clean OSGi versions: force Bundle-Version to the numeric major.minor.incremental
+                   so the p2 jars are "<bundle>_1.0.0.jar", not "..._1.0.0.SNAPSHOT.jar" (Felix would
+                   otherwise map -SNAPSHOT to the .SNAPSHOT qualifier). Merges with each module's own
+                   <instructions> (which set Bundle-SymbolicName etc.). -->
+              <Bundle-Version>${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}</Bundle-Version>
+            </instructions>
+          </configuration>
         </plugin>
         <plugin>
           <groupId>org.codehaus.mojo</groupId>
