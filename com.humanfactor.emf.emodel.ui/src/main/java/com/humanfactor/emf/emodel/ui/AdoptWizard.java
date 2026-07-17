@@ -2,18 +2,8 @@ package com.humanfactor.emf.emodel.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.function.Function;
 
-import org.eclipse.core.resources.IContainer;
-import org.eclipse.core.resources.IFile;
-import org.eclipse.core.resources.IProject;
-import org.eclipse.core.resources.IResource;
-import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IStatus;
-import org.eclipse.core.runtime.Status;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -21,14 +11,8 @@ import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
-import org.eclipse.jface.viewers.Viewer;
-import org.eclipse.jface.viewers.ViewerFilter;
-import org.eclipse.jface.window.Window;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.osgi.util.NLS;
-import org.eclipse.ui.dialogs.ElementTreeSelectionDialog;
-import org.eclipse.ui.model.WorkbenchContentProvider;
-import org.eclipse.ui.model.WorkbenchLabelProvider;
 
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.EModelSettings;
@@ -165,8 +149,13 @@ class AdoptPage extends WizardPage {
 		livingEcore.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		livingEcore.addModifyListener(e -> validate());
 		Button browse = new Button(ecoreRow, SWT.PUSH);
-		browse.setText(Messages.adopt_browse_button);
-		browse.addListener(SWT.Selection, e -> browseForEcore());
+		browse.setText(Messages.ecore_browse_button);
+		browse.addListener(SWT.Selection, e -> {
+			String picked = EcoreProjectFiles.browse(getShell(), context.project());
+			if (picked != null) {
+				livingEcore.setText(picked);
+			}
+		});
 
 		new Label(root, SWT.NONE).setText(Messages.adopt_field_baselineVersion);
 		baselineVersion = new Text(root, SWT.BORDER);
@@ -200,7 +189,7 @@ class AdoptPage extends WizardPage {
 
 		// Seed the Ecore field by scanning the project for a candidate (error if none is found). Done
 		// after every widget exists, so the livingEcore modify listener's validate() sees them all.
-		List<String> candidates = findEcores(context.project());
+		List<String> candidates = EcoreProjectFiles.scan(context.project());
 		if (candidates.isEmpty()) {
 			noEcoreCandidate = true;
 		} else {
@@ -215,71 +204,13 @@ class AdoptPage extends WizardPage {
 		boolean hasEcore = !livingEcore.getText().trim().isEmpty();
 		boolean hasBaseline = !baselineVersion.getText().trim().isEmpty();
 		if (!hasEcore && noEcoreCandidate) {
-			setErrorMessage(Messages.adopt_error_noEcore);
+			setErrorMessage(Messages.ecore_error_noneFound);
 			setPageComplete(false);
 			return;
 		}
 		boolean ok = hasEcore && hasBaseline;
 		setErrorMessage(ok ? null : Messages.adopt_validate_required);
 		setPageComplete(ok);
-	}
-
-	/** Opens a project-scoped tree dialog filtered to {@code .ecore} files and sets the chosen path. */
-	private void browseForEcore() {
-		ElementTreeSelectionDialog dialog = new ElementTreeSelectionDialog(getShell(),
-				new WorkbenchLabelProvider(), new WorkbenchContentProvider());
-		dialog.setTitle(Messages.adopt_browse_title);
-		dialog.setMessage(Messages.adopt_browse_message);
-		dialog.setInput(context.project());
-		dialog.setAllowMultiple(false);
-		dialog.addFilter(new ViewerFilter() {
-			@Override
-			public boolean select(Viewer viewer, Object parentElement, Object element) {
-				if (element instanceof IContainer) {
-					return !((IContainer) element).isDerived();
-				}
-				if (element instanceof IFile) {
-					return "ecore".equalsIgnoreCase(((IFile) element).getFileExtension());
-				}
-				return false;
-			}
-		});
-		dialog.setValidator(selection -> selection.length == 1 && selection[0] instanceof IFile ? Status.OK_STATUS
-				: new Status(IStatus.ERROR, "com.humanfactor.emf.emodel.ui", Messages.adopt_browse_selectEcore));
-		if (dialog.open() == Window.OK && dialog.getFirstResult() instanceof IFile) {
-			livingEcore.setText(((IFile) dialog.getFirstResult()).getProjectRelativePath().toString());
-		}
-	}
-
-	/**
-	 * All {@code .ecore} files in the project (skipping build output), best candidate first: paths under
-	 * a {@code model} folder — where the living schema conventionally lives — sort ahead of the rest,
-	 * then shorter paths, then alphabetically.
-	 */
-	private static List<String> findEcores(IProject project) {
-		List<String> ecores = new ArrayList<String>();
-		try {
-			project.accept(resource -> {
-				if (resource.isDerived()) {
-					return false; // skip target/, bin/, and other generated output
-				}
-				if (resource.getType() == IResource.FILE && "ecore".equalsIgnoreCase(resource.getFileExtension())) {
-					ecores.add(resource.getProjectRelativePath().toString());
-				}
-				return true;
-			});
-		} catch (CoreException e) {
-			// return whatever was collected before the failure
-		}
-		ecores.sort(Comparator.comparingInt(AdoptPage::modelFolderRank).thenComparingInt(String::length)
-				.thenComparing(Function.identity()));
-		return ecores;
-	}
-
-	/** 0 for paths under a {@code model} folder (the likely living model), 1 otherwise. */
-	private static int modelFolderRank(String path) {
-		String p = path.replace('\\', '/').toLowerCase();
-		return p.contains("/model/") || p.startsWith("model/") ? 0 : 1;
 	}
 
 	String livingEcore() {

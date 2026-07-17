@@ -2,6 +2,7 @@ package com.humanfactor.emf.emodel.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -76,6 +77,7 @@ class FreezeAndBumpPage extends WizardPage {
 	private Button repoint;
 	private Button wirePluginXml;
 	private Text pluginXmlPath;
+	private boolean noEcoreCandidate;
 
 	FreezeAndBumpPage(EModelProjectContext context) {
 		super("freezeAndBump");
@@ -93,12 +95,24 @@ class FreezeAndBumpPage extends WizardPage {
 			setPageComplete(false);
 			return;
 		}
-		String base = context.setting(EModelSettings.MODEL_FILE_BASE_NAME, "model");
 		new Label(root, SWT.NONE).setText(Messages.freeze_field_livingEcore);
-		livingEcore = new Text(root, SWT.BORDER);
+		Composite ecoreRow = new Composite(root, SWT.NONE);
+		ecoreRow.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		GridLayout ecoreLayout = new GridLayout(2, false);
+		ecoreLayout.marginWidth = 0;
+		ecoreLayout.marginHeight = 0;
+		ecoreRow.setLayout(ecoreLayout);
+		livingEcore = new Text(ecoreRow, SWT.BORDER);
 		livingEcore.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-		livingEcore.setText("src/main/resources/model/" + base + ".ecore");
 		livingEcore.addModifyListener(e -> validate());
+		Button ecoreBrowse = new Button(ecoreRow, SWT.PUSH);
+		ecoreBrowse.setText(Messages.ecore_browse_button);
+		ecoreBrowse.addListener(SWT.Selection, e -> {
+			String picked = EcoreProjectFiles.browse(getShell(), context.project());
+			if (picked != null) {
+				livingEcore.setText(picked);
+			}
+		});
 
 		new Label(root, SWT.NONE).setText(Messages.field_newVersion);
 		newVersion = new Text(root, SWT.BORDER);
@@ -120,12 +134,28 @@ class FreezeAndBumpPage extends WizardPage {
 		pluginXmlPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		wirePluginXml.addListener(SWT.Selection, e -> pluginXmlPath.setEnabled(wirePluginXml.getSelection()));
 
+		// Seed the Ecore field by scanning the project for a candidate (error if none is found). Done
+		// after every widget exists, so the livingEcore modify listener's validate() sees them all.
+		List<String> candidates = EcoreProjectFiles.scan(context.project());
+		if (candidates.isEmpty()) {
+			noEcoreCandidate = true;
+		} else {
+			livingEcore.setText(candidates.get(0));
+		}
+
 		setControl(root);
 		validate();
 	}
 
 	private void validate() {
-		boolean ok = !livingEcore.getText().trim().isEmpty() && !newVersion.getText().trim().isEmpty();
+		boolean hasEcore = !livingEcore.getText().trim().isEmpty();
+		boolean hasVersion = !newVersion.getText().trim().isEmpty();
+		if (!hasEcore && noEcoreCandidate) {
+			setErrorMessage(Messages.ecore_error_noneFound);
+			setPageComplete(false);
+			return;
+		}
+		boolean ok = hasEcore && hasVersion;
 		setErrorMessage(ok ? null : Messages.freeze_validate_required);
 		setPageComplete(ok);
 	}

@@ -27,6 +27,12 @@ public final class Messages extends NLS {
 	public static String check_registerMigrator;
 	/** "New version" field label (Add Version, Freeze-and-Bump). */
 	public static String field_newVersion;
+	/** Browse-for-.ecore dialog + scan strings, shared by the Adopt and Freeze-and-Bump pages. */
+	public static String ecore_browse_button;
+	public static String ecore_browse_title;
+	public static String ecore_browse_message;
+	public static String ecore_browse_selectEcore;
+	public static String ecore_error_noneFound;
 
 	// Generation results (shared by the Lineage view action and the command handler).
 	public static String gen_info_noMissingTests;
@@ -68,11 +74,6 @@ public final class Messages extends NLS {
 	public static String adopt_radio_reversion_tooltip;
 	public static String adopt_baselineIdentity_help;
 	public static String adopt_validate_required;
-	public static String adopt_error_noEcore;
-	public static String adopt_browse_button;
-	public static String adopt_browse_title;
-	public static String adopt_browse_message;
-	public static String adopt_browse_selectEcore;
 
 	// Add Version wizard.
 	public static String addVersion_windowTitle;
