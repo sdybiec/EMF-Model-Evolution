@@ -64,7 +64,15 @@ public final class Messages extends NLS {
 	public static String adopt_field_baselineIdentity;
 	public static String adopt_radio_keep;
 	public static String adopt_radio_reversion;
+	public static String adopt_radio_keep_tooltip;
+	public static String adopt_radio_reversion_tooltip;
+	public static String adopt_baselineIdentity_help;
 	public static String adopt_validate_required;
+	public static String adopt_error_noEcore;
+	public static String adopt_browse_button;
+	public static String adopt_browse_title;
+	public static String adopt_browse_message;
+	public static String adopt_browse_selectEcore;
 
 	// Add Version wizard.
 	public static String addVersion_windowTitle;

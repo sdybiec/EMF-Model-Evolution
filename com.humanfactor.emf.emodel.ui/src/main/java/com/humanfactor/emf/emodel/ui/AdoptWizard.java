@@ -2,7 +2,18 @@ package com.humanfactor.emf.emodel.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.Function;
 
+import org.eclipse.core.resources.IContainer;
+import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -10,8 +21,14 @@ import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
+import org.eclipse.jface.viewers.Viewer;
+import org.eclipse.jface.viewers.ViewerFilter;
+import org.eclipse.jface.window.Window;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.osgi.util.NLS;
+import org.eclipse.ui.dialogs.ElementTreeSelectionDialog;
+import org.eclipse.ui.model.WorkbenchContentProvider;
+import org.eclipse.ui.model.WorkbenchLabelProvider;
 
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.EModelSettings;
@@ -119,6 +136,7 @@ class AdoptPage extends WizardPage {
 	private Text projectName;
 	private Button keep;
 	private Button reversion;
+	private boolean noEcoreCandidate;
 
 	AdoptPage(EModelProjectContext context) {
 		super("adopt");
@@ -137,10 +155,18 @@ class AdoptPage extends WizardPage {
 			return;
 		}
 		new Label(root, SWT.NONE).setText(Messages.adopt_field_existingEcore);
-		livingEcore = new Text(root, SWT.BORDER);
+		Composite ecoreRow = new Composite(root, SWT.NONE);
+		ecoreRow.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		GridLayout ecoreLayout = new GridLayout(2, false);
+		ecoreLayout.marginWidth = 0;
+		ecoreLayout.marginHeight = 0;
+		ecoreRow.setLayout(ecoreLayout);
+		livingEcore = new Text(ecoreRow, SWT.BORDER);
 		livingEcore.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-		livingEcore.setText("src/main/resources/model/model.ecore");
 		livingEcore.addModifyListener(e -> validate());
+		Button browse = new Button(ecoreRow, SWT.PUSH);
+		browse.setText(Messages.adopt_browse_button);
+		browse.addListener(SWT.Selection, e -> browseForEcore());
 
 		new Label(root, SWT.NONE).setText(Messages.adopt_field_baselineVersion);
 		baselineVersion = new Text(root, SWT.BORDER);
@@ -158,18 +184,102 @@ class AdoptPage extends WizardPage {
 		radios.setLayout(new GridLayout(1, false));
 		keep = new Button(radios, SWT.RADIO);
 		keep.setText(Messages.adopt_radio_keep);
+		keep.setToolTipText(Messages.adopt_radio_keep_tooltip);
 		keep.setSelection(true);
 		reversion = new Button(radios, SWT.RADIO);
 		reversion.setText(Messages.adopt_radio_reversion);
+		reversion.setToolTipText(Messages.adopt_radio_reversion_tooltip);
+
+		// A fuller explanation of the two baseline-identity strategies, wrapped under the radios.
+		new Label(root, SWT.NONE); // column-1 spacer
+		Label help = new Label(root, SWT.WRAP);
+		help.setText(Messages.adopt_baselineIdentity_help);
+		GridData helpData = new GridData(SWT.FILL, SWT.TOP, true, false);
+		helpData.widthHint = 420;
+		help.setLayoutData(helpData);
+
+		// Seed the Ecore field by scanning the project for a candidate (error if none is found). Done
+		// after every widget exists, so the livingEcore modify listener's validate() sees them all.
+		List<String> candidates = findEcores(context.project());
+		if (candidates.isEmpty()) {
+			noEcoreCandidate = true;
+		} else {
+			livingEcore.setText(candidates.get(0));
+		}
 
 		setControl(root);
 		validate();
 	}
 
 	private void validate() {
-		boolean ok = !livingEcore.getText().trim().isEmpty() && !baselineVersion.getText().trim().isEmpty();
+		boolean hasEcore = !livingEcore.getText().trim().isEmpty();
+		boolean hasBaseline = !baselineVersion.getText().trim().isEmpty();
+		if (!hasEcore && noEcoreCandidate) {
+			setErrorMessage(Messages.adopt_error_noEcore);
+			setPageComplete(false);
+			return;
+		}
+		boolean ok = hasEcore && hasBaseline;
 		setErrorMessage(ok ? null : Messages.adopt_validate_required);
 		setPageComplete(ok);
+	}
+
+	/** Opens a project-scoped tree dialog filtered to {@code .ecore} files and sets the chosen path. */
+	private void browseForEcore() {
+		ElementTreeSelectionDialog dialog = new ElementTreeSelectionDialog(getShell(),
+				new WorkbenchLabelProvider(), new WorkbenchContentProvider());
+		dialog.setTitle(Messages.adopt_browse_title);
+		dialog.setMessage(Messages.adopt_browse_message);
+		dialog.setInput(context.project());
+		dialog.setAllowMultiple(false);
+		dialog.addFilter(new ViewerFilter() {
+			@Override
+			public boolean select(Viewer viewer, Object parentElement, Object element) {
+				if (element instanceof IContainer) {
+					return !((IContainer) element).isDerived();
+				}
+				if (element instanceof IFile) {
+					return "ecore".equalsIgnoreCase(((IFile) element).getFileExtension());
+				}
+				return false;
+			}
+		});
+		dialog.setValidator(selection -> selection.length == 1 && selection[0] instanceof IFile ? Status.OK_STATUS
+				: new Status(IStatus.ERROR, "com.humanfactor.emf.emodel.ui", Messages.adopt_browse_selectEcore));
+		if (dialog.open() == Window.OK && dialog.getFirstResult() instanceof IFile) {
+			livingEcore.setText(((IFile) dialog.getFirstResult()).getProjectRelativePath().toString());
+		}
+	}
+
+	/**
+	 * All {@code .ecore} files in the project (skipping build output), best candidate first: paths under
+	 * a {@code model} folder — where the living schema conventionally lives — sort ahead of the rest,
+	 * then shorter paths, then alphabetically.
+	 */
+	private static List<String> findEcores(IProject project) {
+		List<String> ecores = new ArrayList<String>();
+		try {
+			project.accept(resource -> {
+				if (resource.isDerived()) {
+					return false; // skip target/, bin/, and other generated output
+				}
+				if (resource.getType() == IResource.FILE && "ecore".equalsIgnoreCase(resource.getFileExtension())) {
+					ecores.add(resource.getProjectRelativePath().toString());
+				}
+				return true;
+			});
+		} catch (CoreException e) {
+			// return whatever was collected before the failure
+		}
+		ecores.sort(Comparator.comparingInt(AdoptPage::modelFolderRank).thenComparingInt(String::length)
+				.thenComparing(Function.identity()));
+		return ecores;
+	}
+
+	/** 0 for paths under a {@code model} folder (the likely living model), 1 otherwise. */
+	private static int modelFolderRank(String path) {
+		String p = path.replace('\\', '/').toLowerCase();
+		return p.contains("/model/") || p.startsWith("model/") ? 0 : 1;
 	}
 
 	String livingEcore() {
