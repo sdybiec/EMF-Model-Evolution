@@ -33,6 +33,15 @@ public final class ProjectCheckEngine {
 	public static final String CAT_MISSING_TEST = "missing-test";
 	public static final String CAT_TERMINAL_URI = "terminal-uri";
 
+	/**
+	 * Every check category, in a stable display order. The {@code severity.<category>} setting (or the
+	 * equivalent workspace preference) tunes each one; {@code ignore} disables it. Exposed so UIs can
+	 * enumerate the checks without re-listing the constants.
+	 */
+	public static final List<String> CATEGORIES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
+			CAT_LINEAGE, CAT_MISSING_MIGRATOR, CAT_COVERAGE, CAT_STUB, CAT_BASELINE, CAT_EVOLUTION, CAT_MISSING_TEST,
+			CAT_TERMINAL_URI));
+
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
 		private final String category;

@@ -11,6 +11,7 @@ import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 
+import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectCheckEngine;
 import com.humanfactor.emf.tools.ProjectCheckEngine.Finding;
 import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;
@@ -45,7 +46,9 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 		project.deleteMarkers(MARKER_TYPE, true, IResource.DEPTH_INFINITE);
 		try {
 			EModelProjectContext ctx = EModelProjectContext.of(project);
-			List<Finding> findings = ProjectCheckEngine.check(ctx.root(), ctx.settings());
+			EModelSettings settings = ctx.settings();
+			applyWorkspaceSeverities(settings);
+			List<Finding> findings = ProjectCheckEngine.check(ctx.root(), settings);
 			for (Finding finding : findings) {
 				report(project, finding);
 			}
@@ -56,6 +59,27 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 			marker.setAttribute(IMarker.MESSAGE, "EModel check could not run: " + e.getMessage());
 		}
 		return null;
+	}
+
+	/**
+	 * Injects the workspace-preference severity for each check category into {@code settings} as the
+	 * {@code severity.<category>} the engine already honours — but only where the project's own
+	 * {@code .settings} doesn't set it, so a project-level override still wins. {@code default} means
+	 * "leave the built-in severity", so nothing is injected. The mutation is on the per-build settings
+	 * copy and never persisted.
+	 */
+	private static void applyWorkspaceSeverities(EModelSettings settings) {
+		for (String category : ProjectCheckEngine.CATEGORIES) {
+			String key = CambiumPreferences.SEVERITY_PREFIX + category;
+			String projectOverride = settings.get(key);
+			if (projectOverride != null && !projectOverride.trim().isEmpty()) {
+				continue;
+			}
+			String preference = CambiumPreferences.checkSeverity(category);
+			if (preference != null && !CambiumPreferences.SEV_DEFAULT.equalsIgnoreCase(preference)) {
+				settings.set(key, preference);
+			}
+		}
 	}
 
 	private void report(IProject project, Finding finding) throws CoreException {

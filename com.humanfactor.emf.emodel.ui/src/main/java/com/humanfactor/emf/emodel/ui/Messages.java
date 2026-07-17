@@ -55,6 +55,19 @@ public final class Messages extends NLS {
 	public static String pref_renameMatcher;
 	public static String pref_wirePluginXml;
 	public static String pref_pluginXmlPath;
+	public static String pref_severity_default;
+	public static String pref_severity_error;
+	public static String pref_severity_warning;
+	public static String pref_severity_info;
+	public static String pref_severity_ignore;
+	public static String pref_check_lineage;
+	public static String pref_check_missingMigrator;
+	public static String pref_check_coverage;
+	public static String pref_check_stub;
+	public static String pref_check_baseline;
+	public static String pref_check_evolutionResource;
+	public static String pref_check_missingTest;
+	public static String pref_check_terminalUri;
 
 	// New EModel Project wizard.
 	public static String newProject_windowTitle;

@@ -1,7 +1,16 @@
 package com.humanfactor.emf.emodel.ui;
 
+import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IncrementalProjectBuilder;
+import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.resources.WorkspaceJob;
+import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.jface.preference.BooleanFieldEditor;
+import org.eclipse.jface.preference.ComboFieldEditor;
 import org.eclipse.jface.preference.FieldEditorPreferencePage;
 import org.eclipse.jface.preference.RadioGroupFieldEditor;
 import org.eclipse.jface.preference.StringFieldEditor;
@@ -9,12 +18,16 @@ import org.eclipse.ui.IWorkbench;
 import org.eclipse.ui.IWorkbenchPreferencePage;
 import org.eclipse.ui.preferences.ScopedPreferenceStore;
 
+import com.humanfactor.emf.tools.ProjectCheckEngine;
+
 /**
- * The <b>Cambium</b> workspace preference page: the one place to set the defaults the authoring wizards
- * seed from — the {@code nsURI} base and host for new projects, the rename matcher for New Migrator,
- * and whether (and where) migrators are wired into {@code plugin.xml}. Backed by a
- * {@link ScopedPreferenceStore} over {@link CambiumPreferences#NODE}, so values land in the same
- * {@code InstanceScope} node {@link CambiumPreferences} reads.
+ * The <b>Cambium</b> workspace preference page: the defaults the authoring wizards seed from (the
+ * {@code nsURI} base + host, the rename matcher, and the {@code plugin.xml}-wiring policy), plus the
+ * <b>per-check severity</b> for the builder — one combo per check category
+ * ({@code Default / Error / Warning / Info / Ignore}). Backed by a {@link ScopedPreferenceStore} over
+ * {@link CambiumPreferences#NODE}; the {@code EModelBuilder} reads these under any project-level
+ * {@code severity.<category>} override. On apply it re-runs the checks on the EModel projects so a
+ * severity change is reflected immediately.
  */
 public class CambiumPreferencePage extends FieldEditorPreferencePage implements IWorkbenchPreferencePage {
 
@@ -40,5 +53,66 @@ public class CambiumPreferencePage extends FieldEditorPreferencePage implements 
 				getFieldEditorParent()));
 		addField(new StringFieldEditor(CambiumPreferences.PLUGIN_XML_PATH, Messages.pref_pluginXmlPath,
 				getFieldEditorParent()));
+
+		String[][] severities = {
+				{ Messages.pref_severity_default, CambiumPreferences.SEV_DEFAULT },
+				{ Messages.pref_severity_error, "error" },
+				{ Messages.pref_severity_warning, "warning" },
+				{ Messages.pref_severity_info, "info" },
+				{ Messages.pref_severity_ignore, "ignore" } };
+		for (String category : ProjectCheckEngine.CATEGORIES) {
+			addField(new ComboFieldEditor(CambiumPreferences.SEVERITY_PREFIX + category, checkLabel(category),
+					severities, getFieldEditorParent()));
+		}
+	}
+
+	@Override
+	public boolean performOk() {
+		boolean ok = super.performOk();
+		if (ok) {
+			recheckEModelProjects();
+		}
+		return ok;
+	}
+
+	/** Re-runs the EModel builder on every EModel-natured project so severity changes take effect now. */
+	private static void recheckEModelProjects() {
+		IProject[] projects = ResourcesPlugin.getWorkspace().getRoot().getProjects();
+		WorkspaceJob job = new WorkspaceJob("Cambium: re-check projects") {
+			@Override
+			public IStatus runInWorkspace(IProgressMonitor monitor) throws CoreException {
+				for (IProject project : projects) {
+					if (project.isAccessible() && project.hasNature(EModelNature.NATURE_ID)) {
+						project.build(IncrementalProjectBuilder.FULL_BUILD, EModelBuilder.BUILDER_ID, null, monitor);
+					}
+				}
+				return Status.OK_STATUS;
+			}
+		};
+		job.setUser(false);
+		job.schedule();
+	}
+
+	private static String checkLabel(String category) {
+		switch (category) {
+		case ProjectCheckEngine.CAT_LINEAGE:
+			return Messages.pref_check_lineage;
+		case ProjectCheckEngine.CAT_MISSING_MIGRATOR:
+			return Messages.pref_check_missingMigrator;
+		case ProjectCheckEngine.CAT_COVERAGE:
+			return Messages.pref_check_coverage;
+		case ProjectCheckEngine.CAT_STUB:
+			return Messages.pref_check_stub;
+		case ProjectCheckEngine.CAT_BASELINE:
+			return Messages.pref_check_baseline;
+		case ProjectCheckEngine.CAT_EVOLUTION:
+			return Messages.pref_check_evolutionResource;
+		case ProjectCheckEngine.CAT_MISSING_TEST:
+			return Messages.pref_check_missingTest;
+		case ProjectCheckEngine.CAT_TERMINAL_URI:
+			return Messages.pref_check_terminalUri;
+		default:
+			return category;
+		}
 	}
 }

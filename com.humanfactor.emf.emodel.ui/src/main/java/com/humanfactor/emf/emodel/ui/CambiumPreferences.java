@@ -21,6 +21,11 @@ public final class CambiumPreferences {
 	public static final String WIRE_PLUGIN_XML = "wirePluginXml";
 	public static final String PLUGIN_XML_PATH = "pluginXmlPath";
 
+	/** Prefix for the per-check severity keys — {@code severity.<category>}, matching the settings key. */
+	public static final String SEVERITY_PREFIX = "severity.";
+	/** The "inherit the built-in / project severity" sentinel value for a check-severity preference. */
+	public static final String SEV_DEFAULT = "default";
+
 	static final String DEF_NS_URI_BASE = "http://www.example.com";
 	static final String DEF_HOST = "www.example.com";
 	static final String DEF_RENAME_MATCHER = "heuristic";
@@ -50,5 +55,15 @@ public final class CambiumPreferences {
 	public static String pluginXmlPath() {
 		String p = Platform.getPreferencesService().getString(NODE, PLUGIN_XML_PATH, DEF_PLUGIN_XML_PATH, null);
 		return p == null || p.trim().isEmpty() ? DEF_PLUGIN_XML_PATH : p.trim();
+	}
+
+	/**
+	 * The workspace-default severity for a check {@code category}: {@code "default"} (inherit the
+	 * built-in / project-level severity), {@code "error"}, {@code "warning"}, {@code "info"}, or
+	 * {@code "ignore"} (disable). The {@code EModelBuilder} applies these under the project's own
+	 * {@code severity.<category>} settings, which take precedence.
+	 */
+	public static String checkSeverity(String category) {
+		return Platform.getPreferencesService().getString(NODE, SEVERITY_PREFIX + category, SEV_DEFAULT, null);
 	}
 }

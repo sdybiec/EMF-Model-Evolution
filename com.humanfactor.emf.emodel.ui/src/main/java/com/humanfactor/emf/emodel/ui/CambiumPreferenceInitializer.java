@@ -4,6 +4,8 @@ import org.eclipse.core.runtime.preferences.AbstractPreferenceInitializer;
 import org.eclipse.core.runtime.preferences.DefaultScope;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 
+import com.humanfactor.emf.tools.ProjectCheckEngine;
+
 /**
  * Seeds the {@code DefaultScope} values for the Cambium preferences. Registered via the
  * {@code org.eclipse.core.runtime.preferences} extension so the platform runs it when the node's
@@ -19,5 +21,8 @@ public class CambiumPreferenceInitializer extends AbstractPreferenceInitializer 
 		d.put(CambiumPreferences.RENAME_MATCHER, CambiumPreferences.DEF_RENAME_MATCHER);
 		d.putBoolean(CambiumPreferences.WIRE_PLUGIN_XML, CambiumPreferences.DEF_WIRE_PLUGIN_XML);
 		d.put(CambiumPreferences.PLUGIN_XML_PATH, CambiumPreferences.DEF_PLUGIN_XML_PATH);
+		for (String category : ProjectCheckEngine.CATEGORIES) {
+			d.put(CambiumPreferences.SEVERITY_PREFIX + category, CambiumPreferences.SEV_DEFAULT);
+		}
 	}
 }
