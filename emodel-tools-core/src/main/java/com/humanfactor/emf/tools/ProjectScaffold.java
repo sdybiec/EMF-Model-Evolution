@@ -85,17 +85,63 @@ public final class ProjectScaffold {
 		write(projectRoot.resolve(versionDir + "/" + spec.getModelFileBaseName() + ".ecore"),
 				renderExampleEcore(spec, nextVersion, true), written);
 
-		MigratorSpec migrator = new MigratorSpec()
-				.setModelName(spec.getModelName())
-				.setSourceVersion(spec.getInitialVersion())
-				.setTargetVersion(nextVersion)
-				.setBasePackage(spec.getBasePackage())
-				.setNsUriBase(spec.getNsUriBase());
 		try {
+			// A completed copier for the additive step: it defaults the new Item.quantity, so the step is
+			// clean (no TODO stub, and the change is "addressed"). Written first, so the MigratorScaffold
+			// call below only adds the migrator — its create-if-absent write skips this existing copier.
+			String suffix = Version.parse(spec.getInitialVersion()).classSuffix();
+			String copierClass = spec.getModelName() + "UpgradeNameMatchingCopier" + suffix;
+			String copierDir = "src/main/java/" + (spec.getBasePackage() + ".upgrade").replace('.', '/');
+			write(projectRoot.resolve(copierDir + "/" + copierClass + ".java"),
+					renderExampleCopier(spec, spec.getInitialVersion(), nextVersion, copierClass), written);
+
+			MigratorSpec migrator = new MigratorSpec()
+					.setModelName(spec.getModelName())
+					.setSourceVersion(spec.getInitialVersion())
+					.setTargetVersion(nextVersion)
+					.setBasePackage(spec.getBasePackage())
+					.setNsUriBase(spec.getNsUriBase());
 			written.addAll(MigratorScaffold.generate(migrator, projectRoot.resolve("src/main/java"), false));
 		} catch (ScaffoldException e) {
-			throw new IOException("example migrator generation failed: " + e.getMessage(), e);
+			throw new IOException("example step generation failed: " + e.getMessage(), e);
 		}
+	}
+
+	/**
+	 * The example step's copier — a completed (not stubbed) copier for the additive
+	 * {@code Item.quantity} change. The base copier copies every other feature by name; this one only
+	 * defaults the newly-added attribute (whose schema default would be 0) to a sensible {@code 1}, so
+	 * the check engine sees the change addressed and no {@code TODO} stub remains.
+	 */
+	static String renderExampleCopier(EModelProjectSpec spec, String source, String target, String className) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("package ").append(spec.getBasePackage()).append(".upgrade;\n\n");
+		sb.append("import org.eclipse.emf.ecore.EObject;\n");
+		sb.append("import org.eclipse.emf.ecore.EStructuralFeature;\n\n");
+		sb.append("import com.humanfactor.emf.emodel.EModel;\n\n");
+		sb.append("/**\n");
+		sb.append(" * Upgrades ").append(spec.getModelName()).append(" instances from v").append(source)
+				.append(" to v").append(target).append(".\n");
+		sb.append(" *\n");
+		sb.append(" * <p>The only schema change is the added {@code Item.quantity}; the base copier copies every\n");
+		sb.append(" * other feature by name, so this copier just gives a copied item a sensible default quantity.\n");
+		sb.append(" */\n");
+		sb.append("public class ").append(className).append(" extends Base").append(spec.getModelName())
+				.append("VersionCopier {\n\n");
+		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
+		sb.append("\tpublic ").append(className).append("(EModel targetEModel) {\n");
+		sb.append("\t\tsuper(targetEModel);\n");
+		sb.append("\t}\n\n");
+		sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
+		sb.append("\t\t// v").append(target).append(" added Item.quantity; default a copied item to a quantity of 1\n");
+		sb.append("\t\t// (the schema default would be 0).\n");
+		sb.append("\t\tEStructuralFeature quantity = copiedEObject.eClass().getEStructuralFeature(\"quantity\");\n");
+		sb.append("\t\tif (quantity != null) {\n");
+		sb.append("\t\t\tcopiedEObject.eSet(quantity, 1);\n");
+		sb.append("\t\t}\n");
+		sb.append("\t}\n");
+		sb.append("}\n");
+		return sb.toString();
 	}
 
 	/** The next minor version ({@code major.minor+1.0}), e.g. {@code 1.0.0 -> 1.1.0}; a distinct fallback otherwise. */
@@ -242,11 +288,11 @@ public final class ProjectScaffold {
 			sb.append("mvn emodel:status    # shows the ").append(spec.getInitialVersion()).append(" -> ").append(next)
 					.append(" lineage, badged\n");
 			sb.append("```\n\n");
-			sb.append("The step is deliberately left mid-workflow so you can finish it: the generated copier has a ")
-					.append("`TODO` for the new `quantity` field (decide how it migrates), and no migration test yet. ")
-					.append("In Eclipse, the Cambium builder flags both with quick-fixes (open the copier, generate the ")
-					.append("test) and the Lineage view shows the step; headless, use `emodel:new-migration-test`. Then ")
-					.append("evolve further with freeze-and-bump.\n\n");
+			sb.append("The migrator is complete: its copier defaults the new `Item.quantity` to 1, so the ")
+					.append(spec.getInitialVersion()).append(" -> ").append(next)
+					.append(" step is clean (the Cambium Lineage view badges it OK). Add a round-trip test when you ")
+					.append("want one (the builder offers a quick-fix, or run `emodel:new-migration-test`), then evolve ")
+					.append("further with freeze-and-bump.\n\n");
 		}
 		sb.append("## Evolve\n\n");
 		sb.append("```bash\n");

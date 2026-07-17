@@ -86,6 +86,20 @@ class ProjectScaffoldTest {
 		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
 				.contains("/com/acme/widgets/migrator/")), "step migrator generated");
 
+		// The copier is completed (not a stub): it defaults the added quantity and carries no TODO.
+		String copier = read(root, "src/main/java/com/acme/widgets/upgrade/WidgetUpgradeNameMatchingCopierV1_0_0.java");
+		assertTrue(copier.contains("quantity"), "copier addresses the added field");
+		assertTrue(copier.contains("eSet"), "copier sets a default");
+		assertFalse(copier.contains("TODO"), "copier is not a stub");
+
+		// The check engine agrees the step is clean: no coverage gap and no stub finding.
+		EModelSettings settings = EModelSettings.parse(read(root, EModelSettings.SETTINGS_PATH));
+		List<ProjectCheckEngine.Finding> findings = ProjectCheckEngine.check(root, settings);
+		assertTrue(findings.stream().noneMatch(f -> f.getCategory().equals(ProjectCheckEngine.CAT_COVERAGE)),
+				"no unaddressed-coverage finding");
+		assertTrue(findings.stream().noneMatch(f -> f.getCategory().equals(ProjectCheckEngine.CAT_STUB)),
+				"no stub finding");
+
 		// Dynamic even though it's an example: no genmodel.
 		assertFalse(Files.exists(root.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
 				"example is a dynamic model");
