@@ -78,7 +78,7 @@ public class CambiumPreferencePage extends FieldEditorPreferencePage implements 
 	/** Re-runs the EModel builder on every EModel-natured project so severity changes take effect now. */
 	private static void recheckEModelProjects() {
 		IProject[] projects = ResourcesPlugin.getWorkspace().getRoot().getProjects();
-		WorkspaceJob job = new WorkspaceJob("Cambium: re-check projects") {
+		WorkspaceJob job = new WorkspaceJob(Messages.job_recheck) {
 			@Override
 			public IStatus runInWorkspace(IProgressMonitor monitor) throws CoreException {
 				for (IProject project : projects) {
@@ -93,7 +93,8 @@ public class CambiumPreferencePage extends FieldEditorPreferencePage implements 
 		job.schedule();
 	}
 
-	private static String checkLabel(String category) {
+	/** The display label for a check category — shared with the project properties page. */
+	static String checkLabel(String category) {
 		switch (category) {
 		case ProjectCheckEngine.CAT_LINEAGE:
 			return Messages.pref_check_lineage;

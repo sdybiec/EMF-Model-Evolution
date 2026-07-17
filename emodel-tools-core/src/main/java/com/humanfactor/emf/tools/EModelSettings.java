@@ -45,6 +45,12 @@ public final class EModelSettings {
 		return this;
 	}
 
+	/** Removes {@code key} if present (e.g. clearing a per-project severity override so the default applies). */
+	public EModelSettings remove(String key) {
+		values.remove(key);
+		return this;
+	}
+
 	public Map<String, String> asMap() {
 		return new LinkedHashMap<String, String>(values);
 	}

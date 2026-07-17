@@ -69,6 +69,12 @@ public final class Messages extends NLS {
 	public static String pref_check_missingTest;
 	public static String pref_check_terminalUri;
 
+	// Per-project properties page + the shared re-check job.
+	public static String projprop_description;
+	public static String projprop_severity_inherit;
+	public static String projprop_error_save;
+	public static String job_recheck;
+
 	// New EModel Project wizard.
 	public static String newProject_windowTitle;
 	public static String newProject_pageTitle;

@@ -42,6 +42,17 @@
       <initializer class="com.humanfactor.emf.emodel.ui.CambiumPreferenceInitializer"/>
    </extension>
 
+   <!-- Per-project check severities (Project > Properties > Cambium), for EModel-natured projects. -->
+   <extension point="org.eclipse.ui.propertyPages">
+      <page
+            id="com.humanfactor.emf.emodel.ui.projectProperties"
+            name="%propertyPage.name"
+            class="com.humanfactor.emf.emodel.ui.CambiumProjectPropertyPage"
+            objectClass="org.eclipse.core.resources.IProject">
+         <filter name="projectNature" value="com.humanfactor.emf.emodel.ui.nature"/>
+      </page>
+   </extension>
+
    <!-- F1 context help for the authoring wizard pages. -->
    <extension point="org.eclipse.help.contexts">
       <contexts file="contexts.xml" plugin="com.humanfactor.emf.emodel.ui"/>
