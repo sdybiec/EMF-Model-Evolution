@@ -66,6 +66,40 @@ class ProjectScaffoldTest {
 	}
 
 	@Test
+	void populatesARunnableExample(@TempDir Path root) throws Exception {
+		List<Path> written = ProjectScaffold.generate(spec().setExample(true), root);
+
+		// v1 is a concrete model: a Widget that contains Items.
+		String v1 = read(root, "src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore");
+		assertTrue(v1.contains("name=\"Item\""), "example v1 has an Item class");
+		assertTrue(v1.contains("name=\"items\""), "example v1 has a containment reference");
+		assertFalse(v1.contains("quantity"), "v1 has no quantity yet");
+
+		// v2 (next minor) adds the additive delta.
+		String v2 = read(root, "src/main/resources/model/acme.com/Widget/1.1.0/widget.ecore");
+		assertTrue(v2.contains("nsURI=\"http://acme.com/Widget/1.1.0\""), "v2 versioned nsURI");
+		assertTrue(v2.contains("name=\"quantity\""), "v2 adds Item.quantity");
+
+		// The step copier + migrator were generated under the conventional packages.
+		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
+				.contains("/com/acme/widgets/upgrade/WidgetUpgradeNameMatchingCopier")), "step copier generated");
+		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
+				.contains("/com/acme/widgets/migrator/")), "step migrator generated");
+
+		// Dynamic even though it's an example: no genmodel.
+		assertFalse(Files.exists(root.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
+				"example is a dynamic model");
+		assertTrue(read(root, "README.md").contains("Runnable example"), "README documents the example");
+	}
+
+	@Test
+	void exampleForcesDynamicEvenIfGeneratedRequested(@TempDir Path root) throws Exception {
+		ProjectScaffold.generate(spec().setExample(true).setGenerated(true), root);
+		assertFalse(Files.exists(root.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
+				"example ignores generated (stays dynamic)");
+	}
+
+	@Test
 	void isNonDestructive(@TempDir Path root) throws Exception {
 		Path pom = root.resolve("pom.xml");
 		Files.createDirectories(root);

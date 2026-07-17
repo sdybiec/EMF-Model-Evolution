@@ -91,6 +91,8 @@ public final class Messages extends NLS {
 	public static String newProject_field_modelFileBaseName;
 	public static String newProject_field_generatedModel;
 	public static String newProject_check_genmodel;
+	public static String newProject_field_example;
+	public static String newProject_check_example;
 	public static String newProject_validate_projectNameRequired;
 	public static String newProject_validate_modelNameRequired;
 

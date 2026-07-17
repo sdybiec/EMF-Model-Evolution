@@ -28,6 +28,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 	private Text host;
 	private Text modelFileBaseName;
 	private Button generated;
+	private Button example;
 
 	protected NewEModelProjectWizardPage() {
 		super("newEModelProject");
@@ -52,6 +53,17 @@ public class NewEModelProjectWizardPage extends WizardPage {
 		new Label(root, SWT.NONE).setText(Messages.newProject_field_generatedModel);
 		generated = new Button(root, SWT.CHECK);
 		generated.setText(Messages.newProject_check_genmodel);
+
+		new Label(root, SWT.NONE).setText(Messages.newProject_field_example);
+		example = new Button(root, SWT.CHECK);
+		example.setText(Messages.newProject_check_example);
+		// The example is a dynamic model (compiles without codegen), so it and "generated" are exclusive.
+		example.addListener(SWT.Selection, e -> {
+			if (example.getSelection()) {
+				generated.setSelection(false);
+			}
+			generated.setEnabled(!example.getSelection());
+		});
 
 		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
 				.setHelp(root, "com.humanfactor.emf.emodel.ui.newProject_wizard");
@@ -95,6 +107,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 				.setNsUriBase(nsUriBase.getText().trim())
 				.setHost(host.getText().trim())
 				.setModelFileBaseName(modelFileBaseName.getText().trim())
-				.setGenerated(generated.getSelection());
+				.setGenerated(generated.getSelection())
+				.setExample(example.getSelection());
 	}
 }

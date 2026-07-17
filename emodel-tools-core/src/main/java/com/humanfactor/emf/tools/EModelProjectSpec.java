@@ -17,6 +17,7 @@ public final class EModelProjectSpec {
 	private String host = "www.example.com";
 	private String modelFileBaseName = "model";
 	private boolean generated = false;
+	private boolean example = false;
 	private String emodelVersion = "1.0.0-SNAPSHOT";
 
 	public String getGroupId() {
@@ -99,6 +100,21 @@ public final class EModelProjectSpec {
 
 	public EModelProjectSpec setGenerated(boolean generated) {
 		this.generated = generated;
+		return this;
+	}
+
+	/**
+	 * Whether to pre-populate a small runnable example instead of the bare skeleton: a concrete
+	 * {@code <Model>} containing {@code Item}s, a second version that adds {@code Item.quantity}, and the
+	 * generated migrator for that step. The example is always a dynamic ({@code .ecore}-only) model, so
+	 * it compiles as-is without codegen.
+	 */
+	public boolean isExample() {
+		return example;
+	}
+
+	public EModelProjectSpec setExample(boolean example) {
+		this.example = example;
 		return this;
 	}
 

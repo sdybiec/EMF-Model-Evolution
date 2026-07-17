@@ -36,12 +36,14 @@ public final class ProjectScaffold {
 	public static List<Path> generate(EModelProjectSpec spec, Path projectRoot) throws IOException {
 		List<Path> written = new ArrayList<Path>();
 		String pkgPath = spec.getBasePackage().replace('.', '/');
+		boolean example = spec.isExample();
 
 		String ecoreDir = "src/main/resources/model/" + spec.getHost() + "/" + spec.getModelName() + "/"
 				+ spec.getInitialVersion();
-		write(projectRoot.resolve(ecoreDir + "/" + spec.getModelFileBaseName() + ".ecore"), renderEcore(spec),
-				written);
-		if (spec.isGenerated()) {
+		String initialEcore = example ? renderExampleEcore(spec, spec.getInitialVersion(), false) : renderEcore(spec);
+		write(projectRoot.resolve(ecoreDir + "/" + spec.getModelFileBaseName() + ".ecore"), initialEcore, written);
+		// The example is a dynamic model (compiles without codegen), so it never ships a genmodel.
+		if (spec.isGenerated() && !example) {
 			write(projectRoot.resolve(ecoreDir + "/" + spec.getModelFileBaseName() + ".genmodel"),
 					renderGenmodel(spec), written);
 		}
@@ -62,7 +64,83 @@ public final class ProjectScaffold {
 		write(projectRoot.resolve(EModelSettings.SETTINGS_PATH), renderSettings(spec), written);
 		write(projectRoot.resolve(".project"), renderDotProject(spec), written);
 		write(projectRoot.resolve(".classpath"), renderDotClasspath(), written);
+
+		if (example) {
+			writeExampleStep(spec, projectRoot, written);
+		}
 		return written;
+	}
+
+	/**
+	 * Adds the example's second version ({@code <initial+minor>}) — an additive change that adds
+	 * {@code Item.quantity} — and the generated migrator for the step (via {@link MigratorScaffold}, the
+	 * same engine the New Migrator wizard uses). Purely additive, so the name-matching copier needs no
+	 * hand-written hooks and the whole thing compiles as a dynamic model.
+	 */
+	private static void writeExampleStep(EModelProjectSpec spec, Path projectRoot, List<Path> written)
+			throws IOException {
+		String nextVersion = nextMinorVersion(spec.getInitialVersion());
+		String versionDir = "src/main/resources/model/" + spec.getHost() + "/" + spec.getModelName() + "/"
+				+ nextVersion;
+		write(projectRoot.resolve(versionDir + "/" + spec.getModelFileBaseName() + ".ecore"),
+				renderExampleEcore(spec, nextVersion, true), written);
+
+		MigratorSpec migrator = new MigratorSpec()
+				.setModelName(spec.getModelName())
+				.setSourceVersion(spec.getInitialVersion())
+				.setTargetVersion(nextVersion)
+				.setBasePackage(spec.getBasePackage())
+				.setNsUriBase(spec.getNsUriBase());
+		try {
+			written.addAll(MigratorScaffold.generate(migrator, projectRoot.resolve("src/main/java"), false));
+		} catch (ScaffoldException e) {
+			throw new IOException("example migrator generation failed: " + e.getMessage(), e);
+		}
+	}
+
+	/** The next minor version ({@code major.minor+1.0}), e.g. {@code 1.0.0 -> 1.1.0}; a distinct fallback otherwise. */
+	static String nextMinorVersion(String version) {
+		try {
+			String[] parts = version.trim().split("\\.");
+			int major = parts.length > 0 ? Integer.parseInt(parts[0].trim()) : 1;
+			int minor = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 0;
+			return major + "." + (minor + 1) + ".0";
+		} catch (NumberFormatException e) {
+			return version + ".1";
+		}
+	}
+
+	/**
+	 * A small, concrete example package for {@code version}: a {@code <Model>} with a {@code name} and
+	 * contained {@code Item}s (each with a {@code label}); when {@code withQuantity}, {@code Item} also
+	 * has a {@code quantity} — the additive delta the example's second version introduces.
+	 */
+	static String renderExampleEcore(EModelProjectSpec spec, String version, boolean withQuantity) {
+		String pkg = spec.getModelName().toLowerCase();
+		String nsUri = spec.nsUriVersionPrefix() + "/" + version;
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<ecore:EPackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" "
+				+ "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+		sb.append("    xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\" name=\"").append(pkg)
+				.append("\" nsURI=\"").append(nsUri).append("\"\n");
+		sb.append("    nsPrefix=\"").append(pkg).append("\">\n");
+		sb.append("  <eClassifiers xsi:type=\"ecore:EClass\" name=\"").append(spec.getModelName()).append("\">\n");
+		sb.append("    <eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"name\" "
+				+ "eType=\"ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString\"/>\n");
+		sb.append("    <eStructuralFeatures xsi:type=\"ecore:EReference\" name=\"items\" upperBound=\"-1\" "
+				+ "eType=\"#//Item\" containment=\"true\"/>\n");
+		sb.append("  </eClassifiers>\n");
+		sb.append("  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Item\">\n");
+		sb.append("    <eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"label\" "
+				+ "eType=\"ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString\"/>\n");
+		if (withQuantity) {
+			sb.append("    <eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"quantity\" "
+					+ "eType=\"ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt\"/>\n");
+		}
+		sb.append("  </eClassifiers>\n");
+		sb.append("</ecore:EPackage>\n");
+		return sb.toString();
 	}
 
 	static String renderEcore(EModelProjectSpec spec) {
@@ -147,16 +225,38 @@ public final class ProjectScaffold {
 	}
 
 	static String renderReadme(EModelProjectSpec spec) {
-		return "# " + spec.getModelName() + " EModel project\n\n"
-				+ "A model that evolves across versions with the EModel framework. Initial version "
-				+ spec.getInitialVersion() + " (`" + spec.initialNsUri() + "`).\n\n"
-				+ "## Evolve\n\n"
-				+ "```bash\n"
-				+ "mvn emodel:freeze-and-bump -Demf.newVersion=<next>   # cut the next version + migrator\n"
-				+ "mvn emodel:generate-all                              # generate the versioned types\n"
-				+ "mvn emodel:status                                    # lineage health\n"
-				+ "```\n\n"
-				+ "Model constants live in the pom `<configuration>` and `.settings`; the goals need only what varies.\n";
+		StringBuilder sb = new StringBuilder();
+		sb.append("# ").append(spec.getModelName()).append(" EModel project\n\n");
+		sb.append("A model that evolves across versions with the EModel framework. Initial version ")
+				.append(spec.getInitialVersion()).append(" (`").append(spec.initialNsUri()).append("`).\n\n");
+		if (spec.isExample()) {
+			String next = nextMinorVersion(spec.getInitialVersion());
+			sb.append("## Runnable example\n\n");
+			sb.append("This project is pre-populated with a small worked example: a `").append(spec.getModelName())
+					.append("` that contains `Item`s, plus a **second version ").append(next)
+					.append("** that adds `Item.quantity` and the generated migrator for the ")
+					.append(spec.getInitialVersion()).append(" -> ").append(next)
+					.append(" step. It is a dynamic (`.ecore`-only) model, so it compiles with no codegen:\n\n");
+			sb.append("```bash\n");
+			sb.append("mvn compile          # compiles the copier + migrator (dynamic model)\n");
+			sb.append("mvn emodel:status    # shows the ").append(spec.getInitialVersion()).append(" -> ").append(next)
+					.append(" lineage, badged\n");
+			sb.append("```\n\n");
+			sb.append("The step is deliberately left mid-workflow so you can finish it: the generated copier has a ")
+					.append("`TODO` for the new `quantity` field (decide how it migrates), and no migration test yet. ")
+					.append("In Eclipse, the Cambium builder flags both with quick-fixes (open the copier, generate the ")
+					.append("test) and the Lineage view shows the step; headless, use `emodel:new-migration-test`. Then ")
+					.append("evolve further with freeze-and-bump.\n\n");
+		}
+		sb.append("## Evolve\n\n");
+		sb.append("```bash\n");
+		sb.append("mvn emodel:freeze-and-bump -Demf.newVersion=<next>   # cut the next version + migrator\n");
+		sb.append("mvn emodel:generate-all                              # generate the versioned types\n");
+		sb.append("mvn emodel:status                                    # lineage health\n");
+		sb.append("```\n\n");
+		sb.append("Model constants live in the pom `<configuration>` and `.settings`; the goals need only "
+				+ "what varies.\n");
+		return sb.toString();
 	}
 
 	static String renderPom(EModelProjectSpec spec) {
