@@ -1,0 +1,163 @@
+package com.humanfactor.emf.emodel.ui;
+
+import org.eclipse.osgi.util.NLS;
+
+/**
+ * Externalized, user-facing display strings for the plug-in — every title, label, description,
+ * dialog message, and action name a user reads. The values live in {@code messages.properties}
+ * (next to this class), so re-wording or re-branding the UI is a properties edit, never a Java edit.
+ * Strings that vary at runtime carry {@code {0}} placeholders; fill them with {@link NLS#bind}.
+ *
+ * <p>Strings declared in {@code plugin.xml} / the bundle manifest (wizard, view, command, marker
+ * names) are externalized the parallel way — {@code %key} references resolved from
+ * {@code plugin.properties} — so no display string is hard-coded in Java or XML.
+ */
+public final class Messages extends NLS {
+
+	private static final String BUNDLE_NAME = "com.humanfactor.emf.emodel.ui.messages";
+
+	// Shared.
+	/** Generic dialog title for the plug-in's information/error dialogs. */
+	public static String dialogTitle;
+	/** Validation shown when an authoring wizard is opened without an EModel project selected. */
+	public static String validate_selectEModelProject;
+	/** Label for the project-relative plugin.xml path field (Freeze-and-Bump, New Migrator). */
+	public static String field_pluginXml;
+	/** Opt-in checkbox to register the migrator in plugin.xml (Freeze-and-Bump, New Migrator). */
+	public static String check_registerMigrator;
+	/** "New version" field label (Add Version, Freeze-and-Bump). */
+	public static String field_newVersion;
+
+	// Generation results (shared by the Lineage view action and the command handler).
+	public static String gen_info_noMissingTests;
+	public static String gen_info_testsGenerated;
+
+	// New EModel Project wizard.
+	public static String newProject_windowTitle;
+	public static String newProject_pageTitle;
+	public static String newProject_pageDescription;
+	public static String newProject_error_create;
+	public static String newProject_field_projectName;
+	public static String newProject_field_groupId;
+	public static String newProject_field_artifactId;
+	public static String newProject_field_basePackage;
+	public static String newProject_field_modelName;
+	public static String newProject_field_initialVersion;
+	public static String newProject_field_nsUriBase;
+	public static String newProject_field_host;
+	public static String newProject_field_modelFileBaseName;
+	public static String newProject_field_generatedModel;
+	public static String newProject_check_genmodel;
+	public static String newProject_validate_projectNameRequired;
+	public static String newProject_validate_modelNameRequired;
+
+	// Adopt (Add EModel Evolution) wizard.
+	public static String adopt_windowTitle;
+	public static String adopt_pageTitle;
+	public static String adopt_pageDescription;
+	public static String adopt_warn_reversioned;
+	public static String adopt_error_failed;
+	public static String adopt_validate_selectProject;
+	public static String adopt_field_existingEcore;
+	public static String adopt_field_baselineVersion;
+	public static String adopt_field_projectToScan;
+	public static String adopt_field_baselineIdentity;
+	public static String adopt_radio_keep;
+	public static String adopt_radio_reversion;
+	public static String adopt_validate_required;
+
+	// Add Version wizard.
+	public static String addVersion_windowTitle;
+	public static String addVersion_pageTitle;
+	public static String addVersion_pageDescription;
+	public static String addVersion_warn_exists;
+	public static String addVersion_error_failed;
+	public static String addVersion_field_model;
+	public static String addVersion_field_generated;
+	public static String addVersion_check_genmodel;
+	public static String addVersion_validate_versionRequired;
+
+	// Freeze-and-Bump wizard.
+	public static String freeze_windowTitle;
+	public static String freeze_pageTitle;
+	public static String freeze_pageDescription;
+	public static String freeze_error_failed;
+	public static String freeze_field_livingEcore;
+	public static String freeze_field_repoint;
+	public static String freeze_validate_required;
+
+	// New Migrator wizard.
+	public static String migrator_windowTitle;
+	public static String migrator_pageTitle;
+	public static String migrator_pageDescription;
+	public static String migrator_warn_nothing;
+	public static String migrator_error_failed;
+	public static String migrator_field_sourceVersion;
+	public static String migrator_field_targetVersion;
+	public static String migrator_field_schemaDelta;
+	public static String migrator_field_renameMatcher;
+	public static String migrator_check_detectRenames;
+	public static String migrator_radio_heuristic;
+	public static String migrator_radio_compare;
+	public static String migrator_radio_all;
+	public static String migrator_tooltip_compareAvailable;
+	public static String migrator_tooltip_compareUnavailable;
+	public static String migrator_tooltip_allAvailable;
+	public static String migrator_tooltip_allUnavailable;
+	public static String migrator_validate_distinct;
+	public static String migrator_preview_ecoreNotFound;
+	public static String migrator_preview_noChanges;
+	public static String migrator_preview_unavailable;
+
+	// Lineage view.
+	public static String lineage_partName;
+	public static String lineage_partName_project;
+	public static String lineage_action_refresh;
+	public static String lineage_action_addVersion;
+	public static String lineage_action_newMigrator;
+	public static String lineage_action_freezeAndBump;
+	public static String lineage_action_adopt;
+	public static String lineage_action_generateRuntimeAdapter;
+	public static String lineage_action_generateMigrationTests;
+	public static String lineage_action_batchUpgrade;
+	public static String lineage_action_exportMermaid;
+	public static String lineage_error_generateRuntimeAdapter;
+	public static String lineage_error_generateMigrationTests;
+	public static String lineage_error_batchUpgrade;
+	public static String lineage_error_mermaid;
+	public static String lineage_integrity_ok;
+	public static String lineage_integrity_violations;
+	public static String lineage_overview_label;
+	public static String lineage_step_label;
+
+	// Batch-upgrade dialog.
+	public static String batch_dialogTitle;
+	public static String batch_field_configurer;
+	public static String batch_field_input;
+	public static String batch_field_output;
+	public static String batch_field_ext;
+	public static String batch_field_strict;
+	public static String batch_check_failIsolate;
+
+	// Marker quick-fix resolutions.
+	public static String resolution_openMigrator_label;
+	public static String resolution_reversion_label;
+	public static String resolution_openCopier_label;
+	public static String resolution_openCopier_description;
+	public static String resolution_openCopier_notFound;
+	public static String resolution_openCopier_openError;
+	public static String resolution_generateTest_label;
+	public static String resolution_generateTest_description;
+	public static String resolution_generateTest_noStep;
+	public static String resolution_generateTest_error;
+	public static String resolution_explain_label;
+	public static String resolution_explain_description;
+	public static String resolution_explain_dialogTitle;
+
+	static {
+		NLS.initializeMessages(BUNDLE_NAME, Messages.class);
+	}
+
+	private Messages() {
+	}
+}

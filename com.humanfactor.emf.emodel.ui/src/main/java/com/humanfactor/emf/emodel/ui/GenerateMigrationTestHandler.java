@@ -10,6 +10,7 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.osgi.util.NLS;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.handlers.HandlerUtil;
 
@@ -30,9 +31,9 @@ public class GenerateMigrationTestHandler extends AbstractHandler {
 		try {
 			List<Path> written = MigrationTestGeneratorUI.generateMissing(project);
 			String message = written.isEmpty()
-					? "Every migration step already has a test — nothing to generate."
-					: "Generated " + written.size() + " file(s) for the untested step(s).";
-			MessageDialog.openInformation(shell(), "Cambium", message);
+					? Messages.gen_info_noMissingTests
+					: NLS.bind(Messages.gen_info_testsGenerated, written.size());
+			MessageDialog.openInformation(shell(), Messages.dialogTitle, message);
 		} catch (Exception e) {
 			throw new ExecutionException("Generate migration tests failed: " + e.getMessage(), e);
 		}

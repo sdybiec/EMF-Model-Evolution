@@ -6,6 +6,7 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.wizard.WizardDialog;
+import org.eclipse.osgi.util.NLS;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.IMarkerResolution2;
 import org.eclipse.ui.IWorkbench;
@@ -54,11 +55,11 @@ class OpenWizardResolution implements IMarkerResolution2 {
 class OpenCopierResolution implements IMarkerResolution2 {
 
 	public String getLabel() {
-		return "Open the copier";
+		return Messages.resolution_openCopier_label;
 	}
 
 	public String getDescription() {
-		return "Open the step's copier to fill in its migration hooks.";
+		return Messages.resolution_openCopier_description;
 	}
 
 	public org.eclipse.swt.graphics.Image getImage() {
@@ -72,14 +73,16 @@ class OpenCopierResolution implements IMarkerResolution2 {
 		}
 		IFile file = marker.getResource().getProject().getFile(relative);
 		if (!file.exists()) {
-			MessageDialog.openInformation(shell(), "Cambium", "Copier not found: " + relative);
+			MessageDialog.openInformation(shell(), Messages.dialogTitle,
+					NLS.bind(Messages.resolution_openCopier_notFound, relative));
 			return;
 		}
 		try {
 			IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
 			IDE.openEditor(page, file);
 		} catch (Exception e) {
-			MessageDialog.openError(shell(), "Cambium", "Could not open the copier: " + e.getMessage());
+			MessageDialog.openError(shell(), Messages.dialogTitle,
+					NLS.bind(Messages.resolution_openCopier_openError, e.getMessage()));
 		}
 	}
 
@@ -96,11 +99,11 @@ class OpenCopierResolution implements IMarkerResolution2 {
 class GenerateTestResolution implements IMarkerResolution2 {
 
 	public String getLabel() {
-		return "Generate the migration test";
+		return Messages.resolution_generateTest_label;
 	}
 
 	public String getDescription() {
-		return "Scaffold a delta-driven round-trip test and a sample fixture for this step.";
+		return Messages.resolution_generateTest_description;
 	}
 
 	public org.eclipse.swt.graphics.Image getImage() {
@@ -112,13 +115,14 @@ class GenerateTestResolution implements IMarkerResolution2 {
 		String message = marker.getAttribute(IMarker.MESSAGE, "");
 		com.humanfactor.emf.tools.Version[] step = parseStep(message);
 		if (step == null) {
-			MessageDialog.openInformation(shell(), "Cambium", "Could not determine the step from the marker.");
+			MessageDialog.openInformation(shell(), Messages.dialogTitle, Messages.resolution_generateTest_noStep);
 			return;
 		}
 		try {
 			MigrationTestGeneratorUI.generateStep(project, step[0], step[1], false, false);
 		} catch (Exception e) {
-			MessageDialog.openError(shell(), "Cambium", "Could not generate the migration test: " + e.getMessage());
+			MessageDialog.openError(shell(), Messages.dialogTitle,
+					NLS.bind(Messages.resolution_generateTest_error, e.getMessage()));
 		}
 	}
 
@@ -150,11 +154,11 @@ class GenerateTestResolution implements IMarkerResolution2 {
 class ExplainResolution implements IMarkerResolution2 {
 
 	public String getLabel() {
-		return "Explain this integrity violation";
+		return Messages.resolution_explain_label;
 	}
 
 	public String getDescription() {
-		return "Show the details of the lineage-integrity violation.";
+		return Messages.resolution_explain_description;
 	}
 
 	public org.eclipse.swt.graphics.Image getImage() {
@@ -164,6 +168,6 @@ class ExplainResolution implements IMarkerResolution2 {
 	public void run(IMarker marker) {
 		String message = marker.getAttribute(IMarker.MESSAGE, "(no detail)");
 		Shell shell = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
-		MessageDialog.openInformation(shell, "EModel lineage integrity", message);
+		MessageDialog.openInformation(shell, Messages.resolution_explain_dialogTitle, message);
 	}
 }

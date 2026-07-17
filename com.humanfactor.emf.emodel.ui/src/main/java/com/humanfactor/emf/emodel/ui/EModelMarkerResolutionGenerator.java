@@ -27,11 +27,12 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 		String category = marker.getAttribute(EModelBuilder.ATTR_CATEGORY, "");
 		if (ProjectCheckEngine.CAT_MISSING_MIGRATOR.equals(category)) {
 			return new IMarkerResolution[] {
-					new OpenWizardResolution("Open the New Migrator wizard", OpenWizardResolution.Kind.MIGRATOR) };
+					new OpenWizardResolution(Messages.resolution_openMigrator_label,
+							OpenWizardResolution.Kind.MIGRATOR) };
 		}
 		if (ProjectCheckEngine.CAT_BASELINE.equals(category)) {
 			return new IMarkerResolution[] {
-					new OpenWizardResolution("Re-version (Strategy B) — open the Adopt wizard",
+					new OpenWizardResolution(Messages.resolution_reversion_label,
 							OpenWizardResolution.Kind.ADOPT) };
 		}
 		if (ProjectCheckEngine.CAT_STUB.equals(category) || ProjectCheckEngine.CAT_COVERAGE.equals(category)) {

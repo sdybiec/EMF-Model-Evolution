@@ -31,27 +31,27 @@ public class NewEModelProjectWizardPage extends WizardPage {
 
 	protected NewEModelProjectWizardPage() {
 		super("newEModelProject");
-		setTitle("Cambium: New EModel Project");
-		setDescription("Create an evolvable EModel project — initial version, base copier, evolution builder.");
+		setTitle(Messages.newProject_pageTitle);
+		setDescription(Messages.newProject_pageDescription);
 	}
 
 	public void createControl(Composite parent) {
 		Composite root = new Composite(parent, SWT.NONE);
 		root.setLayout(new GridLayout(2, false));
 
-		projectName = field(root, "Project name", "my-model");
-		groupId = field(root, "Group id", "com.example");
-		artifactId = field(root, "Artifact id", "my-model");
-		basePackage = field(root, "Base package", "com.example.mymodel");
-		modelName = field(root, "Model name", "MyModel");
-		initialVersion = field(root, "Initial version", "1.0.0");
-		nsUriBase = field(root, "nsURI base", "http://www.example.com");
-		host = field(root, "Host", "www.example.com");
-		modelFileBaseName = field(root, "Model file base name", "model");
+		projectName = field(root, Messages.newProject_field_projectName, "my-model");
+		groupId = field(root, Messages.newProject_field_groupId, "com.example");
+		artifactId = field(root, Messages.newProject_field_artifactId, "my-model");
+		basePackage = field(root, Messages.newProject_field_basePackage, "com.example.mymodel");
+		modelName = field(root, Messages.newProject_field_modelName, "MyModel");
+		initialVersion = field(root, Messages.newProject_field_initialVersion, "1.0.0");
+		nsUriBase = field(root, Messages.newProject_field_nsUriBase, "http://www.example.com");
+		host = field(root, Messages.newProject_field_host, "www.example.com");
+		modelFileBaseName = field(root, Messages.newProject_field_modelFileBaseName, "model");
 
-		new Label(root, SWT.NONE).setText("Generated model");
+		new Label(root, SWT.NONE).setText(Messages.newProject_field_generatedModel);
 		generated = new Button(root, SWT.CHECK);
-		generated.setText("ship a genmodel (else dynamic .ecore-only)");
+		generated.setText(Messages.newProject_check_genmodel);
 
 		setControl(root);
 		validate();
@@ -68,10 +68,10 @@ public class NewEModelProjectWizardPage extends WizardPage {
 
 	private void validate() {
 		if (projectName.getText().trim().isEmpty()) {
-			setErrorMessage("Project name is required.");
+			setErrorMessage(Messages.newProject_validate_projectNameRequired);
 			setPageComplete(false);
 		} else if (modelName.getText().trim().isEmpty()) {
-			setErrorMessage("Model name is required.");
+			setErrorMessage(Messages.newProject_validate_modelNameRequired);
 			setPageComplete(false);
 		} else {
 			setErrorMessage(null);

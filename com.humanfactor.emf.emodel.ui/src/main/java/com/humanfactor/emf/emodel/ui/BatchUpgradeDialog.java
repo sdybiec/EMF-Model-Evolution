@@ -38,20 +38,20 @@ class BatchUpgradeDialog extends Dialog {
 	@Override
 	protected void configureShell(Shell shell) {
 		super.configureShell(shell);
-		shell.setText("Batch-upgrade instances");
+		shell.setText(Messages.batch_dialogTitle);
 	}
 
 	@Override
 	protected Control createDialogArea(Composite parent) {
 		Composite root = (Composite) super.createDialogArea(parent);
 		root.setLayout(new GridLayout(2, false));
-		configurer = field(root, "Configurer FQN", configurerValue);
-		input = field(root, "Input folder (project-relative)", inputValue);
-		output = field(root, "Output folder (project-relative)", outputValue);
-		ext = field(root, "File extension", extValue);
-		new Label(root, SWT.NONE).setText("Strict");
+		configurer = field(root, Messages.batch_field_configurer, configurerValue);
+		input = field(root, Messages.batch_field_input, inputValue);
+		output = field(root, Messages.batch_field_output, outputValue);
+		ext = field(root, Messages.batch_field_ext, extValue);
+		new Label(root, SWT.NONE).setText(Messages.batch_field_strict);
 		strict = new Button(root, SWT.CHECK);
-		strict.setText("fail (isolate) an invalid migration");
+		strict.setText(Messages.batch_check_failIsolate);
 		return root;
 	}
 

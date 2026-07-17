@@ -12,6 +12,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
+import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.EvolutionWiringEngine;
@@ -31,7 +32,7 @@ public class NewMigratorWizard extends EModelWizardBase {
 	private MigratorPage page;
 
 	public NewMigratorWizard() {
-		setWindowTitle("Cambium — New EModel Migrator");
+		setWindowTitle(Messages.migrator_windowTitle);
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-new-migrator.svg"));
 	}
 
@@ -67,13 +68,12 @@ public class NewMigratorWizard extends EModelWizardBase {
 			}
 			context().refresh();
 			if (written.isEmpty() && !wired) {
-				page.setMessage("Nothing written — the copier/migrator already exist and plugin.xml was already wired "
-						+ "(use Reconcile to update generated code).", WizardPage.WARNING);
+				page.setMessage(Messages.migrator_warn_nothing, WizardPage.WARNING);
 				return false;
 			}
 			return true;
 		} catch (Exception e) {
-			page.setErrorMessage("New migrator failed: " + e.getMessage());
+			page.setErrorMessage(NLS.bind(Messages.migrator_error_failed, e.getMessage()));
 			return false;
 		}
 	}
@@ -113,27 +113,27 @@ class MigratorPage extends WizardPage {
 	MigratorPage(EModelProjectContext context) {
 		super("newMigrator");
 		this.context = context;
-		setTitle("Cambium: New Migrator");
-		setDescription("Scaffold the copier + migrator for a version step; the delta is previewed below.");
+		setTitle(Messages.migrator_pageTitle);
+		setDescription(Messages.migrator_pageDescription);
 	}
 
 	public void createControl(Composite parent) {
 		Composite root = new Composite(parent, SWT.NONE);
 		root.setLayout(new GridLayout(2, false));
 		if (context == null) {
-			setErrorMessage("Select an EModel project first.");
+			setErrorMessage(Messages.validate_selectEModelProject);
 			setControl(root);
 			setPageComplete(false);
 			return;
 		}
 		String[] versions = discoverVersions();
-		new Label(root, SWT.NONE).setText("Source version");
+		new Label(root, SWT.NONE).setText(Messages.migrator_field_sourceVersion);
 		source = combo(root, versions, versions.length > 1 ? versions.length - 2 : 0);
-		new Label(root, SWT.NONE).setText("Target version");
+		new Label(root, SWT.NONE).setText(Messages.migrator_field_targetVersion);
 		target = combo(root, versions, versions.length > 0 ? versions.length - 1 : 0);
 
 		Label pl = new Label(root, SWT.NONE);
-		pl.setText("Schema delta");
+		pl.setText(Messages.migrator_field_schemaDelta);
 		pl.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false, 2, 1));
 		preview = new Text(root, SWT.BORDER | SWT.MULTI | SWT.V_SCROLL | SWT.READ_ONLY | SWT.WRAP);
 		GridData pd = new GridData(SWT.FILL, SWT.FILL, true, true, 2, 1);
@@ -153,34 +153,34 @@ class MigratorPage extends WizardPage {
 				.anyMatch(n -> n.equalsIgnoreCase("compare"));
 
 		autoDetect = new Button(parent, SWT.CHECK);
-		autoDetect.setText("Detect renames and bake them in as declarations");
+		autoDetect.setText(Messages.migrator_check_detectRenames);
 		autoDetect.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
 
-		new Label(parent, SWT.NONE).setText("Rename matcher");
+		new Label(parent, SWT.NONE).setText(Messages.migrator_field_renameMatcher);
 		Composite radios = new Composite(parent, SWT.NONE);
 		radios.setLayout(new GridLayout(3, false));
 		heuristic = new Button(radios, SWT.RADIO);
-		heuristic.setText("heuristic");
+		heuristic.setText(Messages.migrator_radio_heuristic);
 		heuristic.setSelection(true);
 		compare = new Button(radios, SWT.RADIO);
-		compare.setText("compare");
+		compare.setText(Messages.migrator_radio_compare);
 		compare.setEnabled(compareAvailable);
-		compare.setToolTipText(compareAvailable ? "EMF Compare proximity matcher"
-				: "Requires EMF Compare (the emodel-tools-compare bundle) to be installed.");
+		compare.setToolTipText(compareAvailable ? Messages.migrator_tooltip_compareAvailable
+				: Messages.migrator_tooltip_compareUnavailable);
 		all = new Button(radios, SWT.RADIO);
-		all.setText("all");
+		all.setText(Messages.migrator_radio_all);
 		all.setEnabled(compareAvailable);
-		all.setToolTipText(compareAvailable ? "Run every matcher and union the results"
-				: "Requires EMF Compare; with only the heuristic present it equals 'heuristic'.");
+		all.setToolTipText(compareAvailable ? Messages.migrator_tooltip_allAvailable
+				: Messages.migrator_tooltip_allUnavailable);
 	}
 
 	/** Opt-in to register the migrator (and bump the terminal uri) in the project's plugin.xml. */
 	private void createPluginXmlControls(Composite parent) {
 		wirePluginXml = new Button(parent, SWT.CHECK);
-		wirePluginXml.setText("Register the migrator in plugin.xml (and bump the terminal evolution uri)");
+		wirePluginXml.setText(Messages.check_registerMigrator);
 		wirePluginXml.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
 
-		new Label(parent, SWT.NONE).setText("plugin.xml (project-relative)");
+		new Label(parent, SWT.NONE).setText(Messages.field_pluginXml);
 		pluginXmlPath = new Text(parent, SWT.BORDER);
 		pluginXmlPath.setText("plugin.xml");
 		pluginXmlPath.setEnabled(false);
@@ -212,7 +212,7 @@ class MigratorPage extends WizardPage {
 	private void refreshPreview() {
 		String src = source(), tgt = target();
 		boolean ok = !src.isEmpty() && !tgt.isEmpty() && !src.equals(tgt);
-		setErrorMessage(ok ? null : "Pick distinct source and target versions.");
+		setErrorMessage(ok ? null : Messages.migrator_validate_distinct);
 		setPageComplete(ok);
 		if (!ok || preview == null) {
 			return;
@@ -223,13 +223,13 @@ class MigratorPage extends WizardPage {
 			Path se = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), model, src, base);
 			Path te = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), model, tgt, base);
 			if (se == null || te == null) {
-				preview.setText("(ecore not found for one of the selected versions)");
+				preview.setText(Messages.migrator_preview_ecoreNotFound);
 				return;
 			}
 			SchemaDelta delta = SchemaDiffEngine.diff(se, te, true);
-			preview.setText(delta.isEmpty() ? "(no structural changes)" : delta.render());
+			preview.setText(delta.isEmpty() ? Messages.migrator_preview_noChanges : delta.render());
 		} catch (Exception e) {
-			preview.setText("preview unavailable: " + e.getMessage());
+			preview.setText(NLS.bind(Messages.migrator_preview_unavailable, e.getMessage()));
 		}
 	}
 

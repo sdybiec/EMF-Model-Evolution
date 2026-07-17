@@ -11,6 +11,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
+import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
@@ -25,7 +26,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 	private FreezeAndBumpPage page;
 
 	public FreezeAndBumpWizard() {
-		setWindowTitle("Cambium — Freeze and Bump");
+		setWindowTitle(Messages.freeze_windowTitle);
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-freeze-and-bump.svg"));
 	}
 
@@ -61,7 +62,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			context().refresh();
 			return true;
 		} catch (Exception e) {
-			page.setErrorMessage("Freeze-and-bump failed: " + e.getMessage());
+			page.setErrorMessage(NLS.bind(Messages.freeze_error_failed, e.getMessage()));
 			return false;
 		}
 	}
@@ -79,40 +80,40 @@ class FreezeAndBumpPage extends WizardPage {
 	FreezeAndBumpPage(EModelProjectContext context) {
 		super("freezeAndBump");
 		this.context = context;
-		setTitle("Cambium: Freeze and Bump");
-		setDescription("Snapshot the current schema, bump the living nsURI, and scaffold the migrator.");
+		setTitle(Messages.freeze_pageTitle);
+		setDescription(Messages.freeze_pageDescription);
 	}
 
 	public void createControl(Composite parent) {
 		Composite root = new Composite(parent, SWT.NONE);
 		root.setLayout(new GridLayout(2, false));
 		if (context == null) {
-			setErrorMessage("Select an EModel project first.");
+			setErrorMessage(Messages.validate_selectEModelProject);
 			setControl(root);
 			setPageComplete(false);
 			return;
 		}
 		String base = context.setting(EModelSettings.MODEL_FILE_BASE_NAME, "model");
-		new Label(root, SWT.NONE).setText("Living Ecore (project-relative)");
+		new Label(root, SWT.NONE).setText(Messages.freeze_field_livingEcore);
 		livingEcore = new Text(root, SWT.BORDER);
 		livingEcore.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		livingEcore.setText("src/main/resources/model/" + base + ".ecore");
 		livingEcore.addModifyListener(e -> validate());
 
-		new Label(root, SWT.NONE).setText("New version");
+		new Label(root, SWT.NONE).setText(Messages.field_newVersion);
 		newVersion = new Text(root, SWT.BORDER);
 		newVersion.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		newVersion.setText("2.0.0");
 		newVersion.addModifyListener(e -> validate());
 
-		new Label(root, SWT.NONE).setText("Re-point previous copier");
+		new Label(root, SWT.NONE).setText(Messages.freeze_field_repoint);
 		repoint = new Button(root, SWT.CHECK);
 		repoint.setSelection(true);
 
 		wirePluginXml = new Button(root, SWT.CHECK);
-		wirePluginXml.setText("Register the migrator in plugin.xml (and bump the terminal evolution uri)");
+		wirePluginXml.setText(Messages.check_registerMigrator);
 		wirePluginXml.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
-		new Label(root, SWT.NONE).setText("plugin.xml (project-relative)");
+		new Label(root, SWT.NONE).setText(Messages.field_pluginXml);
 		pluginXmlPath = new Text(root, SWT.BORDER);
 		pluginXmlPath.setText("plugin.xml");
 		pluginXmlPath.setEnabled(false);
@@ -125,7 +126,7 @@ class FreezeAndBumpPage extends WizardPage {
 
 	private void validate() {
 		boolean ok = !livingEcore.getText().trim().isEmpty() && !newVersion.getText().trim().isEmpty();
-		setErrorMessage(ok ? null : "Living Ecore and new version are required.");
+		setErrorMessage(ok ? null : Messages.freeze_validate_required);
 		setPageComplete(ok);
 	}
 

@@ -22,6 +22,7 @@ import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.wizard.WizardDialog;
+import org.eclipse.osgi.util.NLS;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Composite;
@@ -80,15 +81,15 @@ public class LineageView extends ViewPart {
 
 	private void buildToolbar() {
 		IToolBarManager bar = getViewSite().getActionBars().getToolBarManager();
-		bar.add(action("Refresh", ISharedImages.IMG_ELCL_SYNCED, this::refresh));
-		bar.add(action("Add Version", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AddVersionWizard())));
-		bar.add(action("New Migrator", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new NewMigratorWizard())));
-		bar.add(action("Freeze-and-Bump", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new FreezeAndBumpWizard())));
-		bar.add(action("Adopt", ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AdoptWizard())));
-		bar.add(action("Generate Runtime Adapter", ISharedImages.IMG_OBJ_ELEMENT, this::generateRuntimeAdapter));
-		bar.add(action("Generate Migration Tests", ISharedImages.IMG_OBJ_ELEMENT, this::generateMigrationTests));
-		bar.add(action("Batch-upgrade instances", ISharedImages.IMG_OBJ_FOLDER, this::batchUpgrade));
-		bar.add(action("Export as Mermaid", ISharedImages.IMG_OBJ_FILE, this::exportMermaid));
+		bar.add(action(Messages.lineage_action_refresh, ISharedImages.IMG_ELCL_SYNCED, this::refresh));
+		bar.add(action(Messages.lineage_action_addVersion, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AddVersionWizard())));
+		bar.add(action(Messages.lineage_action_newMigrator, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new NewMigratorWizard())));
+		bar.add(action(Messages.lineage_action_freezeAndBump, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new FreezeAndBumpWizard())));
+		bar.add(action(Messages.lineage_action_adopt, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AdoptWizard())));
+		bar.add(action(Messages.lineage_action_generateRuntimeAdapter, ISharedImages.IMG_OBJ_ELEMENT, this::generateRuntimeAdapter));
+		bar.add(action(Messages.lineage_action_generateMigrationTests, ISharedImages.IMG_OBJ_ELEMENT, this::generateMigrationTests));
+		bar.add(action(Messages.lineage_action_batchUpgrade, ISharedImages.IMG_OBJ_FOLDER, this::batchUpgrade));
+		bar.add(action(Messages.lineage_action_exportMermaid, ISharedImages.IMG_OBJ_FILE, this::exportMermaid));
 	}
 
 	private Action action(String text, String sharedImageId, Runnable body) {
@@ -116,7 +117,8 @@ public class LineageView extends ViewPart {
 				// leave empty
 			}
 		}
-		setPartName(currentProject == null ? "Cambium Lineage" : "Cambium Lineage — " + currentProject.getName());
+		setPartName(currentProject == null ? Messages.lineage_partName
+				: NLS.bind(Messages.lineage_partName_project, currentProject.getName()));
 		if (viewer != null && !viewer.getControl().isDisposed()) {
 			viewer.setInput(input);
 			viewer.expandAll();
@@ -139,8 +141,8 @@ public class LineageView extends ViewPart {
 		try {
 			RuntimeAdapterGenerator.generate(currentProject);
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
-					"Generate runtime adapter failed: " + e.getMessage());
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
+					NLS.bind(Messages.lineage_error_generateRuntimeAdapter, e.getMessage()));
 		}
 	}
 
@@ -151,12 +153,12 @@ public class LineageView extends ViewPart {
 		try {
 			java.util.List<Path> written = MigrationTestGeneratorUI.generateMissing(currentProject);
 			refresh();
-			org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), "Cambium",
-					written.isEmpty() ? "Every migration step already has a test — nothing to generate."
-							: "Generated " + written.size() + " file(s) for the untested step(s).");
+			org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), Messages.dialogTitle,
+					written.isEmpty() ? Messages.gen_info_noMissingTests
+							: NLS.bind(Messages.gen_info_testsGenerated, written.size()));
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
-					"Generate migration tests failed: " + e.getMessage());
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
+					NLS.bind(Messages.lineage_error_generateMigrationTests, e.getMessage()));
 		}
 	}
 
@@ -177,8 +179,8 @@ public class LineageView extends ViewPart {
 						dialog.ext(), dialog.strict());
 			}
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
-					"Batch-upgrade launch failed: " + e.getMessage());
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
+					NLS.bind(Messages.lineage_error_batchUpgrade, e.getMessage()));
 		}
 	}
 
@@ -199,8 +201,8 @@ public class LineageView extends ViewPart {
 			}
 			IDE.openEditor(getSite().getPage(), file);
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
-					"Mermaid export failed: " + e.getMessage());
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
+					NLS.bind(Messages.lineage_error_mermaid, e.getMessage()));
 		}
 	}
 
@@ -311,13 +313,15 @@ public class LineageView extends ViewPart {
 		public String getText(Object element) {
 			if (element instanceof Overview) {
 				Overview o = (Overview) element;
-				String integrity = o.isIntegrityClean() ? "integrity: OK"
-						: "integrity: " + o.getIntegrityViolations() + " violation(s)";
-				return o.getModelName() + "   " + o.getVersions().size() + " version(s)   " + integrity;
+				String integrity = o.isIntegrityClean() ? Messages.lineage_integrity_ok
+						: NLS.bind(Messages.lineage_integrity_violations, o.getIntegrityViolations());
+				return NLS.bind(Messages.lineage_overview_label,
+						new Object[] { o.getModelName(), o.getVersions().size(), integrity });
 			}
 			if (element instanceof Step) {
 				Step s = (Step) element;
-				return s.getFrom() + " -> " + s.getTo() + "   " + s.getBadge();
+				return NLS.bind(Messages.lineage_step_label,
+						new Object[] { s.getFrom(), s.getTo(), s.getBadge() });
 			}
 			return String.valueOf(element);
 		}

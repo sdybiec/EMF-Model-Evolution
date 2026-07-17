@@ -8,6 +8,7 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.IPath;
+import org.eclipse.osgi.util.NLS;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.wizard.Wizard;
 import org.eclipse.ui.INewWizard;
@@ -27,7 +28,7 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 	private NewEModelProjectWizardPage page;
 
 	public NewEModelProjectWizard() {
-		setWindowTitle("Cambium — New EModel Project");
+		setWindowTitle(Messages.newProject_windowTitle);
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-new-project.svg"));
 	}
 
@@ -60,7 +61,7 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 			activateNatures(project);
 			return true;
 		} catch (Exception e) {
-			page.setErrorMessage("Failed to create project: " + e.getMessage());
+			page.setErrorMessage(NLS.bind(Messages.newProject_error_create, e.getMessage()));
 			return false;
 		}
 	}

@@ -18,7 +18,7 @@
    </extension>
 
    <!-- The Problem marker the builder reports check findings on. -->
-   <extension id="problem" point="org.eclipse.core.resources.markers" name="EModel Problem">
+   <extension id="problem" point="org.eclipse.core.resources.markers" name="%marker.problem.name">
       <super type="org.eclipse.core.resources.problemmarker"/>
       <super type="org.eclipse.core.resources.textmarker"/>
       <persistent value="true"/>
@@ -35,7 +35,7 @@
    <extension point="org.eclipse.debug.core.launchConfigurationTypes">
       <launchConfigurationType
             id="com.humanfactor.emf.emodel.ui.batchUpgrade"
-            name="EModel Batch Upgrade"
+            name="%launch.batchUpgrade.name"
             modes="run"
             delegate="com.humanfactor.emf.emodel.ui.BatchUpgradeLaunchDelegate"
             sourceLocatorId="org.eclipse.jdt.debug.ui.javaSourceLocator"
@@ -47,7 +47,7 @@
    <extension point="org.eclipse.debug.core.launchConfigurationTypes">
       <launchConfigurationType
             id="com.humanfactor.emf.emodel.ui.writeEvolution"
-            name="EModel Write Evolution"
+            name="%launch.writeEvolution.name"
             modes="run"
             delegate="com.humanfactor.emf.emodel.ui.WriteEvolutionLaunchDelegate"
             sourceLocatorId="org.eclipse.jdt.debug.ui.javaSourceLocator"
@@ -56,10 +56,10 @@
 
    <!-- The Lineage view: status/integrity dashboard + action toolbar. -->
    <extension point="org.eclipse.ui.views">
-      <category id="com.humanfactor.emf.emodel.ui.views" name="Cambium"/>
+      <category id="com.humanfactor.emf.emodel.ui.views" name="%category.name"/>
       <view
             id="com.humanfactor.emf.emodel.ui.lineageView"
-            name="Cambium Lineage"
+            name="%view.lineage.name"
             category="com.humanfactor.emf.emodel.ui.views"
             icon="icons/cambium-lineage.svg"
             class="com.humanfactor.emf.emodel.ui.LineageView"/>
@@ -67,47 +67,47 @@
 
    <!-- The New EModel Project wizard. -->
    <extension point="org.eclipse.ui.newWizards">
-      <category id="com.humanfactor.emf.emodel.ui.wizards" name="Cambium"/>
+      <category id="com.humanfactor.emf.emodel.ui.wizards" name="%category.name"/>
       <wizard
             id="com.humanfactor.emf.emodel.ui.newProjectWizard"
-            name="EModel Project"
+            name="%wizard.newProject.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             project="true"
             icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.NewEModelProjectWizard">
-         <description>Create a new evolvable EModel project.</description>
+         <description>%wizard.newProject.description</description>
       </wizard>
       <wizard
             id="com.humanfactor.emf.emodel.ui.addVersionWizard"
-            name="EModel Version"
+            name="%wizard.addVersion.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.AddVersionWizard">
-         <description>Add the next version's Ecore to the selected EModel project.</description>
+         <description>%wizard.addVersion.description</description>
       </wizard>
       <wizard
             id="com.humanfactor.emf.emodel.ui.newMigratorWizard"
-            name="EModel Migrator"
+            name="%wizard.newMigrator.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.NewMigratorWizard">
-         <description>Scaffold a copier + migrator for a version step (with delta preview).</description>
+         <description>%wizard.newMigrator.description</description>
       </wizard>
       <wizard
             id="com.humanfactor.emf.emodel.ui.freezeAndBumpWizard"
-            name="EModel Freeze-and-Bump"
+            name="%wizard.freezeAndBump.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.FreezeAndBumpWizard">
-         <description>Snapshot the current schema, bump the living nsURI, and scaffold the migrator.</description>
+         <description>%wizard.freezeAndBump.description</description>
       </wizard>
       <wizard
             id="com.humanfactor.emf.emodel.ui.adoptWizard"
-            name="EModel Evolution (Adopt existing model)"
+            name="%wizard.adopt.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.AdoptWizard">
-         <description>Onboard an existing generated EMF model — the Strategy A/B baseline decision.</description>
+         <description>%wizard.adopt.description</description>
       </wizard>
    </extension>
 
@@ -115,7 +115,7 @@
    <extension point="org.eclipse.ui.commands">
       <command
             id="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
-            name="Generate EModel Runtime Adapter"
+            name="%command.generateRuntimeAdapter.name"
             categoryId="org.eclipse.ui.category.project"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
@@ -127,7 +127,7 @@
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
          <command
                commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
-               label="Cambium: Generate Runtime Adapter"
+               label="%command.generateRuntimeAdapter.label"
                style="push"/>
       </menuContribution>
    </extension>
@@ -136,7 +136,7 @@
    <extension point="org.eclipse.ui.commands">
       <command
             id="com.humanfactor.emf.emodel.ui.generateMigrationTest"
-            name="Generate EModel Migration Tests"
+            name="%command.generateMigrationTest.name"
             categoryId="org.eclipse.ui.category.project"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
@@ -148,7 +148,7 @@
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
          <command
                commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
-               label="Cambium: Generate Migration Tests"
+               label="%command.generateMigrationTest.label"
                style="push"/>
       </menuContribution>
    </extension>
@@ -157,7 +157,7 @@
    <extension point="org.eclipse.ui.commands">
       <command
             id="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
-            name="Write EModel Evolution Resource"
+            name="%command.writeEvolutionResource.name"
             categoryId="org.eclipse.ui.category.project"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
@@ -169,7 +169,7 @@
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
          <command
                commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
-               label="Cambium: Write Evolution Resource"
+               label="%command.writeEvolutionResource.label"
                style="push"/>
       </menuContribution>
    </extension>

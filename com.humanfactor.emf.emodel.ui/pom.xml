@@ -99,8 +99,11 @@
         <configuration>
           <instructions>
             <Bundle-SymbolicName>com.humanfactor.emf.emodel.ui;singleton:=true</Bundle-SymbolicName>
-            <Bundle-Name>EModel Eclipse Tooling (UI)</Bundle-Name>
-            <Bundle-Vendor>Human Factor</Bundle-Vendor>
+            <!-- Display name/vendor are externalized to plugin.properties (%keys), resolved via
+                 Bundle-Localization, so the manifest carries no hard-coded display strings either. -->
+            <Bundle-Name>%pluginName</Bundle-Name>
+            <Bundle-Vendor>%providerName</Bundle-Vendor>
+            <Bundle-Localization>plugin</Bundle-Localization>
             <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
             <Automatic-Module-Name>com.humanfactor.emf.emodel.ui</Automatic-Module-Name>
             <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>

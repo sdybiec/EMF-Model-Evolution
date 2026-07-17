@@ -85,6 +85,25 @@ library underneath* — applied to display text:
 When adding a user-facing string, front it with **Cambium** if it names a surface or an entry point,
 and keep **EModel** only where it's the precise technical noun.
 
+### Where the strings live (externalized)
+
+Every display string is externalized, so re-wording or re-branding the UI is a **properties edit, never
+a Java or XML edit**:
+
+- **`plugin.xml` + the bundle manifest** reference `%keys` resolved from
+  [`com.humanfactor.emf.emodel.ui/…/plugin.properties`](../../com.humanfactor.emf.emodel.ui/src/main/resources/plugin.properties)
+  (via `Bundle-Localization: plugin`) — the wizard/view/command/marker names + descriptions, the
+  category folders, the menu labels, and `Bundle-Name`/`Bundle-Vendor`.
+- **Strings set in Java** (wizard titles, field labels, validation/dialog messages, view-action names,
+  quick-fix labels) come from an `org.eclipse.osgi.util.NLS` bundle — the `Messages` class backed by
+  [`…/messages.properties`](../../com.humanfactor.emf.emodel.ui/src/main/resources/com/humanfactor/emf/emodel/ui/messages.properties).
+  Runtime-varying strings use `{0}` placeholders filled with `NLS.bind`.
+
+Both files are the single source of truth for wording and are translatable (drop a
+`plugin_<locale>.properties` / `messages_<locale>.properties` alongside). Only default input values
+(seed versions/paths like `1.0.0`, `plugin.xml`) remain inline in Java — they are data, not display
+chrome. Non-ASCII is `\u`-escaped in both files so they load identically regardless of encoding.
+
 ## Wizard banners (`wizards/`)
 
 One action-specific banner per authoring wizard, all built from the ring motif so the set reads as a

@@ -11,6 +11,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
+import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.EModelSettings;
@@ -28,7 +29,7 @@ public class AdoptWizard extends EModelWizardBase {
 	private AdoptPage page;
 
 	public AdoptWizard() {
-		setWindowTitle("Cambium — Add EModel Evolution");
+		setWindowTitle(Messages.adopt_windowTitle);
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-adopt.svg"));
 	}
 
@@ -90,12 +91,11 @@ public class AdoptWizard extends EModelWizardBase {
 			context().refresh();
 
 			if (legacyNsUri != null) {
-				page.setMessage("Re-versioned to " + facts.getNsURI() + " — regenerate the model, then "
-						+ "Generate Runtime Adapter (the legacy bridge is remembered).", WizardPage.WARNING);
+				page.setMessage(NLS.bind(Messages.adopt_warn_reversioned, facts.getNsURI()), WizardPage.WARNING);
 			}
 			return true;
 		} catch (Exception e) {
-			page.setErrorMessage("Adopt failed: " + describe(e));
+			page.setErrorMessage(NLS.bind(Messages.adopt_error_failed, describe(e)));
 			return false;
 		}
 	}
@@ -123,44 +123,44 @@ class AdoptPage extends WizardPage {
 	AdoptPage(EModelProjectContext context) {
 		super("adopt");
 		this.context = context;
-		setTitle("Cambium: Add EModel Evolution");
-		setDescription("Onboard an existing model. Choose the baseline identity — keep the nsURI (A) or re-version (B).");
+		setTitle(Messages.adopt_pageTitle);
+		setDescription(Messages.adopt_pageDescription);
 	}
 
 	public void createControl(Composite parent) {
 		Composite root = new Composite(parent, SWT.NONE);
 		root.setLayout(new GridLayout(2, false));
 		if (context == null) {
-			setErrorMessage("Select a project first.");
+			setErrorMessage(Messages.adopt_validate_selectProject);
 			setControl(root);
 			setPageComplete(false);
 			return;
 		}
-		new Label(root, SWT.NONE).setText("Existing Ecore (project-relative)");
+		new Label(root, SWT.NONE).setText(Messages.adopt_field_existingEcore);
 		livingEcore = new Text(root, SWT.BORDER);
 		livingEcore.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		livingEcore.setText("src/main/resources/model/model.ecore");
 		livingEcore.addModifyListener(e -> validate());
 
-		new Label(root, SWT.NONE).setText("Baseline version");
+		new Label(root, SWT.NONE).setText(Messages.adopt_field_baselineVersion);
 		baselineVersion = new Text(root, SWT.BORDER);
 		baselineVersion.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		baselineVersion.setText("1.0.0");
 		baselineVersion.addModifyListener(e -> validate());
 
-		new Label(root, SWT.NONE).setText("Project to scan");
+		new Label(root, SWT.NONE).setText(Messages.adopt_field_projectToScan);
 		projectName = new Text(root, SWT.BORDER);
 		projectName.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		projectName.setText(context.project().getName());
 
-		new Label(root, SWT.NONE).setText("Baseline identity");
+		new Label(root, SWT.NONE).setText(Messages.adopt_field_baselineIdentity);
 		Composite radios = new Composite(root, SWT.NONE);
 		radios.setLayout(new GridLayout(1, false));
 		keep = new Button(radios, SWT.RADIO);
-		keep.setText("A · keep the nsURI (old data loads; defer the identity change)");
+		keep.setText(Messages.adopt_radio_keep);
 		keep.setSelection(true);
 		reversion = new Button(radios, SWT.RADIO);
-		reversion.setText("B · re-version to <nsURI>/<version> (standard loop now; regenerates the model)");
+		reversion.setText(Messages.adopt_radio_reversion);
 
 		setControl(root);
 		validate();
@@ -168,7 +168,7 @@ class AdoptPage extends WizardPage {
 
 	private void validate() {
 		boolean ok = !livingEcore.getText().trim().isEmpty() && !baselineVersion.getText().trim().isEmpty();
-		setErrorMessage(ok ? null : "Ecore and baseline version are required.");
+		setErrorMessage(ok ? null : Messages.adopt_validate_required);
 		setPageComplete(ok);
 	}
 
