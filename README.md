@@ -42,10 +42,10 @@ mvn -Pemf-compare install         # + the EMF Compare rename detector (needs the
 The reactor is a CI-friendly `${revision}` version with a single source of truth — the
 `release.version` property (root + releng poms). Dev builds are `${release.version}-SNAPSHOT`; the
 `release` profile drops the `-SNAPSHOT`. **Bump every place the number lives (the property + the two
-Tycho feature versions) with one command**, then cut the release:
+Tycho feature versions) with one cross-platform Maven command** (Windows too), then cut the release:
 
 ```bash
-./bump-version.sh 1.2.0                         # updates release.version + both feature.xml versions
+mvn -N -Pbump -Dnewversion=1.2.0 validate       # updates release.version + both feature.xml versions
 git commit -am "Release 1.2.0" && git tag v1.2.0
 mvn -Peclipse-ui -Prelease install             # release the framework + tooling bundles (…:1.2.0)
 mvn -Prelease -f releng/pom.xml clean verify   # build the p2 site against those release bundles

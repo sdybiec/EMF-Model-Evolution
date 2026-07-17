@@ -119,20 +119,21 @@ profile) — kept out of the box here so the default build needs no native raste
 The version is a single source of truth — the `release.version` property (in the root and this
 `releng` pom). Dev builds are `${release.version}-SNAPSHOT`; the `release` profile drops the
 `-SNAPSHOT`. The one thing that can't reference that property is the two Tycho `feature.xml` versions
-(literal OSGi versions), so **[`bump-version.sh`](../bump-version.sh) bumps the property and the two
-feature versions together** — keeping the Maven coordinates, the derived bundle `Bundle-Version`s, and
-the p2 features all on one number:
+(literal OSGi versions), so the **`bump` profile** (in the root `pom.xml`) rewrites the property and
+the two feature versions together — keeping the Maven coordinates, the derived bundle
+`Bundle-Version`s, and the p2 features all on one number. It's a plain Maven command, so it runs the
+same on Windows, macOS, and Linux:
 
 ```bash
-./bump-version.sh 1.2.0                         # from the repo root
+mvn -N -Pbump -Dnewversion=1.2.0 validate       # from the repo root; -N = just the root module
 git commit -am "Release 1.2.0" && git tag v1.2.0
 mvn -Peclipse-ui -Prelease install             # framework + tooling bundles at :1.2.0
 mvn -Prelease -f releng/pom.xml clean verify   # p2 site, all _1.2.0.jar
 ```
 
-(On Windows run it from Git Bash, or make the same four edits by hand — the `release.version` in the
-two poms and the `version="…"` in the two `feature.xml`. `-Drelease.version=1.2.3` overrides the
-number for a one-off `-Prelease` build without editing anything.)
+(The bump edits the current `${release.version}` in place — four spots: `release.version` in the two
+poms and `version="…"` in the two `feature.xml`. `-Drelease.version=1.2.3` overrides the number for a
+one-off `-Prelease` build without editing anything.)
 - Each feature lists only EModel's own bundles; the Eclipse platform + EMF come from the target Eclipse
   at install time (assumption §8 of the tooling spec), and the runtime feature's `org.slf4j` is an
   external prerequisite (above).

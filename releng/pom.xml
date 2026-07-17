@@ -19,8 +19,8 @@
     The p2 site lands in com.humanfactor.emf.emodel.repository/target/repository.</description>
 
   <properties>
-    <!-- CI-friendly version, matching the main reactor (keep release.version in sync — bump-version.sh
-         updates both). Dev develops as ${release.version}-SNAPSHOT; `mvn -Prelease` builds against the
+    <!-- CI-friendly version, matching the main reactor (the root `bump` profile keeps release.version
+         in sync here). Dev develops as ${release.version}-SNAPSHOT; `mvn -Prelease` builds against the
          release bundles (see the release profile below). -->
     <release.version>1.0.0</release.version>
     <revision>${release.version}-SNAPSHOT</revision>

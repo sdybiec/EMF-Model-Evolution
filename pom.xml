@@ -30,11 +30,11 @@
   </modules>
 
   <properties>
-    <!-- CI-friendly version, single source of truth. `release.version` is THE number to bump (one
-         edit, via ./bump-version.sh X.Y.Z). Dev builds are ${release.version}-SNAPSHOT; the `release`
-         profile drops the -SNAPSHOT so `mvn -Prelease` publishes ${release.version}. Every pom is
-         <version>${revision}</version>; flatten-maven-plugin resolves it in the installed/deployed
-         poms so consumers never see the property. -->
+    <!-- CI-friendly version, single source of truth. `release.version` is THE number to bump — do it
+         with `mvn -N -Pbump -Dnewversion=X.Y.Z validate` (see the `bump` profile below). Dev builds
+         are ${release.version}-SNAPSHOT; the `release` profile drops the -SNAPSHOT so `mvn -Prelease`
+         publishes ${release.version}. Every pom is <version>${revision}</version>; flatten-maven-plugin
+         resolves it in the installed/deployed poms so consumers never see the property. -->
     <release.version>1.0.0</release.version>
     <revision>${release.version}-SNAPSHOT</revision>
     <!-- OSGi source-bundle production (for the p2 source feature). Off by default; each OSGi bundle
@@ -321,8 +321,8 @@
   <profiles>
     <!-- Publish a clean release: drops the -SNAPSHOT so the whole reactor becomes ${release.version},
          i.e. `mvn -Prelease install` produces com.humanfactor.emf:*:1.0.0. The number itself lives in
-         the release.version property above (bump it with ./bump-version.sh); override ad hoc with
-         -Drelease.version=1.2.3. Run it on the releng build too
+         the release.version property above (bump it with `mvn -N -Pbump -Dnewversion=X.Y.Z validate`);
+         override ad hoc with -Drelease.version=1.2.3. Run it on the releng build too
          (`mvn -Prelease -f releng/pom.xml clean verify`) so its bundle dependencies resolve to the
          release jars. -->
     <profile>
@@ -330,6 +330,55 @@
       <properties>
         <revision>${release.version}</revision>
       </properties>
+    </profile>
+
+    <!-- Bump the version everywhere the number lives, in one cross-platform command (Windows too):
+             mvn -N -Pbump -Dnewversion=1.2.0 validate
+         Updates the release.version single source of truth (root + releng poms) and the two Tycho
+         feature.xml versions (literal OSGi versions that can't reference a Maven property). Uses the
+         current ${release.version} as the exact match, so the <plugin version="0.0.0"> references are
+         never touched. inherited=false so it runs once (on the root), not per module. -->
+    <profile>
+      <id>bump</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-antrun-plugin</artifactId>
+            <version>3.1.0</version>
+            <inherited>false</inherited>
+            <executions>
+              <execution>
+                <id>bump-version</id>
+                <phase>validate</phase>
+                <goals>
+                  <goal>run</goal>
+                </goals>
+                <configuration>
+                  <target>
+                    <fail message="Pass the new version: -Dnewversion=X.Y.Z (e.g. -Dnewversion=1.2.0)."
+                          unless="newversion"/>
+                    <echo message="Bumping ${release.version} -> ${newversion}"/>
+                    <replace file="${project.basedir}/pom.xml"
+                             token="&lt;release.version&gt;${release.version}&lt;/release.version&gt;"
+                             value="&lt;release.version&gt;${newversion}&lt;/release.version&gt;"/>
+                    <replace file="${project.basedir}/releng/pom.xml"
+                             token="&lt;release.version&gt;${release.version}&lt;/release.version&gt;"
+                             value="&lt;release.version&gt;${newversion}&lt;/release.version&gt;"/>
+                    <replace file="${project.basedir}/releng/com.humanfactor.emf.emodel.feature/feature.xml"
+                             token="version=&quot;${release.version}&quot;"
+                             value="version=&quot;${newversion}&quot;"/>
+                    <replace file="${project.basedir}/releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml"
+                             token="version=&quot;${release.version}&quot;"
+                             value="version=&quot;${newversion}&quot;"/>
+                    <echo message="Done. Review 'git diff', then commit + tag v${newversion} and build with -Prelease."/>
+                  </target>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
     </profile>
     <!-- The EMF Compare-backed rename detector. It depends on org.eclipse.emf.compare, which is
          published only to the Eclipse p2 site, so it is gated behind this profile: the default
