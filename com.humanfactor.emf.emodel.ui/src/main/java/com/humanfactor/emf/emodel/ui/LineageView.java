@@ -138,11 +138,11 @@ public class LineageView extends ViewPart {
 		if (currentProject == null) {
 			return;
 		}
-		try {
-			RuntimeAdapterGenerator.generate(currentProject);
-		} catch (Exception e) {
+		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
+				Messages.progress_generateRuntimeAdapter, monitor -> RuntimeAdapterGenerator.generate(currentProject));
+		if (t != null && !(t instanceof InterruptedException)) {
 			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_generateRuntimeAdapter, e.getMessage()));
+					NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelWizardBase.describe(t)));
 		}
 	}
 
@@ -150,16 +150,23 @@ public class LineageView extends ViewPart {
 		if (currentProject == null) {
 			return;
 		}
-		try {
-			java.util.List<Path> written = MigrationTestGeneratorUI.generateMissing(currentProject);
-			refresh();
-			org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), Messages.dialogTitle,
-					written.isEmpty() ? Messages.gen_info_noMissingTests
-							: NLS.bind(Messages.gen_info_testsGenerated, written.size()));
-		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_generateMigrationTests, e.getMessage()));
+		java.util.concurrent.atomic.AtomicReference<java.util.List<Path>> out = new java.util.concurrent.atomic.AtomicReference<>();
+		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
+				Messages.progress_generateMigrationTests,
+				monitor -> out.set(MigrationTestGeneratorUI.generateMissing(currentProject)));
+		refresh();
+		if (t instanceof InterruptedException) {
+			return;
 		}
+		if (t != null) {
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
+					NLS.bind(Messages.lineage_error_generateMigrationTests, EModelWizardBase.describe(t)));
+			return;
+		}
+		java.util.List<Path> written = out.get();
+		org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), Messages.dialogTitle,
+				written.isEmpty() ? Messages.gen_info_noMissingTests
+						: NLS.bind(Messages.gen_info_testsGenerated, written.size()));
 	}
 
 	private void batchUpgrade() {
@@ -190,19 +197,32 @@ public class LineageView extends ViewPart {
 			return;
 		}
 		Overview overview = (Overview) ((List<?>) input).get(0);
+		java.util.concurrent.atomic.AtomicReference<IFile> fileRef = new java.util.concurrent.atomic.AtomicReference<>();
+		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), Messages.progress_exportMermaid,
+				monitor -> {
+					String doc = LineageDocEngine.generate(overview.getModelName(), overview.getOrderedEcores());
+					IFile file = currentProject.getFile(overview.getModelName() + "-Lineage.generated.md");
+					byte[] bytes = doc.getBytes(StandardCharsets.UTF_8);
+					if (file.exists()) {
+						file.setContents(new java.io.ByteArrayInputStream(bytes), true, true, null);
+					} else {
+						file.create(new java.io.ByteArrayInputStream(bytes), true, null);
+					}
+					fileRef.set(file);
+				});
+		if (t instanceof InterruptedException) {
+			return;
+		}
+		if (t != null) {
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
+					NLS.bind(Messages.lineage_error_mermaid, EModelWizardBase.describe(t)));
+			return;
+		}
 		try {
-			String doc = LineageDocEngine.generate(overview.getModelName(), overview.getOrderedEcores());
-			IFile file = currentProject.getFile(overview.getModelName() + "-Lineage.generated.md");
-			byte[] bytes = doc.getBytes(StandardCharsets.UTF_8);
-			if (file.exists()) {
-				file.setContents(new java.io.ByteArrayInputStream(bytes), true, true, null);
-			} else {
-				file.create(new java.io.ByteArrayInputStream(bytes), true, null);
-			}
-			IDE.openEditor(getSite().getPage(), file);
+			IDE.openEditor(getSite().getPage(), fileRef.get());
 		} catch (Exception e) {
 			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_mermaid, e.getMessage()));
+					NLS.bind(Messages.lineage_error_mermaid, EModelWizardBase.describe(e)));
 		}
 	}
 

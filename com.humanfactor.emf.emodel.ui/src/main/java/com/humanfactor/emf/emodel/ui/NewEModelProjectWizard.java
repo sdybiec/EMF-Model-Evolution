@@ -46,7 +46,7 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 	public boolean performFinish() {
 		EModelProjectSpec spec = page.buildSpec();
 		String projectName = page.getEnteredProjectName();
-		try {
+		Throwable t = EngineProgress.run(getContainer(), Messages.progress_newProject, monitor -> {
 			IWorkspace workspace = ResourcesPlugin.getWorkspace();
 			IProject project = workspace.getRoot().getProject(projectName);
 			if (!project.exists()) {
@@ -59,11 +59,15 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 			project.refreshLocal(IResource.DEPTH_INFINITE, null);
 
 			activateNatures(project);
-			return true;
-		} catch (Exception e) {
-			page.setErrorMessage(NLS.bind(Messages.newProject_error_create, e.getMessage()));
+		});
+		if (t instanceof InterruptedException) {
 			return false;
 		}
+		if (t != null) {
+			page.setErrorMessage(NLS.bind(Messages.newProject_error_create, EModelWizardBase.describe(t)));
+			return false;
+		}
+		return true;
 	}
 
 	/** Ensure the Java + EModel natures are active; adding the EModel nature runs its configure(). */

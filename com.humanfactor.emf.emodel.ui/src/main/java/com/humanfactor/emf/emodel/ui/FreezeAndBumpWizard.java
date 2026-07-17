@@ -25,15 +25,21 @@ import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 public class FreezeAndBumpWizard extends EModelWizardBase {
 
 	private FreezeAndBumpPage page;
+	private String initialEcore;
 
 	public FreezeAndBumpWizard() {
 		setWindowTitle(Messages.freeze_windowTitle);
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-freeze-and-bump.svg"));
 	}
 
+	/** Pre-fills the Living-Ecore field (e.g. from an {@code .ecore} popup action). */
+	public void setInitialEcore(String projectRelativePath) {
+		this.initialEcore = projectRelativePath;
+	}
+
 	@Override
 	public void addPages() {
-		page = new FreezeAndBumpPage(context());
+		page = new FreezeAndBumpPage(context(), initialEcore);
 		addPage(page);
 	}
 
@@ -42,7 +48,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
-		try {
+		Throwable t = EngineProgress.run(getContainer(), Messages.progress_freeze, monitor -> {
 			EModelSettings s = context().settings();
 			Path livingEcore = context().root().resolve(page.livingEcore());
 			Path genmodel = livingEcore.resolveSibling(page.livingEcore()
@@ -61,17 +67,22 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			}
 			FreezeAndBumpEngine.run(spec);
 			context().refresh();
-			return true;
-		} catch (Exception e) {
-			page.setErrorMessage(NLS.bind(Messages.freeze_error_failed, e.getMessage()));
+		});
+		if (t instanceof InterruptedException) {
 			return false;
 		}
+		if (t != null) {
+			page.setErrorMessage(NLS.bind(Messages.freeze_error_failed, describe(t)));
+			return false;
+		}
+		return true;
 	}
 }
 
 class FreezeAndBumpPage extends WizardPage {
 
 	private final EModelProjectContext context;
+	private final String initialEcore;
 	private Text livingEcore;
 	private Text newVersion;
 	private Button repoint;
@@ -79,9 +90,10 @@ class FreezeAndBumpPage extends WizardPage {
 	private Text pluginXmlPath;
 	private boolean noEcoreCandidate;
 
-	FreezeAndBumpPage(EModelProjectContext context) {
+	FreezeAndBumpPage(EModelProjectContext context, String initialEcore) {
 		super("freezeAndBump");
 		this.context = context;
+		this.initialEcore = initialEcore;
 		setTitle(Messages.freeze_pageTitle);
 		setDescription(Messages.freeze_pageDescription);
 	}
@@ -126,23 +138,30 @@ class FreezeAndBumpPage extends WizardPage {
 
 		wirePluginXml = new Button(root, SWT.CHECK);
 		wirePluginXml.setText(Messages.check_registerMigrator);
+		wirePluginXml.setSelection(CambiumPreferences.wirePluginXml());
 		wirePluginXml.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
 		new Label(root, SWT.NONE).setText(Messages.field_pluginXml);
 		pluginXmlPath = new Text(root, SWT.BORDER);
-		pluginXmlPath.setText("plugin.xml");
-		pluginXmlPath.setEnabled(false);
+		pluginXmlPath.setText(CambiumPreferences.pluginXmlPath());
+		pluginXmlPath.setEnabled(wirePluginXml.getSelection());
 		pluginXmlPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		wirePluginXml.addListener(SWT.Selection, e -> pluginXmlPath.setEnabled(wirePluginXml.getSelection()));
 
-		// Seed the Ecore field by scanning the project for a candidate (error if none is found). Done
-		// after every widget exists, so the livingEcore modify listener's validate() sees them all.
-		List<String> candidates = EcoreProjectFiles.scan(context.project());
-		if (candidates.isEmpty()) {
-			noEcoreCandidate = true;
+		// Seed the Ecore field — from the popup selection if any, else by scanning the project for a
+		// candidate (error if none). After every widget exists, so the modify listener's validate() sees them.
+		if (initialEcore != null && !initialEcore.trim().isEmpty()) {
+			livingEcore.setText(initialEcore.trim());
 		} else {
-			livingEcore.setText(candidates.get(0));
+			List<String> candidates = EcoreProjectFiles.scan(context.project());
+			if (candidates.isEmpty()) {
+				noEcoreCandidate = true;
+			} else {
+				livingEcore.setText(candidates.get(0));
+			}
 		}
 
+		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
+				.setHelp(root, "com.humanfactor.emf.emodel.ui.freeze_wizard");
 		setControl(root);
 		validate();
 	}

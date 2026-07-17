@@ -28,15 +28,21 @@ import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 public class AdoptWizard extends EModelWizardBase {
 
 	private AdoptPage page;
+	private String initialEcore;
 
 	public AdoptWizard() {
 		setWindowTitle(Messages.adopt_windowTitle);
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-adopt.svg"));
 	}
 
+	/** Pre-fills the Existing-Ecore field (e.g. from an {@code .ecore} popup action). */
+	public void setInitialEcore(String projectRelativePath) {
+		this.initialEcore = projectRelativePath;
+	}
+
 	@Override
 	public void addPages() {
-		page = new AdoptPage(context());
+		page = new AdoptPage(context(), initialEcore);
 		addPage(page);
 	}
 
@@ -45,7 +51,8 @@ public class AdoptWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
-		try {
+		String[] warnNsUri = { null };
+		Throwable t = EngineProgress.run(getContainer(), Messages.progress_adopt, monitor -> {
 			Path ecore = context().root().resolve(page.livingEcore());
 			Path genmodel = ecore.resolveSibling(page.livingEcore()
 					.substring(page.livingEcore().lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
@@ -92,13 +99,20 @@ public class AdoptWizard extends EModelWizardBase {
 			context().refresh();
 
 			if (legacyNsUri != null) {
-				page.setMessage(NLS.bind(Messages.adopt_warn_reversioned, facts.getNsURI()), WizardPage.WARNING);
+				warnNsUri[0] = facts.getNsURI();
 			}
-			return true;
-		} catch (Exception e) {
-			page.setErrorMessage(NLS.bind(Messages.adopt_error_failed, describe(e)));
+		});
+		if (t instanceof InterruptedException) {
 			return false;
 		}
+		if (t != null) {
+			page.setErrorMessage(NLS.bind(Messages.adopt_error_failed, describe(t)));
+			return false;
+		}
+		if (warnNsUri[0] != null) {
+			page.setMessage(NLS.bind(Messages.adopt_warn_reversioned, warnNsUri[0]), WizardPage.WARNING);
+		}
+		return true;
 	}
 
 	private static boolean isVersionFree(String nsUri) {
@@ -115,6 +129,7 @@ public class AdoptWizard extends EModelWizardBase {
 class AdoptPage extends WizardPage {
 
 	private final EModelProjectContext context;
+	private final String initialEcore;
 	private Text livingEcore;
 	private Text baselineVersion;
 	private Text projectName;
@@ -122,9 +137,10 @@ class AdoptPage extends WizardPage {
 	private Button reversion;
 	private boolean noEcoreCandidate;
 
-	AdoptPage(EModelProjectContext context) {
+	AdoptPage(EModelProjectContext context, String initialEcore) {
 		super("adopt");
 		this.context = context;
+		this.initialEcore = initialEcore;
 		setTitle(Messages.adopt_pageTitle);
 		setDescription(Messages.adopt_pageDescription);
 	}
@@ -189,13 +205,19 @@ class AdoptPage extends WizardPage {
 
 		// Seed the Ecore field by scanning the project for a candidate (error if none is found). Done
 		// after every widget exists, so the livingEcore modify listener's validate() sees them all.
-		List<String> candidates = EcoreProjectFiles.scan(context.project());
-		if (candidates.isEmpty()) {
-			noEcoreCandidate = true;
+		if (initialEcore != null && !initialEcore.trim().isEmpty()) {
+			livingEcore.setText(initialEcore.trim());
 		} else {
-			livingEcore.setText(candidates.get(0));
+			List<String> candidates = EcoreProjectFiles.scan(context.project());
+			if (candidates.isEmpty()) {
+				noEcoreCandidate = true;
+			} else {
+				livingEcore.setText(candidates.get(0));
+			}
 		}
 
+		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
+				.setHelp(root, "com.humanfactor.emf.emodel.ui.adopt_wizard");
 		setControl(root);
 		validate();
 	}

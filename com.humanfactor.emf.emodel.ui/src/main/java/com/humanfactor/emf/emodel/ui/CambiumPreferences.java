@@ -1,0 +1,54 @@
+package com.humanfactor.emf.emodel.ui;
+
+import org.eclipse.core.runtime.Platform;
+
+/**
+ * Central, read-side access to the plug-in's workspace preferences — the defaults the authoring
+ * wizards seed their fields from, so a developer sets {@code nsURI base}, host, the rename matcher, and
+ * the plugin.xml-wiring policy once (in the Cambium preference page) instead of retyping them per
+ * wizard. Reads go through the platform preference service, so an {@code InstanceScope} value overrides
+ * the {@code DefaultScope} value set by {@link CambiumPreferenceInitializer}; the literal fallbacks
+ * here keep the getters correct even before the initializer has run.
+ */
+public final class CambiumPreferences {
+
+	/** The preference node id (the bundle symbolic name). */
+	public static final String NODE = "com.humanfactor.emf.emodel.ui";
+
+	public static final String NS_URI_BASE = "nsUriBase";
+	public static final String HOST = "host";
+	public static final String RENAME_MATCHER = "renameMatcher";
+	public static final String WIRE_PLUGIN_XML = "wirePluginXml";
+	public static final String PLUGIN_XML_PATH = "pluginXmlPath";
+
+	static final String DEF_NS_URI_BASE = "http://www.example.com";
+	static final String DEF_HOST = "www.example.com";
+	static final String DEF_RENAME_MATCHER = "heuristic";
+	static final boolean DEF_WIRE_PLUGIN_XML = false;
+	static final String DEF_PLUGIN_XML_PATH = "plugin.xml";
+
+	private CambiumPreferences() {
+	}
+
+	public static String nsUriBase() {
+		return Platform.getPreferencesService().getString(NODE, NS_URI_BASE, DEF_NS_URI_BASE, null);
+	}
+
+	public static String host() {
+		return Platform.getPreferencesService().getString(NODE, HOST, DEF_HOST, null);
+	}
+
+	/** The default rename matcher: {@code heuristic}, {@code compare}, or {@code all}. */
+	public static String renameMatcher() {
+		return Platform.getPreferencesService().getString(NODE, RENAME_MATCHER, DEF_RENAME_MATCHER, null);
+	}
+
+	public static boolean wirePluginXml() {
+		return Platform.getPreferencesService().getBoolean(NODE, WIRE_PLUGIN_XML, DEF_WIRE_PLUGIN_XML, null);
+	}
+
+	public static String pluginXmlPath() {
+		String p = Platform.getPreferencesService().getString(NODE, PLUGIN_XML_PATH, DEF_PLUGIN_XML_PATH, null);
+		return p == null || p.trim().isEmpty() ? DEF_PLUGIN_XML_PATH : p.trim();
+	}
+}

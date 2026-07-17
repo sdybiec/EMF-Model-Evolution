@@ -47,7 +47,8 @@ public class NewMigratorWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
-		try {
+		boolean[] nothingChanged = { false };
+		Throwable t = EngineProgress.run(getContainer(), Messages.progress_migrator, monitor -> {
 			EModelSettings s = context().settings();
 			MigratorSpec spec = new MigratorSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
@@ -58,6 +59,9 @@ public class NewMigratorWizard extends EModelWizardBase {
 			if (page.autoDetectRenames()) {
 				applyDetectedRenames(spec, s);
 			}
+			if (monitor.isCanceled()) {
+				throw new InterruptedException();
+			}
 			List<Path> written = MigratorScaffold.generate(spec, context().outputDir(), false);
 			boolean wired = false;
 			if (page.wirePluginXml()) {
@@ -67,15 +71,20 @@ public class NewMigratorWizard extends EModelWizardBase {
 				wired = wiring.isChanged();
 			}
 			context().refresh();
-			if (written.isEmpty() && !wired) {
-				page.setMessage(Messages.migrator_warn_nothing, WizardPage.WARNING);
-				return false;
-			}
-			return true;
-		} catch (Exception e) {
-			page.setErrorMessage(NLS.bind(Messages.migrator_error_failed, e.getMessage()));
+			nothingChanged[0] = written.isEmpty() && !wired;
+		});
+		if (t instanceof InterruptedException) {
 			return false;
 		}
+		if (t != null) {
+			page.setErrorMessage(NLS.bind(Messages.migrator_error_failed, describe(t)));
+			return false;
+		}
+		if (nothingChanged[0]) {
+			page.setMessage(Messages.migrator_warn_nothing, WizardPage.WARNING);
+			return false;
+		}
+		return true;
 	}
 
 	/** Runs the chosen rename matcher over the two Ecores and bakes the detected renames into the spec. */
@@ -143,6 +152,8 @@ class MigratorPage extends WizardPage {
 		createRenameControls(root);
 		createPluginXmlControls(root);
 
+		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
+				.setHelp(root, "com.humanfactor.emf.emodel.ui.migrator_wizard");
 		setControl(root);
 		refreshPreview();
 	}
@@ -161,7 +172,6 @@ class MigratorPage extends WizardPage {
 		radios.setLayout(new GridLayout(3, false));
 		heuristic = new Button(radios, SWT.RADIO);
 		heuristic.setText(Messages.migrator_radio_heuristic);
-		heuristic.setSelection(true);
 		compare = new Button(radios, SWT.RADIO);
 		compare.setText(Messages.migrator_radio_compare);
 		compare.setEnabled(compareAvailable);
@@ -172,18 +182,27 @@ class MigratorPage extends WizardPage {
 		all.setEnabled(compareAvailable);
 		all.setToolTipText(compareAvailable ? Messages.migrator_tooltip_allAvailable
 				: Messages.migrator_tooltip_allUnavailable);
+
+		// Default the matcher from preferences, falling back to heuristic when compare is unavailable.
+		String defMatcher = CambiumPreferences.renameMatcher();
+		boolean pickCompare = "compare".equals(defMatcher) && compareAvailable;
+		boolean pickAll = "all".equals(defMatcher) && compareAvailable;
+		compare.setSelection(pickCompare);
+		all.setSelection(pickAll);
+		heuristic.setSelection(!pickCompare && !pickAll);
 	}
 
 	/** Opt-in to register the migrator (and bump the terminal uri) in the project's plugin.xml. */
 	private void createPluginXmlControls(Composite parent) {
 		wirePluginXml = new Button(parent, SWT.CHECK);
 		wirePluginXml.setText(Messages.check_registerMigrator);
+		wirePluginXml.setSelection(CambiumPreferences.wirePluginXml());
 		wirePluginXml.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
 
 		new Label(parent, SWT.NONE).setText(Messages.field_pluginXml);
 		pluginXmlPath = new Text(parent, SWT.BORDER);
-		pluginXmlPath.setText("plugin.xml");
-		pluginXmlPath.setEnabled(false);
+		pluginXmlPath.setText(CambiumPreferences.pluginXmlPath());
+		pluginXmlPath.setEnabled(wirePluginXml.getSelection());
 		pluginXmlPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		wirePluginXml.addListener(SWT.Selection, e -> pluginXmlPath.setEnabled(wirePluginXml.getSelection()));
 	}

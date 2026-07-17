@@ -45,14 +45,16 @@ public class NewEModelProjectWizardPage extends WizardPage {
 		basePackage = field(root, Messages.newProject_field_basePackage, "com.example.mymodel");
 		modelName = field(root, Messages.newProject_field_modelName, "MyModel");
 		initialVersion = field(root, Messages.newProject_field_initialVersion, "1.0.0");
-		nsUriBase = field(root, Messages.newProject_field_nsUriBase, "http://www.example.com");
-		host = field(root, Messages.newProject_field_host, "www.example.com");
+		nsUriBase = field(root, Messages.newProject_field_nsUriBase, CambiumPreferences.nsUriBase());
+		host = field(root, Messages.newProject_field_host, CambiumPreferences.host());
 		modelFileBaseName = field(root, Messages.newProject_field_modelFileBaseName, "model");
 
 		new Label(root, SWT.NONE).setText(Messages.newProject_field_generatedModel);
 		generated = new Button(root, SWT.CHECK);
 		generated.setText(Messages.newProject_check_genmodel);
 
+		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
+				.setHelp(root, "com.humanfactor.emf.emodel.ui.newProject_wizard");
 		setControl(root);
 		validate();
 	}

@@ -38,6 +38,24 @@ public final class Messages extends NLS {
 	public static String gen_info_noMissingTests;
 	public static String gen_info_testsGenerated;
 
+	// Progress-dialog task names for the long-running engine actions.
+	public static String progress_newProject;
+	public static String progress_adopt;
+	public static String progress_addVersion;
+	public static String progress_freeze;
+	public static String progress_migrator;
+	public static String progress_generateRuntimeAdapter;
+	public static String progress_generateMigrationTests;
+	public static String progress_exportMermaid;
+
+	// Cambium preference page.
+	public static String pref_description;
+	public static String pref_nsUriBase;
+	public static String pref_host;
+	public static String pref_renameMatcher;
+	public static String pref_wirePluginXml;
+	public static String pref_pluginXmlPath;
+
 	// New EModel Project wizard.
 	public static String newProject_windowTitle;
 	public static String newProject_pageTitle;

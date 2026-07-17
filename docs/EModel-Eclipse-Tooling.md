@@ -21,6 +21,13 @@ architecture and the phase plan, this page is "what you get and how to install i
 | **Generate Migration Tests** | scaffolds a delta-driven functional round-trip test (plus a sample source-version fixture) for every lineage step that lacks one — the same `new-migration-test` engine; already-tested steps are skipped, so it is safe to re-run after each add-version; the builder's `missing-test` marker offers per-step generation as a quick-fix |
 | **Lineage view** | an SWT dashboard: the model, its steps badged `OK`/`STUB`/`GAP`/`MISSING`, the integrity summary; toolbar for the wizards, generate-runtime, generate-migration-tests, batch-upgrade, and **Export as Mermaid** |
 | **Batch-upgrade launch** | a launch type running `BatchUpgradeCli` on the project's runtime classpath (input/output/configurer dialog) |
+| **`.ecore` popup actions** | right-click a model file in the Package Explorer for **Cambium: Add EModel Evolution…** and **Cambium: Freeze and Bump…** — they open the wizard scoped to that file's project with the Ecore field pre-filled, so you act where the schema lives |
+| **Cambium preferences** | *Window ▸ Preferences ▸ Cambium* sets the defaults the wizards seed from — the `nsURI` base + host for new projects, the default rename matcher, and whether/where migrators are wired into `plugin.xml` — so you set them once instead of per wizard |
+| **Getting-started cheat sheet** | *Help ▸ Cheat Sheets… ▸ Cambium* walks adopt → add version → migrator → runtime adapter → migration tests, launching each wizard/command inline; the wizard pages also carry **F1** context help |
+
+Long-running actions (generation, the EMF Compare matcher, project creation) run off the UI thread with
+a **progress dialog** instead of freezing the workbench; where a step boundary allows it, the dialog's
+**Cancel** stops the run.
 
 Everything mechanical is the shared engine, so the IDE and the Maven goals stay in lock-step. The
 plug-in **defaults** the seams the [tutorials](EModel-Tutorial.md) teach; it does not hide them.

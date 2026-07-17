@@ -31,6 +31,34 @@
             class="com.humanfactor.emf.emodel.ui.EModelMarkerResolutionGenerator"/>
    </extension>
 
+   <!-- Cambium preferences: the defaults the authoring wizards seed from. -->
+   <extension point="org.eclipse.ui.preferencePages">
+      <page
+            id="com.humanfactor.emf.emodel.ui.preferences"
+            name="%preferences.name"
+            class="com.humanfactor.emf.emodel.ui.CambiumPreferencePage"/>
+   </extension>
+   <extension point="org.eclipse.core.runtime.preferences">
+      <initializer class="com.humanfactor.emf.emodel.ui.CambiumPreferenceInitializer"/>
+   </extension>
+
+   <!-- F1 context help for the authoring wizard pages. -->
+   <extension point="org.eclipse.help.contexts">
+      <contexts file="contexts.xml" plugin="com.humanfactor.emf.emodel.ui"/>
+   </extension>
+
+   <!-- Getting-started cheat sheet: adopt -> add version -> migrator -> runtime -> tests. -->
+   <extension point="org.eclipse.ui.cheatsheets.cheatSheetContent">
+      <category id="com.humanfactor.emf.emodel.ui.cheatsheets" name="%cheatsheet.category.name"/>
+      <cheatsheet
+            id="com.humanfactor.emf.emodel.ui.cheatsheet.adoptAndEvolve"
+            name="%cheatsheet.name"
+            category="com.humanfactor.emf.emodel.ui.cheatsheets"
+            contentFile="cheatsheets/adopt-and-evolve.xml">
+         <description>%cheatsheet.description</description>
+      </cheatsheet>
+   </extension>
+
    <!-- Batch-upgrade launch: runs BatchUpgradeCli on the project's runtime classpath. -->
    <extension point="org.eclipse.debug.core.launchConfigurationTypes">
       <launchConfigurationType
@@ -150,6 +178,56 @@
                commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
                label="%command.generateMigrationTest.label"
                style="push"/>
+      </menuContribution>
+   </extension>
+
+   <!-- Popup actions on .ecore files: open an authoring wizard pre-filled with the selected model. -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="com.humanfactor.emf.emodel.ui.adoptFromEcore"
+            name="%command.adoptFromEcore.name"
+            categoryId="org.eclipse.ui.category.file"/>
+      <command
+            id="com.humanfactor.emf.emodel.ui.freezeFromEcore"
+            name="%command.freezeFromEcore.name"
+            categoryId="org.eclipse.ui.category.file"/>
+   </extension>
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.adoptFromEcore"
+            class="com.humanfactor.emf.emodel.ui.EcoreContextHandlers$AdoptFromEcore"/>
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
+            class="com.humanfactor.emf.emodel.ui.EcoreContextHandlers$FreezeFromEcore"/>
+   </extension>
+   <extension point="org.eclipse.ui.menus">
+      <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions">
+         <command commandId="com.humanfactor.emf.emodel.ui.adoptFromEcore"
+               label="%command.adoptFromEcore.label" style="push">
+            <visibleWhen checkEnabled="false">
+               <with variable="selection">
+                  <count value="1"/>
+                  <iterate>
+                     <adapt type="org.eclipse.core.resources.IFile">
+                        <test property="org.eclipse.core.resources.extension" value="ecore"/>
+                     </adapt>
+                  </iterate>
+               </with>
+            </visibleWhen>
+         </command>
+         <command commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
+               label="%command.freezeFromEcore.label" style="push">
+            <visibleWhen checkEnabled="false">
+               <with variable="selection">
+                  <count value="1"/>
+                  <iterate>
+                     <adapt type="org.eclipse.core.resources.IFile">
+                        <test property="org.eclipse.core.resources.extension" value="ecore"/>
+                     </adapt>
+                  </iterate>
+               </with>
+            </visibleWhen>
+         </command>
       </menuContribution>
    </extension>
 

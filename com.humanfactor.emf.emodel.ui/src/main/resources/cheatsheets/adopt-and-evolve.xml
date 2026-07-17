@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cheatsheet title="Adopt and evolve a model with Cambium">
+
+   <intro>
+      <description>
+         This guide walks the Cambium flow end to end: onboard an existing EMF model, add its next
+         version, scaffold the migrator that carries data across the step, then generate the runtime
+         adapter and the migration tests. Select your EModel project (or its .ecore) in the Package
+         Explorer before you start, so each step acts on the right project.
+      </description>
+   </intro>
+
+   <item title="Adopt the existing model">
+      <description>
+         Open the Adopt wizard. Point it at your living .ecore, then choose the baseline identity:
+         Strategy A keeps the current nsURI (old data keeps loading; you defer the identity change), or
+         Strategy B re-versions the nsURI now to &lt;nsURI&gt;/&lt;version&gt; and regenerates the model,
+         remembering the old nsURI as a legacy bridge. This adds the EModel nature, which installs the
+         builder. Tip: you can also right-click the .ecore and choose "Cambium: Add EModel Evolution...".
+      </description>
+      <command serialization="org.eclipse.ui.newWizard(newWizardId=com.humanfactor.emf.emodel.ui.adoptWizard)"
+            confirm="false"/>
+   </item>
+
+   <item title="Add the next version">
+      <description>
+         When the schema needs to change, snapshot the current version into the corpus first with Add
+         Version, giving the new version number. This freezes the prior schema so old instances still
+         have a target to migrate from.
+      </description>
+      <command serialization="org.eclipse.ui.newWizard(newWizardId=com.humanfactor.emf.emodel.ui.addVersionWizard)"
+            confirm="false"/>
+   </item>
+
+   <item title="Scaffold the migrator for the step">
+      <description>
+         Open New Migrator, pick the source and target versions, and review the schema delta preview.
+         Optionally let it detect renames and wire the migrator into plugin.xml. Finish scaffolds the
+         copier + migrator; fill in any migration hooks the builder flags as stubs. (Freeze-and-Bump
+         does the snapshot and the migrator in one step if you prefer.)
+      </description>
+      <command serialization="org.eclipse.ui.newWizard(newWizardId=com.humanfactor.emf.emodel.ui.newMigratorWizard)"
+            confirm="false"/>
+   </item>
+
+   <item title="Generate the runtime adapter">
+      <description>
+         With the project selected, generate the &lt;Model&gt;Upgrade facade and batch-upgrade
+         configurer so your application can load and upgrade persisted instances at runtime. Under
+         Strategy B this also threads the legacy-nsURI bridge.
+      </description>
+      <command serialization="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter" confirm="false"/>
+   </item>
+
+   <item title="Generate migration tests">
+      <description>
+         Generate a delta-driven round-trip test (and a sample fixture) for every lineage step that
+         lacks one. Re-run this after each Add Version; already-tested steps are skipped. The Lineage
+         view shows each step badged OK / STUB / GAP / MISSING so you can see coverage at a glance.
+      </description>
+      <command serialization="com.humanfactor.emf.emodel.ui.generateMigrationTest" confirm="false"/>
+   </item>
+
+</cheatsheet>

@@ -41,7 +41,8 @@ public class AddVersionWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
-		try {
+		boolean[] nothingWritten = { false };
+		Throwable t = EngineProgress.run(getContainer(), Messages.progress_addVersion, monitor -> {
 			EModelSettings s = context().settings();
 			VersionSpec spec = new VersionSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
@@ -52,15 +53,20 @@ public class AddVersionWizard extends EModelWizardBase {
 					.setModelFileBaseName(s.get(EModelSettings.MODEL_FILE_BASE_NAME));
 			List<Path> written = VersionScaffold.generate(spec, context().modelDir(), false);
 			context().refresh();
-			if (written.isEmpty()) {
-				page.setMessage(Messages.addVersion_warn_exists, WizardPage.WARNING);
-				return false;
-			}
-			return true;
-		} catch (Exception e) {
-			page.setErrorMessage(NLS.bind(Messages.addVersion_error_failed, e.getMessage()));
+			nothingWritten[0] = written.isEmpty();
+		});
+		if (t instanceof InterruptedException) {
 			return false;
 		}
+		if (t != null) {
+			page.setErrorMessage(NLS.bind(Messages.addVersion_error_failed, describe(t)));
+			return false;
+		}
+		if (nothingWritten[0]) {
+			page.setMessage(Messages.addVersion_warn_exists, WizardPage.WARNING);
+			return false;
+		}
+		return true;
 	}
 }
 
@@ -101,6 +107,8 @@ class AddVersionPage extends WizardPage {
 		generated = new Button(root, SWT.CHECK);
 		generated.setText(Messages.addVersion_check_genmodel);
 
+		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
+				.setHelp(root, "com.humanfactor.emf.emodel.ui.addVersion_wizard");
 		setControl(root);
 		validate();
 	}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<contexts>
+
+   <context id="newProject_wizard">
+      <description>Creates a new evolvable EModel project: the initial version's Ecore, a base copier, and
+         the evolution builder. Fill in the model constants (defaults come from the Cambium preferences);
+         Finish scaffolds the project and activates the EModel nature.</description>
+   </context>
+
+   <context id="adopt_wizard">
+      <description>Onboards an existing EMF model. Choose the living .ecore and the baseline identity:
+         Strategy A keeps the current nsURI (old data keeps loading, identity change deferred), Strategy B
+         re-versions the nsURI to &lt;nsURI&gt;/&lt;version&gt; now and regenerates the model, keeping the old
+         nsURI as a legacy bridge. Adds the EModel nature.</description>
+   </context>
+
+   <context id="addVersion_wizard">
+      <description>Snapshots the current schema into the corpus as the next version's Ecore (plus a genmodel
+         when generated), so old instances keep a fixed source schema to migrate from.</description>
+   </context>
+
+   <context id="migrator_wizard">
+      <description>Scaffolds the copier + migrator for a version step. Pick the source and target versions
+         (discovered from the corpus) and review the schema delta; optionally detect renames and register the
+         migrator in plugin.xml.</description>
+   </context>
+
+   <context id="freeze_wizard">
+      <description>Freeze-and-Bump in one step: snapshots the living schema as the frozen version, bumps the
+         living nsURI, and scaffolds the migrator. Optionally registers the migrator in plugin.xml.</description>
+   </context>
+
+</contexts>
