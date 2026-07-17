@@ -32,7 +32,7 @@ public class GenerateMigrationTestHandler extends AbstractHandler {
 			String message = written.isEmpty()
 					? "Every migration step already has a test — nothing to generate."
 					: "Generated " + written.size() + " file(s) for the untested step(s).";
-			MessageDialog.openInformation(shell(), "EModel", message);
+			MessageDialog.openInformation(shell(), "Cambium", message);
 		} catch (Exception e) {
 			throw new ExecutionException("Generate migration tests failed: " + e.getMessage(), e);
 		}

@@ -56,10 +56,10 @@
 
    <!-- The Lineage view: status/integrity dashboard + action toolbar. -->
    <extension point="org.eclipse.ui.views">
-      <category id="com.humanfactor.emf.emodel.ui.views" name="EModel"/>
+      <category id="com.humanfactor.emf.emodel.ui.views" name="Cambium"/>
       <view
             id="com.humanfactor.emf.emodel.ui.lineageView"
-            name="EModel Lineage"
+            name="Cambium Lineage"
             category="com.humanfactor.emf.emodel.ui.views"
             icon="icons/cambium-lineage.svg"
             class="com.humanfactor.emf.emodel.ui.LineageView"/>
@@ -67,7 +67,7 @@
 
    <!-- The New EModel Project wizard. -->
    <extension point="org.eclipse.ui.newWizards">
-      <category id="com.humanfactor.emf.emodel.ui.wizards" name="EModel"/>
+      <category id="com.humanfactor.emf.emodel.ui.wizards" name="Cambium"/>
       <wizard
             id="com.humanfactor.emf.emodel.ui.newProjectWizard"
             name="EModel Project"
@@ -127,7 +127,7 @@
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
          <command
                commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
-               label="EModel: Generate Runtime Adapter"
+               label="Cambium: Generate Runtime Adapter"
                style="push"/>
       </menuContribution>
    </extension>
@@ -148,7 +148,7 @@
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
          <command
                commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
-               label="EModel: Generate Migration Tests"
+               label="Cambium: Generate Migration Tests"
                style="push"/>
       </menuContribution>
    </extension>
@@ -169,7 +169,7 @@
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
          <command
                commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
-               label="EModel: Write Evolution Resource"
+               label="Cambium: Write Evolution Resource"
                style="push"/>
       </menuContribution>
    </extension>

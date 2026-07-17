@@ -72,14 +72,14 @@ class OpenCopierResolution implements IMarkerResolution2 {
 		}
 		IFile file = marker.getResource().getProject().getFile(relative);
 		if (!file.exists()) {
-			MessageDialog.openInformation(shell(), "EModel", "Copier not found: " + relative);
+			MessageDialog.openInformation(shell(), "Cambium", "Copier not found: " + relative);
 			return;
 		}
 		try {
 			IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
 			IDE.openEditor(page, file);
 		} catch (Exception e) {
-			MessageDialog.openError(shell(), "EModel", "Could not open the copier: " + e.getMessage());
+			MessageDialog.openError(shell(), "Cambium", "Could not open the copier: " + e.getMessage());
 		}
 	}
 
@@ -112,13 +112,13 @@ class GenerateTestResolution implements IMarkerResolution2 {
 		String message = marker.getAttribute(IMarker.MESSAGE, "");
 		com.humanfactor.emf.tools.Version[] step = parseStep(message);
 		if (step == null) {
-			MessageDialog.openInformation(shell(), "EModel", "Could not determine the step from the marker.");
+			MessageDialog.openInformation(shell(), "Cambium", "Could not determine the step from the marker.");
 			return;
 		}
 		try {
 			MigrationTestGeneratorUI.generateStep(project, step[0], step[1], false, false);
 		} catch (Exception e) {
-			MessageDialog.openError(shell(), "EModel", "Could not generate the migration test: " + e.getMessage());
+			MessageDialog.openError(shell(), "Cambium", "Could not generate the migration test: " + e.getMessage());
 		}
 	}
 

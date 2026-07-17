@@ -31,7 +31,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 
 	protected NewEModelProjectWizardPage() {
 		super("newEModelProject");
-		setTitle("New EModel Project");
+		setTitle("Cambium: New EModel Project");
 		setDescription("Create an evolvable EModel project — initial version, base copier, evolution builder.");
 	}
 

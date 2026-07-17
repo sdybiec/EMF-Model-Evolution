@@ -63,6 +63,28 @@ lineage nodes** climbing to the living tip — MISSING (`#D64545`), GAP (`#E0A32
 OK (`#2E9E7B`), the four badge colours the Lineage view uses. It is wired as the Eclipse Lineage
 view's icon (`plugin.xml`).
 
+## Naming in the UI
+
+The plug-in's **visual** identity was already Cambium (banners, wizard/view icons); its **strings**
+now match. The rule mirrors the library principle — *Cambium on top, the `com.humanfactor.emf.emodel`
+library underneath* — applied to display text:
+
+- **Cambium names the product surfaces** a user navigates *through*: the **New ▸ Other…** and **Show
+  View** category folders (`Cambium`), the plug-in name in *Help ▸ About* (`Cambium (EModel Tooling)`),
+  the **Lineage view** tab (`Cambium Lineage`), each **wizard** title (`Cambium — New EModel Project`,
+  page banner `Cambium: …`), the **project-menu commands** (`Cambium: Generate Migration Tests`), and
+  every **dialog** title (`Cambium`).
+- **"EModel" stays the technical qualifier** for the concrete nouns — `EModel Project`, `EModel
+  Version`, `EModel Migrator` (the short labels under the *Cambium* wizard folder), and inside the
+  branded titles (`Cambium — Add EModel Evolution`). Don't blanket-replace it: it *is* the library
+  identity, and these are meaningful terms.
+- **Identity ids are never branded** — the project nature, builder, and marker ids/types
+  (`com.humanfactor.emf.emodel.ui.nature`/`.builder`/`.problem`) are API, not display text; renaming
+  them would break installed projects and registered extensions.
+
+When adding a user-facing string, front it with **Cambium** if it names a surface or an entry point,
+and keep **EModel** only where it's the precise technical noun.
+
 ## Wizard banners (`wizards/`)
 
 One action-specific banner per authoring wizard, all built from the ring motif so the set reads as a

@@ -25,7 +25,7 @@ public class AddVersionWizard extends EModelWizardBase {
 	private AddVersionPage page;
 
 	public AddVersionWizard() {
-		setWindowTitle("Add EModel Version");
+		setWindowTitle("Cambium — Add EModel Version");
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-add-version.svg"));
 	}
 
@@ -72,7 +72,7 @@ class AddVersionPage extends WizardPage {
 	AddVersionPage(EModelProjectContext context) {
 		super("addVersion");
 		this.context = context;
-		setTitle("Add Version");
+		setTitle("Cambium: Add Version");
 		setDescription("Scaffold the next version's Ecore in the corpus layout.");
 	}
 

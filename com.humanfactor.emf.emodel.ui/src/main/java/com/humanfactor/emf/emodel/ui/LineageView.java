@@ -116,7 +116,7 @@ public class LineageView extends ViewPart {
 				// leave empty
 			}
 		}
-		setPartName(currentProject == null ? "EModel Lineage" : "EModel Lineage — " + currentProject.getName());
+		setPartName(currentProject == null ? "Cambium Lineage" : "Cambium Lineage — " + currentProject.getName());
 		if (viewer != null && !viewer.getControl().isDisposed()) {
 			viewer.setInput(input);
 			viewer.expandAll();
@@ -139,7 +139,7 @@ public class LineageView extends ViewPart {
 		try {
 			RuntimeAdapterGenerator.generate(currentProject);
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
 					"Generate runtime adapter failed: " + e.getMessage());
 		}
 	}
@@ -151,11 +151,11 @@ public class LineageView extends ViewPart {
 		try {
 			java.util.List<Path> written = MigrationTestGeneratorUI.generateMissing(currentProject);
 			refresh();
-			org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), "EModel",
+			org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), "Cambium",
 					written.isEmpty() ? "Every migration step already has a test — nothing to generate."
 							: "Generated " + written.size() + " file(s) for the untested step(s).");
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
 					"Generate migration tests failed: " + e.getMessage());
 		}
 	}
@@ -177,7 +177,7 @@ public class LineageView extends ViewPart {
 						dialog.ext(), dialog.strict());
 			}
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
 					"Batch-upgrade launch failed: " + e.getMessage());
 		}
 	}
@@ -199,7 +199,7 @@ public class LineageView extends ViewPart {
 			}
 			IDE.openEditor(getSite().getPage(), file);
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "EModel",
+			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), "Cambium",
 					"Mermaid export failed: " + e.getMessage());
 		}
 	}

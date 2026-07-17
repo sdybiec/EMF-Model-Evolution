@@ -28,7 +28,7 @@ public class AdoptWizard extends EModelWizardBase {
 	private AdoptPage page;
 
 	public AdoptWizard() {
-		setWindowTitle("Add EModel Evolution");
+		setWindowTitle("Cambium — Add EModel Evolution");
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-adopt.svg"));
 	}
 
@@ -123,7 +123,7 @@ class AdoptPage extends WizardPage {
 	AdoptPage(EModelProjectContext context) {
 		super("adopt");
 		this.context = context;
-		setTitle("Add EModel Evolution");
+		setTitle("Cambium: Add EModel Evolution");
 		setDescription("Onboard an existing model. Choose the baseline identity — keep the nsURI (A) or re-version (B).");
 	}
 

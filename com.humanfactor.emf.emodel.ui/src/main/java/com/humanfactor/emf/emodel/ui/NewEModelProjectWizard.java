@@ -27,7 +27,7 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 	private NewEModelProjectWizardPage page;
 
 	public NewEModelProjectWizard() {
-		setWindowTitle("New EModel Project");
+		setWindowTitle("Cambium — New EModel Project");
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-new-project.svg"));
 	}
 

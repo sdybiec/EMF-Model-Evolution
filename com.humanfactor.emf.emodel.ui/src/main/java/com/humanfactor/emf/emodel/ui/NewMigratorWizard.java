@@ -31,7 +31,7 @@ public class NewMigratorWizard extends EModelWizardBase {
 	private MigratorPage page;
 
 	public NewMigratorWizard() {
-		setWindowTitle("New EModel Migrator");
+		setWindowTitle("Cambium — New EModel Migrator");
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-new-migrator.svg"));
 	}
 
@@ -113,7 +113,7 @@ class MigratorPage extends WizardPage {
 	MigratorPage(EModelProjectContext context) {
 		super("newMigrator");
 		this.context = context;
-		setTitle("New Migrator");
+		setTitle("Cambium: New Migrator");
 		setDescription("Scaffold the copier + migrator for a version step; the delta is previewed below.");
 	}
 

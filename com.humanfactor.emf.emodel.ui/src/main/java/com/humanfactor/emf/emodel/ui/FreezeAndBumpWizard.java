@@ -25,7 +25,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 	private FreezeAndBumpPage page;
 
 	public FreezeAndBumpWizard() {
-		setWindowTitle("Freeze and Bump");
+		setWindowTitle("Cambium — Freeze and Bump");
 		setDefaultPageImageDescriptor(EModelImages.wizardBanner("wizard-freeze-and-bump.svg"));
 	}
 
@@ -79,7 +79,7 @@ class FreezeAndBumpPage extends WizardPage {
 	FreezeAndBumpPage(EModelProjectContext context) {
 		super("freezeAndBump");
 		this.context = context;
-		setTitle("Freeze and Bump");
+		setTitle("Cambium: Freeze and Bump");
 		setDescription("Snapshot the current schema, bump the living nsURI, and scaffold the migrator.");
 	}
 
