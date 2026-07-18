@@ -7,10 +7,11 @@ environment (it resolves the Eclipse platform + EMF SDK from a p2 repository).
 
 ## What it produces
 
-- **`com.humanfactor.emf.emodel.feature`** (category **EModel Tooling**) — the IDE tooling feature,
-  bundling `com.humanfactor.emf.tools` (the dependency-free engine) and `com.humanfactor.emf.emodel.ui`
-  (nature, builder/markers + quick-fixes, wizards, Lineage view, batch-upgrade launch).
-- **`com.humanfactor.emf.emodel.runtime.feature`** (category **EModel Runtime**) — the framework
+- **`com.humanfactor.emf.emodel.feature`** (label + category **Cambium (EModel Tooling)**) — the IDE
+  tooling feature, bundling `com.humanfactor.emf.tools` (the dependency-free engine) and
+  `com.humanfactor.emf.emodel.ui` (nature, builder/markers + quick-fixes, wizards, Lineage view,
+  batch-upgrade launch).
+- **`com.humanfactor.emf.emodel.runtime.feature`** (label + category **Cambium (EModel Runtime)**) — the framework
   runtime feature, bundling the OSGi bundles a scaffolded project depends on at runtime:
   `com.humanfactor.emf.emodel` (core), `…evolutionbuilder`, `…evolutionbuilder.projectmap`,
   `…util.projectmap`, and `…util.projectmap.standalone`. Add this to a **project's target platform**;
@@ -18,8 +19,8 @@ environment (it resolves the Eclipse platform + EMF SDK from a p2 repository).
 - **`… .feature.source` / `… .runtime.feature.source`** — the matching **source features**, generated
   by `tycho-source-plugin:feature-source`, bundling a `<bundle>.source` bundle (the plugin's `.java`
   sources) for every plugin in each feature. Categorized alongside their binary features, so a
-  developer can install **EModel Tooling Source** / **EModel Runtime Source** to browse and debug the
-  framework in the IDE.
+  developer can install **Cambium (EModel Tooling) Source** / **Cambium (EModel Runtime) Source** to
+  browse and debug the framework in the IDE.
 - **`com.humanfactor.emf.emodel.repository`** — a **p2 update site** categorizing the features (binary
   + source). The built repository lands in `com.humanfactor.emf.emodel.repository/target/repository/`.
 
@@ -77,9 +78,9 @@ The update site is then `releng/com.humanfactor.emf.emodel.repository/target/rep
 Help ▸ Install New Software… ▸ Add… ▸ **Local…**, point at the `target/repository` folder (or host it
 and use its URL). Two categories appear:
 
-- **EModel Tooling** — install into the Eclipse you author in. Requires an Eclipse with the **EMF SDK**
-  (the Ecore/GenModel editors + codegen the tooling reuses).
-- **EModel Runtime** — add to a **project's target platform** so a scaffolded project compiles/runs
+- **Cambium (EModel Tooling)** — install into the Eclipse you author in. Requires an Eclipse with the
+  **EMF SDK** (the Ecore/GenModel editors + codegen the tooling reuses).
+- **Cambium (EModel Runtime)** — add to a **project's target platform** so a scaffolded project compiles/runs
   against the framework. Requires the **EMF runtime** and the **`org.slf4j`** API (e.g. from Eclipse
   Orbit) plus an SLF4J backend on that target — see *The SLF4J prerequisite* above.
 

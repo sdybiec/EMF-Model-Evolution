@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feature
       id="com.humanfactor.emf.emodel.feature"
-      label="EModel Tooling"
+      label="Cambium (EModel Tooling)"
       version="1.0.0"
       provider-name="Human Factor">
 
    <description>
-      Eclipse tooling for the EModel model-evolution framework: the EModel project nature and
+      Cambium — Eclipse tooling for the EModel model-evolution framework: the EModel project nature and
       incremental checks (Problem markers with quick-fixes), the authoring wizards (New Project,
       Add Version, New Migrator, Freeze-and-Bump, Adopt), the Lineage view, and the batch-upgrade
       launch. A thin UI over the dependency-free emodel-tools-core engines.

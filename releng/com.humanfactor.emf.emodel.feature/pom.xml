@@ -26,6 +26,10 @@
             <goals>
               <goal>feature-source</goal>
             </goals>
+            <configuration>
+              <!-- Brand the generated source feature deterministically: "Cambium (EModel Tooling) Source". -->
+              <labelSuffix> Source</labelSuffix>
+            </configuration>
           </execution>
         </executions>
       </plugin>

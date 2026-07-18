@@ -12,10 +12,10 @@
    <feature id="com.humanfactor.emf.emodel.runtime.feature.source" version="0.0.0">
       <category name="com.humanfactor.emf.emodel.runtime"/>
    </feature>
-   <category-def name="com.humanfactor.emf.emodel" label="EModel Tooling">
-      <description>The Eclipse IDE tooling for authoring an EModel lineage: nature, incremental checks (Problem markers + quick-fixes), the wizards, the Lineage view, and the batch-upgrade / write-evolution launches.</description>
+   <category-def name="com.humanfactor.emf.emodel" label="Cambium (EModel Tooling)">
+      <description>Cambium — the Eclipse IDE tooling for authoring an EModel lineage: nature, incremental checks (Problem markers + quick-fixes), the wizards, the Lineage view, and the batch-upgrade / write-evolution launches.</description>
    </category-def>
-   <category-def name="com.humanfactor.emf.emodel.runtime" label="EModel Runtime">
-      <description>The EModel model-evolution framework runtime — the bundles a scaffolded project depends on to load and upgrade persisted instances. Add to your project's target platform (not needed to run the IDE tooling itself). Requires the EMF runtime (EMF SDK) and the SLF4J API (org.slf4j) plus a backend on the target.</description>
+   <category-def name="com.humanfactor.emf.emodel.runtime" label="Cambium (EModel Runtime)">
+      <description>Cambium — the EModel model-evolution framework runtime — the bundles a scaffolded project depends on to load and upgrade persisted instances. Add to your project's target platform (not needed to run the IDE tooling itself). Requires the EMF runtime (EMF SDK) and the SLF4J API (org.slf4j) plus a backend on the target.</description>
    </category-def>
 </site>
