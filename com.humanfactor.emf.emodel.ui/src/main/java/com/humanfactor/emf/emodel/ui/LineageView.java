@@ -2,70 +2,125 @@ package com.humanfactor.emf.emodel.ui;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.jface.action.Action;
+import org.eclipse.jface.action.IAction;
+import org.eclipse.jface.action.IMenuManager;
 import org.eclipse.jface.action.IToolBarManager;
+import org.eclipse.jface.action.MenuManager;
+import org.eclipse.jface.viewers.ColumnLabelProvider;
 import org.eclipse.jface.viewers.DoubleClickEvent;
 import org.eclipse.jface.viewers.IDoubleClickListener;
-import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.IStructuredContentProvider;
+import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ITreeContentProvider;
-import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TreeViewer;
+import org.eclipse.jface.viewers.TreeViewerColumn;
+import org.eclipse.jface.viewers.Viewer;
+import org.eclipse.jface.viewers.ViewerComparator;
+import org.eclipse.jface.viewers.ViewerFilter;
 import org.eclipse.jface.wizard.WizardDialog;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.SelectionAdapter;
+import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.Text;
+import org.eclipse.swt.widgets.Tree;
+import org.eclipse.swt.widgets.TreeColumn;
+import org.eclipse.ui.IEditorPart;
+import org.eclipse.ui.IFileEditorInput;
+import org.eclipse.ui.IPartListener2;
 import org.eclipse.ui.ISelectionListener;
 import org.eclipse.ui.ISharedImages;
 import org.eclipse.ui.IWorkbenchPart;
+import org.eclipse.ui.IWorkbenchPartReference;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.part.ViewPart;
+import org.eclipse.ui.wizards.newresource.BasicNewResourceWizard;
 
+import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.LineageDocEngine;
 import com.humanfactor.emf.tools.LineageOverviewEngine;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
+import com.humanfactor.emf.tools.LineageSvgEngine;
+import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.Version;
 
 /**
- * The EModel <b>Lineage view</b>: a native-SWT status dashboard for the selected project. It renders
- * the model, its version steps badged OK/STUB/GAP/MISSING, and the integrity summary
- * ({@link LineageOverviewEngine}), with an action toolbar (refresh, the authoring wizards, generate
- * runtime adapter, generate migration tests, export Mermaid) and double-click navigation. The view is a thin renderer; the
- * overview it shows is computed by the tested tools-core engine.
+ * The EModel <b>Lineage view</b>: a native-SWT status dashboard for the selected project (or the whole
+ * workspace). It renders each model's version steps in a sortable, filterable table — step, target
+ * {@code nsURI}, status badge (OK/STUB/GAP/MISSING), and test coverage — from the tested
+ * {@link LineageOverviewEngine}. The toolbar drives the authoring wizards and the generate/export
+ * actions; a step's context menu opens its copier/migrator or reveals it in the explorer; the view menu
+ * toggles link-with-editor and a workspace-wide mode. A thin renderer over the engine.
  */
 public class LineageView extends ViewPart {
 
 	public static final String VIEW_ID = "com.humanfactor.emf.emodel.ui.lineageView";
 
 	private TreeViewer viewer;
+	private Text filterText;
 	private IProject currentProject;
 	private ISelectionListener selectionListener;
+	private IPartListener2 partListener;
+
+	private boolean linkWithEditor;
+	private boolean workspaceWide;
+	private int sortColumn = 2; // Status, by default
+	private boolean sortAscending = true;
 
 	@Override
 	public void createPartControl(Composite parent) {
-		viewer = new TreeViewer(parent, SWT.SINGLE | SWT.H_SCROLL | SWT.V_SCROLL);
+		Composite root = new Composite(parent, SWT.NONE);
+		GridLayout layout = new GridLayout(1, false);
+		layout.marginWidth = 0;
+		layout.marginHeight = 0;
+		layout.verticalSpacing = 2;
+		root.setLayout(layout);
+
+		filterText = new Text(root, SWT.SEARCH | SWT.ICON_SEARCH | SWT.ICON_CANCEL | SWT.BORDER);
+		filterText.setMessage(Messages.lineage_filter_message);
+		filterText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		filterText.addModifyListener(e -> {
+			viewer.refresh();
+			viewer.expandAll();
+		});
+
+		viewer = new TreeViewer(root, SWT.SINGLE | SWT.FULL_SELECTION | SWT.H_SCROLL | SWT.V_SCROLL | SWT.BORDER);
+		viewer.getTree().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+		viewer.getTree().setHeaderVisible(true);
+		viewer.getTree().setLinesVisible(true);
 		viewer.setContentProvider(new LineageContentProvider());
-		viewer.setLabelProvider(new LineageLabelProvider());
+		buildColumns();
+		viewer.setComparator(new LineageComparator());
+		viewer.addFilter(new StepFilter());
 		viewer.addDoubleClickListener(new IDoubleClickListener() {
 			public void doubleClick(DoubleClickEvent event) {
-				onDoubleClick(((StructuredSelection) event.getSelection()).getFirstElement());
+				onDoubleClick(((IStructuredSelection) event.getSelection()).getFirstElement());
 			}
 		});
+		createContextMenu();
 
 		selectionListener = new ISelectionListener() {
 			public void selectionChanged(IWorkbenchPart part, org.eclipse.jface.viewers.ISelection selection) {
+				if (linkWithEditor || workspaceWide) {
+					return;
+				}
 				IProject project = projectOf(selection);
 				if (project != null && !project.equals(currentProject)) {
 					currentProject = project;
@@ -75,9 +130,110 @@ public class LineageView extends ViewPart {
 		};
 		getSite().getWorkbenchWindow().getSelectionService().addSelectionListener(selectionListener);
 
+		partListener = new EditorLinkListener();
+		getSite().getWorkbenchWindow().getPartService().addPartListener(partListener);
+
 		buildToolbar();
+		buildViewMenu();
 		refresh();
 	}
+
+	// --- columns ---
+
+	private void buildColumns() {
+		column(Messages.lineage_col_step, 190, new ColumnLabelProvider() {
+			@Override
+			public String getText(Object element) {
+				if (element instanceof ProjectOverview) {
+					return ((ProjectOverview) element).overview.getModelName();
+				}
+				Step s = (Step) element;
+				return s.getFrom() + " -> " + s.getTo();
+			}
+
+			@Override
+			public Image getImage(Object element) {
+				ISharedImages shared = PlatformUI.getWorkbench().getSharedImages();
+				if (element instanceof ProjectOverview) {
+					return shared.getImage(((ProjectOverview) element).overview.isIntegrityClean()
+							? ISharedImages.IMG_OBJ_ELEMENT : ISharedImages.IMG_OBJS_ERROR_TSK);
+				}
+				return null;
+			}
+		});
+		column(Messages.lineage_col_nsUri, 260, new ColumnLabelProvider() {
+			@Override
+			public String getText(Object element) {
+				if (element instanceof ProjectOverview) {
+					return NLS.bind(Messages.lineage_overview_versions,
+							((ProjectOverview) element).overview.getVersions().size());
+				}
+				return ((Step) element).getNsUri();
+			}
+		});
+		column(Messages.lineage_col_status, 90, new ColumnLabelProvider() {
+			@Override
+			public String getText(Object element) {
+				if (element instanceof ProjectOverview) {
+					Overview o = ((ProjectOverview) element).overview;
+					return o.isIntegrityClean() ? Messages.lineage_integrity_ok
+							: NLS.bind(Messages.lineage_integrity_violations, o.getIntegrityViolations());
+				}
+				return ((Step) element).getBadge().name();
+			}
+
+			@Override
+			public Image getImage(Object element) {
+				return element instanceof Step ? badgeImage(((Step) element)) : null;
+			}
+		});
+		column(Messages.lineage_col_tests, 90, new ColumnLabelProvider() {
+			@Override
+			public String getText(Object element) {
+				if (element instanceof ProjectOverview) {
+					List<Step> steps = ((ProjectOverview) element).overview.getSteps();
+					long tested = steps.stream().filter(Step::isTestExists).count();
+					return NLS.bind(Messages.lineage_tests_summary, tested, steps.size());
+				}
+				return ((Step) element).isTestExists() ? Messages.lineage_tests_yes : Messages.lineage_tests_no;
+			}
+		});
+	}
+
+	private void column(String header, int width, ColumnLabelProvider provider) {
+		TreeViewerColumn col = new TreeViewerColumn(viewer, SWT.NONE);
+		final TreeColumn tc = col.getColumn();
+		tc.setText(header);
+		tc.setWidth(width);
+		tc.setMoveable(true);
+		col.setLabelProvider(provider);
+		final int index = viewer.getTree().getColumnCount() - 1;
+		tc.addSelectionListener(new SelectionAdapter() {
+			@Override
+			public void widgetSelected(SelectionEvent e) {
+				sortAscending = sortColumn == index ? !sortAscending : true;
+				sortColumn = index;
+				viewer.getTree().setSortColumn(tc);
+				viewer.getTree().setSortDirection(sortAscending ? SWT.UP : SWT.DOWN);
+				viewer.refresh();
+			}
+		});
+	}
+
+	private static Image badgeImage(Step step) {
+		ISharedImages shared = PlatformUI.getWorkbench().getSharedImages();
+		switch (step.getBadge()) {
+		case MISSING:
+		case GAP:
+			return shared.getImage(ISharedImages.IMG_OBJS_WARN_TSK);
+		case STUB:
+			return shared.getImage(ISharedImages.IMG_OBJS_INFO_TSK);
+		default:
+			return shared.getImage(ISharedImages.IMG_OBJ_ELEMENT);
+		}
+	}
+
+	// --- toolbar + view menu ---
 
 	private void buildToolbar() {
 		IToolBarManager bar = getViewSite().getActionBars().getToolBarManager();
@@ -90,6 +246,29 @@ public class LineageView extends ViewPart {
 		bar.add(action(Messages.lineage_action_generateMigrationTests, ISharedImages.IMG_OBJ_ELEMENT, this::generateMigrationTests));
 		bar.add(action(Messages.lineage_action_batchUpgrade, ISharedImages.IMG_OBJ_FOLDER, this::batchUpgrade));
 		bar.add(action(Messages.lineage_action_exportMermaid, ISharedImages.IMG_OBJ_FILE, this::exportMermaid));
+		bar.add(action(Messages.lineage_action_exportSvg, ISharedImages.IMG_OBJ_FILE, this::exportSvg));
+	}
+
+	private void buildViewMenu() {
+		IMenuManager menu = getViewSite().getActionBars().getMenuManager();
+		Action link = new Action(Messages.lineage_action_linkWithEditor, IAction.AS_CHECK_BOX) {
+			@Override
+			public void run() {
+				linkWithEditor = isChecked();
+				if (linkWithEditor) {
+					syncToActiveEditor();
+				}
+			}
+		};
+		Action wide = new Action(Messages.lineage_action_workspaceWide, IAction.AS_CHECK_BOX) {
+			@Override
+			public void run() {
+				workspaceWide = isChecked();
+				refresh();
+			}
+		};
+		menu.add(link);
+		menu.add(wide);
 	}
 
 	private Action action(String text, String sharedImageId, Runnable body) {
@@ -104,42 +283,160 @@ public class LineageView extends ViewPart {
 		return action;
 	}
 
-	private void refresh() {
-		List<Overview> input = new ArrayList<Overview>();
-		if (currentProject != null && currentProject.isAccessible()) {
-			try {
-				EModelProjectContext ctx = EModelProjectContext.of(currentProject);
-				Overview overview = LineageOverviewEngine.build(ctx.root(), ctx.settings());
-				if (overview != null) {
-					input.add(overview);
-				}
-			} catch (Exception e) {
-				// leave empty
-			}
+	// --- context menu ---
+
+	private void createContextMenu() {
+		MenuManager manager = new MenuManager();
+		manager.setRemoveAllWhenShown(true);
+		manager.addMenuListener(this::fillContextMenu);
+		Menu menu = manager.createContextMenu(viewer.getControl());
+		viewer.getControl().setMenu(menu);
+		getSite().registerContextMenu(manager, viewer);
+	}
+
+	private void fillContextMenu(IMenuManager manager) {
+		Object element = ((IStructuredSelection) viewer.getSelection()).getFirstElement();
+		if (!(element instanceof Step)) {
+			return;
 		}
-		setPartName(currentProject == null ? Messages.lineage_partName
-				: NLS.bind(Messages.lineage_partName_project, currentProject.getName()));
+		Step step = (Step) element;
+		manager.add(new Action(Messages.lineage_action_openCopier) {
+			@Override
+			public void run() {
+				openStepFile(step, true);
+			}
+		});
+		manager.add(new Action(Messages.lineage_action_openMigrator) {
+			@Override
+			public void run() {
+				openStepFile(step, false);
+			}
+		});
+		manager.add(new Action(Messages.lineage_action_reveal) {
+			@Override
+			public void run() {
+				revealStep(step);
+			}
+		});
+	}
+
+	/** The copier ({@code copier=true}) or migrator source file for a step, by the scaffold convention. */
+	private IFile stepJavaFile(Step step, boolean copier) {
+		try {
+			EModelProjectContext ctx = EModelProjectContext.of(projectOf(step));
+			String model = ctx.setting(EModelSettings.MODEL_NAME, "");
+			String basePackage = ctx.setting(EModelSettings.BASE_PACKAGE, "");
+			if (model.isEmpty() || basePackage.isEmpty()) {
+				return null;
+			}
+			MigratorSpec spec = new MigratorSpec().setModelName(model).setSourceVersion(step.getFrom())
+					.setTargetVersion(step.getTo()).setBasePackage(basePackage);
+			String suffix = Version.parse(step.getFrom()).classSuffix();
+			String pkg = copier ? spec.getCopierPackage() : spec.getMigratorPackage();
+			String cls = (copier ? spec.getCopierClassPrefix() : spec.getMigratorClassPrefix()) + suffix;
+			String outputRel = ctx.setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java");
+			return projectOf(step).getFile(outputRel + "/" + pkg.replace('.', '/') + "/" + cls + ".java");
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private void openStepFile(Step step, boolean copier) {
+		IFile file = stepJavaFile(step, copier);
+		if (file != null && file.exists()) {
+			try {
+				IDE.openEditor(getSite().getPage(), file);
+			} catch (Exception e) {
+				// ignore — nothing to open
+			}
+		} else {
+			org.eclipse.jface.dialogs.MessageDialog.openInformation(getSite().getShell(), Messages.dialogTitle,
+					NLS.bind(Messages.lineage_open_notFound,
+							copier ? Messages.lineage_action_openCopier : Messages.lineage_action_openMigrator));
+		}
+	}
+
+	private void revealStep(Step step) {
+		IFile copier = stepJavaFile(step, true);
+		IResource target = copier != null && copier.exists() ? copier : ecoreResource(step);
+		if (target != null) {
+			BasicNewResourceWizard.selectAndReveal(target, getSite().getWorkbenchWindow());
+		}
+	}
+
+	private IFile ecoreResource(Step step) {
+		Overview overview = overviewOf(step);
+		if (overview == null) {
+			return null;
+		}
+		Path ecore = ecoreForVersion(overview, step.getTo());
+		return ecore == null ? null : fileFor(projectOf(step), ecore);
+	}
+
+	// --- refresh / model ---
+
+	private void refresh() {
+		List<ProjectOverview> input = new ArrayList<ProjectOverview>();
+		if (workspaceWide) {
+			for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
+				addOverview(input, project);
+			}
+		} else {
+			addOverview(input, currentProject);
+		}
+		setPartName(!workspaceWide && currentProject != null
+				? NLS.bind(Messages.lineage_partName_project, currentProject.getName())
+				: Messages.lineage_partName);
 		if (viewer != null && !viewer.getControl().isDisposed()) {
 			viewer.setInput(input);
 			viewer.expandAll();
 		}
 	}
 
-	private void openWizard(EModelWizardBase wizard) {
-		if (currentProject == null) {
+	private void addOverview(List<ProjectOverview> input, IProject project) {
+		if (project == null || !project.isAccessible()) {
 			return;
 		}
-		wizard.init(PlatformUI.getWorkbench(), new StructuredSelection(currentProject));
+		try {
+			EModelProjectContext ctx = EModelProjectContext.of(project);
+			Overview overview = LineageOverviewEngine.build(ctx.root(), ctx.settings());
+			if (overview != null) {
+				input.add(new ProjectOverview(project, overview));
+			}
+		} catch (Exception e) {
+			// skip a project that can't be read
+		}
+	}
+
+	private void syncToActiveEditor() {
+		IEditorPart editor = getSite().getPage().getActiveEditor();
+		if (editor != null) {
+			IProject project = projectOfEditor(editor);
+			if (project != null && !project.equals(currentProject)) {
+				currentProject = project;
+				refresh();
+			}
+		}
+	}
+
+	// --- actions (wizards, generate, export) ---
+
+	private void openWizard(EModelWizardBase wizard) {
+		if (targetProject() == null) {
+			return;
+		}
+		wizard.init(PlatformUI.getWorkbench(), new StructuredSelection(targetProject()));
 		new WizardDialog(getSite().getShell(), wizard).open();
 		refresh();
 	}
 
 	private void generateRuntimeAdapter() {
-		if (currentProject == null) {
+		IProject project = targetProject();
+		if (project == null) {
 			return;
 		}
 		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
-				Messages.progress_generateRuntimeAdapter, monitor -> RuntimeAdapterGenerator.generate(currentProject));
+				Messages.progress_generateRuntimeAdapter, monitor -> RuntimeAdapterGenerator.generate(project));
 		if (t != null && !(t instanceof InterruptedException)) {
 			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
 					NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelWizardBase.describe(t)));
@@ -147,13 +444,14 @@ public class LineageView extends ViewPart {
 	}
 
 	private void generateMigrationTests() {
-		if (currentProject == null) {
+		IProject project = targetProject();
+		if (project == null) {
 			return;
 		}
 		java.util.concurrent.atomic.AtomicReference<java.util.List<Path>> out = new java.util.concurrent.atomic.AtomicReference<>();
 		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
 				Messages.progress_generateMigrationTests,
-				monitor -> out.set(MigrationTestGeneratorUI.generateMissing(currentProject)));
+				monitor -> out.set(MigrationTestGeneratorUI.generateMissing(project)));
 		refresh();
 		if (t instanceof InterruptedException) {
 			return;
@@ -170,19 +468,19 @@ public class LineageView extends ViewPart {
 	}
 
 	private void batchUpgrade() {
-		if (currentProject == null) {
+		IProject project = targetProject();
+		if (project == null) {
 			return;
 		}
 		try {
-			EModelProjectContext ctx = EModelProjectContext.of(currentProject);
-			String model = ctx.setting(com.humanfactor.emf.tools.EModelSettings.MODEL_NAME, "");
-			String base = ctx.setting(com.humanfactor.emf.tools.EModelSettings.BASE_PACKAGE, "");
+			EModelProjectContext ctx = EModelProjectContext.of(project);
+			String model = ctx.setting(EModelSettings.MODEL_NAME, "");
+			String base = ctx.setting(EModelSettings.BASE_PACKAGE, "");
 			String defaultConfigurer = base.isEmpty() ? "" : base + ".runtime." + model + "BatchUpgradeConfigurer";
-			String defaultExt = ctx.setting(com.humanfactor.emf.tools.EModelSettings.MODEL_FILE_BASE_NAME,
-					model.toLowerCase());
+			String defaultExt = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
 			BatchUpgradeDialog dialog = new BatchUpgradeDialog(getSite().getShell(), defaultConfigurer, defaultExt);
 			if (dialog.open() == org.eclipse.jface.window.Window.OK) {
-				BatchUpgradeLauncher.launch(currentProject, dialog.configurer(), dialog.input(), dialog.output(),
+				BatchUpgradeLauncher.launch(project, dialog.configurer(), dialog.input(), dialog.output(),
 						dialog.ext(), dialog.strict());
 			}
 		} catch (Exception e) {
@@ -192,65 +490,75 @@ public class LineageView extends ViewPart {
 	}
 
 	private void exportMermaid() {
-		Object input = viewer.getInput();
-		if (!(input instanceof List) || ((List<?>) input).isEmpty()) {
+		ProjectOverview selected = firstOverview();
+		if (selected == null) {
 			return;
 		}
-		Overview overview = (Overview) ((List<?>) input).get(0);
+		export(selected, "-Lineage.generated.md", Messages.progress_exportMermaid, Messages.lineage_error_mermaid,
+				o -> LineageDocEngine.generate(o.getModelName(), o.getOrderedEcores()));
+	}
+
+	private void exportSvg() {
+		ProjectOverview selected = firstOverview();
+		if (selected == null) {
+			return;
+		}
+		export(selected, "-Lineage.generated.svg", Messages.progress_exportSvg, Messages.lineage_error_svg,
+				LineageSvgEngine::generate);
+	}
+
+	/** Renders an overview to a document, possibly throwing a checked exception (unlike {@code Function}). */
+	@FunctionalInterface
+	private interface OverviewRenderer {
+		String render(Overview overview) throws Exception;
+	}
+
+	private void export(ProjectOverview selected, String suffix, String task, String errorKey,
+			OverviewRenderer renderer) {
+		IProject project = selected.project;
+		Overview overview = selected.overview;
 		java.util.concurrent.atomic.AtomicReference<IFile> fileRef = new java.util.concurrent.atomic.AtomicReference<>();
-		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), Messages.progress_exportMermaid,
-				monitor -> {
-					String doc = LineageDocEngine.generate(overview.getModelName(), overview.getOrderedEcores());
-					IFile file = currentProject.getFile(overview.getModelName() + "-Lineage.generated.md");
-					byte[] bytes = doc.getBytes(StandardCharsets.UTF_8);
-					if (file.exists()) {
-						file.setContents(new java.io.ByteArrayInputStream(bytes), true, true, null);
-					} else {
-						file.create(new java.io.ByteArrayInputStream(bytes), true, null);
-					}
-					fileRef.set(file);
-				});
+		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), task, monitor -> {
+			String doc = renderer.render(overview);
+			IFile file = project.getFile(overview.getModelName() + suffix);
+			byte[] bytes = doc.getBytes(StandardCharsets.UTF_8);
+			if (file.exists()) {
+				file.setContents(new java.io.ByteArrayInputStream(bytes), true, true, null);
+			} else {
+				file.create(new java.io.ByteArrayInputStream(bytes), true, null);
+			}
+			fileRef.set(file);
+		});
 		if (t instanceof InterruptedException) {
 			return;
 		}
 		if (t != null) {
 			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_mermaid, EModelWizardBase.describe(t)));
+					NLS.bind(errorKey, EModelWizardBase.describe(t)));
 			return;
 		}
 		try {
 			IDE.openEditor(getSite().getPage(), fileRef.get());
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_mermaid, EModelWizardBase.describe(e)));
+			// the file was written; failing to open it is non-fatal
 		}
 	}
+
+	// --- navigation ---
 
 	private void onDoubleClick(Object element) {
-		if (currentProject == null) {
-			return;
-		}
-		Overview overview = overview();
-		if (overview == null) {
-			return;
-		}
-		Path ecore = null;
 		if (element instanceof Step) {
-			ecore = ecoreForVersion(overview, ((Step) element).getTo());
-		} else if (element instanceof Overview && !overview.getOrderedEcores().isEmpty()) {
-			ecore = overview.getOrderedEcores().get(overview.getOrderedEcores().size() - 1);
+			Overview overview = overviewOf((Step) element);
+			Path ecore = overview == null ? null : ecoreForVersion(overview, ((Step) element).getTo());
+			if (ecore != null) {
+				openFile(projectOf((Step) element), ecore);
+			}
+		} else if (element instanceof ProjectOverview) {
+			ProjectOverview po = (ProjectOverview) element;
+			if (!po.overview.getOrderedEcores().isEmpty()) {
+				openFile(po.project, po.overview.getOrderedEcores().get(po.overview.getOrderedEcores().size() - 1));
+			}
 		}
-		if (ecore != null) {
-			openFile(ecore);
-		}
-	}
-
-	private Overview overview() {
-		Object input = viewer.getInput();
-		if (input instanceof List && !((List<?>) input).isEmpty()) {
-			return (Overview) ((List<?>) input).get(0);
-		}
-		return null;
 	}
 
 	private Path ecoreForVersion(Overview overview, String version) {
@@ -262,21 +570,82 @@ public class LineageView extends ViewPart {
 		return null;
 	}
 
-	private void openFile(Path absolute) {
+	private void openFile(IProject project, Path absolute) {
+		IFile file = fileFor(project, absolute);
 		try {
-			Path base = new File(currentProject.getLocation().toOSString()).toPath();
-			String relative = base.relativize(absolute).toString().replace('\\', '/');
-			IFile file = currentProject.getFile(relative);
-			if (file.exists()) {
+			if (file != null && file.exists()) {
 				IDE.openEditor(getSite().getPage(), file);
 			}
 		} catch (Exception ignored) {
 		}
 	}
 
+	private static IFile fileFor(IProject project, Path absolute) {
+		if (project == null || absolute == null) {
+			return null;
+		}
+		try {
+			Path base = new File(project.getLocation().toOSString()).toPath();
+			String relative = base.relativize(absolute).toString().replace('\\', '/');
+			return project.getFile(relative);
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	// --- selection helpers ---
+
+	/** The project a step belongs to (its owning ProjectOverview's project). */
+	private IProject projectOf(Step step) {
+		Object[] roots = ((LineageContentProvider) viewer.getContentProvider()).roots();
+		for (Object root : roots) {
+			ProjectOverview po = (ProjectOverview) root;
+			if (po.overview.getSteps().contains(step)) {
+				return po.project;
+			}
+		}
+		return currentProject;
+	}
+
+	private Overview overviewOf(Step step) {
+		Object[] roots = ((LineageContentProvider) viewer.getContentProvider()).roots();
+		for (Object root : roots) {
+			ProjectOverview po = (ProjectOverview) root;
+			if (po.overview.getSteps().contains(step)) {
+				return po.overview;
+			}
+		}
+		return null;
+	}
+
+	/** The project the toolbar actions act on: the selected project, or the single visible one. */
+	private IProject targetProject() {
+		if (currentProject != null) {
+			return currentProject;
+		}
+		Object[] roots = ((LineageContentProvider) viewer.getContentProvider()).roots();
+		return roots.length == 1 ? ((ProjectOverview) roots[0]).project : null;
+	}
+
+	private ProjectOverview firstOverview() {
+		Object selected = ((IStructuredSelection) viewer.getSelection()).getFirstElement();
+		if (selected instanceof ProjectOverview) {
+			return (ProjectOverview) selected;
+		}
+		if (selected instanceof Step) {
+			for (Object root : ((LineageContentProvider) viewer.getContentProvider()).roots()) {
+				if (((ProjectOverview) root).overview.getSteps().contains(selected)) {
+					return (ProjectOverview) root;
+				}
+			}
+		}
+		Object[] roots = ((LineageContentProvider) viewer.getContentProvider()).roots();
+		return roots.length > 0 ? (ProjectOverview) roots[0] : null;
+	}
+
 	private static IProject projectOf(org.eclipse.jface.viewers.ISelection selection) {
-		if (selection instanceof StructuredSelection) {
-			Object first = ((StructuredSelection) selection).getFirstElement();
+		if (selection instanceof IStructuredSelection) {
+			Object first = ((IStructuredSelection) selection).getFirstElement();
 			if (first instanceof IResource) {
 				return ((IResource) first).getProject();
 			}
@@ -286,6 +655,13 @@ public class LineageView extends ViewPart {
 					return res.getProject();
 				}
 			}
+		}
+		return null;
+	}
+
+	private static IProject projectOfEditor(IEditorPart editor) {
+		if (editor != null && editor.getEditorInput() instanceof IFileEditorInput) {
+			return ((IFileEditorInput) editor.getEditorInput()).getFile().getProject();
 		}
 		return null;
 	}
@@ -302,20 +678,106 @@ public class LineageView extends ViewPart {
 		if (selectionListener != null) {
 			getSite().getWorkbenchWindow().getSelectionService().removeSelectionListener(selectionListener);
 		}
+		if (partListener != null) {
+			getSite().getWorkbenchWindow().getPartService().removePartListener(partListener);
+		}
 		super.dispose();
 	}
 
-	/** Tree content: model roots -> steps. */
+	// --- link-with-editor ---
+
+	private final class EditorLinkListener implements IPartListener2 {
+		@Override
+		public void partActivated(IWorkbenchPartReference ref) {
+			if (!linkWithEditor || workspaceWide) {
+				return;
+			}
+			IWorkbenchPart part = ref.getPart(false);
+			if (part instanceof IEditorPart) {
+				IProject project = projectOfEditor((IEditorPart) part);
+				if (project != null && !project.equals(currentProject)) {
+					currentProject = project;
+					refresh();
+				}
+			}
+		}
+
+		@Override
+		public void partBroughtToTop(IWorkbenchPartReference ref) {
+			partActivated(ref);
+		}
+	}
+
+	// --- filter + sort + content ---
+
+	/** Keeps steps whose text matches the filter box; project roots always show. */
+	private final class StepFilter extends ViewerFilter {
+		@Override
+		public boolean select(Viewer viewer, Object parentElement, Object element) {
+			String needle = filterText == null ? "" : filterText.getText().trim().toLowerCase();
+			if (needle.isEmpty() || !(element instanceof Step)) {
+				return true;
+			}
+			Step s = (Step) element;
+			String hay = (s.getFrom() + " " + s.getTo() + " " + s.getNsUri() + " " + s.getBadge().name() + " "
+					+ (s.isTestExists() ? "tested" : "no test")).toLowerCase();
+			return hay.contains(needle);
+		}
+	}
+
+	/** Sorts step siblings by the header-selected column; project roots by model name. */
+	private final class LineageComparator extends ViewerComparator {
+		@Override
+		public int compare(Viewer viewer, Object e1, Object e2) {
+			if (e1 instanceof ProjectOverview && e2 instanceof ProjectOverview) {
+				return ((ProjectOverview) e1).overview.getModelName()
+						.compareToIgnoreCase(((ProjectOverview) e2).overview.getModelName());
+			}
+			if (e1 instanceof Step && e2 instanceof Step) {
+				int cmp = compareSteps((Step) e1, (Step) e2);
+				return sortAscending ? cmp : -cmp;
+			}
+			return 0;
+		}
+
+		private int compareSteps(Step a, Step b) {
+			switch (sortColumn) {
+			case 1:
+				return a.getNsUri().compareToIgnoreCase(b.getNsUri());
+			case 2:
+				return a.getBadge().compareTo(b.getBadge());
+			case 3:
+				return Boolean.compare(a.isTestExists(), b.isTestExists());
+			default:
+				try {
+					return Version.parse(a.getFrom()).compareTo(Version.parse(b.getFrom()));
+				} catch (Exception e) {
+					return a.getFrom().compareTo(b.getFrom());
+				}
+			}
+		}
+	}
+
+	/** Tree content: project overviews -> steps. */
 	private static final class LineageContentProvider implements ITreeContentProvider, IStructuredContentProvider {
+		private Object[] roots = new Object[0];
+
+		Object[] roots() {
+			return roots;
+		}
+
+		@Override
+		public void inputChanged(Viewer viewer, Object oldInput, Object newInput) {
+			roots = newInput instanceof List ? ((List<?>) newInput).toArray() : new Object[0];
+		}
+
 		public Object[] getElements(Object input) {
 			return input instanceof List ? ((List<?>) input).toArray() : new Object[0];
 		}
 
 		public Object[] getChildren(Object parent) {
-			if (parent instanceof Overview) {
-				return ((Overview) parent).getSteps().toArray();
-			}
-			return new Object[0];
+			return parent instanceof ProjectOverview ? ((ProjectOverview) parent).overview.getSteps().toArray()
+					: new Object[0];
 		}
 
 		public Object getParent(Object element) {
@@ -323,48 +785,18 @@ public class LineageView extends ViewPart {
 		}
 
 		public boolean hasChildren(Object element) {
-			return element instanceof Overview && !((Overview) element).getSteps().isEmpty();
+			return element instanceof ProjectOverview && !((ProjectOverview) element).overview.getSteps().isEmpty();
 		}
 	}
 
-	/** Labels + shared badge images. */
-	private static final class LineageLabelProvider extends LabelProvider implements ILabelProvider {
-		@Override
-		public String getText(Object element) {
-			if (element instanceof Overview) {
-				Overview o = (Overview) element;
-				String integrity = o.isIntegrityClean() ? Messages.lineage_integrity_ok
-						: NLS.bind(Messages.lineage_integrity_violations, o.getIntegrityViolations());
-				return NLS.bind(Messages.lineage_overview_label,
-						new Object[] { o.getModelName(), o.getVersions().size(), integrity });
-			}
-			if (element instanceof Step) {
-				Step s = (Step) element;
-				return NLS.bind(Messages.lineage_step_label,
-						new Object[] { s.getFrom(), s.getTo(), s.getBadge() });
-			}
-			return String.valueOf(element);
-		}
+	/** A model overview paired with the project it came from (so workspace-wide rows know their project). */
+	private static final class ProjectOverview {
+		final IProject project;
+		final Overview overview;
 
-		@Override
-		public Image getImage(Object element) {
-			ISharedImages shared = PlatformUI.getWorkbench().getSharedImages();
-			if (element instanceof Overview) {
-				return shared.getImage(((Overview) element).isIntegrityClean() ? ISharedImages.IMG_OBJ_ELEMENT
-						: ISharedImages.IMG_OBJS_ERROR_TSK);
-			}
-			if (element instanceof Step) {
-				switch (((Step) element).getBadge()) {
-				case MISSING:
-				case GAP:
-					return shared.getImage(ISharedImages.IMG_OBJS_WARN_TSK);
-				case STUB:
-					return shared.getImage(ISharedImages.IMG_OBJS_INFO_TSK);
-				default:
-					return shared.getImage(ISharedImages.IMG_OBJ_ELEMENT);
-				}
-			}
-			return null;
+		ProjectOverview(IProject project, Overview overview) {
+			this.project = project;
+			this.overview = overview;
 		}
 	}
 }

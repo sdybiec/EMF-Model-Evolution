@@ -47,6 +47,7 @@ public final class Messages extends NLS {
 	public static String progress_generateRuntimeAdapter;
 	public static String progress_generateMigrationTests;
 	public static String progress_exportMermaid;
+	public static String progress_exportSvg;
 
 	// Cambium preference page.
 	public static String pref_description;
@@ -177,6 +178,23 @@ public final class Messages extends NLS {
 	public static String lineage_integrity_violations;
 	public static String lineage_overview_label;
 	public static String lineage_step_label;
+	public static String lineage_col_step;
+	public static String lineage_col_nsUri;
+	public static String lineage_col_status;
+	public static String lineage_col_tests;
+	public static String lineage_filter_message;
+	public static String lineage_overview_versions;
+	public static String lineage_tests_summary;
+	public static String lineage_tests_yes;
+	public static String lineage_tests_no;
+	public static String lineage_action_openCopier;
+	public static String lineage_action_openMigrator;
+	public static String lineage_action_reveal;
+	public static String lineage_action_linkWithEditor;
+	public static String lineage_action_workspaceWide;
+	public static String lineage_action_exportSvg;
+	public static String lineage_error_svg;
+	public static String lineage_open_notFound;
 
 	// Batch-upgrade dialog.
 	public static String batch_dialogTitle;

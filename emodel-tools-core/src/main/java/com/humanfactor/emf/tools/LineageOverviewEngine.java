@@ -1,6 +1,7 @@
 package com.humanfactor.emf.tools;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,16 +18,20 @@ public final class LineageOverviewEngine {
 		OK, STUB, GAP, MISSING
 	}
 
-	/** A version step with its worst-case status badge. */
+	/** A version step with its worst-case status badge, the target version's nsURI, and test coverage. */
 	public static final class Step {
 		private final String from;
 		private final String to;
 		private final Badge badge;
+		private final String nsUri;
+		private final boolean testExists;
 
-		Step(String from, String to, Badge badge) {
+		Step(String from, String to, Badge badge, String nsUri, boolean testExists) {
 			this.from = from;
 			this.to = to;
 			this.badge = badge;
+			this.nsUri = nsUri;
+			this.testExists = testExists;
 		}
 
 		public String getFrom() {
@@ -39,6 +44,16 @@ public final class LineageOverviewEngine {
 
 		public Badge getBadge() {
 			return badge;
+		}
+
+		/** The target version's nsURI (empty when it can't be read). */
+		public String getNsUri() {
+			return nsUri;
+		}
+
+		/** Whether a migration test exists for this step (the {@code missing-test} check, per step). */
+		public boolean isTestExists() {
+			return testExists;
 		}
 	}
 
@@ -103,6 +118,8 @@ public final class LineageOverviewEngine {
 				"src/main/resources/model"));
 		Path outputDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.OUTPUT_DIRECTORY),
 				"src/main/java"));
+		Path testDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.TEST_OUTPUT_DIRECTORY),
+				"src/test/java"));
 
 		List<String> versionStrings = ModelDiscovery.findVersions(modelDir, host, modelName);
 		List<Version> versions = new ArrayList<Version>();
@@ -130,13 +147,39 @@ public final class LineageOverviewEngine {
 				LineageStatusEngine.Report report = LineageStatusEngine.analyze(modelName, versions, ecores,
 						basePackage, outputDir);
 				for (LineageStatusEngine.StepStatus s : report.getSteps()) {
-					steps.add(new Step(s.getFrom(), s.getTo(), badge(s)));
+					steps.add(new Step(s.getFrom(), s.getTo(), badge(s), nsUriForVersion(versions, ecores, s.getTo()),
+							testExists(testDir, basePackage, modelName, s.getFrom(), s.getTo())));
 				}
 			} catch (ScaffoldException e) {
 				// leave steps empty; the view still shows the versions + integrity=unknown
 			}
 		}
 		return new Overview(modelName, versionStrings, steps, ecores, violations);
+	}
+
+	/** The nsURI of the step's target version's Ecore, or empty when it can't be resolved/read. */
+	private static String nsUriForVersion(List<Version> versions, List<Path> ecores, String version) {
+		for (int i = 0; i < versions.size() && i < ecores.size(); i++) {
+			if (versions.get(i).toString().equals(version)) {
+				try {
+					return EvolutionResourceCheckEngine.readNsUri(ecores.get(i));
+				} catch (ScaffoldException | IOException e) {
+					return "";
+				}
+			}
+		}
+		return "";
+	}
+
+	/** Whether a migration test exists for the {@code from -> to} step, by the scaffold convention. */
+	private static boolean testExists(Path testDir, String basePackage, String modelName, String from, String to) {
+		try {
+			Path test = MigrationTestGenerator.functionalTestPath(testDir, basePackage, modelName, Version.parse(from),
+					Version.parse(to));
+			return Files.isRegularFile(test);
+		} catch (ScaffoldException e) {
+			return false;
+		}
 	}
 
 	private static Badge badge(LineageStatusEngine.StepStatus s) {

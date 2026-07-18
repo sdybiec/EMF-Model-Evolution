@@ -55,6 +55,8 @@ class LineageOverviewEngineTest {
 		assertEquals("2.0.0", step.getTo());
 		// No copier/migrator scaffolded -> the step is MISSING.
 		assertEquals(Badge.MISSING, step.getBadge());
+		assertEquals("http://acme.com/Widget/2.0.0", step.getNsUri(), "target version nsURI");
+		assertFalse(step.isTestExists(), "no migration test scaffolded");
 		assertEquals(2, overview.getOrderedEcores().size(), "ecores exposed for Mermaid/navigation");
 	}
 
