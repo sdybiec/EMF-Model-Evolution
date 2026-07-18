@@ -12,7 +12,7 @@ import com.humanfactor.emf.tools.ProjectCheckEngine;
  * <ul>
  *   <li>missing migrator → open the <b>New Migrator</b> wizard for the step;</li>
  *   <li>coverage gap / unimplemented hook → open the step's copier;</li>
- *   <li>missing test → <b>Generate the migration test</b> for the step;</li>
+ *   <li>missing test → <b>Generate the migration test</b> for the step, or <b>Generate all</b> at once;</li>
  *   <li>version-free baseline → <b>Re-version (Strategy B)</b> via the Adopt wizard;</li>
  *   <li>lineage integrity → explain the violation.</li>
  * </ul>
@@ -39,7 +39,7 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 			return new IMarkerResolution[] { new OpenCopierResolution() };
 		}
 		if (ProjectCheckEngine.CAT_MISSING_TEST.equals(category)) {
-			return new IMarkerResolution[] { new GenerateTestResolution() };
+			return new IMarkerResolution[] { new GenerateTestResolution(), new GenerateAllTestsResolution() };
 		}
 		if (ProjectCheckEngine.CAT_LINEAGE.equals(category)) {
 			return new IMarkerResolution[] { new ExplainResolution() };

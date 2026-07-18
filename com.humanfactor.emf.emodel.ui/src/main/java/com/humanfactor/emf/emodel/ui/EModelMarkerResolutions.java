@@ -81,8 +81,7 @@ class OpenCopierResolution implements IMarkerResolution2 {
 			IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
 			IDE.openEditor(page, file);
 		} catch (Exception e) {
-			MessageDialog.openError(shell(), Messages.dialogTitle,
-					NLS.bind(Messages.resolution_openCopier_openError, e.getMessage()));
+			EModelStatus.error(NLS.bind(Messages.resolution_openCopier_openError, e.getMessage()), e);
 		}
 	}
 
@@ -121,8 +120,7 @@ class GenerateTestResolution implements IMarkerResolution2 {
 		try {
 			MigrationTestGeneratorUI.generateStep(project, step[0], step[1], false, false);
 		} catch (Exception e) {
-			MessageDialog.openError(shell(), Messages.dialogTitle,
-					NLS.bind(Messages.resolution_generateTest_error, e.getMessage()));
+			EModelStatus.error(NLS.bind(Messages.resolution_generateTest_error, e.getMessage()), e);
 		}
 	}
 
@@ -147,6 +145,36 @@ class GenerateTestResolution implements IMarkerResolution2 {
 
 	private static Shell shell() {
 		return PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+	}
+}
+
+/**
+ * "Fix all" for missing tests: generates a functional test for <em>every</em> untested lineage step in
+ * the marker's project in one action, not just the marker's own step. Delegates to
+ * {@link MigrationTestGeneratorUI#generateMissing(IProject)} — the same bulk core the command handler
+ * uses — so the result is byte-identical to the {@code new-migration-test} Maven goal.
+ */
+class GenerateAllTestsResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return Messages.resolution_generateAllTests_label;
+	}
+
+	public String getDescription() {
+		return Messages.resolution_generateAllTests_description;
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject project = marker.getResource().getProject();
+		try {
+			MigrationTestGeneratorUI.generateMissing(project);
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.resolution_generateAllTests_error, e.getMessage()), e);
+		}
 	}
 }
 

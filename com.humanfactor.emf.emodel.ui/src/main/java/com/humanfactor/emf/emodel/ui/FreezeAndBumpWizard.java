@@ -48,6 +48,10 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
+		if (context().setting(EModelSettings.MODEL_NAME, "").isEmpty()) {
+			page.setErrorMessage(Messages.error_noSettings);
+			return false;
+		}
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_freeze, monitor -> {
 			EModelSettings s = context().settings();
 			Path livingEcore = context().root().resolve(page.livingEcore());
@@ -72,7 +76,9 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			page.setErrorMessage(NLS.bind(Messages.freeze_error_failed, describe(t)));
+			String message = NLS.bind(Messages.freeze_error_failed, describe(t));
+			EModelStatus.log(message, t);
+			page.setErrorMessage(message);
 			return false;
 		}
 		return true;

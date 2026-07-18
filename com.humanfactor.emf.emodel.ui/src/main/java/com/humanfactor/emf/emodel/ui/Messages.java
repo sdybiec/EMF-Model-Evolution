@@ -21,6 +21,8 @@ public final class Messages extends NLS {
 	public static String dialogTitle;
 	/** Validation shown when an authoring wizard is opened without an EModel project selected. */
 	public static String validate_selectEModelProject;
+	/** Shown when an action needs an EModel project but the selected project has no {@code .settings}. */
+	public static String error_noSettings;
 	/** Label for the project-relative plugin.xml path field (Freeze-and-Bump, New Migrator). */
 	public static String field_pluginXml;
 	/** Opt-in checkbox to register the migrator in plugin.xml (Freeze-and-Bump, New Migrator). */
@@ -216,6 +218,9 @@ public final class Messages extends NLS {
 	public static String resolution_generateTest_description;
 	public static String resolution_generateTest_noStep;
 	public static String resolution_generateTest_error;
+	public static String resolution_generateAllTests_label;
+	public static String resolution_generateAllTests_description;
+	public static String resolution_generateAllTests_error;
 	public static String resolution_explain_label;
 	public static String resolution_explain_description;
 	public static String resolution_explain_dialogTitle;

@@ -438,8 +438,7 @@ public class LineageView extends ViewPart {
 		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
 				Messages.progress_generateRuntimeAdapter, monitor -> RuntimeAdapterGenerator.generate(project));
 		if (t != null && !(t instanceof InterruptedException)) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelWizardBase.describe(t)));
+			EModelStatus.error(NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelWizardBase.describe(t)), t);
 		}
 	}
 
@@ -457,8 +456,7 @@ public class LineageView extends ViewPart {
 			return;
 		}
 		if (t != null) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_generateMigrationTests, EModelWizardBase.describe(t)));
+			EModelStatus.error(NLS.bind(Messages.lineage_error_generateMigrationTests, EModelWizardBase.describe(t)), t);
 			return;
 		}
 		java.util.List<Path> written = out.get();
@@ -484,8 +482,7 @@ public class LineageView extends ViewPart {
 						dialog.ext(), dialog.strict());
 			}
 		} catch (Exception e) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(Messages.lineage_error_batchUpgrade, e.getMessage()));
+			EModelStatus.error(NLS.bind(Messages.lineage_error_batchUpgrade, e.getMessage()), e);
 		}
 	}
 
@@ -533,8 +530,7 @@ public class LineageView extends ViewPart {
 			return;
 		}
 		if (t != null) {
-			org.eclipse.jface.dialogs.MessageDialog.openError(getSite().getShell(), Messages.dialogTitle,
-					NLS.bind(errorKey, EModelWizardBase.describe(t)));
+			EModelStatus.error(NLS.bind(errorKey, EModelWizardBase.describe(t)), t);
 			return;
 		}
 		try {

@@ -34,6 +34,10 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 	/** The Problem marker type declared in plugin.xml. */
 	public static final String MARKER_TYPE = "com.humanfactor.emf.emodel.ui.problem";
 
+	/** The Task marker type (a {@code taskmarker} subtype) used for unimplemented copier hooks, so they
+	 *  surface as TODOs in the Tasks view rather than as Problems. */
+	public static final String STUB_TASK_TYPE = "com.humanfactor.emf.emodel.ui.stubTask";
+
 	/** Marker attribute carrying the finding's category (used by P4 quick-fixes). */
 	public static final String ATTR_CATEGORY = "com.humanfactor.emf.emodel.category";
 
@@ -44,6 +48,7 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 	protected IProject[] build(int kind, Map<String, String> args, IProgressMonitor monitor) throws CoreException {
 		IProject project = getProject();
 		project.deleteMarkers(MARKER_TYPE, true, IResource.DEPTH_INFINITE);
+		project.deleteMarkers(STUB_TASK_TYPE, true, IResource.DEPTH_INFINITE);
 		try {
 			EModelProjectContext ctx = EModelProjectContext.of(project);
 			EModelSettings settings = ctx.settings();
@@ -83,6 +88,12 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 	}
 
 	private void report(IProject project, Finding finding) throws CoreException {
+		// An unimplemented copier hook is a TODO, not a problem: report it as a task marker on the
+		// copier so it shows in the Tasks view (double-click navigates to the copier).
+		if (ProjectCheckEngine.CAT_STUB.equals(finding.getCategory())) {
+			reportStubTask(project, finding);
+			return;
+		}
 		IResource target = project;
 		if (finding.getPath() != null) {
 			IFile file = project.getFile(finding.getPath());
@@ -93,6 +104,26 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 		IMarker marker = target.createMarker(MARKER_TYPE);
 		marker.setAttribute(IMarker.SEVERITY, severity(finding.getSeverity()));
 		marker.setAttribute(IMarker.MESSAGE, finding.getMessage());
+		marker.setAttribute(ATTR_CATEGORY, finding.getCategory());
+		if (finding.getCopierPath() != null) {
+			marker.setAttribute(ATTR_COPIER_PATH, finding.getCopierPath());
+		}
+	}
+
+	private void reportStubTask(IProject project, Finding finding) throws CoreException {
+		String path = finding.getCopierPath() != null ? finding.getCopierPath() : finding.getPath();
+		IResource target = project;
+		if (path != null) {
+			IFile file = project.getFile(path);
+			if (file.exists()) {
+				target = file;
+			}
+		}
+		IMarker marker = target.createMarker(STUB_TASK_TYPE);
+		marker.setAttribute(IMarker.MESSAGE, finding.getMessage());
+		marker.setAttribute(IMarker.PRIORITY, IMarker.PRIORITY_NORMAL);
+		marker.setAttribute(IMarker.USER_EDITABLE, false);
+		marker.setAttribute(IMarker.DONE, Boolean.FALSE);
 		marker.setAttribute(ATTR_CATEGORY, finding.getCategory());
 		if (finding.getCopierPath() != null) {
 			marker.setAttribute(ATTR_COPIER_PATH, finding.getCopierPath());

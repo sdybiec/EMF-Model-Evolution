@@ -64,7 +64,9 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 			return false;
 		}
 		if (t != null) {
-			page.setErrorMessage(NLS.bind(Messages.newProject_error_create, EModelWizardBase.describe(t)));
+			String message = NLS.bind(Messages.newProject_error_create, EModelWizardBase.describe(t));
+			EModelStatus.log(message, t);
+			page.setErrorMessage(message);
 			return false;
 		}
 		return true;

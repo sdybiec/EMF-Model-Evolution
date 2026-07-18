@@ -41,6 +41,10 @@ public class AddVersionWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
+		if (context().setting(EModelSettings.MODEL_NAME, "").isEmpty()) {
+			page.setErrorMessage(Messages.error_noSettings);
+			return false;
+		}
 		boolean[] nothingWritten = { false };
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_addVersion, monitor -> {
 			EModelSettings s = context().settings();
@@ -59,7 +63,9 @@ public class AddVersionWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			page.setErrorMessage(NLS.bind(Messages.addVersion_error_failed, describe(t)));
+			String message = NLS.bind(Messages.addVersion_error_failed, describe(t));
+			EModelStatus.log(message, t);
+			page.setErrorMessage(message);
 			return false;
 		}
 		if (nothingWritten[0]) {

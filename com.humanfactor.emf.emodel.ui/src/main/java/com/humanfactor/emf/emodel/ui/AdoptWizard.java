@@ -106,7 +106,9 @@ public class AdoptWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			page.setErrorMessage(NLS.bind(Messages.adopt_error_failed, describe(t)));
+			String message = NLS.bind(Messages.adopt_error_failed, describe(t));
+			EModelStatus.log(message, t);
+			page.setErrorMessage(message);
 			return false;
 		}
 		if (warnNsUri[0] != null) {

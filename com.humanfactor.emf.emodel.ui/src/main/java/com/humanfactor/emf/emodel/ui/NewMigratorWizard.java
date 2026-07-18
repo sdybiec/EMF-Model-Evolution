@@ -47,6 +47,10 @@ public class NewMigratorWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
+		if (context().setting(EModelSettings.MODEL_NAME, "").isEmpty()) {
+			page.setErrorMessage(Messages.error_noSettings);
+			return false;
+		}
 		boolean[] nothingChanged = { false };
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_migrator, monitor -> {
 			EModelSettings s = context().settings();
@@ -77,7 +81,9 @@ public class NewMigratorWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			page.setErrorMessage(NLS.bind(Messages.migrator_error_failed, describe(t)));
+			String message = NLS.bind(Messages.migrator_error_failed, describe(t));
+			EModelStatus.log(message, t);
+			page.setErrorMessage(message);
 			return false;
 		}
 		if (nothingChanged[0]) {
