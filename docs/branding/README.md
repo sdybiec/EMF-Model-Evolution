@@ -81,6 +81,11 @@ library underneath* — applied to display text:
 - **Identity ids are never branded** — the project nature, builder, and marker ids/types
   (`com.humanfactor.emf.emodel.ui.nature`/`.builder`/`.problem`) are API, not display text; renaming
   them would break installed projects and registered extensions.
+- **The p2 install surfaces** follow the same rule: the feature labels and update-site category names
+  a user sees in *Help ▸ Install New Software…* / *Check for Updates* are `Cambium (EModel Tooling)`
+  and `Cambium (EModel Runtime)` (with `… Source` for the generated source features), matching the
+  *Help ▸ About* plug-in name. Set in `releng/**/feature.xml`, `category.xml`, and the source-feature
+  `labelSuffix`; the feature/category *ids* stay `com.humanfactor.emf.emodel[.runtime]`.
 
 When adding a user-facing string, front it with **Cambium** if it names a surface or an entry point,
 and keep **EModel** only where it's the precise technical noun.

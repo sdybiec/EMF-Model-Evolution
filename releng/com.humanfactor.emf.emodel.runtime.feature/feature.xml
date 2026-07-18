@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feature
       id="com.humanfactor.emf.emodel.runtime.feature"
-      label="EModel Runtime"
+      label="Cambium (EModel Runtime)"
       version="1.0.0"
       provider-name="Human Factor">
 
    <description>
-      The EModel model-evolution framework runtime: the bundles a project built with the EModel
+      Cambium — the EModel model-evolution framework runtime: the bundles a project built with the EModel
       tooling depends on to load and upgrade persisted instances across Ecore versions. Add this
       feature to your target platform (it is not needed to run the IDE tooling itself). Requires the
       EMF runtime (from the EMF SDK) and the SLF4J API bundle (org.slf4j) on the target, plus an SLF4J
