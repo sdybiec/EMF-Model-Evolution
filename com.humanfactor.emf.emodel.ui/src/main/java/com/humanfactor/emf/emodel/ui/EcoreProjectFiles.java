@@ -12,13 +12,16 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
+import org.eclipse.jface.viewers.ITreeContentProvider;
+import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.jface.viewers.Viewer;
 import org.eclipse.jface.viewers.ViewerFilter;
 import org.eclipse.jface.window.Window;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Shell;
+import org.eclipse.ui.ISharedImages;
+import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementTreeSelectionDialog;
-import org.eclipse.ui.model.WorkbenchContentProvider;
-import org.eclipse.ui.model.WorkbenchLabelProvider;
 
 /**
  * Shared helpers for the wizard pages that take a project-relative {@code .ecore} path — Adopt and
@@ -62,8 +65,8 @@ final class EcoreProjectFiles {
 	 * project-relative path, or {@code null} if the dialog was cancelled.
 	 */
 	static String browse(Shell shell, IProject project) {
-		ElementTreeSelectionDialog dialog = new ElementTreeSelectionDialog(shell, new WorkbenchLabelProvider(),
-				new WorkbenchContentProvider());
+		ElementTreeSelectionDialog dialog = new ElementTreeSelectionDialog(shell, new ResourceLabelProvider(),
+				new ResourceContentProvider());
 		dialog.setTitle(Messages.ecore_browse_title);
 		dialog.setMessage(Messages.ecore_browse_message);
 		dialog.setInput(project);
@@ -92,5 +95,60 @@ final class EcoreProjectFiles {
 	private static int modelFolderRank(String path) {
 		String p = path.replace('\\', '/').toLowerCase();
 		return p.contains("/model/") || p.startsWith("model/") ? 0 : 1;
+	}
+
+	/**
+	 * A minimal {@link IResource} tree content provider for the browse dialog. Deliberately does NOT use
+	 * {@code org.eclipse.ui.model.WorkbenchContentProvider}: that package is a plain export in the real
+	 * Eclipse platform but is marked a mandatory split package in the Maven-Central workbench jar, so
+	 * bnd stamps the generated import with a {@code ui.workbench=split} attribute that never wires at
+	 * runtime (NoClassDefFoundError on Browse). Walking {@link IContainer#members()} needs only
+	 * {@code org.eclipse.core.resources}, which wires cleanly.
+	 */
+	private static final class ResourceContentProvider implements ITreeContentProvider {
+
+		public Object[] getElements(Object inputElement) {
+			return getChildren(inputElement);
+		}
+
+		public Object[] getChildren(Object parentElement) {
+			if (parentElement instanceof IContainer) {
+				try {
+					return ((IContainer) parentElement).members();
+				} catch (CoreException e) {
+					// unreadable container — no children
+				}
+			}
+			return new Object[0];
+		}
+
+		public Object getParent(Object element) {
+			return element instanceof IResource ? ((IResource) element).getParent() : null;
+		}
+
+		public boolean hasChildren(Object element) {
+			return getChildren(element).length > 0;
+		}
+	}
+
+	/** Resource name + a shared folder/file icon; the workbench-free counterpart to WorkbenchLabelProvider. */
+	private static final class ResourceLabelProvider extends LabelProvider {
+
+		@Override
+		public String getText(Object element) {
+			return element instanceof IResource ? ((IResource) element).getName() : String.valueOf(element);
+		}
+
+		@Override
+		public Image getImage(Object element) {
+			ISharedImages images = PlatformUI.getWorkbench().getSharedImages();
+			if (element instanceof IContainer) {
+				return images.getImage(ISharedImages.IMG_OBJ_FOLDER);
+			}
+			if (element instanceof IFile) {
+				return images.getImage(ISharedImages.IMG_OBJ_FILE);
+			}
+			return null;
+		}
 	}
 }

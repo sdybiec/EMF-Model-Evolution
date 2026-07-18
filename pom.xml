@@ -358,6 +358,14 @@
                   <target>
                     <fail message="Pass the new version: -Dnewversion=X.Y.Z (e.g. -Dnewversion=1.2.0)."
                           unless="newversion"/>
+                    <!-- Guard the no-op bump: if newversion already equals the current release.version,
+                         the <replace> tokens equal their values (nothing changes) yet the build would
+                         still report success. Fail loudly so a forgotten -Dnewversion is caught. -->
+                    <fail message="newversion (${newversion}) is already the current version - nothing to bump. Pass a different -Dnewversion=X.Y.Z.">
+                      <condition>
+                        <equals arg1="${newversion}" arg2="${release.version}" trim="true"/>
+                      </condition>
+                    </fail>
                     <echo message="Bumping ${release.version} -> ${newversion}"/>
                     <replace file="${project.basedir}/pom.xml"
                              token="&lt;release.version&gt;${release.version}&lt;/release.version&gt;"
