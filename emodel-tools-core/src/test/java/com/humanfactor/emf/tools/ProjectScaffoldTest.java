@@ -46,6 +46,7 @@ class ProjectScaffoldTest {
 
 		// IDE files make it EModel-managed.
 		String dotProject = read(root, ".project");
+		assertTrue(dotProject.contains("<name>widgets</name>"), "single-module project named after its artifactId");
 		assertTrue(dotProject.contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"), "the EModel nature");
 		assertTrue(dotProject.contains("<name>" + ProjectScaffold.BUILDER_ID + "</name>"), "the EModel builder");
 		String prefs = read(root, EModelSettings.SETTINGS_PATH);
@@ -96,6 +97,11 @@ class ProjectScaffoldTest {
 		assertTrue(pluginXml.contains("dynamic_package") && pluginXml.contains("http://acme.com/Widget/1.0.0"),
 				"plugin.xml declares the dynamic packages");
 
+		// The model module lives in the model/ folder, so its Eclipse project is named after the folder,
+		// not the artifactId (which names the parent aggregator).
+		String modelDotProject = read(model, ".project");
+		assertTrue(modelDotProject.contains("<name>model</name>"), "model module .project named after its folder");
+
 		// The step copier + migrator were generated under the conventional packages (in the model module).
 		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
 				.contains("/model/src/main/java/com/acme/widgets/upgrade/WidgetUpgradeNameMatchingCopier")),
@@ -109,9 +115,25 @@ class ProjectScaffoldTest {
 		assertTrue(copier.contains("eAllContents"), "copier walks the copied root's contents");
 		assertFalse(copier.contains("TODO"), "copier is not a stub");
 
-		// The consumer module has an upgrade-on-load round-trip test.
+		// The model module ships the generated <Model>Upgrade runtime facade (generate-runtime output).
+		String facade = read(model, "src/main/java/com/acme/widgets/runtime/WidgetUpgrade.java");
+		assertTrue(facade.contains("EModelUpgrades.install(resourceSet, evolution, policy)"),
+				"the facade delegates its wiring to the framework helper");
+		assertTrue(facade.contains("public static void installGlobally()"), "the facade exposes the global install");
+
+		// The consumer module demonstrates all five consumption styles and asserts the defaulted quantity.
 		String consumerTest = read(root, "consumer/src/test/java/com/acme/widgets/ConsumeWidgetTest.java");
-		assertTrue(consumerTest.contains("UpgradingURIConverter"), "consumer test drives the upgrade");
+		assertTrue(consumerTest.contains("new UpgradingResourceSet(evolution)")
+				&& consumerTest.contains("resourceSet.init()"),
+				"style 1: the framework's all-in-one UpgradingResourceSet");
+		assertTrue(consumerTest.contains("EModelUpgrades.install(new ResourceSetImpl(), new WidgetEvolutionBuilder())"),
+				"style 2: the one-line framework helper");
+		assertTrue(consumerTest.contains("WidgetUpgrade.upgradingResourceSet()"), "style 3: the generated facade");
+		assertTrue(consumerTest.contains("WidgetUpgrade.installGlobally()"), "style 4: the global install");
+		assertTrue(consumerTest.contains("EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1)"),
+				"style 5: pure registry discovery (no generated-code reference)");
+		assertTrue(consumerTest.contains("getResource(URI.createFileURI(oldFile.toString()), true)"),
+				"each style reads through getResource(oldUri, true)");
 		assertTrue(consumerTest.contains("quantity"), "consumer asserts the defaulted quantity");
 
 		// The check engine agrees the model step is clean: no coverage gap and no stub finding.

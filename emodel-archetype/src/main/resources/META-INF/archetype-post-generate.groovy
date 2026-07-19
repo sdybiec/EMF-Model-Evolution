@@ -11,9 +11,11 @@ def artifactId = request.artifactId
 def projectDir = new File(request.outputDirectory, artifactId)
 
 // (1) Put emodel-tools-core on this script's classloader (resolves transitively; the SNAPSHOT resolves
-//     from the local repo, a release from wherever the archetype itself came from).
+//     from the local repo, a release from wherever the archetype itself came from). changing:true so a
+//     SNAPSHOT is re-checked against the repo instead of served stale from Grape's cache — otherwise a
+//     freshly-installed framework SNAPSHOT would be ignored on the next generate.
 Grape.grab(group: 'com.humanfactor.emf', module: 'emodel-tools-core', version: emodelVersion,
-        classLoader: this.class.classLoader)
+        changing: true, classLoader: this.class.classLoader)
 def specClass = Class.forName('com.humanfactor.emf.tools.EModelProjectSpec')
 def scaffoldClass = Class.forName('com.humanfactor.emf.tools.ProjectScaffold')
 

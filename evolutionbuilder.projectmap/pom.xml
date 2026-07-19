@@ -33,6 +33,11 @@
       <groupId>com.humanfactor.emf</groupId>
       <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
     </dependency>
+    <!-- EModelUpgrades builds the evolution from a model's generated evolution builder. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.humanfactor.emf</groupId>
       <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
@@ -65,7 +70,7 @@
             <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
             <Automatic-Module-Name>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</Automatic-Module-Name>
             <_noee>true</_noee>
-            <Export-Package>com.humanfactor.emf.emodel.packageevolution.factory.plugin</Export-Package>
+            <Export-Package>com.humanfactor.emf.emodel.packageevolution.factory.plugin,com.humanfactor.emf.emodel.evolutionbuilder.projectmap</Export-Package>
             <Import-Package>org.eclipse.core.runtime.*;resolution:=optional,org.osgi.framework.*;resolution:=optional,*</Import-Package>
             <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
           </instructions>

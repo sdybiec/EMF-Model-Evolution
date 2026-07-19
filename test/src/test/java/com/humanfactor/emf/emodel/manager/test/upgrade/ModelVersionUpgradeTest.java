@@ -71,6 +71,7 @@ import com.humanfactor.emf.emodel.upgrade.contenthandler.SingleAttributeVersionE
 import com.humanfactor.emf.emodel.upgrade.contenthandler.VersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigratorOrig;
+import com.humanfactor.emf.emodel.upgrade.UpgradingResourceSet;
 import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
 import com.humanfactor.emf.emodel.util.EModelResourceFactoryImpl;
 import com.humanfactor.emf.util.projectmap.standalone.EModelRegistrySetup;
@@ -585,6 +586,27 @@ public class ModelVersionUpgradeTest extends TestCase {
 		assertFalse("Upgrade to " + targetVID + " produced no root object",
 				upgradedResource.getContents().isEmpty());
 		return upgradedResource.getContents().get(0);
+	}
+
+	/**
+	 * {@link UpgradingResourceSet} is the framework's all-in-one alternative to assembling the upgrade
+	 * pieces by hand: construct it from the evolution, call {@code init()}, and {@code getResource(oldUri,
+	 * true)} upgrades an older instance to the most recent version on load — no explicit
+	 * {@link UpgradingURIConverter}, target content type, or manual registry wiring.
+	 */
+	public void testUpgradingResourceSetUpgradesToMostRecent() throws Exception {
+		URI source = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", VERSION_0_5_0);
+
+		UpgradingResourceSet upgradingResourceSet = new UpgradingResourceSet(eModelEvolution);
+		upgradingResourceSet.init();
+
+		Resource loaded = upgradingResourceSet.getResource(source, true);
+		EcoreUtil.resolveAll(loaded);
+		assertFalse("all-in-one load produced a root object", loaded.getContents().isEmpty());
+
+		String mostRecentNsURI = eModelEvolution.getMostRecentEModelVersion().getRootEPackage().getNsURI();
+		assertEquals("upgraded to the most recent version on load", mostRecentNsURI,
+				loaded.getContents().get(0).eClass().getEPackage().getNsURI());
 	}
 
 	/**

@@ -52,29 +52,34 @@ class RuntimeAdapterScaffoldTest {
 				"evolution() reads the resource when the property is set");
 		assertTrue(src.contains("if (System.getProperty(EVOLUTION_RESOURCE_PROPERTY) != null) {"),
 				"install() branches on the property");
-		assertTrue(src.contains("EModelRegistrySetup.initialize(resourceSet);"),
-				"install() still scans in the default (scan) mode");
+		// The wiring is delegated to the framework helper EModelUpgrades (single source of truth); the
+		// facade only chooses scan vs resource mode and threads the model's constants.
+		assertTrue(src.contains("import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;"),
+				"imports the shared wiring helper");
+		assertTrue(src.contains("EModelUpgrades.install(resourceSet, evolution, policy);"),
+				"scan mode delegates the bootstrap + wiring to EModelUpgrades");
+		assertFalse(src.contains("new UpgradingURIConverter("), "the converter seam moved to EModelUpgrades");
+		assertFalse(src.contains("EModelRegistrySetup"), "the standalone bootstrap moved to EModelUpgrades");
 		assertTrue(src.contains("for (IMigrator migrator : ClasspathMigratorScanner.scan(MIGRATOR_PACKAGE)) {"),
 				"resource-mode fallback wires migrators from the migrator package");
 		// Stage 2: a current .evolution records migrator class names, so the narrow scan is only a
 		// fallback for a pre-stage-2 file — gated on needsMigratorScan.
 		assertTrue(src.contains("if (ResourceEvolutionSource.needsMigratorScan(evolution)) {"),
 				"resource mode only scans migrators when the file records no class names");
+		assertTrue(src.contains("EModelUpgrades.registerPackages(resourceSet, evolution);"),
+				"resource mode wires packages via EModelUpgrades (no re-scan)");
+		assertTrue(src.contains("EModelUpgrades.converter(resourceSet, evolution, policy)"),
+				"the converter comes from EModelUpgrades");
 
-		// The seam it defaults: UpgradingURIConverter over an EModelEvolutionModelUpgrader.
-		assertTrue(src.contains("UpgradingURIConverter converter = new UpgradingURIConverter((IModelUpgrader) upgrader);"),
-				"the converter seam");
-		assertTrue(src.contains("upgrader.setResourceSet(resourceSet);"), "binds the resource set");
-		assertTrue(src.contains("upgrader.setValidationPolicy(policy);"), "binds the validation policy");
-
-		// Version detection: nsURI -> version map fed to the evolution-backed extractor (Strategy A).
-		assertTrue(src.contains("byNsUri.put(model.getRootEPackage().getNsURI(), model.getVersionId());"),
-				"builds the nsURI->version map");
-		assertTrue(src.contains("new EvolutionVersionExtractorContentHandler("), "adds the evolution version extractor");
-
-		// The convenience surface the tutorials lean on.
-		assertTrue(src.contains("public static ResourceSet upgradingResourceSet()"), "one-call resource set");
+		// The convenience surface the tutorials lean on, plus the one-time global install.
+		assertTrue(src.contains("public static UpgradingResourceSet upgradingResourceSet()"),
+				"returns the framework's all-in-one UpgradingResourceSet");
+		assertTrue(src.contains("return EModelUpgrades.upgradingResourceSet(evolution());"),
+				"upgradingResourceSet() delegates to the framework helper");
 		assertTrue(src.contains("public static void install(ResourceSet resourceSet)"), "install over an existing set");
+		assertTrue(src.contains("public static void installGlobally()"), "the global \"it just works\" entry point");
+		assertTrue(src.contains("EModelUpgrades.installGlobally(evolution(), ValidationPolicy.WARN, FILE_EXTENSION);"),
+				"installGlobally delegates to EModelUpgrades with the file extension");
 		assertTrue(src.contains("public static String targetContentType()"), "terminal content type");
 	}
 
@@ -126,12 +131,14 @@ class RuntimeAdapterScaffoldTest {
 		assertTrue(src.contains("public static final Map<String, String> LEGACY_NS_URIS;"), "the legacy constant");
 		assertTrue(src.contains("legacy.put(\"http://acme.com/foo\", \"1.0.0\");"), "the alias entry");
 
-		// It feeds version detection (so old instances are recognized)...
-		assertTrue(src.contains("byNsUri.put(alias.getKey(), model.getVersionId());"), "adds to the version map");
-		// ...and package aliasing (so old instances parse into the 1.0.0 package).
-		assertTrue(src.contains("resourceSet.getPackageRegistry().put(alias.getKey(), model.getRootEPackage());"),
-				"aliases the package registry");
-		assertTrue(src.contains("private static EModel modelForVersion("), "resolves the version to its EModel");
+		// The legacy map is threaded into the shared wiring helper, which does both the version detection
+		// (so old instances are recognized) and the package aliasing (so they parse into the 1.0.0 package).
+		assertTrue(src.contains("EModelUpgrades.install(resourceSet, evolution, policy, LEGACY_NS_URIS);"),
+				"scan mode threads the legacy bridge into EModelUpgrades");
+		assertTrue(src.contains("EModelUpgrades.converter(resourceSet, evolution, policy, LEGACY_NS_URIS)"),
+				"the converter is built with the legacy aliases");
+		assertFalse(src.contains("private static EModel modelForVersion("),
+				"the legacy resolution moved to EModelUpgrades");
 	}
 
 	@Test

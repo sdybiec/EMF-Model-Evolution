@@ -67,7 +67,14 @@ public final class ProjectScaffold {
 		// = artifactId, carrying plugin.xml) for the example, so a consumer discovers + upgrades it.
 		write(modelRoot.resolve("pom.xml"), example ? renderModelBundlePom(spec) : renderPom(spec), written);
 		write(modelRoot.resolve(EModelSettings.SETTINGS_PATH), renderSettings(spec), written);
-		write(modelRoot.resolve(".project"), renderDotProject(spec), written);
+		// The Eclipse project name. For the reactor, the model lives in the model/ folder, so name the
+		// project after its folder rather than the artifactId (the parent aggregator's name), which would
+		// otherwise show a "model" folder whose .project reads as the whole project. A plain single-module
+		// project keeps the artifactId (its folder is the artifactId). The name is cosmetic for the model:
+		// m2e import names projects by artifactId, the EModel builder checks by directory, and a consumer
+		// resolves the model by its bundle symbolic name — none consult this <name>.
+		String eclipseProjectName = example ? "model" : spec.getArtifactId();
+		write(modelRoot.resolve(".project"), renderDotProject(eclipseProjectName), written);
 		write(modelRoot.resolve(".classpath"), renderDotClasspath(), written);
 
 		if (example) {
@@ -75,6 +82,12 @@ public final class ProjectScaffold {
 			// The runtime contributions that make the model consumable standalone: dynamic_package +
 			// content_parser for each version. Discovered by the framework's classpath scan.
 			write(modelRoot.resolve("src/main/resources/plugin.xml"), renderExamplePluginXml(spec), written);
+			// The generated <Model>Upgrade facade (generate-runtime output): a typed, discoverable entry
+			// point over EModelUpgrades that the consumer demonstrates alongside the raw framework helper.
+			written.addAll(RuntimeAdapterScaffold.generate(spec.getModelName(), spec.getBasePackage(),
+					spec.nsUriVersionPrefix() + "/" + spec.getInitialVersion(), spec.getModelFileBaseName(),
+					spec.getBasePackage() + ".builder." + AdoptionScaffold.evolutionBuilderClassName(spec.getModelName()),
+					modelRoot.resolve("src/main/java"), false));
 			// The reactor: parent aggregator + the consumer module (round-trip test) + top-level README.
 			write(projectRoot.resolve("pom.xml"), renderParentPom(spec), written);
 			write(projectRoot.resolve("README.md"), renderReadme(spec), written);
@@ -265,11 +278,11 @@ public final class ProjectScaffold {
 				.render();
 	}
 
-	static String renderDotProject(EModelProjectSpec spec) {
+	static String renderDotProject(String projectName) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<projectDescription>\n");
-		sb.append("\t<name>").append(spec.getArtifactId()).append("</name>\n");
+		sb.append("\t<name>").append(projectName).append("</name>\n");
 		sb.append("\t<comment></comment>\n");
 		sb.append("\t<projects></projects>\n");
 		sb.append("\t<buildSpec>\n");
@@ -327,6 +340,7 @@ public final class ProjectScaffold {
 		String v1 = spec.getInitialVersion();
 		String next = nextMinorVersion(v1);
 		String ext = spec.getModelFileBaseName();
+		String prefix = spec.nsUriVersionPrefix();
 
 		sb.append("## A worked, runnable example\n\n");
 		sb.append("This is a **multi-module reactor** with the two halves of an evolvable model:\n\n");
@@ -336,8 +350,8 @@ public final class ProjectScaffold {
 				.append("builds with no codegen. This half is the EModel project the Cambium tooling manages.\n");
 		sb.append("- **`consumer/`** — a *separate* application module that depends on the model and shows the ")
 				.append("**read side**: `Consume").append(model).append("Test` persists a v").append(v1)
-				.append(" instance, loads it through the framework's upgrading `ResourceSet`, and asserts it comes ")
-				.append("back at v").append(next).append(" with `Item.quantity == 1` — upgraded on load.\n\n");
+				.append(" instance, then reads it back at v").append(next)
+				.append(" with `Item.quantity == 1` — upgraded on load.\n\n");
 		sb.append("Build the model bundle and run the round-trip in one command:\n\n");
 		sb.append("```bash\n");
 		sb.append("mvn verify\n");
@@ -347,6 +361,62 @@ public final class ProjectScaffold {
 				.append("test` alone would run the consumer against the model's unpackaged classes and the runtime ")
 				.append("scan would not find it.)\n\n");
 
+		sb.append("### Five ways to consume the model\n\n");
+		sb.append("All five turn `getResource(oldUri, true)` into a call that returns **current-version** objects; ")
+				.append("`Consume").append(model).append("Test` exercises each. Pick by how much you want to hide.\n\n");
+		sb.append("**1. `UpgradingResourceSet` — the framework's all-in-one `ResourceSet`.** A `ResourceSet` ")
+				.append("subclass that wires *itself* from the evolution (upgrader + URI converter + registries, with ")
+				.append("its own isolated resource-factory registry). Construct it, `init()`, done:\n\n");
+		sb.append("```java\n");
+		sb.append("EModelEvolution evolution = new EModelEvolutionBuilderFactory(new ").append(model)
+				.append("EvolutionBuilder()).createEModelEvolution();\n");
+		sb.append("UpgradingResourceSet rs = new UpgradingResourceSet(evolution);\n");
+		sb.append("rs.init();\n");
+		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // v").append(next)
+				.append("\n");
+		sb.append("```\n\n");
+		sb.append("**2. The framework helper — one line, wire an existing `ResourceSet`.** When the app already ")
+				.append("owns a `ResourceSet` (its own factories, options), install the upgrade onto it in place:\n\n");
+		sb.append("```java\n");
+		sb.append("ResourceSet rs = EModelUpgrades.install(myResourceSet, new ").append(model)
+				.append("EvolutionBuilder());\n");
+		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // v").append(next)
+				.append("\n");
+		sb.append("```\n\n");
+		sb.append("**3. The generated `").append(model).append("Upgrade` facade** — a typed, discoverable name ")
+				.append("over the two above (its `upgradingResourceSet()` returns the same `UpgradingResourceSet` as ")
+				.append("option 1; regenerate with `emodel:generate-runtime` as the lineage grows):\n\n");
+		sb.append("```java\n");
+		sb.append("ResourceSet rs = ").append(model).append("Upgrade.upgradingResourceSet();\n");
+		sb.append("// or wrap an existing, app-built ResourceSet in place:  ").append(model)
+				.append("Upgrade.install(rs);\n");
+		sb.append("```\n\n");
+		sb.append("**4. Global \"it just works\"** — one call at start-up, then a plain `ResourceSet` upgrades on ")
+				.append("load with no per-`ResourceSet` wiring. Convenient for an app entry point; it mutates EMF's ")
+				.append("global registries, so prefer options 1–3 inside libraries and tests:\n\n");
+		sb.append("```java\n");
+		sb.append(model).append("Upgrade.installGlobally();                 // once\n");
+		sb.append("ResourceSet rs = new ResourceSetImpl();       // plain, unwired\n");
+		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // still v").append(next)
+				.append("\n");
+		sb.append("```\n\n");
+		sb.append("**5. Registry discovery — no reference to the generated code at all.** Once the model has been ")
+				.append("bootstrapped, the framework publishes its whole evolution into the global ")
+				.append("`EModelEvolution.Registry` (in Eclipse the platform does, from the model's extensions). Read ")
+				.append("it back by a nsURI the app already knows and hand it to the all-in-one ResourceSet:\n\n");
+		sb.append("```java\n");
+		sb.append("EModelEvolution evolution = EModelEvolution.Registry.INSTANCE\n");
+		sb.append("        .getEModelEvolution(\"").append(prefix).append("/").append(v1).append("\");\n");
+		sb.append("UpgradingResourceSet rs = new UpgradingResourceSet(evolution);\n");
+		sb.append("rs.init();\n");
+		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // v").append(next)
+				.append("\n");
+		sb.append("```\n\n");
+		sb.append("This is the most decoupled style and the closest to EMF's design: the registries (packages, ")
+				.append("migration classes, evolution) are *populated* — by the Eclipse runtime from extension ")
+				.append("points, or standalone by the framework's bootstrap — and the consumer just reads what it ")
+				.append("needs, needing only the model bundle on the classpath and a namespace string.\n\n");
+
 		sb.append("### Author the evolution (in `model/`)\n\n");
 		sb.append("```bash\n");
 		sb.append("cd model\n");
@@ -355,13 +425,12 @@ public final class ProjectScaffold {
 		sb.append("mvn emodel:freeze-and-bump -Demf.newVersion=<next>   # cut the next version + migrator\n");
 		sb.append("```\n\n");
 		sb.append("The Cambium Lineage view badges the ").append(v1).append(" -> ").append(next)
-				.append(" step OK. When you add a version, extend the consumer (or regenerate the runtime facade with ")
-				.append("`emodel:generate-runtime` for the one-call `").append(model)
-				.append("Upgrade.upgradingResourceSet()`), then `mvn verify` again.\n\n");
-		sb.append("The full consumption story — the raw `URIConverter` seam, validation policies, the scan-free ")
-				.append("`.evolution` read mode, and bulk `emodel:batch-upgrade` of files on disk — is in the ")
-				.append("framework's **Runtime Integration** guides (Java SE and Eclipse/OSGi). The instance file ")
-				.append("extension for this model is `.").append(ext).append("`.\n");
+				.append(" step OK. When you add a version, regenerate the facade with `emodel:generate-runtime` ")
+				.append("(consumers 2–3 pick up the new terminal automatically), then `mvn verify` again.\n\n");
+		sb.append("The rest of the consumption story — the raw `URIConverter` seam under `EModelUpgrades`, ")
+				.append("validation policies, the scan-free `.evolution` read mode, and bulk `emodel:batch-upgrade` ")
+				.append("of files on disk — is in the framework's **Runtime Integration** guides (Java SE and ")
+				.append("Eclipse/OSGi). The instance file extension for this model is `.").append(ext).append("`.\n");
 	}
 
 	/** The example reactor's parent (aggregator) pom: the model + consumer modules and shared properties. */
@@ -495,6 +564,9 @@ public final class ProjectScaffold {
 		sb.append("  <dependencies>\n");
 		dep(sb, spec.getGroupId(), spec.getArtifactId(), "1.0.0-SNAPSHOT", null);
 		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.util.projectmap.standalone", "${emodelVersion}", null);
+		// EModelUpgrades — the one-call consumption helper the round-trip test drives.
+		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder.projectmap", "${emodelVersion}",
+				null);
 		dep(sb, "org.junit.jupiter", "junit-jupiter", "5.10.2", "test");
 		dep(sb, "org.slf4j", "slf4j-simple", "2.0.16", "test");
 		sb.append("  </dependencies>\n\n");
@@ -521,16 +593,14 @@ public final class ProjectScaffold {
 		String v2 = nextMinorVersion(v1);
 		String prefix = spec.nsUriVersionPrefix();
 		String builderClass = AdoptionScaffold.evolutionBuilderClassName(model);
+		String facadeClass = RuntimeAdapterScaffold.facadeClassName(model);
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(base).append(";\n\n");
-		sb.append("import static org.junit.jupiter.api.Assertions.*;\n\n");
-		sb.append("import java.io.InputStream;\n");
+		sb.append("import static org.junit.jupiter.api.Assertions.assertEquals;\n");
+		sb.append("import static org.junit.jupiter.api.Assertions.assertNotNull;\n\n");
 		sb.append("import java.nio.file.Files;\n");
 		sb.append("import java.nio.file.Path;\n");
-		sb.append("import java.util.HashMap;\n");
-		sb.append("import java.util.List;\n");
-		sb.append("import java.util.Map;\n");
-		sb.append("import java.util.regex.Pattern;\n\n");
+		sb.append("import java.util.List;\n\n");
 		sb.append("import org.eclipse.emf.common.util.URI;\n");
 		sb.append("import org.eclipse.emf.ecore.EClass;\n");
 		sb.append("import org.eclipse.emf.ecore.EFactory;\n");
@@ -539,49 +609,115 @@ public final class ProjectScaffold {
 		sb.append("import org.eclipse.emf.ecore.resource.Resource;\n");
 		sb.append("import org.eclipse.emf.ecore.resource.ResourceSet;\n");
 		sb.append("import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;\n");
-		sb.append("import org.eclipse.emf.ecore.xmi.impl.RootXMLContentHandlerImpl;\n");
 		sb.append("import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;\n");
 		sb.append("import org.junit.jupiter.api.Test;\n\n");
-		sb.append("import com.humanfactor.emf.emodel.EModel;\n");
 		sb.append("import com.humanfactor.emf.emodel.EModelEvolution;\n");
-		sb.append("import com.humanfactor.emf.emodel.ResourceDescriptor;\n");
-		sb.append("import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;\n");
 		sb.append("import com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory;\n");
-		sb.append("import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;\n");
-		sb.append("import com.humanfactor.emf.emodel.upgrade.contenthandler.NamespaceVersionExtractorContentHandler;\n");
-		sb.append("import com.humanfactor.emf.upgrade.IModelUpgrader;\n");
-		sb.append("import com.humanfactor.emf.upgrade.UpgradingURIConverter;\n");
-		sb.append("import com.humanfactor.emf.upgrade.VersionIdentifier;\n");
-		sb.append("import com.humanfactor.emf.util.projectmap.standalone.EModelRegistrySetup;\n");
-		sb.append("import ").append(base).append(".builder.").append(builderClass).append(";\n\n");
+		sb.append("import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;\n");
+		sb.append("import com.humanfactor.emf.emodel.upgrade.UpgradingResourceSet;\n");
+		sb.append("import ").append(base).append(".builder.").append(builderClass).append(";\n");
+		sb.append("import ").append(base).append(".runtime.").append(facadeClass).append(";\n\n");
 		sb.append("/**\n");
-		sb.append(" * Upgrade-on-load round-trip: persist a v").append(v1).append(" ").append(model)
-				.append(" instance, load it through the framework's\n");
-		sb.append(" * upgrading ResourceSet, and confirm it comes back at v").append(v2)
-				.append(" with Item.quantity defaulted to 1.\n");
+		sb.append(" * How an application consumes the evolvable ").append(model).append(" model: persist a v")
+				.append(v1).append(" instance, then read it\n");
+		sb.append(" * back upgraded to v").append(v2)
+				.append(" (Item.quantity defaulted to 1). Five equivalent styles, from the\n");
+		sb.append(" * framework's purpose-built ResourceSet to pure registry discovery — all return current-version\n");
+		sb.append(" * objects from getResource(oldUri, true).\n");
 		sb.append(" */\n");
 		sb.append("public class Consume").append(model).append("Test {\n\n");
 		sb.append("\tprivate static final String V1 = \"").append(prefix).append("/").append(v1).append("\";\n");
 		sb.append("\tprivate static final String V2 = \"").append(prefix).append("/").append(v2).append("\";\n\n");
+
+		// Style 1 — the framework's purpose-built all-in-one ResourceSet.
+		sb.append("\t/**\n");
+		sb.append("\t * Style 1 — the framework's all-in-one {@link UpgradingResourceSet}: a ResourceSet subclass\n");
+		sb.append("\t * that wires itself from the evolution. Construct it, call init(), and every\n");
+		sb.append("\t * getResource(oldUri, true) upgrades to the terminal version. It keeps its own isolated\n");
+		sb.append("\t * resource-factory registry, so it reads/writes only this model's formats.\n");
+		sb.append("\t */\n");
 		sb.append("\t@Test\n");
-		sb.append("\t@SuppressWarnings(\"unchecked\")\n");
-		sb.append("\tvoid loadsOldInstanceUpgraded() throws Exception {\n");
-		sb.append("\t\tResourceSet rs = new ResourceSetImpl();\n");
-		sb.append("\t\tEModelRegistrySetup.initialize(rs);\n");
-		sb.append("\t\tEModelEvolution evo = new EModelEvolutionBuilderFactory(new ").append(builderClass)
+		sb.append("\tvoid loadsUpgraded_allInOneResourceSet() throws Exception {\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();\n");
+		sb.append("\t\tEModelEvolution evolution = new EModelEvolutionBuilderFactory(new ").append(builderClass)
 				.append("()).createEModelEvolution();\n");
-		sb.append("\t\tfor (EModel m : evo.getModels()) {\n");
-		sb.append("\t\t\tfor (VersionedEPackageDescriptor d : m.getDependentEPackages()) {\n");
-		sb.append("\t\t\t\trs.getPackageRegistry().put(d.getNsURI(), d);\n");
-		sb.append("\t\t\t}\n");
-		sb.append("\t\t\tResourceDescriptor rd = m.getResourceDescriptor();\n");
-		sb.append("\t\t\tResource.Factory.Descriptor fd = rd.getFactoryDescriptor();\n");
-		sb.append("\t\t\trs.getResourceFactoryRegistry().getContentTypeToFactoryMap().put(rd.getContentType(), fd);\n");
-		sb.append("\t\t\tResource.Factory.Registry.INSTANCE.getContentTypeToFactoryMap().put(rd.getContentType(), fd);\n");
-		sb.append("\t\t}\n\n");
-		sb.append("\t\t// Persist a v").append(v1).append(" instance with the dynamic v").append(v1)
-				.append(" EPackage.\n");
-		sb.append("\t\tEPackage pkg = rs.getPackageRegistry().getEPackage(V1);\n");
+		sb.append("\t\tUpgradingResourceSet resourceSet = new UpgradingResourceSet(evolution);\n");
+		sb.append("\t\tresourceSet.init();\n");
+		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
+		sb.append("\t}\n\n");
+
+		// Style 2 — the framework helper (one line, no generated code).
+		sb.append("\t/**\n");
+		sb.append("\t * Style 2 — the framework helper, one line, no generated code: wire any existing ResourceSet\n");
+		sb.append("\t * from the model's evolution builder.\n");
+		sb.append("\t */\n");
+		sb.append("\t@Test\n");
+		sb.append("\tvoid loadsUpgraded_frameworkHelper() throws Exception {\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();\n");
+		sb.append("\t\tResourceSet resourceSet = EModelUpgrades.install(new ResourceSetImpl(), new ")
+				.append(builderClass).append("());\n");
+		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
+		sb.append("\t}\n\n");
+
+		// Style 3 — the generated facade.
+		sb.append("\t/** Style 3 — the generated ").append(facadeClass)
+				.append(" facade: the same wiring behind a typed, discoverable name. */\n");
+		sb.append("\t@Test\n");
+		sb.append("\tvoid loadsUpgraded_generatedFacade() throws Exception {\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();\n");
+		sb.append("\t\tResourceSet resourceSet = ").append(facadeClass).append(".upgradingResourceSet();\n");
+		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
+		sb.append("\t}\n\n");
+
+		// Style 4 — global "it just works".
+		sb.append("\t/**\n");
+		sb.append("\t * Style 4 — \"it just works\": one global install at start-up, after which a plain, unwired\n");
+		sb.append("\t * ResourceSet upgrades on load. Convenient for an app entry point; mutates EMF's global registries.\n");
+		sb.append("\t */\n");
+		sb.append("\t@Test\n");
+		sb.append("\tvoid loadsUpgraded_globalInstall() throws Exception {\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();\n");
+		sb.append("\t\t").append(facadeClass).append(".installGlobally();\n");
+		sb.append("\t\tResourceSet resourceSet = new ResourceSetImpl();\n");
+		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
+		sb.append("\t}\n\n");
+
+		// Style 5 — registry discovery: read the evolution from the global registry, no generated code.
+		sb.append("\t/**\n");
+		sb.append("\t * Style 5 — pure registry discovery: once the model has been bootstrapped (any style above\n");
+		sb.append("\t * wires it, and the framework publishes its evolution into the global EModelEvolution.Registry\n");
+		sb.append("\t * — in Eclipse the platform does, from the model's extensions), a consumer reads the whole\n");
+		sb.append("\t * lineage back by a nsURI it already knows, with no reference to the generated builder or facade.\n");
+		sb.append("\t */\n");
+		sb.append("\t@Test\n");
+		sb.append("\tvoid loadsUpgraded_registryDiscovery() throws Exception {\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();   // persisting v").append(v1)
+				.append(" data bootstraps the model + publishes its evolution\n");
+		sb.append("\t\tEModelEvolution evolution = EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1);\n");
+		sb.append("\t\tassertNotNull(evolution, \"the model's evolution is published in the global registry\");\n");
+		sb.append("\t\tUpgradingResourceSet resourceSet = new UpgradingResourceSet(evolution);\n");
+		sb.append("\t\tresourceSet.init();\n");
+		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
+		sb.append("\t}\n\n");
+
+		// Shared assertion.
+		sb.append("\t/** Every style upgrades to the terminal version and defaults the added Item.quantity to 1. */\n");
+		sb.append("\tprivate void assertUpgraded(Resource loaded) {\n");
+		sb.append("\t\tEObject root = loaded.getContents().get(0);\n");
+		sb.append("\t\tassertEquals(V2, root.eClass().getEPackage().getNsURI(), \"migrated to the terminal version\");\n");
+		sb.append("\t\tEObject item = (EObject) ((List<?>) root.eGet(root.eClass().getEStructuralFeature(\"items\"))).get(0);\n");
+		sb.append("\t\tObject quantity = item.eGet(item.eClass().getEStructuralFeature(\"quantity\"));\n");
+		sb.append("\t\tassertEquals(Integer.valueOf(1), quantity, \"the migrator defaulted Item.quantity\");\n");
+		sb.append("\t}\n\n");
+
+		// The v1 fixture: persist a v1 instance the way a v1 application would have.
+		sb.append("\t/** Persist a v").append(v1).append(" ").append(model).append(" (a ").append(model)
+				.append(" containing one Item) to a temp file, the way a v").append(v1).append(" app would have. */\n");
+		sb.append("\t@SuppressWarnings(\"unchecked\")\n");
+		sb.append("\tprivate Path writeV1Instance() throws Exception {\n");
+		sb.append("\t\tResourceSet resourceSet = EModelUpgrades.install(new ResourceSetImpl(), new ")
+				.append(builderClass).append("());\n");
+		sb.append("\t\tEPackage pkg = resourceSet.getPackageRegistry().getEPackage(V1);\n");
 		sb.append("\t\tassertNotNull(pkg, \"v").append(v1).append(" package not registered\");\n");
 		sb.append("\t\tEFactory factory = pkg.getEFactoryInstance();\n");
 		sb.append("\t\tEClass modelClass = (EClass) pkg.getEClassifier(\"").append(model).append("\");\n");
@@ -593,31 +729,10 @@ public final class ProjectScaffold {
 		sb.append("\t\t((List<EObject>) root.eGet(modelClass.getEStructuralFeature(\"items\"))).add(item);\n");
 		sb.append("\t\tPath oldFile = Files.createTempFile(\"").append(ext).append("\", \".").append(ext)
 				.append("\");\n");
-		sb.append("\t\tResource src = new XMIResourceFactoryImpl().createResource(URI.createFileURI(oldFile.toString()));\n");
-		sb.append("\t\tsrc.getContents().add(root);\n");
-		sb.append("\t\tsrc.save(null);\n\n");
-		sb.append("\t\t// Upgrade on load: wrap the ResourceSet's URIConverter, then read the old file.\n");
-		sb.append("\t\tEModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(evo);\n");
-		sb.append("\t\tupgrader.setResourceSet(rs);\n");
-		sb.append("\t\tUpgradingURIConverter converter = new UpgradingURIConverter((IModelUpgrader) upgrader);\n");
-		sb.append("\t\tconverter.getContentHandlers().add(new NamespaceVersionExtractorContentHandler(null,\n");
-		sb.append("\t\t\t\tnew String[] { \"").append(ext).append("\" }, RootXMLContentHandlerImpl.XMI_KIND,\n");
-		sb.append("\t\t\t\tPattern.compile(\"").append(prefix)
-				.append("/\\\\d+\\\\.\\\\d+\\\\.\\\\d+$\"), null, \"\\\\d+\\\\.\\\\d+\\\\.\\\\d+\"));\n");
-		sb.append("\t\tString terminalContentType = evo.findEModel(new VersionIdentifier(\"").append(v2).append("\"))\n");
-		sb.append("\t\t\t\t.getResourceDescriptor().getContentType();\n");
-		sb.append("\t\tMap<String, Object> options = new HashMap<String, Object>();\n");
-		sb.append("\t\toptions.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, terminalContentType);\n");
-		sb.append("\t\tInputStream in = converter.createInputStream(URI.createFileURI(oldFile.toString()), options);\n");
-		sb.append("\t\tResource out = rs.createResource(URI.createURI(\"upgraded:/out.").append(ext)
-				.append("\"), terminalContentType);\n");
-		sb.append("\t\tout.load(in, null);\n\n");
-		sb.append("\t\tEObject upgradedRoot = out.getContents().get(0);\n");
-		sb.append("\t\tassertEquals(V2, upgradedRoot.eClass().getEPackage().getNsURI(), \"migrated to the terminal version\");\n");
-		sb.append("\t\tEObject upgradedItem = (EObject) ((List<?>) upgradedRoot.eGet(\n");
-		sb.append("\t\t\t\tupgradedRoot.eClass().getEStructuralFeature(\"items\"))).get(0);\n");
-		sb.append("\t\tObject quantity = upgradedItem.eGet(upgradedItem.eClass().getEStructuralFeature(\"quantity\"));\n");
-		sb.append("\t\tassertEquals(Integer.valueOf(1), quantity, \"the migrator defaulted Item.quantity\");\n");
+		sb.append("\t\tResource source = new XMIResourceFactoryImpl().createResource(URI.createFileURI(oldFile.toString()));\n");
+		sb.append("\t\tsource.getContents().add(root);\n");
+		sb.append("\t\tsource.save(null);\n");
+		sb.append("\t\treturn oldFile;\n");
 		sb.append("\t}\n");
 		sb.append("}\n");
 		return sb.toString();
