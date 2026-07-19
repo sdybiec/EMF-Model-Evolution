@@ -133,11 +133,15 @@ public final class ProjectScaffold {
 		sb.append("\t\tsuper(targetEModel);\n");
 		sb.append("\t}\n\n");
 		sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
-		sb.append("\t\t// v").append(target).append(" added Item.quantity; default a copied item to a quantity of 1\n");
-		sb.append("\t\t// (the schema default would be 0).\n");
-		sb.append("\t\tEStructuralFeature quantity = copiedEObject.eClass().getEStructuralFeature(\"quantity\");\n");
-		sb.append("\t\tif (quantity != null) {\n");
-		sb.append("\t\t\tcopiedEObject.eSet(quantity, 1);\n");
+		sb.append("\t\t// v").append(target).append(" added Item.quantity; default every copied Item to 1 ")
+				.append("(the schema default would be 0).\n");
+		sb.append("\t\t// finalize runs once on the copied root, so walk its contents to reach the Items.\n");
+		sb.append("\t\tfor (java.util.Iterator<EObject> it = copiedEObject.eAllContents(); it.hasNext();) {\n");
+		sb.append("\t\t\tEObject object = it.next();\n");
+		sb.append("\t\t\tEStructuralFeature quantity = object.eClass().getEStructuralFeature(\"quantity\");\n");
+		sb.append("\t\t\tif (quantity != null) {\n");
+		sb.append("\t\t\t\tobject.eSet(quantity, 1);\n");
+		sb.append("\t\t\t}\n");
 		sb.append("\t\t}\n");
 		sb.append("\t}\n");
 		sb.append("}\n");
