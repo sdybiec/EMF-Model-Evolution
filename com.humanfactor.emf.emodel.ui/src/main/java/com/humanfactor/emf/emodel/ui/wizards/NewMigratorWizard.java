@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -21,6 +21,13 @@ import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.ModelDiscovery;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.SchemaDelta;
+
+import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
 
 /**
  * The <b>New Migrator</b> wizard: scaffold the copier + migrator for a version step, previewing the
@@ -81,7 +88,7 @@ public class NewMigratorWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			String message = NLS.bind(Messages.migrator_error_failed, describe(t));
+			String message = NLS.bind(Messages.migrator_error_failed, EModelStatus.describe(t));
 			EModelStatus.log(message, t);
 			page.setErrorMessage(message);
 			return false;

@@ -13,13 +13,13 @@ import org.osgi.framework.FrameworkUtil;
  * missing or cannot be rendered (e.g. an SVG on an Eclipse without SVG support), so callers can
  * pass the result straight to {@code setDefaultPageImageDescriptor} and simply get no banner.
  */
-final class EModelImages {
+public final class EModelImages {
 
 	private EModelImages() {
 	}
 
 	/** The banner for a wizard, by icon file name (e.g. {@code "wizard-adopt.svg"}), or {@code null}. */
-	static ImageDescriptor wizardBanner(String fileName) {
+	public static ImageDescriptor wizardBanner(String fileName) {
 		try {
 			URL url = FileLocator.find(FrameworkUtil.getBundle(EModelImages.class),
 					new Path("icons/wizards/" + fileName), null);

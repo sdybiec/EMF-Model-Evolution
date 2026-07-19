@@ -1,5 +1,6 @@
 package com.humanfactor.emf.emodel.ui;
 
+import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.ui.statushandlers.StatusManager;
@@ -27,5 +28,31 @@ public final class EModelStatus {
 	/** Log {@code message} (with {@code cause}'s stack trace) to the Error Log without showing a dialog. */
 	public static void log(String message, Throwable cause) {
 		StatusManager.getManager().handle(new Status(IStatus.ERROR, PLUGIN_ID, message, cause), StatusManager.LOG);
+	}
+
+	/**
+	 * A readable one-line description of a failure for an inline error message. A {@link CoreException}
+	 * often carries a generic summary (e.g. "Problems encountered while setting project description")
+	 * whose real cause lives in its {@link IStatus} children; this flattens those in so the surfaced
+	 * error line — and not just the (often empty) Eclipse error log — carries the actual detail.
+	 */
+	public static String describe(Throwable t) {
+		String base = t.getMessage() != null ? t.getMessage() : t.toString();
+		if (t instanceof CoreException) {
+			StringBuilder sb = new StringBuilder(base);
+			appendStatus(sb, ((CoreException) t).getStatus());
+			return sb.toString();
+		}
+		return base;
+	}
+
+	private static void appendStatus(StringBuilder sb, IStatus status) {
+		for (IStatus child : status.getChildren()) {
+			String message = child.getMessage();
+			if (message != null && !message.isEmpty() && sb.indexOf(message) < 0) {
+				sb.append(" — ").append(message);
+			}
+			appendStatus(sb, child);
+		}
 	}
 }

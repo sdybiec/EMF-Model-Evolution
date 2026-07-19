@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,6 +22,8 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.ISharedImages;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementTreeSelectionDialog;
+
+import com.humanfactor.emf.emodel.ui.Messages;
 
 /**
  * Shared helpers for the wizard pages that take a project-relative {@code .ecore} path — Adopt and

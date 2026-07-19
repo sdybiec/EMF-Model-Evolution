@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +17,13 @@ import org.eclipse.osgi.util.NLS;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+
+import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
 
 /**
  * The <b>Freeze-and-Bump</b> wizard: snapshot the current schema as the frozen version, bump the
@@ -76,7 +83,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			String message = NLS.bind(Messages.freeze_error_failed, describe(t));
+			String message = NLS.bind(Messages.freeze_error_failed, EModelStatus.describe(t));
 			EModelStatus.log(message, t);
 			page.setErrorMessage(message);
 			return false;

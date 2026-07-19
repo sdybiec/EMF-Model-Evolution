@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.preferences;
 
 import org.eclipse.core.runtime.preferences.AbstractPreferenceInitializer;
 import org.eclipse.core.runtime.preferences.DefaultScope;

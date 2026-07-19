@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.nature;
 
 import java.util.List;
 import java.util.Map;
@@ -15,6 +15,9 @@ import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectCheckEngine;
 import com.humanfactor.emf.tools.ProjectCheckEngine.Finding;
 import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;
+
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
 
 /**
  * The EModel incremental builder. It runs the {@code emodel-tools-core} checks

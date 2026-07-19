@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.commands;
 
 import java.io.File;
 
@@ -15,14 +15,14 @@ import org.eclipse.jdt.launching.IJavaLaunchConfigurationConstants;
  * application running {@code BatchUpgradeCli} on the project's runtime classpath (see
  * {@link BatchUpgradeLaunchDelegate}).
  */
-final class BatchUpgradeLauncher {
+public final class BatchUpgradeLauncher {
 
 	static final String LAUNCH_TYPE_ID = "com.humanfactor.emf.emodel.ui.batchUpgrade";
 
 	private BatchUpgradeLauncher() {
 	}
 
-	static void launch(IProject project, String configurer, String inputRel, String outputRel, String ext,
+	public static void launch(IProject project, String configurer, String inputRel, String outputRel, String ext,
 			boolean strict) throws Exception {
 		ILaunchManager manager = DebugPlugin.getDefault().getLaunchManager();
 		ILaunchConfigurationType type = manager.getLaunchConfigurationType(LAUNCH_TYPE_ID);

@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +18,13 @@ import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
+
+import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.nature.EModelNature;
 
 /**
  * The <b>Adopt (Add EModel Evolution)</b> wizard — the brown-field on-ramp. It detects an existing
@@ -106,7 +113,7 @@ public class AdoptWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			String message = NLS.bind(Messages.adopt_error_failed, describe(t));
+			String message = NLS.bind(Messages.adopt_error_failed, EModelStatus.describe(t));
 			EModelStatus.log(message, t);
 			page.setErrorMessage(message);
 			return false;

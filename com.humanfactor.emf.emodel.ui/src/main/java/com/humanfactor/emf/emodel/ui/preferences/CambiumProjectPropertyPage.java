@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.preferences;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,6 +23,11 @@ import org.eclipse.ui.dialogs.PropertyPage;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectCheckEngine;
+
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.nature.EModelBuilder;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
 
 /**
  * The per-project <b>Cambium</b> properties page: the front end for the project-level check-severity
@@ -96,7 +101,7 @@ public class CambiumProjectPropertyPage extends PropertyPage {
 			ctx.saveSettings();
 			recheck(ctx.project());
 		} catch (Exception e) {
-			setErrorMessage(NLS.bind(Messages.projprop_error_save, EModelWizardBase.describe(e)));
+			setErrorMessage(NLS.bind(Messages.projprop_error_save, EModelStatus.describe(e)));
 			return false;
 		}
 		return true;

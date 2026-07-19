@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.commands;
 
 import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogConstants;
@@ -12,8 +12,10 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 
+import com.humanfactor.emf.emodel.ui.Messages;
+
 /** Collects the inputs for a batch-upgrade launch: configurer FQN, input/output folders, ext, strict. */
-class BatchUpgradeDialog extends Dialog {
+public class BatchUpgradeDialog extends Dialog {
 
 	private Text configurer;
 	private Text input;
@@ -27,7 +29,7 @@ class BatchUpgradeDialog extends Dialog {
 	private String extValue;
 	private boolean strictValue;
 
-	BatchUpgradeDialog(Shell shell, String defaultConfigurer, String defaultExt) {
+	public BatchUpgradeDialog(Shell shell, String defaultConfigurer, String defaultExt) {
 		super(shell);
 		this.configurerValue = defaultConfigurer;
 		this.inputValue = "data/old";
@@ -75,23 +77,23 @@ class BatchUpgradeDialog extends Dialog {
 		super.okPressed();
 	}
 
-	String configurer() {
+	public String configurer() {
 		return configurerValue;
 	}
 
-	String input() {
+	public String input() {
 		return inputValue;
 	}
 
-	String output() {
+	public String output() {
 		return outputValue;
 	}
 
-	String ext() {
+	public String ext() {
 		return extValue;
 	}
 
-	boolean strict() {
+	public boolean strict() {
 		return strictValue;
 	}
 }

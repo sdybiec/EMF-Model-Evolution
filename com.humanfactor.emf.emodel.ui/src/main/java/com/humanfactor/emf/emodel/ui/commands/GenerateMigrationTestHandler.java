@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.commands;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -13,6 +13,8 @@ import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.handlers.HandlerUtil;
+
+import com.humanfactor.emf.emodel.ui.Messages;
 
 /**
  * Command handler for <b>Generate Migration Tests</b>: scaffolds a delta-driven functional round-trip

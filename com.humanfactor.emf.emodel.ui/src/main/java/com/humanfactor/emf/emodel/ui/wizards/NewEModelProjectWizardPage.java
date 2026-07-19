@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -10,6 +10,9 @@ import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
 
 import com.humanfactor.emf.tools.EModelProjectSpec;
+
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
 
 /**
  * The single input page of the New EModel Project wizard: project name + the model constants the

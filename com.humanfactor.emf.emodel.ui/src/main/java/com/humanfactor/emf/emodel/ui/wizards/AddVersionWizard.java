@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import java.util.List;
 import java.nio.file.Path;
@@ -16,6 +16,12 @@ import org.eclipse.osgi.util.NLS;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.VersionScaffold;
 import com.humanfactor.emf.tools.VersionSpec;
+
+import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.Messages;
 
 /**
  * The <b>Add Version</b> wizard: add the next version's Ecore (+ genmodel when generated) in the
@@ -63,7 +69,7 @@ public class AddVersionWizard extends EModelWizardBase {
 			return false;
 		}
 		if (t != null) {
-			String message = NLS.bind(Messages.addVersion_error_failed, describe(t));
+			String message = NLS.bind(Messages.addVersion_error_failed, EModelStatus.describe(t));
 			EModelStatus.log(message, t);
 			page.setErrorMessage(message);
 			return false;

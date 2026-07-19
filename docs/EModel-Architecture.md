@@ -68,7 +68,7 @@ Dependencies point **downward** — a module depends only on those in the same o
 | `emf-codegen-maven-plugin` | `emf-codegen-maven-plugin` | maven-plugin | **Headless EMF code generation** from a `.genmodel` (used for the emodel metamodel itself and for user models). |
 | `emodel-maven-plugin` | `emodel-maven-plugin` | maven-plugin | The Maven **goals** (`add-version`, `new-migrator`, `diff-versions`, `freeze-and-bump`, `generate-runtime`, `batch-upgrade`, …) — thin adapters over `emodel-tools-core`. |
 | `emodel-archetype` | `emodel-archetype` | maven-archetype | Getting-started project generator. |
-| `com.humanfactor.emf.emodel.ui` | `…emodel.ui` | bundle | **Eclipse tooling** — authoring wizards, builder + markers/quick-fixes, lineage view, batch-upgrade launch. |
+| `com.humanfactor.emf.emodel.ui` | `…emodel.ui` | bundle | **Eclipse tooling** — authoring wizards, builder + markers/quick-fixes, lineage view, batch-upgrade launch. Split by concern into `…emodel.ui` (shared infra: `Messages`, `EModelStatus`, `EModelProjectContext`, `EngineProgress`, `EModelImages`), `.nature` (nature + builder + marker resolutions), `.wizards`, `.commands` (handlers, launches, generators), `.preferences`, and `.views`. |
 | `test.model.library` | `…test.model.library` | bundle | The Library model bundle (generated packages, per version). |
 | `test.model` | `…test.model` | bundle | The versioned **corpus** — ecores, instances, and migrators for every Library version. |
 | `test` | `…emodel.test` | jar | The **acceptance harness** (`ModelVersionUpgradeTest`, `ClasspathScanBenchmarkTest`, …) that exercises the whole stack end-to-end. |

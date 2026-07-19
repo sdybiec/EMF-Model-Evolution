@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.commands;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -8,17 +8,19 @@ import org.eclipse.core.resources.IProject;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+
 /**
  * Shared logic for generating a project's runtime adapter ({@code <Model>Upgrade} +
  * {@code <Model>BatchUpgradeConfigurer}) from its {@code .settings}, threading the Strategy-B
  * {@code legacyNsUri} bridge. Used by both the command handler and the Lineage view action.
  */
-final class RuntimeAdapterGenerator {
+public final class RuntimeAdapterGenerator {
 
 	private RuntimeAdapterGenerator() {
 	}
 
-	static void generate(IProject project) throws Exception {
+	public static void generate(IProject project) throws Exception {
 		EModelProjectContext ctx = EModelProjectContext.of(project);
 		EModelSettings s = ctx.settings();
 		String model = s.get(EModelSettings.MODEL_NAME);

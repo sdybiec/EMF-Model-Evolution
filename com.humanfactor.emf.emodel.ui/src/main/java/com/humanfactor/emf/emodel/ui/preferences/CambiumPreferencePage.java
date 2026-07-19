@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.preferences;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IncrementalProjectBuilder;
@@ -19,6 +19,10 @@ import org.eclipse.ui.IWorkbenchPreferencePage;
 import org.eclipse.ui.preferences.ScopedPreferenceStore;
 
 import com.humanfactor.emf.tools.ProjectCheckEngine;
+
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.nature.EModelBuilder;
+import com.humanfactor.emf.emodel.ui.nature.EModelNature;
 
 /**
  * The <b>Cambium</b> workspace preference page: the defaults the authoring wizards seed from (the

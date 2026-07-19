@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.commands;
 
 import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
@@ -9,6 +9,8 @@ import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.ui.handlers.HandlerUtil;
 
 import com.humanfactor.emf.tools.EModelSettings;
+
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 
 /**
  * Command handler for <b>Write Evolution Resource</b>: re-emits a portable {@code <model>.evolution}

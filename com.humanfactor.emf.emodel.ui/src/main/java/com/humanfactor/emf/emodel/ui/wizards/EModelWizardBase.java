@@ -1,13 +1,13 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
-import org.eclipse.core.runtime.CoreException;
-import org.eclipse.core.runtime.IStatus;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.wizard.Wizard;
 import org.eclipse.ui.INewWizard;
 import org.eclipse.ui.IWorkbench;
+
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 
 /**
  * Shared plumbing for the EModel authoring wizards launched on a project: it resolves the selected
@@ -45,32 +45,6 @@ public abstract class EModelWizardBase extends Wizard implements INewWizard {
 		with[natures.length] = natureId;
 		desc.setNatureIds(with);
 		project.setDescription(desc, null);
-	}
-
-	/**
-	 * A readable message for {@code t}. A {@link CoreException}'s {@code getMessage()} is often a
-	 * generic summary (e.g. "Problems encountered while setting project description") whose real cause
-	 * lives in its {@link IStatus} children; this flattens those in so the wizard's error line — and not
-	 * just the (often empty) Eclipse error log — carries the actual detail.
-	 */
-	protected static String describe(Throwable t) {
-		String base = t.getMessage() != null ? t.getMessage() : t.toString();
-		if (t instanceof CoreException) {
-			StringBuilder sb = new StringBuilder(base);
-			appendStatus(sb, ((CoreException) t).getStatus());
-			return sb.toString();
-		}
-		return base;
-	}
-
-	private static void appendStatus(StringBuilder sb, IStatus status) {
-		for (IStatus child : status.getChildren()) {
-			String message = child.getMessage();
-			if (message != null && !message.isEmpty() && sb.indexOf(message) < 0) {
-				sb.append(" — ").append(message);
-			}
-			appendStatus(sb, child);
-		}
 	}
 
 	private static IProject projectOf(IStructuredSelection selection) {

@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.views;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -60,6 +60,20 @@ import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
 import com.humanfactor.emf.tools.LineageSvgEngine;
 import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.Version;
+
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.commands.BatchUpgradeDialog;
+import com.humanfactor.emf.emodel.ui.commands.BatchUpgradeLauncher;
+import com.humanfactor.emf.emodel.ui.commands.MigrationTestGeneratorUI;
+import com.humanfactor.emf.emodel.ui.commands.RuntimeAdapterGenerator;
+import com.humanfactor.emf.emodel.ui.wizards.AddVersionWizard;
+import com.humanfactor.emf.emodel.ui.wizards.AdoptWizard;
+import com.humanfactor.emf.emodel.ui.wizards.EModelWizardBase;
+import com.humanfactor.emf.emodel.ui.wizards.FreezeAndBumpWizard;
+import com.humanfactor.emf.emodel.ui.wizards.NewMigratorWizard;
 
 /**
  * The EModel <b>Lineage view</b>: a native-SWT status dashboard for the selected project (or the whole
@@ -438,7 +452,7 @@ public class LineageView extends ViewPart {
 		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
 				Messages.progress_generateRuntimeAdapter, monitor -> RuntimeAdapterGenerator.generate(project));
 		if (t != null && !(t instanceof InterruptedException)) {
-			EModelStatus.error(NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelWizardBase.describe(t)), t);
+			EModelStatus.error(NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelStatus.describe(t)), t);
 		}
 	}
 
@@ -456,7 +470,7 @@ public class LineageView extends ViewPart {
 			return;
 		}
 		if (t != null) {
-			EModelStatus.error(NLS.bind(Messages.lineage_error_generateMigrationTests, EModelWizardBase.describe(t)), t);
+			EModelStatus.error(NLS.bind(Messages.lineage_error_generateMigrationTests, EModelStatus.describe(t)), t);
 			return;
 		}
 		java.util.List<Path> written = out.get();
@@ -530,7 +544,7 @@ public class LineageView extends ViewPart {
 			return;
 		}
 		if (t != null) {
-			EModelStatus.error(NLS.bind(errorKey, EModelWizardBase.describe(t)), t);
+			EModelStatus.error(NLS.bind(errorKey, EModelStatus.describe(t)), t);
 			return;
 		}
 		try {

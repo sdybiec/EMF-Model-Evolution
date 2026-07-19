@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.wizards;
 
 import java.io.File;
 
@@ -16,6 +16,12 @@ import org.eclipse.ui.IWorkbench;
 
 import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
+
+import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.nature.EModelNature;
 
 /**
  * The <b>New EModel Project</b> wizard. Collects the project + model constants (one page) and, on
@@ -64,7 +70,7 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 			return false;
 		}
 		if (t != null) {
-			String message = NLS.bind(Messages.newProject_error_create, EModelWizardBase.describe(t));
+			String message = NLS.bind(Messages.newProject_error_create, EModelStatus.describe(t));
 			EModelStatus.log(message, t);
 			page.setErrorMessage(message);
 			return false;

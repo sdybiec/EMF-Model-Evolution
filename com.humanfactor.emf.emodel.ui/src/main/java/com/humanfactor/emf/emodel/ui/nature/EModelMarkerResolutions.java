@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.nature;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IMarker;
@@ -13,6 +13,13 @@ import org.eclipse.ui.IWorkbench;
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.ide.IDE;
+
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.commands.MigrationTestGeneratorUI;
+import com.humanfactor.emf.emodel.ui.wizards.AdoptWizard;
+import com.humanfactor.emf.emodel.ui.wizards.EModelWizardBase;
+import com.humanfactor.emf.emodel.ui.wizards.NewMigratorWizard;
 
 /** Opens an EModel wizard (New Migrator / Adopt) with the marker's project selected. */
 class OpenWizardResolution implements IMarkerResolution2 {

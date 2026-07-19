@@ -5,7 +5,7 @@
    <!-- The EModel project nature. -->
    <extension id="nature" point="org.eclipse.core.resources.natures">
       <runtime>
-         <run class="com.humanfactor.emf.emodel.ui.EModelNature"/>
+         <run class="com.humanfactor.emf.emodel.ui.nature.EModelNature"/>
       </runtime>
       <builder id="com.humanfactor.emf.emodel.ui.builder"/>
    </extension>
@@ -13,7 +13,7 @@
    <!-- The incremental builder installed by the nature; runs the checks and reports markers. -->
    <extension id="builder" point="org.eclipse.core.resources.builders">
       <builder hasNature="true">
-         <run class="com.humanfactor.emf.emodel.ui.EModelBuilder"/>
+         <run class="com.humanfactor.emf.emodel.ui.nature.EModelBuilder"/>
       </builder>
    </extension>
 
@@ -36,7 +36,7 @@
    <extension point="org.eclipse.ui.ide.markerResolution">
       <markerResolutionGenerator
             markerType="com.humanfactor.emf.emodel.ui.problem"
-            class="com.humanfactor.emf.emodel.ui.EModelMarkerResolutionGenerator"/>
+            class="com.humanfactor.emf.emodel.ui.nature.EModelMarkerResolutionGenerator"/>
    </extension>
 
    <!-- Cambium preferences: the defaults the authoring wizards seed from. -->
@@ -44,10 +44,10 @@
       <page
             id="com.humanfactor.emf.emodel.ui.preferences"
             name="%preferences.name"
-            class="com.humanfactor.emf.emodel.ui.CambiumPreferencePage"/>
+            class="com.humanfactor.emf.emodel.ui.preferences.CambiumPreferencePage"/>
    </extension>
    <extension point="org.eclipse.core.runtime.preferences">
-      <initializer class="com.humanfactor.emf.emodel.ui.CambiumPreferenceInitializer"/>
+      <initializer class="com.humanfactor.emf.emodel.ui.preferences.CambiumPreferenceInitializer"/>
    </extension>
 
    <!-- Per-project check severities (Project > Properties > Cambium), for EModel-natured projects. -->
@@ -55,7 +55,7 @@
       <page
             id="com.humanfactor.emf.emodel.ui.projectProperties"
             name="%propertyPage.name"
-            class="com.humanfactor.emf.emodel.ui.CambiumProjectPropertyPage"
+            class="com.humanfactor.emf.emodel.ui.preferences.CambiumProjectPropertyPage"
             objectClass="org.eclipse.core.resources.IProject">
          <filter name="projectNature" value="com.humanfactor.emf.emodel.ui.nature"/>
       </page>
@@ -84,7 +84,7 @@
             id="com.humanfactor.emf.emodel.ui.batchUpgrade"
             name="%launch.batchUpgrade.name"
             modes="run"
-            delegate="com.humanfactor.emf.emodel.ui.BatchUpgradeLaunchDelegate"
+            delegate="com.humanfactor.emf.emodel.ui.commands.BatchUpgradeLaunchDelegate"
             sourceLocatorId="org.eclipse.jdt.debug.ui.javaSourceLocator"
             sourcePathComputerId="org.eclipse.jdt.launching.sourceLookup.javaSourcePathComputer"/>
    </extension>
@@ -96,7 +96,7 @@
             id="com.humanfactor.emf.emodel.ui.writeEvolution"
             name="%launch.writeEvolution.name"
             modes="run"
-            delegate="com.humanfactor.emf.emodel.ui.WriteEvolutionLaunchDelegate"
+            delegate="com.humanfactor.emf.emodel.ui.commands.WriteEvolutionLaunchDelegate"
             sourceLocatorId="org.eclipse.jdt.debug.ui.javaSourceLocator"
             sourcePathComputerId="org.eclipse.jdt.launching.sourceLookup.javaSourcePathComputer"/>
    </extension>
@@ -109,7 +109,7 @@
             name="%view.lineage.name"
             category="com.humanfactor.emf.emodel.ui.views"
             icon="icons/cambium-lineage.svg"
-            class="com.humanfactor.emf.emodel.ui.LineageView"/>
+            class="com.humanfactor.emf.emodel.ui.views.LineageView"/>
    </extension>
 
    <!-- The New EModel Project wizard. -->
@@ -121,7 +121,7 @@
             category="com.humanfactor.emf.emodel.ui.wizards"
             project="true"
             icon="icons/cambium16.svg"
-            class="com.humanfactor.emf.emodel.ui.NewEModelProjectWizard">
+            class="com.humanfactor.emf.emodel.ui.wizards.NewEModelProjectWizard">
          <description>%wizard.newProject.description</description>
       </wizard>
       <wizard
@@ -129,7 +129,7 @@
             name="%wizard.addVersion.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
-            class="com.humanfactor.emf.emodel.ui.AddVersionWizard">
+            class="com.humanfactor.emf.emodel.ui.wizards.AddVersionWizard">
          <description>%wizard.addVersion.description</description>
       </wizard>
       <wizard
@@ -137,7 +137,7 @@
             name="%wizard.newMigrator.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
-            class="com.humanfactor.emf.emodel.ui.NewMigratorWizard">
+            class="com.humanfactor.emf.emodel.ui.wizards.NewMigratorWizard">
          <description>%wizard.newMigrator.description</description>
       </wizard>
       <wizard
@@ -145,7 +145,7 @@
             name="%wizard.freezeAndBump.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
-            class="com.humanfactor.emf.emodel.ui.FreezeAndBumpWizard">
+            class="com.humanfactor.emf.emodel.ui.wizards.FreezeAndBumpWizard">
          <description>%wizard.freezeAndBump.description</description>
       </wizard>
       <wizard
@@ -153,7 +153,7 @@
             name="%wizard.adopt.name"
             category="com.humanfactor.emf.emodel.ui.wizards"
             icon="icons/cambium16.svg"
-            class="com.humanfactor.emf.emodel.ui.AdoptWizard">
+            class="com.humanfactor.emf.emodel.ui.wizards.AdoptWizard">
          <description>%wizard.adopt.description</description>
       </wizard>
    </extension>
@@ -168,7 +168,7 @@
    <extension point="org.eclipse.ui.handlers">
       <handler
             commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
-            class="com.humanfactor.emf.emodel.ui.GenerateRuntimeAdapterHandler"/>
+            class="com.humanfactor.emf.emodel.ui.commands.GenerateRuntimeAdapterHandler"/>
    </extension>
    <extension point="org.eclipse.ui.menus">
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
@@ -189,7 +189,7 @@
    <extension point="org.eclipse.ui.handlers">
       <handler
             commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
-            class="com.humanfactor.emf.emodel.ui.GenerateMigrationTestHandler"/>
+            class="com.humanfactor.emf.emodel.ui.commands.GenerateMigrationTestHandler"/>
    </extension>
    <extension point="org.eclipse.ui.menus">
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
@@ -214,10 +214,10 @@
    <extension point="org.eclipse.ui.handlers">
       <handler
             commandId="com.humanfactor.emf.emodel.ui.adoptFromEcore"
-            class="com.humanfactor.emf.emodel.ui.EcoreContextHandlers$AdoptFromEcore"/>
+            class="com.humanfactor.emf.emodel.ui.wizards.EcoreContextHandlers$AdoptFromEcore"/>
       <handler
             commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
-            class="com.humanfactor.emf.emodel.ui.EcoreContextHandlers$FreezeFromEcore"/>
+            class="com.humanfactor.emf.emodel.ui.wizards.EcoreContextHandlers$FreezeFromEcore"/>
    </extension>
    <extension point="org.eclipse.ui.menus">
       <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions">
@@ -260,7 +260,7 @@
    <extension point="org.eclipse.ui.handlers">
       <handler
             commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
-            class="com.humanfactor.emf.emodel.ui.WriteEvolutionResourceHandler"/>
+            class="com.humanfactor.emf.emodel.ui.commands.WriteEvolutionResourceHandler"/>
    </extension>
    <extension point="org.eclipse.ui.menus">
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">

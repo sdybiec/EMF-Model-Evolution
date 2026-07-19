@@ -1,10 +1,12 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.nature;
 
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.ui.IMarkerResolution;
 import org.eclipse.ui.IMarkerResolutionGenerator2;
 
 import com.humanfactor.emf.tools.ProjectCheckEngine;
+
+import com.humanfactor.emf.emodel.ui.Messages;
 
 /**
  * Supplies the quick-fixes for EModel Problem markers, keyed by the marker's {@code category}

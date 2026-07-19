@@ -17,18 +17,18 @@ import org.eclipse.ui.actions.WorkspaceModifyOperation;
  * failure cause otherwise, so a caller surfaces one clear message instead of freezing the workbench
  * while the (potentially slow — e.g. the EMF Compare matcher) generation runs.
  */
-final class EngineProgress {
+public final class EngineProgress {
 
 	/** The unit of work; may consult {@code monitor.isCanceled()} between steps and bail by throwing. */
 	@FunctionalInterface
-	interface Work {
+	public interface Work {
 		void run(IProgressMonitor monitor) throws Exception;
 	}
 
 	private EngineProgress() {
 	}
 
-	static Throwable run(IRunnableContext context, String taskName, Work work) {
+	public static Throwable run(IRunnableContext context, String taskName, Work work) {
 		WorkspaceModifyOperation op = new WorkspaceModifyOperation() {
 			@Override
 			protected void execute(IProgressMonitor monitor)

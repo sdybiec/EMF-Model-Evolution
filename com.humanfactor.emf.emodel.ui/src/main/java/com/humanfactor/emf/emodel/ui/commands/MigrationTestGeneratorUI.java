@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.commands;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +13,8 @@ import com.humanfactor.emf.tools.ModelDiscovery;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.Version;
 
+import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+
 /**
  * Shared logic for generating a project's migration tests (a delta-driven functional round-trip test
  * plus, optionally, performance/memory profile tests) from its {@code .settings}, delegating to the
@@ -20,7 +22,7 @@ import com.humanfactor.emf.tools.Version;
  * the {@code new-migration-test} Maven goal. Used by the command handler, the Lineage view action,
  * and the missing-test marker quick-fix.
  */
-final class MigrationTestGeneratorUI {
+public final class MigrationTestGeneratorUI {
 
 	private MigrationTestGeneratorUI() {
 	}
@@ -29,7 +31,7 @@ final class MigrationTestGeneratorUI {
 	 * Generates the test and fixtures for a single {@code from -> to} step. Existing files are skipped
 	 * unless {@code overwrite}. Returns the files written and refreshes the workspace.
 	 */
-	static List<Path> generateStep(IProject project, Version from, Version to, boolean withProfiles, boolean overwrite)
+	public static List<Path> generateStep(IProject project, Version from, Version to, boolean withProfiles, boolean overwrite)
 			throws Exception {
 		EModelProjectContext ctx = EModelProjectContext.of(project);
 		MigrationTestGenerator.Spec spec = specFor(ctx, from, to, withProfiles, overwrite);
@@ -42,7 +44,7 @@ final class MigrationTestGeneratorUI {
 	 * Generates a functional test for every lineage step that lacks one, skipping steps already tested.
 	 * Returns all files written (empty when every step already has a test) and refreshes the workspace.
 	 */
-	static List<Path> generateMissing(IProject project) throws Exception {
+	public static List<Path> generateMissing(IProject project) throws Exception {
 		EModelProjectContext ctx = EModelProjectContext.of(project);
 		List<Version> versions = orderedVersions(ctx);
 		List<Path> written = new ArrayList<Path>();
@@ -64,7 +66,7 @@ final class MigrationTestGeneratorUI {
 	}
 
 	/** The lineage versions in order, or an empty list if fewer than two are present. */
-	static List<Version> orderedVersions(EModelProjectContext ctx) throws Exception {
+	public static List<Version> orderedVersions(EModelProjectContext ctx) throws Exception {
 		String model = ctx.settings().get(EModelSettings.MODEL_NAME);
 		List<Version> versions = new ArrayList<Version>();
 		if (model == null) {

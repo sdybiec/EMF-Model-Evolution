@@ -1,6 +1,8 @@
-package com.humanfactor.emf.emodel.ui;
+package com.humanfactor.emf.emodel.ui.preferences;
 
 import org.eclipse.core.runtime.Platform;
+
+import com.humanfactor.emf.emodel.ui.nature.EModelBuilder;
 
 /**
  * Central, read-side access to the plug-in's workspace preferences — the defaults the authoring
