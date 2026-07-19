@@ -72,7 +72,10 @@ class RuntimeAdapterScaffoldTest {
 				"the converter comes from EModelUpgrades");
 
 		// The convenience surface the tutorials lean on, plus the one-time global install.
-		assertTrue(src.contains("public static ResourceSet upgradingResourceSet()"), "one-call resource set");
+		assertTrue(src.contains("public static UpgradingResourceSet upgradingResourceSet()"),
+				"returns the framework's all-in-one UpgradingResourceSet");
+		assertTrue(src.contains("return EModelUpgrades.upgradingResourceSet(evolution());"),
+				"upgradingResourceSet() delegates to the framework helper");
 		assertTrue(src.contains("public static void install(ResourceSet resourceSet)"), "install over an existing set");
 		assertTrue(src.contains("public static void installGlobally()"), "the global \"it just works\" entry point");
 		assertTrue(src.contains("EModelUpgrades.installGlobally(evolution(), ValidationPolicy.WARN, FILE_EXTENSION);"),

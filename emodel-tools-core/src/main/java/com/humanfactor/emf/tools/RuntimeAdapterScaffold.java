@@ -62,12 +62,12 @@ public final class RuntimeAdapterScaffold {
 		// constants, the evolution build from the generated builder, and the optional resource-mode read.
 		java.util.List<String> imports = new java.util.ArrayList<String>(java.util.Arrays.asList(
 				"org.eclipse.emf.ecore.resource.ResourceSet",
-				"org.eclipse.emf.ecore.resource.impl.ResourceSetImpl",
 				"com.humanfactor.emf.emodel.EModelEvolution",
 				"com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory",
 				"com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades",
 				"com.humanfactor.emf.emodel.registry.ClasspathMigratorScanner",
 				"com.humanfactor.emf.emodel.registry.IMigrator",
+				"com.humanfactor.emf.emodel.upgrade.UpgradingResourceSet",
 				"com.humanfactor.emf.emodel.util.EModelEvolutionUtil",
 				"com.humanfactor.emf.emodel.util.ResourceEvolutionSource",
 				"com.humanfactor.emf.upgrade.UpgradingURIConverter",
@@ -110,11 +110,13 @@ public final class RuntimeAdapterScaffold {
 		}
 		sb.append("\tprivate ").append(cls).append("() {\n\t}\n\n");
 
-		sb.append("\t/** A fully-wired ResourceSet: getResource(oldUri, true) returns current-version objects. */\n");
-		sb.append("\tpublic static ResourceSet upgradingResourceSet() throws Exception {\n");
-		sb.append("\t\tResourceSet resourceSet = new ResourceSetImpl();\n");
-		sb.append("\t\tinstall(resourceSet);\n");
-		sb.append("\t\treturn resourceSet;\n\t}\n\n");
+		sb.append("\t/**\n");
+		sb.append("\t * The framework's all-in-one {@link UpgradingResourceSet}: getResource(oldUri, true) returns\n");
+		sb.append("\t * current-version objects. Use this when the framework owns the ResourceSet; to upgrade an\n");
+		sb.append("\t * existing, app-built ResourceSet in place, use {@link #install(ResourceSet)} instead.\n");
+		sb.append("\t */\n");
+		sb.append("\tpublic static UpgradingResourceSet upgradingResourceSet() throws Exception {\n");
+		sb.append("\t\treturn EModelUpgrades.upgradingResourceSet(evolution());\n\t}\n\n");
 
 		sb.append("\t/** Wraps an existing, app-built ResourceSet in place so its loads upgrade (WARN policy). */\n");
 		sb.append("\tpublic static void install(ResourceSet resourceSet) throws Exception {\n");

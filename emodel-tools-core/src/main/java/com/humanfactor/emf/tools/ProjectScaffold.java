@@ -382,8 +382,9 @@ public final class ProjectScaffold {
 		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // v").append(next)
 				.append("\n");
 		sb.append("```\n\n");
-		sb.append("**3. The generated `").append(model).append("Upgrade` facade** — the same wiring behind a typed, ")
-				.append("discoverable name (regenerate with `emodel:generate-runtime` as the lineage grows):\n\n");
+		sb.append("**3. The generated `").append(model).append("Upgrade` facade** — a typed, discoverable name ")
+				.append("over the two above (its `upgradingResourceSet()` returns the same `UpgradingResourceSet` as ")
+				.append("option 1; regenerate with `emodel:generate-runtime` as the lineage grows):\n\n");
 		sb.append("```java\n");
 		sb.append("ResourceSet rs = ").append(model).append("Upgrade.upgradingResourceSet();\n");
 		sb.append("// or wrap an existing, app-built ResourceSet in place:  ").append(model)

@@ -24,6 +24,7 @@ import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory;
 import com.humanfactor.emf.emodel.evolutionbuilder.IEvolutionBuilder;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
+import com.humanfactor.emf.emodel.upgrade.UpgradingResourceSet;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.EvolutionVersionExtractorContentHandler;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
@@ -134,6 +135,25 @@ public final class EModelUpgrades {
 			resourceSet.getResourceFactoryRegistry().getExtensionToFactoryMap()
 					.put(Resource.Factory.Registry.DEFAULT_EXTENSION, new XMIResourceFactoryImpl());
 		}
+	}
+
+	/**
+	 * The framework's all-in-one {@link UpgradingResourceSet} for the model, ready to use: build the
+	 * evolution from the generated builder, then {@code getResource(oldUri, true)} upgrades an older
+	 * instance to the most recent version on load. The generated {@code <Model>Upgrade} facade's
+	 * {@code upgradingResourceSet()} returns exactly this.
+	 */
+	public static UpgradingResourceSet upgradingResourceSet(IEvolutionBuilder builder) throws ModelEvolutionException {
+		return upgradingResourceSet(evolution(builder));
+	}
+
+	/** As {@link #upgradingResourceSet(IEvolutionBuilder)}, for an already-built evolution. */
+	public static UpgradingResourceSet upgradingResourceSet(EModelEvolution evolution) {
+		// The builder-derived evolution has already scan-resolved its (dynamic) packages, so the
+		// self-wiring resource set needs no further bootstrap: construct + init and it is ready.
+		UpgradingResourceSet resourceSet = new UpgradingResourceSet(evolution);
+		resourceSet.init();
+		return resourceSet;
 	}
 
 	/** The upgrading converter for {@code resourceSet}: detects a resource's version by root nsURI. */
