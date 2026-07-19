@@ -293,6 +293,7 @@ public final class ProjectScaffold {
 					.append(" step is clean (the Cambium Lineage view badges it OK). Add a round-trip test when you ")
 					.append("want one (the builder offers a quick-fix, or run `emodel:new-migration-test`), then evolve ")
 					.append("further with freeze-and-bump.\n\n");
+			appendConsumingSection(sb, spec, next);
 		}
 		sb.append("## Evolve\n\n");
 		sb.append("```bash\n");
@@ -303,6 +304,72 @@ public final class ProjectScaffold {
 		sb.append("Model constants live in the pom `<configuration>` and `.settings`; the goals need only "
 				+ "what varies.\n");
 		return sb.toString();
+	}
+
+	/**
+	 * The example README's "Consuming …" section — the last mile: how an application loads an
+	 * old-version instance and gets a current-version object back, upgraded on load. Framed correctly
+	 * for the framework's architecture: the consumer is a <em>separate</em> app/module that depends on
+	 * this model as a packaged artifact (its {@code plugin.xml} runtime contributions on the classpath),
+	 * not the project's own {@code target/classes}. Reflective reads, since the example is a dynamic model.
+	 */
+	static void appendConsumingSection(StringBuilder sb, EModelProjectSpec spec, String next) {
+		String model = spec.getModelName();
+		String base = spec.getBasePackage();
+		String ext = spec.getModelFileBaseName();
+		String var = model.toLowerCase();
+
+		sb.append("## Consuming ").append(model).append(" in an application\n\n");
+		sb.append("Authoring the evolution (above) is one half; the payoff is an application that **loads a file ")
+				.append("written by an old version and gets a current-version object back**, upgraded on load. The ")
+				.append("consumer is a *separate* application or module that depends on this model as a **library**: ")
+				.append("this project ships the versions and the migrators; the app reads through them.\n\n");
+		sb.append("> Consumption resolves the model from its **packaged** form on the classpath (its `plugin.xml` ")
+				.append("runtime contributions), not from a project's own `target/classes`. Build and install this ")
+				.append("model — `mvn install` — and depend on it from your application.\n\n");
+
+		sb.append("### Upgrade on load\n\n");
+		sb.append("EMF loads every resource through its `ResourceSet`'s `URIConverter`. The framework wraps that one ")
+				.append("seam with an `UpgradingURIConverter` that detects an instance's version, runs the migrator ")
+				.append("chain to the terminal version, and hands EMF the already-migrated bytes — nothing downstream ")
+				.append("knows a migration happened. Generate the thin facade for that wiring (see the **Runtime ")
+				.append("Integration** guide for the exact goal parameters for your model):\n\n");
+		sb.append("```bash\n");
+		sb.append("mvn emodel:generate-runtime    # writes ").append(base).append(".runtime.").append(model)
+				.append("Upgrade\n");
+		sb.append("```\n\n");
+		sb.append("Then, in the consuming app (with this model artifact on its classpath):\n\n");
+		sb.append("```java\n");
+		sb.append("ResourceSet rs = ").append(model).append("Upgrade.upgradingResourceSet();       // fully wired\n");
+		sb.append("Resource r = rs.getResource(URI.createFileURI(\"old/example.").append(ext)
+				.append("\"), true);\n");
+		sb.append("EObject ").append(var).append(" = r.getContents().get(0);                    // migrated to v")
+				.append(next).append("\n");
+		sb.append("```\n\n");
+		sb.append("This is a **dynamic** model (no generated classes), so read it reflectively — the migrator ")
+				.append("defaulted the new `Item.quantity` to 1:\n\n");
+		sb.append("```java\n");
+		sb.append("EStructuralFeature items = ").append(var).append(".eClass().getEStructuralFeature(\"items\");\n");
+		sb.append("EObject item = (EObject) ((java.util.List<?>) ").append(var).append(".eGet(items)).get(0);\n");
+		sb.append("Object quantity = item.eGet(item.eClass().getEStructuralFeature(\"quantity\"));  // 1\n");
+		sb.append("```\n\n");
+		sb.append("(Run `emodel:generate-all` to codegen typed classes if you would rather call ")
+				.append("`item.getQuantity()`.)\n\n");
+
+		sb.append("### Bulk-upgrading files on disk\n\n");
+		sb.append("Beyond load-time upgrade, rewrite a whole directory of old instances to the terminal version ")
+				.append("through the same converter — a migration job, not a load:\n\n");
+		sb.append("```bash\n");
+		sb.append("mvn emodel:batch-upgrade \\\n");
+		sb.append("    -Demf.configurer=").append(base).append(".runtime.").append(model)
+				.append("BatchUpgradeConfigurer \\\n");
+		sb.append("    -Demf.inputDir=data/old -Demf.outputDir=data/upgraded -Demf.ext=").append(ext)
+				.append(" --strict\n");
+		sb.append("```\n\n");
+		sb.append("Failures are isolated per file: one bad instance is reported, the rest still upgrade.\n\n");
+		sb.append("The full recipe — the raw `URIConverter` seam by hand, validation policies, and the scan-free ")
+				.append("`.evolution` read mode — is in the framework's **Runtime Integration** guides (Java SE and ")
+				.append("Eclipse/OSGi).\n\n");
 	}
 
 	static String renderPom(EModelProjectSpec spec) {
