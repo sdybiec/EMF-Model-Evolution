@@ -58,28 +58,25 @@ public final class RuntimeAdapterScaffold {
 		String cls = facadeClassName(modelName);
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".runtime;\n\n");
-		for (String imp : new String[] {
-				"java.util.LinkedHashMap", "java.util.Map",
-				"org.eclipse.emf.ecore.resource.Resource",
+		// The wiring lives in EModelUpgrades (the framework helper); the facade only adds the model's
+		// constants, the evolution build from the generated builder, and the optional resource-mode read.
+		java.util.List<String> imports = new java.util.ArrayList<String>(java.util.Arrays.asList(
 				"org.eclipse.emf.ecore.resource.ResourceSet",
 				"org.eclipse.emf.ecore.resource.impl.ResourceSetImpl",
-				"org.eclipse.emf.ecore.xmi.impl.RootXMLContentHandlerImpl",
-				"com.humanfactor.emf.emodel.EModel",
 				"com.humanfactor.emf.emodel.EModelEvolution",
-				"com.humanfactor.emf.emodel.ResourceDescriptor",
-				"com.humanfactor.emf.emodel.VersionedEPackageDescriptor",
 				"com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory",
+				"com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades",
 				"com.humanfactor.emf.emodel.registry.ClasspathMigratorScanner",
 				"com.humanfactor.emf.emodel.registry.IMigrator",
 				"com.humanfactor.emf.emodel.util.EModelEvolutionUtil",
 				"com.humanfactor.emf.emodel.util.ResourceEvolutionSource",
-				"com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader",
-				"com.humanfactor.emf.emodel.upgrade.contenthandler.EvolutionVersionExtractorContentHandler",
-				"com.humanfactor.emf.upgrade.IModelUpgrader",
 				"com.humanfactor.emf.upgrade.UpgradingURIConverter",
-				"com.humanfactor.emf.upgrade.ValidationPolicy",
-				"com.humanfactor.emf.upgrade.VersionIdentifier",
-				"com.humanfactor.emf.util.projectmap.standalone.EModelRegistrySetup" }) {
+				"com.humanfactor.emf.upgrade.ValidationPolicy"));
+		if (hasLegacy) {
+			imports.add(0, "java.util.LinkedHashMap");
+			imports.add(1, "java.util.Map");
+		}
+		for (String imp : imports) {
 			sb.append("import ").append(imp).append(";\n");
 		}
 		sb.append("import ").append(evolutionBuilderFqn).append(";\n\n");
@@ -123,21 +120,34 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\tpublic static void install(ResourceSet resourceSet) throws Exception {\n");
 		sb.append("\t\tinstall(resourceSet, ValidationPolicy.WARN);\n\t}\n\n");
 
+		String legacyArg = hasLegacy ? ", LEGACY_NS_URIS" : "";
+
 		sb.append("\tpublic static void install(ResourceSet resourceSet, ValidationPolicy policy) throws Exception {\n");
 		sb.append("\t\tEModelEvolution evolution = evolution();\n");
 		sb.append("\t\tif (System.getProperty(EVOLUTION_RESOURCE_PROPERTY) != null) {\n");
 		sb.append("\t\t\t// Resource mode: no classpath scan. evolution() (ResourceEvolutionSource.load) already\n");
-		sb.append("\t\t\t// wired the migrators from the class names in the .evolution file, and registerPackages()\n");
-		sb.append("\t\t\t// below wires packages + resource factories. Only a pre-stage-2 file with no recorded\n");
-		sb.append("\t\t\t// class names still needs the narrow migrator-package scan.\n");
+		sb.append("\t\t\t// read the lineage; only a pre-stage-2 .evolution file with no recorded migrator class\n");
+		sb.append("\t\t\t// names still needs the narrow migrator-package scan. Then wire packages + converter\n");
+		sb.append("\t\t\t// (via EModelUpgrades) without re-scanning the classpath.\n");
 		sb.append("\t\t\tif (ResourceEvolutionSource.needsMigratorScan(evolution)) {\n");
 		sb.append("\t\t\t\twireMigrators();\n");
 		sb.append("\t\t\t}\n");
+		sb.append("\t\t\tEModelUpgrades.registerPackages(resourceSet, evolution").append(legacyArg).append(");\n");
+		sb.append("\t\t\tresourceSet.setURIConverter(EModelUpgrades.converter(resourceSet, evolution, policy")
+				.append(legacyArg).append("));\n");
 		sb.append("\t\t} else {\n");
-		sb.append("\t\t\tEModelRegistrySetup.initialize(resourceSet);\n");
-		sb.append("\t\t}\n");
-		sb.append("\t\tregisterPackages(resourceSet, evolution);\n");
-		sb.append("\t\tresourceSet.setURIConverter(converter(resourceSet, evolution, policy));\n\t}\n\n");
+		sb.append("\t\t\t// Scan mode: EModelUpgrades does the standalone bootstrap + package/converter wiring.\n");
+		sb.append("\t\t\tEModelUpgrades.install(resourceSet, evolution, policy").append(legacyArg).append(");\n");
+		sb.append("\t\t}\n\t}\n\n");
+
+		sb.append("\t/**\n");
+		sb.append("\t * Global \"it just works\": after this one-time call, a plain {@code new ResourceSetImpl()}\n");
+		sb.append("\t * upgrades on load &mdash; {@code getResource(oldUri, true)} returns current-version objects\n");
+		sb.append("\t * with no per-ResourceSet wiring. Registers a global upgrading resource factory (mutating\n");
+		sb.append("\t * EMF's global registries), so prefer {@link #install(ResourceSet)} inside libraries/tests.\n");
+		sb.append("\t */\n");
+		sb.append("\tpublic static void installGlobally() throws Exception {\n");
+		sb.append("\t\tEModelUpgrades.installGlobally(evolution(), ValidationPolicy.WARN, FILE_EXTENSION);\n\t}\n\n");
 
 		sb.append("\t/** Resource fallback only: register the migrator copiers from the migrator package (a single\n");
 		sb.append("\t *  package scan, not the whole classpath), for a pre-stage-2 .evolution file that records no\n");
@@ -170,78 +180,12 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\t/** The upgrading converter — shared by install() and the BatchUpgradeConfigurer. */\n");
 		sb.append("\tpublic static UpgradingURIConverter converter(ResourceSet resourceSet, EModelEvolution evolution,\n");
 		sb.append("\t\t\tValidationPolicy policy) {\n");
-		sb.append("\t\tEModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(evolution);\n");
-		sb.append("\t\tupgrader.setResourceSet(resourceSet);\n");
-		sb.append("\t\tupgrader.setValidationPolicy(policy);\n");
-		sb.append("\t\tUpgradingURIConverter converter = new UpgradingURIConverter((IModelUpgrader) upgrader);\n");
-		sb.append("\t\t// Detect a resource's version by nsURI via the evolution's declared descriptors,\n");
-		sb.append("\t\t// so a version-free baseline nsURI resolves correctly (Strategy A).\n");
-		sb.append("\t\tMap<String, VersionIdentifier> byNsUri = new LinkedHashMap<String, VersionIdentifier>();\n");
-		sb.append("\t\tfor (EModel model : evolution.getModels()) {\n");
-		sb.append("\t\t\tbyNsUri.put(model.getRootEPackage().getNsURI(), model.getVersionId());\n");
-		sb.append("\t\t}\n");
-		if (hasLegacy) {
-			sb.append("\t\t// Strategy B legacy bridge: pre-reversion nsURIs resolve to their new version,\n");
-			sb.append("\t\t// so instances written before the nsURI was re-versioned are still detected.\n");
-			sb.append("\t\tfor (Map.Entry<String, String> alias : LEGACY_NS_URIS.entrySet()) {\n");
-			sb.append("\t\t\tEModel model = modelForVersion(evolution, alias.getValue());\n");
-			sb.append("\t\t\tif (model != null) {\n");
-			sb.append("\t\t\t\tbyNsUri.put(alias.getKey(), model.getVersionId());\n");
-			sb.append("\t\t\t}\n");
-			sb.append("\t\t}\n");
-		}
-		sb.append("\t\tconverter.getContentHandlers().add(new EvolutionVersionExtractorContentHandler(null,\n");
-		sb.append("\t\t\t\tnew String[] { FILE_EXTENSION }, RootXMLContentHandlerImpl.XMI_KIND, byNsUri, null));\n");
-		sb.append("\t\treturn converter;\n\t}\n\n");
+		sb.append("\t\treturn EModelUpgrades.converter(resourceSet, evolution, policy").append(legacyArg)
+				.append(");\n\t}\n\n");
 
 		sb.append("\t/** The content type every instance upgrades to (the terminal version). */\n");
 		sb.append("\tpublic static String targetContentType() throws Exception {\n");
-		sb.append("\t\treturn terminal(evolution()).getResourceDescriptor().getContentType();\n\t}\n\n");
-
-		sb.append("\tprivate static void registerPackages(ResourceSet resourceSet, EModelEvolution evolution) {\n");
-		sb.append("\t\tfor (EModel model : evolution.getModels()) {\n");
-		sb.append("\t\t\tfor (VersionedEPackageDescriptor descriptor : model.getDependentEPackages()) {\n");
-		sb.append("\t\t\t\tresourceSet.getPackageRegistry().put(descriptor.getNsURI(), descriptor);\n");
-		sb.append("\t\t\t}\n");
-		sb.append("\t\t\tResourceDescriptor rd = model.getResourceDescriptor();\n");
-		sb.append("\t\t\tresourceSet.getResourceFactoryRegistry().getContentTypeToFactoryMap()\n");
-		sb.append("\t\t\t\t\t.put(rd.getContentType(), rd.getFactoryDescriptor());\n");
-		sb.append("\t\t\t// Throwaway ResourceSets deep in the migration pipeline fall back to the\n");
-		sb.append("\t\t\t// global registry, which nothing else populates in standalone mode.\n");
-		sb.append("\t\t\tResource.Factory.Registry.INSTANCE.getContentTypeToFactoryMap()\n");
-		sb.append("\t\t\t\t\t.put(rd.getContentType(), rd.getFactoryDescriptor());\n");
-		sb.append("\t\t}\n");
-		if (hasLegacy) {
-			sb.append("\t\t// Strategy B legacy bridge: alias each pre-reversion nsURI to its version's\n");
-			sb.append("\t\t// package, so instances written with the old nsURI still parse into it.\n");
-			sb.append("\t\tfor (Map.Entry<String, String> alias : LEGACY_NS_URIS.entrySet()) {\n");
-			sb.append("\t\t\tEModel model = modelForVersion(evolution, alias.getValue());\n");
-			sb.append("\t\t\tif (model != null) {\n");
-			sb.append("\t\t\t\tresourceSet.getPackageRegistry().put(alias.getKey(), model.getRootEPackage());\n");
-			sb.append("\t\t\t}\n");
-			sb.append("\t\t}\n");
-		}
-		sb.append("\t}\n\n");
-
-		sb.append("\t/** The terminal EModel — the newest version in the lineage. */\n");
-		sb.append("\tprivate static EModel terminal(EModelEvolution evolution) {\n");
-		sb.append("\t\tEModel terminal = null;\n");
-		sb.append("\t\tfor (EModel model : evolution.getModels()) {\n");
-		sb.append("\t\t\tif (terminal == null || model.getVersionId().compareTo(terminal.getVersionId()) > 0) {\n");
-		sb.append("\t\t\t\tterminal = model;\n");
-		sb.append("\t\t\t}\n");
-		sb.append("\t\t}\n");
-		sb.append("\t\treturn terminal;\n\t}\n");
-		if (hasLegacy) {
-			sb.append("\n\t/** The EModel whose version equals {@code versionString}, or null if none. */\n");
-			sb.append("\tprivate static EModel modelForVersion(EModelEvolution evolution, String versionString) {\n");
-			sb.append("\t\tfor (EModel model : evolution.getModels()) {\n");
-			sb.append("\t\t\tif (model.getVersionId().toString().equals(versionString)) {\n");
-			sb.append("\t\t\t\treturn model;\n");
-			sb.append("\t\t\t}\n");
-			sb.append("\t\t}\n");
-			sb.append("\t\treturn null;\n\t}\n");
-		}
+		sb.append("\t\treturn EModelUpgrades.targetContentType(evolution());\n\t}\n");
 		sb.append("}\n");
 		return sb.toString();
 	}

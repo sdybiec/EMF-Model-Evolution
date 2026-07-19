@@ -115,9 +115,20 @@ class ProjectScaffoldTest {
 		assertTrue(copier.contains("eAllContents"), "copier walks the copied root's contents");
 		assertFalse(copier.contains("TODO"), "copier is not a stub");
 
-		// The consumer module has an upgrade-on-load round-trip test.
+		// The model module ships the generated <Model>Upgrade runtime facade (generate-runtime output).
+		String facade = read(model, "src/main/java/com/acme/widgets/runtime/WidgetUpgrade.java");
+		assertTrue(facade.contains("EModelUpgrades.install(resourceSet, evolution, policy)"),
+				"the facade delegates its wiring to the framework helper");
+		assertTrue(facade.contains("public static void installGlobally()"), "the facade exposes the global install");
+
+		// The consumer module demonstrates all three consumption styles and asserts the defaulted quantity.
 		String consumerTest = read(root, "consumer/src/test/java/com/acme/widgets/ConsumeWidgetTest.java");
-		assertTrue(consumerTest.contains("UpgradingURIConverter"), "consumer test drives the upgrade");
+		assertTrue(consumerTest.contains("EModelUpgrades.install(new ResourceSetImpl(), new WidgetEvolutionBuilder())"),
+				"style 1: the one-line framework helper");
+		assertTrue(consumerTest.contains("WidgetUpgrade.upgradingResourceSet()"), "style 2: the generated facade");
+		assertTrue(consumerTest.contains("WidgetUpgrade.installGlobally()"), "style 3: the global install");
+		assertTrue(consumerTest.contains("getResource(URI.createFileURI(oldFile.toString()), true)"),
+				"each style reads through getResource(oldUri, true)");
 		assertTrue(consumerTest.contains("quantity"), "consumer asserts the defaulted quantity");
 
 		// The check engine agrees the model step is clean: no coverage gap and no stub finding.
