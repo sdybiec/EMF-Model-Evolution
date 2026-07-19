@@ -13,6 +13,7 @@ import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.xmi.impl.EcoreResourceFactoryImpl;
 
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.util.projectmap.standalone.plugin.StandaloneProjectMapPlugin;
@@ -195,7 +196,16 @@ public final class PackageDescriptor implements IPackageDescriptor.Internal {
 		if (ePackage == null) {
 			if (useDynamicModel) {
 				URI uri = dynamicPackageURI.resolve(projectDescriptor.getLocationURI());
+				// The EPackage is the resource's root object — address it with the "/" fragment. Without it,
+				// getEObject has no fragment to resolve and returns null (the dynamic_package location is
+				// stamped without one). Register the Ecore resource factory locally so the .ecore loads
+				// standalone even when nothing has registered it globally.
+				if (uri.fragment() == null) {
+					uri = uri.appendFragment("/");
+				}
 				ResourceSet resourceSet = new ResourceSetImpl();
+				resourceSet.getResourceFactoryRegistry().getExtensionToFactoryMap()
+						.put("ecore", new EcoreResourceFactoryImpl());
 				ePackage = (EPackage) resourceSet.getEObject(uri, true);
 				EcoreUtil.resolveAll(resourceSet);
 				resourceSet.getResources().clear();

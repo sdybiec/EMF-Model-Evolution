@@ -97,8 +97,11 @@ class PluginDynamicPackageHandler extends DefaultHandler {
 						IPackageDescriptor.Internal packageDescriptor = (IPackageDescriptor.Internal) projectDescriptor
 								.getPackageDescriptor(nsURI);
 						if (packageDescriptor == null) {
-							packageDescriptor = projectDescriptor.createPackageDescriptor(nsURI,
-									projectDynamicModelLocationURI);
+							// A dynamic-only package has no genmodel: create it with a null genModelURI (the
+							// second arg is the genModel location). Passing the dynamic .ecore location here
+							// left getGenModelURI() non-null, which suppressed the setUseModel(true) below —
+							// so a pure-dynamic package (no generated backing) never resolved its EPackage.
+							packageDescriptor = projectDescriptor.createPackageDescriptor(nsURI, null);
 							logger.debug("Found dynamic package with nsURI '" + nsURI + "' in project at '"
 									+ projectDynamicModelLocationURI + "'");
 						}

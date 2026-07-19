@@ -137,7 +137,10 @@ public class StandaloneProjectDescriptor implements IProjectDescriptor.Internal 
 			for (IPackageDescriptor packageDescriptor : packageDescriptors) {
 				URI nsURI = packageDescriptor.getNsURI();
 				URI genModelURI = packageDescriptor.getGenModelURI();
-				ePackageNsURIToGenModelLocationMap.put(nsURI.toString(), genModelURI.resolve(locationURI));
+				// A dynamic-only package has no genmodel; skip it rather than NPE on resolve().
+				if (genModelURI != null) {
+					ePackageNsURIToGenModelLocationMap.put(nsURI.toString(), genModelURI.resolve(locationURI));
+				}
 			}
 		}
 	}
