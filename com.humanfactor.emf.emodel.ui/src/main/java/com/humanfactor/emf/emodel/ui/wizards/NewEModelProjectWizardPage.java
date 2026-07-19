@@ -72,6 +72,31 @@ public class NewEModelProjectWizardPage extends WizardPage {
 				.setHelp(root, "com.humanfactor.emf.emodel.ui.newProject_wizard");
 		setControl(root);
 		validate();
+		ensureAllFieldsVisible(root);
+	}
+
+	/**
+	 * Grow the wizard dialog so all 11 rows are visible without a manual resize. The container's
+	 * fill layout does not carry the page's preferred height into the dialog's initial size, so with
+	 * this many fields the shell opens too short. Deferred (asyncExec) until after the dialog has laid
+	 * itself out, then the shell is enlarged to its preferred size — never shrunk — and that becomes
+	 * the minimum so it can't collapse back below the fields.
+	 */
+	private static void ensureAllFieldsVisible(Composite root) {
+		root.getDisplay().asyncExec(() -> {
+			if (root.isDisposed()) {
+				return;
+			}
+			org.eclipse.swt.widgets.Shell shell = root.getShell();
+			org.eclipse.swt.graphics.Point preferred = shell.computeSize(SWT.DEFAULT, SWT.DEFAULT);
+			org.eclipse.swt.graphics.Point current = shell.getSize();
+			int width = Math.max(current.x, preferred.x);
+			int height = Math.max(current.y, preferred.y);
+			if (width > current.x || height > current.y) {
+				shell.setSize(width, height);
+			}
+			shell.setMinimumSize(width, height);
+		});
 	}
 
 	private Text field(Composite parent, String label, String initial) {
