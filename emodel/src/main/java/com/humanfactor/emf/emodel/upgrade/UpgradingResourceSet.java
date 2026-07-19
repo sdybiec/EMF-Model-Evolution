@@ -98,13 +98,10 @@ public class UpgradingResourceSet extends BaseResourceSet {
 
 			List<VersionedEPackageDescriptor> ePackageDescriptors = model.getDependentEPackages();
 			for (VersionedEPackageDescriptor versionedEPackageDescriptor : ePackageDescriptors) {
-				EPackage.Descriptor descriptor = (EPackage.Descriptor) getPackageRegistry()
-						.get(versionedEPackageDescriptor.getNsURI());
-				if (descriptor != null) {
-					//logger.warn("An EPackage descriptor with this nsURI '" + versionedEPackageDescriptor.getNsURI()
-					//		+ "' is already registered in the ResourceSet registry.");
-					getPackageRegistry().put(versionedEPackageDescriptor.getNsURI(), versionedEPackageDescriptor);
-				}
+				// Register every version's package so instances of any version can be read (and the
+				// upgraded terminal instance written). The evolution's own descriptor wins over any that
+				// happens to already be in the registry — it is the one this resource set upgrades against.
+				getPackageRegistry().put(versionedEPackageDescriptor.getNsURI(), versionedEPackageDescriptor);
 			}
 
 			ResourceDescriptor resourceDescriptor = model.getResourceDescriptor();
@@ -146,8 +143,15 @@ public class UpgradingResourceSet extends BaseResourceSet {
 	}
 
 	@Override
-	public Resource createResource(URI uri) {
-		return super.createResource(uri, getMostRecentEModelContentType());
+	public Resource createResource(URI uri, String contentType) {
+		// getResource(uri, true) demand-creates via this two-arg form with an UNSPECIFIED content type,
+		// so resolve unspecified requests to the most-recent version's content type. That gives the source
+		// resource the terminal resource factory; the upgrading URI converter rewrites an older instance to
+		// the terminal version on the way in, so what the factory parses is always the current format. A
+		// caller that passes an explicit content type is honoured unchanged.
+		String resolved = (contentType == null || ContentHandler.UNSPECIFIED_CONTENT_TYPE.equals(contentType))
+				? getMostRecentEModelContentType() : contentType;
+		return super.createResource(uri, resolved);
 	}
 
 	public String getMostRecentEModelContentType() {

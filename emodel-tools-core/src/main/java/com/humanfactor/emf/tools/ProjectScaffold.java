@@ -360,27 +360,38 @@ public final class ProjectScaffold {
 				.append("test` alone would run the consumer against the model's unpackaged classes and the runtime ")
 				.append("scan would not find it.)\n\n");
 
-		sb.append("### Three ways to consume the model\n\n");
-		sb.append("All three turn `getResource(oldUri, true)` into a call that returns **current-version** objects; ")
+		sb.append("### Four ways to consume the model\n\n");
+		sb.append("All four turn `getResource(oldUri, true)` into a call that returns **current-version** objects; ")
 				.append("`Consume").append(model).append("Test` exercises each. Pick by how much you want to hide.\n\n");
-		sb.append("**1. The framework helper — one line, no generated code.** Wire any `ResourceSet` from the model's ")
-				.append("evolution builder:\n\n");
+		sb.append("**1. `UpgradingResourceSet` — the framework's all-in-one `ResourceSet`.** A `ResourceSet` ")
+				.append("subclass that wires *itself* from the evolution (upgrader + URI converter + registries, with ")
+				.append("its own isolated resource-factory registry). Construct it, `init()`, done:\n\n");
 		sb.append("```java\n");
-		sb.append("ResourceSet rs = EModelUpgrades.install(new ResourceSetImpl(), new ").append(model)
+		sb.append("EModelEvolution evolution = new EModelEvolutionBuilderFactory(new ").append(model)
+				.append("EvolutionBuilder()).createEModelEvolution();\n");
+		sb.append("UpgradingResourceSet rs = new UpgradingResourceSet(evolution);\n");
+		sb.append("rs.init();\n");
+		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // v").append(next)
+				.append("\n");
+		sb.append("```\n\n");
+		sb.append("**2. The framework helper — one line, wire an existing `ResourceSet`.** When the app already ")
+				.append("owns a `ResourceSet` (its own factories, options), install the upgrade onto it in place:\n\n");
+		sb.append("```java\n");
+		sb.append("ResourceSet rs = EModelUpgrades.install(myResourceSet, new ").append(model)
 				.append("EvolutionBuilder());\n");
 		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // v").append(next)
 				.append("\n");
 		sb.append("```\n\n");
-		sb.append("**2. The generated `").append(model).append("Upgrade` facade** — the same wiring behind a typed, ")
+		sb.append("**3. The generated `").append(model).append("Upgrade` facade** — the same wiring behind a typed, ")
 				.append("discoverable name (regenerate with `emodel:generate-runtime` as the lineage grows):\n\n");
 		sb.append("```java\n");
 		sb.append("ResourceSet rs = ").append(model).append("Upgrade.upgradingResourceSet();\n");
 		sb.append("// or wrap an existing, app-built ResourceSet in place:  ").append(model)
 				.append("Upgrade.install(rs);\n");
 		sb.append("```\n\n");
-		sb.append("**3. Global \"it just works\"** — one call at start-up, then a plain `ResourceSet` upgrades on ")
+		sb.append("**4. Global \"it just works\"** — one call at start-up, then a plain `ResourceSet` upgrades on ")
 				.append("load with no per-`ResourceSet` wiring. Convenient for an app entry point; it mutates EMF's ")
-				.append("global registries, so prefer options 1–2 inside libraries and tests:\n\n");
+				.append("global registries, so prefer options 1–3 inside libraries and tests:\n\n");
 		sb.append("```java\n");
 		sb.append(model).append("Upgrade.installGlobally();                 // once\n");
 		sb.append("ResourceSet rs = new ResourceSetImpl();       // plain, unwired\n");
@@ -582,24 +593,45 @@ public final class ProjectScaffold {
 		sb.append("import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;\n");
 		sb.append("import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;\n");
 		sb.append("import org.junit.jupiter.api.Test;\n\n");
+		sb.append("import com.humanfactor.emf.emodel.EModelEvolution;\n");
+		sb.append("import com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory;\n");
 		sb.append("import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;\n");
+		sb.append("import com.humanfactor.emf.emodel.upgrade.UpgradingResourceSet;\n");
 		sb.append("import ").append(base).append(".builder.").append(builderClass).append(";\n");
 		sb.append("import ").append(base).append(".runtime.").append(facadeClass).append(";\n\n");
 		sb.append("/**\n");
 		sb.append(" * How an application consumes the evolvable ").append(model).append(" model: persist a v")
 				.append(v1).append(" instance, then read it\n");
 		sb.append(" * back upgraded to v").append(v2)
-				.append(" (Item.quantity defaulted to 1). Three equivalent styles, from most\n");
-		sb.append(" * explicit to most invisible — all return current-version objects from getResource(oldUri, true).\n");
+				.append(" (Item.quantity defaulted to 1). Four equivalent styles, from the\n");
+		sb.append(" * framework's purpose-built ResourceSet to a global install — all return current-version\n");
+		sb.append(" * objects from getResource(oldUri, true).\n");
 		sb.append(" */\n");
 		sb.append("public class Consume").append(model).append("Test {\n\n");
 		sb.append("\tprivate static final String V1 = \"").append(prefix).append("/").append(v1).append("\";\n");
 		sb.append("\tprivate static final String V2 = \"").append(prefix).append("/").append(v2).append("\";\n\n");
 
-		// Style 1 — the framework helper (one line, no generated code).
+		// Style 1 — the framework's purpose-built all-in-one ResourceSet.
 		sb.append("\t/**\n");
-		sb.append("\t * Style 1 — the framework helper, one line, no generated code: wire any ResourceSet from\n");
-		sb.append("\t * the model's evolution builder.\n");
+		sb.append("\t * Style 1 — the framework's all-in-one {@link UpgradingResourceSet}: a ResourceSet subclass\n");
+		sb.append("\t * that wires itself from the evolution. Construct it, call init(), and every\n");
+		sb.append("\t * getResource(oldUri, true) upgrades to the terminal version. It keeps its own isolated\n");
+		sb.append("\t * resource-factory registry, so it reads/writes only this model's formats.\n");
+		sb.append("\t */\n");
+		sb.append("\t@Test\n");
+		sb.append("\tvoid loadsUpgraded_allInOneResourceSet() throws Exception {\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();\n");
+		sb.append("\t\tEModelEvolution evolution = new EModelEvolutionBuilderFactory(new ").append(builderClass)
+				.append("()).createEModelEvolution();\n");
+		sb.append("\t\tUpgradingResourceSet resourceSet = new UpgradingResourceSet(evolution);\n");
+		sb.append("\t\tresourceSet.init();\n");
+		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
+		sb.append("\t}\n\n");
+
+		// Style 2 — the framework helper (one line, no generated code).
+		sb.append("\t/**\n");
+		sb.append("\t * Style 2 — the framework helper, one line, no generated code: wire any existing ResourceSet\n");
+		sb.append("\t * from the model's evolution builder.\n");
 		sb.append("\t */\n");
 		sb.append("\t@Test\n");
 		sb.append("\tvoid loadsUpgraded_frameworkHelper() throws Exception {\n");
@@ -609,8 +641,8 @@ public final class ProjectScaffold {
 		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
 		sb.append("\t}\n\n");
 
-		// Style 2 — the generated facade.
-		sb.append("\t/** Style 2 — the generated ").append(facadeClass)
+		// Style 3 — the generated facade.
+		sb.append("\t/** Style 3 — the generated ").append(facadeClass)
 				.append(" facade: the same wiring behind a typed, discoverable name. */\n");
 		sb.append("\t@Test\n");
 		sb.append("\tvoid loadsUpgraded_generatedFacade() throws Exception {\n");
@@ -619,9 +651,9 @@ public final class ProjectScaffold {
 		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
 		sb.append("\t}\n\n");
 
-		// Style 3 — global "it just works".
+		// Style 4 — global "it just works".
 		sb.append("\t/**\n");
-		sb.append("\t * Style 3 — \"it just works\": one global install at start-up, after which a plain, unwired\n");
+		sb.append("\t * Style 4 — \"it just works\": one global install at start-up, after which a plain, unwired\n");
 		sb.append("\t * ResourceSet upgrades on load. Convenient for an app entry point; mutates EMF's global registries.\n");
 		sb.append("\t */\n");
 		sb.append("\t@Test\n");
