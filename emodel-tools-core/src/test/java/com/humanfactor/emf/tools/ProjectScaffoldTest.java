@@ -121,7 +121,7 @@ class ProjectScaffoldTest {
 				"the facade delegates its wiring to the framework helper");
 		assertTrue(facade.contains("public static void installGlobally()"), "the facade exposes the global install");
 
-		// The consumer module demonstrates all four consumption styles and asserts the defaulted quantity.
+		// The consumer module demonstrates all five consumption styles and asserts the defaulted quantity.
 		String consumerTest = read(root, "consumer/src/test/java/com/acme/widgets/ConsumeWidgetTest.java");
 		assertTrue(consumerTest.contains("new UpgradingResourceSet(evolution)")
 				&& consumerTest.contains("resourceSet.init()"),
@@ -130,6 +130,8 @@ class ProjectScaffoldTest {
 				"style 2: the one-line framework helper");
 		assertTrue(consumerTest.contains("WidgetUpgrade.upgradingResourceSet()"), "style 3: the generated facade");
 		assertTrue(consumerTest.contains("WidgetUpgrade.installGlobally()"), "style 4: the global install");
+		assertTrue(consumerTest.contains("EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1)"),
+				"style 5: pure registry discovery (no generated-code reference)");
 		assertTrue(consumerTest.contains("getResource(URI.createFileURI(oldFile.toString()), true)"),
 				"each style reads through getResource(oldUri, true)");
 		assertTrue(consumerTest.contains("quantity"), "consumer asserts the defaulted quantity");

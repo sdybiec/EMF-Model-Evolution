@@ -340,6 +340,7 @@ public final class ProjectScaffold {
 		String v1 = spec.getInitialVersion();
 		String next = nextMinorVersion(v1);
 		String ext = spec.getModelFileBaseName();
+		String prefix = spec.nsUriVersionPrefix();
 
 		sb.append("## A worked, runnable example\n\n");
 		sb.append("This is a **multi-module reactor** with the two halves of an evolvable model:\n\n");
@@ -360,8 +361,8 @@ public final class ProjectScaffold {
 				.append("test` alone would run the consumer against the model's unpackaged classes and the runtime ")
 				.append("scan would not find it.)\n\n");
 
-		sb.append("### Four ways to consume the model\n\n");
-		sb.append("All four turn `getResource(oldUri, true)` into a call that returns **current-version** objects; ")
+		sb.append("### Five ways to consume the model\n\n");
+		sb.append("All five turn `getResource(oldUri, true)` into a call that returns **current-version** objects; ")
 				.append("`Consume").append(model).append("Test` exercises each. Pick by how much you want to hide.\n\n");
 		sb.append("**1. `UpgradingResourceSet` — the framework's all-in-one `ResourceSet`.** A `ResourceSet` ")
 				.append("subclass that wires *itself* from the evolution (upgrader + URI converter + registries, with ")
@@ -399,6 +400,22 @@ public final class ProjectScaffold {
 		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // still v").append(next)
 				.append("\n");
 		sb.append("```\n\n");
+		sb.append("**5. Registry discovery — no reference to the generated code at all.** Once the model has been ")
+				.append("bootstrapped, the framework publishes its whole evolution into the global ")
+				.append("`EModelEvolution.Registry` (in Eclipse the platform does, from the model's extensions). Read ")
+				.append("it back by a nsURI the app already knows and hand it to the all-in-one ResourceSet:\n\n");
+		sb.append("```java\n");
+		sb.append("EModelEvolution evolution = EModelEvolution.Registry.INSTANCE\n");
+		sb.append("        .getEModelEvolution(\"").append(prefix).append("/").append(v1).append("\");\n");
+		sb.append("UpgradingResourceSet rs = new UpgradingResourceSet(evolution);\n");
+		sb.append("rs.init();\n");
+		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // v").append(next)
+				.append("\n");
+		sb.append("```\n\n");
+		sb.append("This is the most decoupled style and the closest to EMF's design: the registries (packages, ")
+				.append("migration classes, evolution) are *populated* — by the Eclipse runtime from extension ")
+				.append("points, or standalone by the framework's bootstrap — and the consumer just reads what it ")
+				.append("needs, needing only the model bundle on the classpath and a namespace string.\n\n");
 
 		sb.append("### Author the evolution (in `model/`)\n\n");
 		sb.append("```bash\n");
@@ -604,8 +621,8 @@ public final class ProjectScaffold {
 		sb.append(" * How an application consumes the evolvable ").append(model).append(" model: persist a v")
 				.append(v1).append(" instance, then read it\n");
 		sb.append(" * back upgraded to v").append(v2)
-				.append(" (Item.quantity defaulted to 1). Four equivalent styles, from the\n");
-		sb.append(" * framework's purpose-built ResourceSet to a global install — all return current-version\n");
+				.append(" (Item.quantity defaulted to 1). Five equivalent styles, from the\n");
+		sb.append(" * framework's purpose-built ResourceSet to pure registry discovery — all return current-version\n");
 		sb.append(" * objects from getResource(oldUri, true).\n");
 		sb.append(" */\n");
 		sb.append("public class Consume").append(model).append("Test {\n\n");
@@ -662,6 +679,24 @@ public final class ProjectScaffold {
 		sb.append("\t\tPath oldFile = writeV1Instance();\n");
 		sb.append("\t\t").append(facadeClass).append(".installGlobally();\n");
 		sb.append("\t\tResourceSet resourceSet = new ResourceSetImpl();\n");
+		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
+		sb.append("\t}\n\n");
+
+		// Style 5 — registry discovery: read the evolution from the global registry, no generated code.
+		sb.append("\t/**\n");
+		sb.append("\t * Style 5 — pure registry discovery: once the model has been bootstrapped (any style above\n");
+		sb.append("\t * wires it, and the framework publishes its evolution into the global EModelEvolution.Registry\n");
+		sb.append("\t * — in Eclipse the platform does, from the model's extensions), a consumer reads the whole\n");
+		sb.append("\t * lineage back by a nsURI it already knows, with no reference to the generated builder or facade.\n");
+		sb.append("\t */\n");
+		sb.append("\t@Test\n");
+		sb.append("\tvoid loadsUpgraded_registryDiscovery() throws Exception {\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();   // persisting v").append(v1)
+				.append(" data bootstraps the model + publishes its evolution\n");
+		sb.append("\t\tEModelEvolution evolution = EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1);\n");
+		sb.append("\t\tassertNotNull(evolution, \"the model's evolution is published in the global registry\");\n");
+		sb.append("\t\tUpgradingResourceSet resourceSet = new UpgradingResourceSet(evolution);\n");
+		sb.append("\t\tresourceSet.init();\n");
 		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");
 		sb.append("\t}\n\n");
 

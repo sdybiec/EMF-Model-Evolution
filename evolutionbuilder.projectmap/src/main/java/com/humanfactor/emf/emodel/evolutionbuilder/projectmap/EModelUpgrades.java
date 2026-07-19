@@ -97,7 +97,23 @@ public final class EModelUpgrades {
 		EModelRegistrySetup.initialize(resourceSet);
 		registerPackages(resourceSet, evolution, legacyNsUriToVersion);
 		resourceSet.setURIConverter(converter(resourceSet, evolution, policy, legacyNsUriToVersion));
+		publishEvolution(evolution);
 		return resourceSet;
+	}
+
+	/**
+	 * Publishes {@code evolution} into the global {@link EModelEvolution.Registry} under each version's
+	 * root nsURI, so once a model has been wired here a consumer can rediscover its whole lineage from
+	 * the registry by a nsURI it already knows — with no reference to the generated builder. An entry the
+	 * Eclipse runtime (or a declared {@code .evolution}) already registered wins and is left untouched.
+	 */
+	public static void publishEvolution(EModelEvolution evolution) {
+		for (EModel model : evolution.getModels()) {
+			String nsURI = (model.getRootEPackage() != null) ? model.getRootEPackage().getNsURI() : null;
+			if (nsURI != null && !EModelEvolution.Registry.INSTANCE.containsKey(nsURI)) {
+				EModelEvolution.Registry.INSTANCE.put(nsURI, evolution);
+			}
+		}
 	}
 
 	/** Registers every version's package + resource factory on {@code resourceSet} and the global registry. */
@@ -153,6 +169,7 @@ public final class EModelUpgrades {
 		// self-wiring resource set needs no further bootstrap: construct + init and it is ready.
 		UpgradingResourceSet resourceSet = new UpgradingResourceSet(evolution);
 		resourceSet.init();
+		publishEvolution(evolution);
 		return resourceSet;
 	}
 
@@ -223,6 +240,7 @@ public final class EModelUpgrades {
 		for (String extension : fileExtensions) {
 			Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put(extension, factory);
 		}
+		publishEvolution(evolution);
 	}
 
 	// ---------------------------------------------------------------------------------------------
