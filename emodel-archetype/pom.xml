@@ -29,6 +29,14 @@
     <archetype.test.skip>true</archetype.test.skip>
   </properties>
 
+  <dependencies>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel-tools-core</artifactId>
+      <version>${revision}</version>
+    </dependency>
+  </dependencies>
+
   <build>
     <extensions>
       <extension>

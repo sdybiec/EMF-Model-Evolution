@@ -1,100 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Placeholder. The EModel archetype regenerates the whole project (parent + model bundle + consumer,
+     or a plain model) through ProjectScaffold in its post-generate step. See the generated README. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-
   <groupId>${groupId}</groupId>
   <artifactId>${artifactId}</artifactId>
-  <version>${version}</version>
-  <packaging>jar</packaging>
-
-  <name>${modelName} EModel project</name>
-  <description>An EModel-based model that evolves across versions using the EModel framework.</description>
-
-  <properties>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.release>17</maven.compiler.release>
-  </properties>
-
-  <dependencies>
-    <!-- The EModel framework: metamodel, copiers, migrators, registry. -->
-    <dependency>
-      <groupId>com.humanfactor.emf</groupId>
-      <artifactId>emodel</artifactId>
-      <version>${emodelVersion}</version>
-    </dependency>
-    <!-- The evolution-builder base classes (BaseEvolutionBuilder) that
-         ${modelName}EvolutionBuilder extends. -->
-    <dependency>
-      <groupId>com.humanfactor.emf</groupId>
-      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
-      <version>${emodelVersion}</version>
-    </dependency>
-    <!-- The plugin-scanning package-evolution factory the builder uses to discover
-         each version's Ecore (the mechanism the reference ScanningLibraryEvolutionBuilder
-         uses). Swap for a directory-based factory if you don't ship a plugin.xml. -->
-    <dependency>
-      <groupId>com.humanfactor.emf</groupId>
-      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
-      <version>${emodelVersion}</version>
-    </dependency>
-
-    <dependency>
-      <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter</artifactId>
-      <version>5.10.2</version>
-      <scope>test</scope>
-    </dependency>
-  </dependencies>
-
-  <build>
-    <plugins>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.13.0</version>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.2.5</version>
-      </plugin>
-      <!--
-        The EModel toolchain. The <configuration> block sets this model's constants ONCE,
-        so the goals need only the parts that vary per invocation. For example, instead of
-          mvn com.humanfactor.emf:emodel-maven-plugin:add-version \
-              -Demf.modelName=${modelName} -Demf.version=1.1.0 \
-              -Demf.nsUriBase=${nsUriBase} -Demf.modelFileBaseName=${modelFileBaseName}
-        you write just
-          mvn com.humanfactor.emf:emodel-maven-plugin:add-version -Demf.version=1.1.0
-        Any goal still accepts -Demf.<name>=... on the command line to override a value here.
-      -->
-      <plugin>
-        <groupId>com.humanfactor.emf</groupId>
-        <artifactId>emodel-maven-plugin</artifactId>
-        <version>${emodelVersion}</version>
-        <configuration>
-          <modelName>${modelName}</modelName>
-          <basePackage>${package}</basePackage>
-          <nsUriBase>${nsUriBase}</nsUriBase>
-          <modelFileBaseName>${modelFileBaseName}</modelFileBaseName>
-        </configuration>
-        <executions>
-          <!-- Regenerate the version-lineage doc on every build so it can't drift from the
-               models. A no-op until there are two versions to diff. -->
-          <execution>
-            <id>lineage-doc</id>
-            <phase>process-resources</phase>
-            <goals>
-              <goal>lineage-doc</goal>
-            </goals>
-            <configuration>
-              <outputFile>docs/${modelName}-Lineage.generated.md</outputFile>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-    </plugins>
-  </build>
+  <version>1.0.0-SNAPSHOT</version>
 </project>

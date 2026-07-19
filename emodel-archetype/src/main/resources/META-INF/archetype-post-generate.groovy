@@ -1,0 +1,39 @@
+// The archetype delegates the actual project layout to ProjectScaffold (the same JDK engine the
+// Eclipse New Project wizard uses), so the reactor (parent + model bundle + consumer round-trip) is
+// generated from ONE place and never drifts. The archetype's own templates are only a throwaway stub;
+// this script Grape-resolves emodel-tools-core, then regenerates the project through ProjectScaffold.
+import groovy.grape.Grape
+import java.nio.file.Path
+
+def props = request.properties
+def emodelVersion = props['emodelVersion']
+def artifactId = request.artifactId
+def projectDir = new File(request.outputDirectory, artifactId)
+
+// (1) Put emodel-tools-core on this script's classloader (resolves transitively; the SNAPSHOT resolves
+//     from the local repo, a release from wherever the archetype itself came from).
+Grape.grab(group: 'com.humanfactor.emf', module: 'emodel-tools-core', version: emodelVersion,
+        classLoader: this.class.classLoader)
+def specClass = Class.forName('com.humanfactor.emf.tools.EModelProjectSpec')
+def scaffoldClass = Class.forName('com.humanfactor.emf.tools.ProjectScaffold')
+
+// (2) Build the spec from the archetype properties.
+def spec = specClass.getDeclaredConstructor().newInstance()
+spec.setGroupId(props['groupId'])
+spec.setArtifactId(artifactId)
+spec.setBasePackage(props['package'])
+spec.setModelName(props['modelName'])
+spec.setInitialVersion(props['initialVersion'])
+spec.setNsUriBase(props['nsUriBase'])
+spec.setHost(props['host'])
+spec.setModelFileBaseName(props['modelFileBaseName'])
+spec.setEmodelVersion(emodelVersion)
+spec.setExample(Boolean.parseBoolean(props['example'] ?: 'true'))
+
+// (3) Replace the stub with ProjectScaffold's output. Delete the stub files first (ProjectScaffold is
+//     non-destructive and would otherwise skip an existing pom.xml), then regenerate.
+projectDir.eachFileRecurse { it.delete() }
+projectDir.listFiles()?.each { it.deleteDir() }
+scaffoldClass.getMethod('generate', specClass, Path).invoke(null, spec, projectDir.toPath())
+println "EModel archetype: generated ${spec.isExample() ? 'a reactor (model + consumer)' : 'a model project'} " +
+        "via ProjectScaffold into ${projectDir}"
