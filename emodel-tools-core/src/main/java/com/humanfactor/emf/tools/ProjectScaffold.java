@@ -67,7 +67,14 @@ public final class ProjectScaffold {
 		// = artifactId, carrying plugin.xml) for the example, so a consumer discovers + upgrades it.
 		write(modelRoot.resolve("pom.xml"), example ? renderModelBundlePom(spec) : renderPom(spec), written);
 		write(modelRoot.resolve(EModelSettings.SETTINGS_PATH), renderSettings(spec), written);
-		write(modelRoot.resolve(".project"), renderDotProject(spec), written);
+		// The Eclipse project name. For the reactor, the model lives in the model/ folder, so name the
+		// project after its folder rather than the artifactId (the parent aggregator's name), which would
+		// otherwise show a "model" folder whose .project reads as the whole project. A plain single-module
+		// project keeps the artifactId (its folder is the artifactId). The name is cosmetic for the model:
+		// m2e import names projects by artifactId, the EModel builder checks by directory, and a consumer
+		// resolves the model by its bundle symbolic name — none consult this <name>.
+		String eclipseProjectName = example ? "model" : spec.getArtifactId();
+		write(modelRoot.resolve(".project"), renderDotProject(eclipseProjectName), written);
 		write(modelRoot.resolve(".classpath"), renderDotClasspath(), written);
 
 		if (example) {
@@ -265,11 +272,11 @@ public final class ProjectScaffold {
 				.render();
 	}
 
-	static String renderDotProject(EModelProjectSpec spec) {
+	static String renderDotProject(String projectName) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<projectDescription>\n");
-		sb.append("\t<name>").append(spec.getArtifactId()).append("</name>\n");
+		sb.append("\t<name>").append(projectName).append("</name>\n");
 		sb.append("\t<comment></comment>\n");
 		sb.append("\t<projects></projects>\n");
 		sb.append("\t<buildSpec>\n");

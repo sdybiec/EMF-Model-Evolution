@@ -46,6 +46,7 @@ class ProjectScaffoldTest {
 
 		// IDE files make it EModel-managed.
 		String dotProject = read(root, ".project");
+		assertTrue(dotProject.contains("<name>widgets</name>"), "single-module project named after its artifactId");
 		assertTrue(dotProject.contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"), "the EModel nature");
 		assertTrue(dotProject.contains("<name>" + ProjectScaffold.BUILDER_ID + "</name>"), "the EModel builder");
 		String prefs = read(root, EModelSettings.SETTINGS_PATH);
@@ -95,6 +96,11 @@ class ProjectScaffoldTest {
 		String pluginXml = read(model, "src/main/resources/plugin.xml");
 		assertTrue(pluginXml.contains("dynamic_package") && pluginXml.contains("http://acme.com/Widget/1.0.0"),
 				"plugin.xml declares the dynamic packages");
+
+		// The model module lives in the model/ folder, so its Eclipse project is named after the folder,
+		// not the artifactId (which names the parent aggregator).
+		String modelDotProject = read(model, ".project");
+		assertTrue(modelDotProject.contains("<name>model</name>"), "model module .project named after its folder");
 
 		// The step copier + migrator were generated under the conventional packages (in the model module).
 		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
