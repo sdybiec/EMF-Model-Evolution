@@ -68,48 +68,70 @@ class ProjectScaffoldTest {
 	@Test
 	void populatesARunnableExample(@TempDir Path root) throws Exception {
 		List<Path> written = ProjectScaffold.generate(spec().setExample(true), root);
+		Path model = root.resolve("model");
 
-		// v1 is a concrete model: a Widget that contains Items.
-		String v1 = read(root, "src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore");
+		// A multi-module reactor: a parent aggregating a model bundle + a consumer.
+		String parent = read(root, "pom.xml");
+		assertTrue(parent.contains("<packaging>pom</packaging>"), "parent is an aggregator");
+		assertTrue(parent.contains("<module>model</module>") && parent.contains("<module>consumer</module>"),
+				"parent aggregates model + consumer");
+
+		// v1 is a concrete model: a Widget that contains Items (under the model module).
+		String v1 = read(model, "src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore");
 		assertTrue(v1.contains("name=\"Item\""), "example v1 has an Item class");
 		assertTrue(v1.contains("name=\"items\""), "example v1 has a containment reference");
 		assertFalse(v1.contains("quantity"), "v1 has no quantity yet");
 
 		// v2 (next minor) adds the additive delta.
-		String v2 = read(root, "src/main/resources/model/acme.com/Widget/1.1.0/widget.ecore");
+		String v2 = read(model, "src/main/resources/model/acme.com/Widget/1.1.0/widget.ecore");
 		assertTrue(v2.contains("nsURI=\"http://acme.com/Widget/1.1.0\""), "v2 versioned nsURI");
 		assertTrue(v2.contains("name=\"quantity\""), "v2 adds Item.quantity");
 
-		// The step copier + migrator were generated under the conventional packages.
-		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
-				.contains("/com/acme/widgets/upgrade/WidgetUpgradeNameMatchingCopier")), "step copier generated");
-		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
-				.contains("/com/acme/widgets/migrator/")), "step migrator generated");
+		// The model is an OSGi bundle (BSN = artifactId) with dynamic_package runtime contributions, so a
+		// consumer can discover and upgrade it at runtime.
+		String modelPom = read(model, "pom.xml");
+		assertTrue(modelPom.contains("<packaging>bundle</packaging>"), "model is an OSGi bundle");
+		assertTrue(modelPom.contains("<Bundle-SymbolicName>widgets</Bundle-SymbolicName>"), "BSN = artifactId");
+		String pluginXml = read(model, "src/main/resources/plugin.xml");
+		assertTrue(pluginXml.contains("dynamic_package") && pluginXml.contains("http://acme.com/Widget/1.0.0"),
+				"plugin.xml declares the dynamic packages");
 
-		// The copier is completed (not a stub): it defaults the added quantity and carries no TODO.
-		String copier = read(root, "src/main/java/com/acme/widgets/upgrade/WidgetUpgradeNameMatchingCopierV1_0_0.java");
-		assertTrue(copier.contains("quantity"), "copier addresses the added field");
-		assertTrue(copier.contains("eSet"), "copier sets a default");
+		// The step copier + migrator were generated under the conventional packages (in the model module).
+		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
+				.contains("/model/src/main/java/com/acme/widgets/upgrade/WidgetUpgradeNameMatchingCopier")),
+				"step copier generated");
+		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')
+				.contains("/model/src/main/java/com/acme/widgets/migrator/")), "step migrator generated");
+
+		// The copier is completed (not a stub): it defaults the added quantity by walking the copied root.
+		String copier = read(model, "src/main/java/com/acme/widgets/upgrade/WidgetUpgradeNameMatchingCopierV1_0_0.java");
+		assertTrue(copier.contains("quantity") && copier.contains("eSet"), "copier defaults the added field");
+		assertTrue(copier.contains("eAllContents"), "copier walks the copied root's contents");
 		assertFalse(copier.contains("TODO"), "copier is not a stub");
 
-		// The check engine agrees the step is clean: no coverage gap and no stub finding.
-		EModelSettings settings = EModelSettings.parse(read(root, EModelSettings.SETTINGS_PATH));
-		List<ProjectCheckEngine.Finding> findings = ProjectCheckEngine.check(root, settings);
+		// The consumer module has an upgrade-on-load round-trip test.
+		String consumerTest = read(root, "consumer/src/test/java/com/acme/widgets/ConsumeWidgetTest.java");
+		assertTrue(consumerTest.contains("UpgradingURIConverter"), "consumer test drives the upgrade");
+		assertTrue(consumerTest.contains("quantity"), "consumer asserts the defaulted quantity");
+
+		// The check engine agrees the model step is clean: no coverage gap and no stub finding.
+		EModelSettings settings = EModelSettings.parse(read(model, EModelSettings.SETTINGS_PATH));
+		List<ProjectCheckEngine.Finding> findings = ProjectCheckEngine.check(model, settings);
 		assertTrue(findings.stream().noneMatch(f -> f.getCategory().equals(ProjectCheckEngine.CAT_COVERAGE)),
 				"no unaddressed-coverage finding");
 		assertTrue(findings.stream().noneMatch(f -> f.getCategory().equals(ProjectCheckEngine.CAT_STUB)),
 				"no stub finding");
 
 		// Dynamic even though it's an example: no genmodel.
-		assertFalse(Files.exists(root.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
+		assertFalse(Files.exists(model.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
 				"example is a dynamic model");
-		assertTrue(read(root, "README.md").contains("Runnable example"), "README documents the example");
+		assertTrue(read(root, "README.md").contains("worked, runnable example"), "README documents the example");
 	}
 
 	@Test
 	void exampleForcesDynamicEvenIfGeneratedRequested(@TempDir Path root) throws Exception {
 		ProjectScaffold.generate(spec().setExample(true).setGenerated(true), root);
-		assertFalse(Files.exists(root.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
+		assertFalse(Files.exists(root.resolve("model/src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel")),
 				"example ignores generated (stays dynamic)");
 	}
 

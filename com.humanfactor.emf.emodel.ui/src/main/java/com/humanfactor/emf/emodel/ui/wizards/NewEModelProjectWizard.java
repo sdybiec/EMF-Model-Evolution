@@ -64,7 +64,14 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 			ProjectScaffold.generate(spec, new File(location.toOSString()).toPath());
 			project.refreshLocal(IResource.DEPTH_INFINITE, null);
 
-			activateNatures(project);
+			// The runnable example is a multi-module reactor: the created project is the parent
+			// aggregator (no model, no .settings), and the EModel nature belongs on the model/ module —
+			// ProjectScaffold already writes model/.project with it. Activating the nature on the parent
+			// would run the builder against a settings-less project. Import the modules (m2e "Existing
+			// Maven Projects") to get the natured model + the consumer as projects; see the README.
+			if (!spec.isExample()) {
+				activateNatures(project);
+			}
 		});
 		if (t instanceof InterruptedException) {
 			return false;
