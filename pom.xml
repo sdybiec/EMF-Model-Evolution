@@ -335,9 +335,11 @@
     <!-- Bump the version everywhere the number lives, in one cross-platform command (Windows too):
              mvn -N -Pbump -Dnewversion=1.2.0 validate
          Updates the release.version single source of truth (root + releng poms) and the two Tycho
-         feature.xml versions (literal OSGi versions that can't reference a Maven property). Uses the
-         current ${release.version} as the exact match, so the <plugin version="0.0.0"> references are
-         never touched. inherited=false so it runs once (on the root), not per module. -->
+         feature.xml versions (literal OSGi versions that can't reference a Maven property). The
+         feature versions are matched by pattern (any non-0.0.0 semver), NOT by the current
+         ${release.version}, so a feature.xml that has drifted out of lockstep is still bumped (and
+         healed) rather than silently skipped; the <plugin version="0.0.0"> references are never
+         touched. inherited=false so it runs once (on the root), not per module. -->
     <profile>
       <id>bump</id>
       <build>
@@ -359,8 +361,8 @@
                     <fail message="Pass the new version: -Dnewversion=X.Y.Z (e.g. -Dnewversion=1.2.0)."
                           unless="newversion"/>
                     <!-- Guard the no-op bump: if newversion already equals the current release.version,
-                         the <replace> tokens equal their values (nothing changes) yet the build would
-                         still report success. Fail loudly so a forgotten -Dnewversion is caught. -->
+                         the release.version replacements change nothing yet the build would still
+                         report success. Fail loudly so a forgotten -Dnewversion is caught. -->
                     <fail message="newversion (${newversion}) is already the current version - nothing to bump. Pass a different -Dnewversion=X.Y.Z.">
                       <condition>
                         <equals arg1="${newversion}" arg2="${release.version}" trim="true"/>
@@ -373,12 +375,17 @@
                     <replace file="${project.basedir}/releng/pom.xml"
                              token="&lt;release.version&gt;${release.version}&lt;/release.version&gt;"
                              value="&lt;release.version&gt;${newversion}&lt;/release.version&gt;"/>
-                    <replace file="${project.basedir}/releng/com.humanfactor.emf.emodel.feature/feature.xml"
-                             token="version=&quot;${release.version}&quot;"
-                             value="version=&quot;${newversion}&quot;"/>
-                    <replace file="${project.basedir}/releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml"
-                             token="version=&quot;${release.version}&quot;"
-                             value="version=&quot;${newversion}&quot;"/>
+                    <!-- The feature's OWN version (not the <plugin version="0.0.0"/> refs, which stay
+                         0.0.0). Match any non-0.0.0 semver rather than the current ${release.version}:
+                         a token keyed on release.version silently no-ops if the feature.xml has drifted
+                         out of lockstep (e.g. a hand-edited release.version), leaving the feature stale.
+                         The negative lookahead skips the 0.0.0 plugin refs; this both bumps and heals drift. -->
+                    <replaceregexp file="${project.basedir}/releng/com.humanfactor.emf.emodel.feature/feature.xml"
+                                   match="version=&quot;(?!0\.0\.0&quot;)\d+\.\d+\.\d+&quot;"
+                                   replace="version=&quot;${newversion}&quot;"/>
+                    <replaceregexp file="${project.basedir}/releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml"
+                                   match="version=&quot;(?!0\.0\.0&quot;)\d+\.\d+\.\d+&quot;"
+                                   replace="version=&quot;${newversion}&quot;"/>
                     <echo message="Done. Review 'git diff', then commit + tag v${newversion} and build with -Prelease."/>
                   </target>
                 </configuration>
