@@ -71,9 +71,11 @@ class ProjectScaffoldTest {
 		List<Path> written = ProjectScaffold.generate(spec().setExample(true), root);
 		Path model = root.resolve("model");
 
-		// A multi-module reactor: a parent aggregating a model bundle + a consumer.
+		// A multi-module reactor: a parent aggregating a model bundle + a consumer. The parent aggregator
+		// takes the plain project name (the artifactId the user gave); the modules are suffixed.
 		String parent = read(root, "pom.xml");
 		assertTrue(parent.contains("<packaging>pom</packaging>"), "parent is an aggregator");
+		assertTrue(parent.contains("<artifactId>widgets</artifactId>"), "parent artifactId is the plain project name");
 		assertTrue(parent.contains("<module>model</module>") && parent.contains("<module>consumer</module>"),
 				"parent aggregates model + consumer");
 
@@ -88,11 +90,15 @@ class ProjectScaffoldTest {
 		assertTrue(v2.contains("nsURI=\"http://acme.com/Widget/1.1.0\""), "v2 versioned nsURI");
 		assertTrue(v2.contains("name=\"quantity\""), "v2 adds Item.quantity");
 
-		// The model is an OSGi bundle (BSN = artifactId) with dynamic_package runtime contributions, so a
-		// consumer can discover and upgrade it at runtime.
+		// The model is an OSGi bundle (BSN = the model module's artifactId) with dynamic_package runtime
+		// contributions, so a consumer can discover and upgrade it at runtime. The module is suffixed
+		// -model so the parent aggregator can own the plain project name, and its parent-ref points there.
 		String modelPom = read(model, "pom.xml");
 		assertTrue(modelPom.contains("<packaging>bundle</packaging>"), "model is an OSGi bundle");
-		assertTrue(modelPom.contains("<Bundle-SymbolicName>widgets</Bundle-SymbolicName>"), "BSN = artifactId");
+		assertTrue(modelPom.contains("<artifactId>widgets-model</artifactId>"), "model module artifactId is suffixed");
+		assertTrue(modelPom.contains("<artifactId>widgets</artifactId>"), "model module's parent-ref is the project name");
+		assertTrue(modelPom.contains("<Bundle-SymbolicName>widgets-model</Bundle-SymbolicName>"),
+				"BSN = the model module's artifactId");
 		String pluginXml = read(model, "src/main/resources/plugin.xml");
 		assertTrue(pluginXml.contains("dynamic_package") && pluginXml.contains("http://acme.com/Widget/1.0.0"),
 				"plugin.xml declares the dynamic packages");
@@ -104,7 +110,7 @@ class ProjectScaffoldTest {
 				"plugin.xml declares the step migrator");
 
 		// The model module lives in the model/ folder, so its Eclipse project is named after the folder,
-		// not the artifactId (which names the parent aggregator).
+		// not its artifactId.
 		String modelDotProject = read(model, ".project");
 		assertTrue(modelDotProject.contains("<name>model</name>"), "model module .project named after its folder");
 
@@ -126,6 +132,12 @@ class ProjectScaffoldTest {
 		assertTrue(facade.contains("EModelUpgrades.install(resourceSet, evolution, policy)"),
 				"the facade delegates its wiring to the framework helper");
 		assertTrue(facade.contains("public static void installGlobally()"), "the facade exposes the global install");
+
+		// The consumer module's parent-ref is the project name and it depends on the suffixed model module.
+		String consumerPom = read(root, "consumer/pom.xml");
+		assertTrue(consumerPom.contains("<artifactId>widgets-consumer</artifactId>"), "consumer artifactId is suffixed");
+		assertTrue(consumerPom.contains("<artifactId>widgets</artifactId>"), "consumer's parent-ref is the project name");
+		assertTrue(consumerPom.contains("<artifactId>widgets-model</artifactId>"), "consumer depends on the model module");
 
 		// The consumer module demonstrates all five consumption styles and asserts the defaulted quantity.
 		String consumerTest = read(root, "consumer/src/test/java/com/acme/widgets/ConsumeWidgetTest.java");

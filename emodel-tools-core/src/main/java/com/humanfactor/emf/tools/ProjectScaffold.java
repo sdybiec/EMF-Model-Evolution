@@ -60,19 +60,20 @@ public final class ProjectScaffold {
 				+ AdoptionScaffold.evolutionBuilderClassName(spec.getModelName()) + ".java"),
 				AdoptionScaffold.renderEvolutionBuilder(spec.getModelName(), spec.getBasePackage(),
 						spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), spec.getInitialVersion(),
-						spec.getArtifactId()),
+						modelArtifactId(spec)),
 				written);
 
 		// The model module's pom: a plain jar for a normal project; an OSGi bundle (Bundle-SymbolicName
-		// = artifactId, carrying plugin.xml) for the example, so a consumer discovers + upgrades it.
+		// = the model module's artifactId, carrying plugin.xml) for the example, so a consumer discovers
+		// + upgrades it.
 		write(modelRoot.resolve("pom.xml"), example ? renderModelBundlePom(spec) : renderPom(spec), written);
 		write(modelRoot.resolve(EModelSettings.SETTINGS_PATH), renderSettings(spec), written);
 		// The Eclipse project name. For the reactor, the model lives in the model/ folder, so name the
-		// project after its folder rather than the artifactId (the parent aggregator's name), which would
-		// otherwise show a "model" folder whose .project reads as the whole project. A plain single-module
-		// project keeps the artifactId (its folder is the artifactId). The name is cosmetic for the model:
-		// m2e import names projects by artifactId, the EModel builder checks by directory, and a consumer
-		// resolves the model by its bundle symbolic name — none consult this <name>.
+		// project after its folder rather than its artifactId, which would otherwise show a "model" folder
+		// whose .project reads as the whole project. A plain single-module project keeps the artifactId
+		// (its folder is the artifactId). The name is cosmetic for the model: m2e import names projects by
+		// artifactId, the EModel builder checks by directory, and a consumer resolves the model by its
+		// bundle symbolic name — none consult this <name>.
 		String eclipseProjectName = example ? "model" : spec.getArtifactId();
 		write(modelRoot.resolve(".project"), renderDotProject(eclipseProjectName), written);
 		write(modelRoot.resolve(".classpath"), renderDotClasspath(), written);
@@ -274,7 +275,7 @@ public final class ProjectScaffold {
 				.set(EModelSettings.MODEL_FILE_BASE_NAME, spec.getModelFileBaseName())
 				.set(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model")
 				.set(EModelSettings.OUTPUT_DIRECTORY, "src/main/java")
-				.set(EModelSettings.PROJECT_NAME, spec.getArtifactId())
+				.set(EModelSettings.PROJECT_NAME, modelArtifactId(spec))
 				.render();
 	}
 
@@ -435,6 +436,16 @@ public final class ProjectScaffold {
 	}
 
 	/** The example reactor's parent (aggregator) pom: the model + consumer modules and shared properties. */
+	/**
+	 * The model module's artifactId — which is also its OSGi {@code Bundle-SymbolicName} and the project
+	 * name the evolution builder / classpath scan match on. In the example reactor the parent aggregator
+	 * takes the plain project name (the artifactId the user gave), so the model bundle is suffixed
+	 * {@code -model} to disambiguate; a plain single-module project keeps the artifactId as-is.
+	 */
+	static String modelArtifactId(EModelProjectSpec spec) {
+		return spec.isExample() ? spec.getArtifactId() + "-model" : spec.getArtifactId();
+	}
+
 	static String renderParentPom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -444,7 +455,7 @@ public final class ProjectScaffold {
 				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
 		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("  <artifactId>").append(spec.getArtifactId()).append("-parent</artifactId>\n");
+		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
 		sb.append("  <packaging>pom</packaging>\n\n");
 		sb.append("  <name>").append(spec.getModelName()).append(" EModel example (reactor)</name>\n\n");
@@ -462,8 +473,9 @@ public final class ProjectScaffold {
 	}
 
 	/**
-	 * The example model module's pom: an OSGi bundle whose {@code Bundle-SymbolicName} is the artifactId,
-	 * which the framework's runtime classpath scan matches against the evolution builder's project name.
+	 * The example model module's pom: an OSGi bundle whose {@code Bundle-SymbolicName} is the model
+	 * module's artifactId ({@code <project>-model}), which the framework's runtime classpath scan matches
+	 * against the evolution builder's project name.
 	 * The bundle carries {@code plugin.xml} + the {@code .ecore}s (from {@code src/main/resources}), so a
 	 * consumer that depends on it can discover the versions and upgrade instances.
 	 */
@@ -477,10 +489,10 @@ public final class ProjectScaffold {
 		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
 		sb.append("  <parent>\n");
 		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("    <artifactId>").append(spec.getArtifactId()).append("-parent</artifactId>\n");
+		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
 		sb.append("  </parent>\n\n");
-		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
+		sb.append("  <artifactId>").append(modelArtifactId(spec)).append("</artifactId>\n");
 		sb.append("  <packaging>bundle</packaging>\n\n");
 		sb.append("  <name>").append(spec.getModelName()).append(" model (OSGi bundle)</name>\n\n");
 		sb.append("  <dependencies>\n");
@@ -496,7 +508,7 @@ public final class ProjectScaffold {
 		sb.append("        <version>5.1.9</version>\n");
 		sb.append("        <extensions>true</extensions>\n");
 		sb.append("        <configuration>\n          <instructions>\n");
-		sb.append("            <Bundle-SymbolicName>").append(spec.getArtifactId()).append("</Bundle-SymbolicName>\n");
+		sb.append("            <Bundle-SymbolicName>").append(modelArtifactId(spec)).append("</Bundle-SymbolicName>\n");
 		sb.append("            <Import-Package>*;resolution:=optional</Import-Package>\n");
 		sb.append("          </instructions>\n        </configuration>\n");
 		sb.append("      </plugin>\n");
@@ -578,14 +590,14 @@ public final class ProjectScaffold {
 		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
 		sb.append("  <parent>\n");
 		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("    <artifactId>").append(spec.getArtifactId()).append("-parent</artifactId>\n");
+		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
 		sb.append("  </parent>\n\n");
 		sb.append("  <artifactId>").append(spec.getArtifactId()).append("-consumer</artifactId>\n");
 		sb.append("  <packaging>jar</packaging>\n\n");
 		sb.append("  <name>").append(spec.getModelName()).append(" consumer (upgrade-on-load round-trip)</name>\n\n");
 		sb.append("  <dependencies>\n");
-		dep(sb, spec.getGroupId(), spec.getArtifactId(), "1.0.0-SNAPSHOT", null);
+		dep(sb, spec.getGroupId(), modelArtifactId(spec), "1.0.0-SNAPSHOT", null);
 		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.util.projectmap.standalone", "${emodelVersion}", null);
 		// EModelUpgrades — the one-call consumption helper the round-trip test drives.
 		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder.projectmap", "${emodelVersion}",
