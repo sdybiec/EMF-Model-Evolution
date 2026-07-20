@@ -334,8 +334,36 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 	 * explicit {@code buildEModels} because a scan can't derive cross-package dependencies.
 	 */
 	protected void buildEModelsFromScan(String packageId, String migratorPackage) throws VersionedEPackageException {
-		List<IMigrator> migrators = ClasspathMigratorScanner.scan(migratorPackage);
+		buildEModelsFromScan(packageId, ClasspathMigratorScanner.scan(migratorPackage));
+	}
 
+	/**
+	 * As {@link #buildEModelsFromScan(String, String)}, but sourcing the migrator chain from the global
+	 * {@link IMigrator.Registry} (already populated by the runtime scan) instead of a migrator-package
+	 * scan — so an evolution can be assembled with no compile-time knowledge of the migrator package.
+	 */
+	protected void buildEModelsFromScan(String packageId) throws VersionedEPackageException {
+		buildEModelsFromScan(packageId, registeredMigrators());
+	}
+
+	/** The registered migrators (resolving {@link IMigrator.Descriptor} wrappers) from the global registry. */
+	private static List<IMigrator> registeredMigrators() {
+		List<IMigrator> migrators = new ArrayList<IMigrator>();
+		for (Object value : new ArrayList<Object>(IMigrator.Registry.INSTANCE.values())) {
+			if (value instanceof IMigrator) {
+				migrators.add((IMigrator) value);
+			} else if (value instanceof IMigrator.Descriptor) {
+				IMigrator migrator = ((IMigrator.Descriptor) value).getMigrator();
+				if (migrator != null) {
+					migrators.add(migrator);
+				}
+			}
+		}
+		return migrators;
+	}
+
+	/** Assembles the EModel chain for {@code packageId} from the discovered versions and {@code migrators}. */
+	protected void buildEModelsFromScan(String packageId, List<IMigrator> migrators) throws VersionedEPackageException {
 		// Migrator edges (source package nsURI -> target package nsURI) give the chain order.
 		final Map<String, String> successorNsUri = new HashMap<String, String>();
 		for (IMigrator migrator : migrators) {

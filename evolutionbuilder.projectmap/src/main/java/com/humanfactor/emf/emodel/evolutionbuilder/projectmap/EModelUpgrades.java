@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -19,6 +21,7 @@ import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
+import com.humanfactor.emf.emodel.EModelPlugin;
 import com.humanfactor.emf.emodel.ResourceDescriptor;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory;
@@ -32,6 +35,9 @@ import com.humanfactor.emf.upgrade.UpgradingURIConverter;
 import com.humanfactor.emf.upgrade.ValidationPolicy;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 import com.humanfactor.emf.util.projectmap.standalone.EModelRegistrySetup;
+import com.humanfactor.emf.util.projectmap.standalone.IPackageDescriptor;
+import com.humanfactor.emf.util.projectmap.standalone.IProjectDescriptor;
+import com.humanfactor.emf.util.projectmap.standalone.StandaloneProjectMap;
 
 /**
  * One-call consumption of an evolvable model. This collapses the registry/URI-converter wiring an
@@ -61,9 +67,71 @@ public final class EModelUpgrades {
 	private EModelUpgrades() {
 	}
 
+	private static final Logger logger = LoggerFactory.getLogger(EModelUpgrades.class);
+
 	/** Builds the evolution (every version + migrator) from a model's generated evolution builder. */
 	public static EModelEvolution evolution(IEvolutionBuilder builder) throws ModelEvolutionException {
 		return new EModelEvolutionBuilderFactory(builder).createEModelEvolution();
+	}
+
+	/**
+	 * Discovers every scannable model on the classpath and publishes its <em>whole evolution</em> into
+	 * the global {@link EModelEvolution.Registry} — assembled by the framework from the runtime scan,
+	 * with no reference to any generated {@code <Model>EvolutionBuilder}. After this, a consumer reads a
+	 * model's lineage from the registry by a nsURI it already knows and hands it to an
+	 * {@link UpgradingResourceSet}.
+	 *
+	 * <p>This is the read-side counterpart to how the packages and migrator classes are already
+	 * scan-populated. In Eclipse the platform populates the evolution registry from the model's
+	 * {@code emodel_evolution} extensions, so this only runs the standard bootstrap. A model with a
+	 * declared {@code .evolution} (or one already registered) is left untouched; a model whose lineage
+	 * cannot be assembled from the scan (a non-standard nsURI layout, or a multi-package model) keeps a
+	 * declared {@code .evolution}. Idempotent.
+	 */
+	public static void registerScannedEvolutions() {
+		EModelRegistrySetup.initialize();
+		if (EModelPlugin.IS_ECLIPSE_RUNNING) {
+			return; // The platform populates EModelEvolution.Registry from the model's extensions.
+		}
+		StandaloneProjectMap projectMap = new StandaloneProjectMap();
+		for (IProjectDescriptor project : projectMap.getProjectDescriptors().values()) {
+			String projectName = project.getName();
+			if (project.getPackageDescriptors() == null) {
+				continue;
+			}
+			// One representative nsURI per package id whose versions follow the standard layout.
+			Map<String, String> sampleNsURIByPackageId = new LinkedHashMap<String, String>();
+			for (IPackageDescriptor pkg : project.getPackageDescriptors()) {
+				URI nsURI = pkg.getNsURI();
+				if (nsURI == null || nsURI.segmentCount() < 2) {
+					continue;
+				}
+				if (!nsURI.segment(nsURI.segmentCount() - 1).matches("\\d+\\.\\d+\\.\\d+")) {
+					continue; // not a versioned nsURI — e.g. a framework/EMF package; skip.
+				}
+				String packageId = nsURI.segment(nsURI.segmentCount() - 2);
+				if (!sampleNsURIByPackageId.containsKey(packageId)) {
+					sampleNsURIByPackageId.put(packageId, nsURI.toString());
+				}
+			}
+			for (Map.Entry<String, String> entry : sampleNsURIByPackageId.entrySet()) {
+				String sampleNsURI = entry.getValue();
+				if (EModelEvolution.Registry.INSTANCE.containsKey(sampleNsURI)) {
+					continue; // a declared .evolution (or a prior call) already registered this lineage.
+				}
+				try {
+					EModelEvolution evolution = new EModelEvolutionBuilderFactory(
+							new ScanConfiguredEvolutionBuilder(projectName, entry.getKey(), sampleNsURI))
+									.createEModelEvolution();
+					if (!evolution.getModels().isEmpty()) {
+						publishEvolution(evolution);
+					}
+				} catch (Exception e) {
+					logger.debug("No scan-derived evolution for package '" + entry.getKey() + "' in '"
+							+ projectName + "'; leaving it to a declared .evolution", e);
+				}
+			}
+		}
 	}
 
 	// ---------------------------------------------------------------------------------------------

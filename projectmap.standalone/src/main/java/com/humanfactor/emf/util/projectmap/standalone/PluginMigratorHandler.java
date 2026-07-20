@@ -55,14 +55,19 @@ class PluginMigratorHandler extends DefaultHandler {
 	}
 
 	public synchronized IPackageDescriptor findPackageDescriptor(URI nsURI) {
-		IPackageDescriptor packageDescriptor = null;
-		for (IProjectDescriptor projectDescriptor : projectDescriptors.values()) {
-			packageDescriptor = projectDescriptor.getPackageDescriptor(nsURI);
-			if (packageDescriptor != null) {
-				break;
+		// The cross-project map is only supplied for a workspace (Eclipse-layout) scan. In a jar scan it is
+		// null, so fall back to the project being scanned — the migrator's source package ships in the same
+		// bundle. (Without this fallback the lookup NPEs and the emodel_migrator declaration is silently
+		// dropped, so a packaged model's migrators never reach IMigrator.Registry.)
+		if (projectDescriptors != null) {
+			for (IProjectDescriptor candidate : projectDescriptors.values()) {
+				IPackageDescriptor packageDescriptor = candidate.getPackageDescriptor(nsURI);
+				if (packageDescriptor != null) {
+					return packageDescriptor;
+				}
 			}
 		}
-		return packageDescriptor;
+		return (projectDescriptor != null) ? projectDescriptor.getPackageDescriptor(nsURI) : null;
 	}
 
 	@Override

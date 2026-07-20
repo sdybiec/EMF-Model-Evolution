@@ -400,11 +400,12 @@ public final class ProjectScaffold {
 		sb.append("EObject current = rs.getResource(oldUri, true).getContents().get(0);   // still v").append(next)
 				.append("\n");
 		sb.append("```\n\n");
-		sb.append("**5. Registry discovery — no reference to the generated code at all.** Once the model has been ")
-				.append("bootstrapped, the framework publishes its whole evolution into the global ")
-				.append("`EModelEvolution.Registry` (in Eclipse the platform does, from the model's extensions). Read ")
-				.append("it back by a nsURI the app already knows and hand it to the all-in-one ResourceSet:\n\n");
+		sb.append("**5. Registry discovery — no reference to the generated code at all.** The framework scans the ")
+				.append("classpath and publishes each model's whole evolution into the global `EModelEvolution.Registry` ")
+				.append("(in Eclipse the platform does, from the model's extensions). Read it back by a nsURI the app ")
+				.append("already knows and hand it to the all-in-one ResourceSet:\n\n");
 		sb.append("```java\n");
+		sb.append("EModelUpgrades.registerScannedEvolutions();   // framework assembles evolutions from the scan\n");
 		sb.append("EModelEvolution evolution = EModelEvolution.Registry.INSTANCE\n");
 		sb.append("        .getEModelEvolution(\"").append(prefix).append("/").append(v1).append("\");\n");
 		sb.append("UpgradingResourceSet rs = new UpgradingResourceSet(evolution);\n");
@@ -515,9 +516,11 @@ public final class ProjectScaffold {
 
 	/**
 	 * The example model bundle's {@code plugin.xml}: a {@code dynamic_package} + a stock XMI
-	 * {@code content_parser} for each version. These are the runtime contributions the framework's
-	 * standalone classpath scan reads to discover the versions (the model is purely dynamic — no
-	 * generated packages or factories, so the parser is the stock {@code XMIResourceFactoryImpl}).
+	 * {@code content_parser} for each version, plus an {@code emodel_migrator} for the upgrade step.
+	 * These are the runtime contributions the framework's classpath scan reads (in Eclipse, the platform)
+	 * to populate the global registries — so a consumer can discover the whole model (its versions AND
+	 * the migrators between them) from the registries alone. The model is purely dynamic, so the parser
+	 * is the stock {@code XMIResourceFactoryImpl}.
 	 */
 	static String renderExamplePluginXml(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
@@ -526,8 +529,28 @@ public final class ProjectScaffold {
 		sb.append("<plugin>\n");
 		appendDynamicPackage(sb, spec, spec.getInitialVersion());
 		appendDynamicPackage(sb, spec, nextMinorVersion(spec.getInitialVersion()));
+		appendMigratorDeclaration(sb, spec);
 		sb.append("</plugin>\n");
 		return sb.toString();
+	}
+
+	/**
+	 * The {@code emodel_migrator} contribution for the example's one step — the framework's "global
+	 * registry for migration classes". Declaring it (alongside the packages) is what lets the scan
+	 * populate {@code IMigrator.Registry}, so the whole evolution is discoverable from the registries.
+	 */
+	private static void appendMigratorDeclaration(StringBuilder sb, EModelProjectSpec spec) {
+		String source = spec.getInitialVersion();
+		String target = nextMinorVersion(source);
+		// The generated migrator class is <Model>MigratorV<major_minor_patch> (Version.classSuffix).
+		String migratorFqn = spec.getBasePackage() + ".migrator." + spec.getModelName() + "MigratorV"
+				+ source.replace('.', '_');
+		sb.append("   <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n");
+		sb.append("      <migrator id=\"").append(spec.getModelName()).append("-migrator-").append(source)
+				.append("\" migrator=\"").append(migratorFqn).append("\" source-package-uri=\"")
+				.append(spec.nsUriVersionPrefix()).append("/").append(source).append("\" target-package-uri=\"")
+				.append(spec.nsUriVersionPrefix()).append("/").append(target).append("\"/>\n");
+		sb.append("   </extension>\n");
 	}
 
 	private static void appendDynamicPackage(StringBuilder sb, EModelProjectSpec spec, String version) {
@@ -684,17 +707,18 @@ public final class ProjectScaffold {
 
 		// Style 5 — registry discovery: read the evolution from the global registry, no generated code.
 		sb.append("\t/**\n");
-		sb.append("\t * Style 5 — pure registry discovery: once the model has been bootstrapped (any style above\n");
-		sb.append("\t * wires it, and the framework publishes its evolution into the global EModelEvolution.Registry\n");
-		sb.append("\t * — in Eclipse the platform does, from the model's extensions), a consumer reads the whole\n");
-		sb.append("\t * lineage back by a nsURI it already knows, with no reference to the generated builder or facade.\n");
+		sb.append("\t * Style 5 — pure registry discovery: the framework scans the classpath and publishes each\n");
+		sb.append("\t * model's whole evolution into the global EModelEvolution.Registry, keyed by nsURI (in Eclipse\n");
+		sb.append("\t * the platform does, from the model's extensions). Read the lineage back by a nsURI the app\n");
+		sb.append("\t * already knows and hand it to the all-in-one ResourceSet — with no reference to the generated\n");
+		sb.append("\t * builder or facade anywhere in this method.\n");
 		sb.append("\t */\n");
 		sb.append("\t@Test\n");
 		sb.append("\tvoid loadsUpgraded_registryDiscovery() throws Exception {\n");
-		sb.append("\t\tPath oldFile = writeV1Instance();   // persisting v").append(v1)
-				.append(" data bootstraps the model + publishes its evolution\n");
+		sb.append("\t\tEModelUpgrades.registerScannedEvolutions();   // framework assembles evolutions from the scan\n");
 		sb.append("\t\tEModelEvolution evolution = EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1);\n");
-		sb.append("\t\tassertNotNull(evolution, \"the model's evolution is published in the global registry\");\n");
+		sb.append("\t\tassertNotNull(evolution, \"the model's evolution is discovered in the global registry\");\n");
+		sb.append("\t\tPath oldFile = writeV1Instance();\n");
 		sb.append("\t\tUpgradingResourceSet resourceSet = new UpgradingResourceSet(evolution);\n");
 		sb.append("\t\tresourceSet.init();\n");
 		sb.append("\t\tassertUpgraded(resourceSet.getResource(URI.createFileURI(oldFile.toString()), true));\n");

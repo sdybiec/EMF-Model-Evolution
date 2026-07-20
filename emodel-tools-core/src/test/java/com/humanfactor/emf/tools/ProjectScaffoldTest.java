@@ -96,6 +96,12 @@ class ProjectScaffoldTest {
 		String pluginXml = read(model, "src/main/resources/plugin.xml");
 		assertTrue(pluginXml.contains("dynamic_package") && pluginXml.contains("http://acme.com/Widget/1.0.0"),
 				"plugin.xml declares the dynamic packages");
+		// The step migrator is declared too, so the scan populates IMigrator.Registry — what lets a
+		// consumer discover the whole evolution (versions + migrators) from the registries alone.
+		assertTrue(pluginXml.contains("com.humanfactor.emf.emodel.emodel_migrator")
+				&& pluginXml.contains("migrator=\"com.acme.widgets.migrator.WidgetMigratorV1_0_0\"")
+				&& pluginXml.contains("source-package-uri=\"http://acme.com/Widget/1.0.0\""),
+				"plugin.xml declares the step migrator");
 
 		// The model module lives in the model/ folder, so its Eclipse project is named after the folder,
 		// not the artifactId (which names the parent aggregator).
@@ -130,8 +136,9 @@ class ProjectScaffoldTest {
 				"style 2: the one-line framework helper");
 		assertTrue(consumerTest.contains("WidgetUpgrade.upgradingResourceSet()"), "style 3: the generated facade");
 		assertTrue(consumerTest.contains("WidgetUpgrade.installGlobally()"), "style 4: the global install");
-		assertTrue(consumerTest.contains("EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1)"),
-				"style 5: pure registry discovery (no generated-code reference)");
+		assertTrue(consumerTest.contains("EModelUpgrades.registerScannedEvolutions()")
+				&& consumerTest.contains("EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1)"),
+				"style 5: pure registry discovery from the scan (no generated-code reference)");
 		assertTrue(consumerTest.contains("getResource(URI.createFileURI(oldFile.toString()), true)"),
 				"each style reads through getResource(oldUri, true)");
 		assertTrue(consumerTest.contains("quantity"), "consumer asserts the defaulted quantity");
