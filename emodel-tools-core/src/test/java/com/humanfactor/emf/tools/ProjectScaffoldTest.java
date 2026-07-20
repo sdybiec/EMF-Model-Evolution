@@ -149,8 +149,9 @@ class ProjectScaffoldTest {
 		assertTrue(consumerTest.contains("WidgetUpgrade.upgradingResourceSet()"), "style 3: the generated facade");
 		assertTrue(consumerTest.contains("WidgetUpgrade.installGlobally()"), "style 4: the global install");
 		assertTrue(consumerTest.contains("EModelUpgrades.registerScannedEvolutions()")
-				&& consumerTest.contains("EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1)"),
-				"style 5: pure registry discovery from the scan (no generated-code reference)");
+				&& consumerTest.contains("EModelEvolution.Registry.INSTANCE.getEModelEvolution(V1)")
+				&& consumerTest.contains("UpgradingResourceSet.fromRegistry(V1)"),
+				"style 5: pure registry discovery — the resource set resolves its evolution from the registry");
 		assertTrue(consumerTest.contains("getResource(URI.createFileURI(oldFile.toString()), true)"),
 				"each style reads through getResource(oldUri, true)");
 		assertTrue(consumerTest.contains("quantity"), "consumer asserts the defaulted quantity");

@@ -41,20 +41,77 @@ import com.humanfactor.emf.util.TempURIHandler;
  * It is the all-in-one alternative to assembling the pieces by hand (the seam the generated {@code
  * <Model>Upgrade} facade and the runtime tutorials otherwise show explicitly: build the evolution →
  * {@code EModelEvolutionModelUpgrader} → {@code UpgradingURIConverter} → {@code setURIConverter}).
+ * <p>
+ * Where the evolution comes from is configurable via an {@link EvolutionResolver}, resolved at
+ * {@link #init()}: pass a caller-built {@link EModelEvolution} (the classic constructor), resolve it
+ * from the global {@link EModelEvolution.Registry} by a version nsURI ({@link #fromRegistry(String)}),
+ * or chain these with {@link EvolutionResolver#firstAvailable(EvolutionResolver...)}.
  */
 public class UpgradingResourceSet extends BaseResourceSet {
 
 	private static Logger logger = LoggerFactory.getLogger(UpgradingResourceSet.class);
 
+	private final EvolutionResolver evolutionResolver;
 	EModelEvolution eModelEvolution;
 	Map<Object, Object> options;
 
+	/**
+	 * Upgrade against the given, already-built evolution (the classic, caller-supplied mode). The
+	 * evolution is available immediately, before {@link #init()}.
+	 */
 	public UpgradingResourceSet(EModelEvolution eModelEvolution) {
-		super();
+		this(EvolutionResolver.of(eModelEvolution));
 		this.eModelEvolution = eModelEvolution;
 	}
 
+	/**
+	 * Upgrade against the evolution the given {@link EvolutionResolver} supplies. Resolution is deferred
+	 * to {@link #init()} (and cached), so the evolution can come from the global
+	 * {@link EModelEvolution.Registry}, a caller-supplied instance, or a priority chain of these — see
+	 * {@link EvolutionResolver#fromRegistry(String)}, {@link EvolutionResolver#of(EModelEvolution)}, and
+	 * {@link EvolutionResolver#firstAvailable(EvolutionResolver...)}.
+	 */
+	public UpgradingResourceSet(EvolutionResolver evolutionResolver) {
+		super();
+		if (evolutionResolver == null) {
+			throw new IllegalArgumentException("evolutionResolver must not be null");
+		}
+		this.evolutionResolver = evolutionResolver;
+	}
+
+	/**
+	 * Upgrade against the evolution registered in the global {@link EModelEvolution.Registry} under the
+	 * given version nsURI — the consumer supplies only a namespace it already knows and assumes the
+	 * registries were populated (by Eclipse, {@code StandaloneProjectMap}, or
+	 * {@code EModelUpgrades.registerScannedEvolutions}); no reference to the generated builder is needed.
+	 */
+	public static UpgradingResourceSet fromRegistry(String versionNsUri) {
+		return new UpgradingResourceSet(EvolutionResolver.fromRegistry(versionNsUri));
+	}
+
+	/**
+	 * The evolution this resource set upgrades against, resolved (once) from the configured
+	 * {@link EvolutionResolver} and cached. Raises a clear error if the resolver supplies nothing.
+	 */
+	EModelEvolution evolution() {
+		if (eModelEvolution == null) {
+			eModelEvolution = evolutionResolver.resolve();
+			if (eModelEvolution == null) {
+				throw new IllegalStateException("No EModelEvolution could be resolved for this "
+						+ "UpgradingResourceSet. When resolving from the global EModelEvolution.Registry, "
+						+ "ensure the model's evolution is registered for the requested nsURI — via a declared "
+						+ ".evolution, EModelUpgrades.install/installGlobally, or "
+						+ "EModelUpgrades.registerScannedEvolutions — before init().");
+			}
+		}
+		return eModelEvolution;
+	}
+
 	public void init() {
+		// Resolve the evolution up front (registry lookup, caller-supplied, or a chain), so a resolution
+		// miss surfaces here — the documented lifecycle point — rather than deep inside registry population.
+		EModelEvolution evolution = evolution();
+
 		/*
 		 * Set the Registry, because the default Registry in ResourceSet delegates to the global
 		 * Resource.Factory.Registry.INSTANCE maps. Only want the ResourceSet to find the
@@ -65,7 +122,7 @@ public class UpgradingResourceSet extends BaseResourceSet {
 		super.init();
 
 		// Register the URI converter that knows how to upgrade models
-		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(eModelEvolution);
+		IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(evolution);
 		upgrader.setResourceSet(this);
 
 		// Add the VFSURI Handler
@@ -93,7 +150,7 @@ public class UpgradingResourceSet extends BaseResourceSet {
 		 * Populate the package and resource factory registries in the ResourceSet so it can read
 		 * and write all the model formats.
 		 */
-		List<EModel> eModels = eModelEvolution.getModels();
+		List<EModel> eModels = evolution().getModels();
 		for (EModel model : eModels) {
 
 			List<VersionedEPackageDescriptor> ePackageDescriptors = model.getDependentEPackages();
@@ -131,7 +188,7 @@ public class UpgradingResourceSet extends BaseResourceSet {
 	protected List<ContentHandler> getContentHandlers() {
 		List<ContentHandler> handlers = new ArrayList<ContentHandler>();
 
-		List<ContentHandlerDescriptor> descriptors = eModelEvolution.getContentHandlers();
+		List<ContentHandlerDescriptor> descriptors = evolution().getContentHandlers();
 		for (ContentHandlerDescriptor contentHandlerDescriptor : descriptors) {
 			ContentHandler contentHandler = EModelEvolutionUtil
 					.convertContentHandlerDescriptor(contentHandlerDescriptor);
@@ -155,7 +212,7 @@ public class UpgradingResourceSet extends BaseResourceSet {
 	}
 
 	public String getMostRecentEModelContentType() {
-		return eModelEvolution.getMostRecentEModelVersion().getResourceDescriptor().getContentType();
+		return evolution().getMostRecentEModelVersion().getResourceDescriptor().getContentType();
 	}
 
 	public Map<Object, Object> getEvolutionOptions() {
@@ -169,12 +226,12 @@ public class UpgradingResourceSet extends BaseResourceSet {
 
 	public Map<Object, Object> getEvolutionLoadOptions() {
 		// The load options are computed once, by the model version itself.
-		return eModelEvolution.getMostRecentEModelVersion().getLoadOptions();
+		return evolution().getMostRecentEModelVersion().getLoadOptions();
 	}
 
 	public Map<String, Object> getEvolutionSaveOptions() {
 		Map<String, Object> saveOptions = new HashMap<String, Object>();
-		EModel eModel = eModelEvolution.getMostRecentEModelVersion();
+		EModel eModel = evolution().getMostRecentEModelVersion();
 		List<SerializationOption> eModelOptions = eModel.getResourceDescriptor().getSerializationOptions();
 		for (SerializationOption serializationOption : eModelOptions) {
 			if (serializationOption.getKey().isSaveOption())

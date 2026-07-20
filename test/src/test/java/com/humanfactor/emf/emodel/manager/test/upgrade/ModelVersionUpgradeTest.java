@@ -610,6 +610,42 @@ public class ModelVersionUpgradeTest extends TestCase {
 	}
 
 	/**
+	 * The evolution source is configurable. Instead of handing the built evolution to the constructor,
+	 * publish it into the global {@link EModelEvolution.Registry} and let the resource set resolve it
+	 * from a version nsURI the consumer already knows ({@link UpgradingResourceSet#fromRegistry}) — the
+	 * "assume the registries are populated" consumption model. The upgrade is identical to the
+	 * constructor path.
+	 */
+	public void testUpgradingResourceSetResolvesEvolutionFromRegistry() throws Exception {
+		URI source = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", VERSION_0_5_0);
+		String baseNsURI = eModelEvolution.findEModel(VERSION_0_5_0).getRootEPackage().getNsURI();
+
+		Object previous = EModelEvolution.Registry.INSTANCE.get(baseNsURI);
+		EModelEvolution.Registry.INSTANCE.put(baseNsURI, eModelEvolution);
+		try {
+			assertSame("registry resolves the published evolution by nsURI", eModelEvolution,
+					EModelEvolution.Registry.INSTANCE.getEModelEvolution(baseNsURI));
+
+			UpgradingResourceSet registryResourceSet = UpgradingResourceSet.fromRegistry(baseNsURI);
+			registryResourceSet.init();
+
+			Resource loaded = registryResourceSet.getResource(source, true);
+			EcoreUtil.resolveAll(loaded);
+			assertFalse("registry-resolved load produced a root object", loaded.getContents().isEmpty());
+
+			String mostRecentNsURI = eModelEvolution.getMostRecentEModelVersion().getRootEPackage().getNsURI();
+			assertEquals("registry-resolved resource set upgrades to the most recent version, like the constructor",
+					mostRecentNsURI, loaded.getContents().get(0).eClass().getEPackage().getNsURI());
+		} finally {
+			if (previous == null) {
+				EModelEvolution.Registry.INSTANCE.remove(baseNsURI);
+			} else {
+				EModelEvolution.Registry.INSTANCE.put(baseNsURI, previous);
+			}
+		}
+	}
+
+	/**
 	 * Stage-1 opt-in: build the evolution by <b>reading the {@code .evolution} resource</b> (no
 	 * classpath scan) and confirm it upgrades identically to the scanned evolution. {@code setUp}
 	 * wrote a portable {@code library.evolution}; {@link ResourceEvolutionSource} loads it and makes
