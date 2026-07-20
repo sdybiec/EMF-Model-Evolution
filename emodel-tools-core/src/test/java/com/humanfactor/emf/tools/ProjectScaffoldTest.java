@@ -83,6 +83,14 @@ class ProjectScaffoldTest {
 		assertTrue(parent.contains("<module>model</module>") && parent.contains("<module>consumer</module>"),
 				"parent aggregates model + consumer");
 
+		// The whole reactor imports as plain projects: the aggregator has its own .project (a pom module —
+		// m2e nature only, no Java/EModel nature), named after the project.
+		String parentDotProject = read(root, ".project");
+		assertTrue(parentDotProject.contains("<name>widgets</name>"), "aggregator .project named after the project");
+		assertTrue(parentDotProject.contains("<nature>org.eclipse.m2e.core.maven2Nature</nature>"), "aggregator m2e nature");
+		assertFalse(parentDotProject.contains("org.eclipse.jdt.core.javanature"), "aggregator has no Java nature (pom)");
+		assertFalse(parentDotProject.contains(ProjectScaffold.NATURE_ID), "aggregator is not EModel-managed");
+
 		// v1 is a concrete model: a Widget that contains Items (under the model module).
 		String v1 = read(model, "src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore");
 		assertTrue(v1.contains("name=\"Item\""), "example v1 has an Item class");
@@ -145,6 +153,18 @@ class ProjectScaffoldTest {
 		assertTrue(consumerPom.contains("<artifactId>widgets-consumer</artifactId>"), "consumer artifactId is suffixed");
 		assertTrue(consumerPom.contains("<artifactId>widgets</artifactId>"), "consumer's parent-ref is the project name");
 		assertTrue(consumerPom.contains("<artifactId>widgets-model</artifactId>"), "consumer depends on the model module");
+
+		// The consumer also carries plain-project IDE files (a Java module: m2e + JDT natures, no EModel),
+		// so the whole reactor imports without a Maven import step.
+		String consumerDotProject = read(root, "consumer/.project");
+		assertTrue(consumerDotProject.contains("<name>consumer</name>"), "consumer .project named after its folder");
+		assertTrue(consumerDotProject.contains("<nature>org.eclipse.m2e.core.maven2Nature</nature>")
+				&& consumerDotProject.contains("<nature>org.eclipse.jdt.core.javanature</nature>"),
+				"consumer has the m2e + JDT natures");
+		assertFalse(consumerDotProject.contains(ProjectScaffold.NATURE_ID), "consumer is not EModel-managed");
+		String consumerDotClasspath = read(root, "consumer/.classpath");
+		assertTrue(consumerDotClasspath.contains("path=\"src/test/java\""), "consumer .classpath has its test sources");
+		assertTrue(consumerDotClasspath.contains("MAVEN2_CLASSPATH_CONTAINER"), "consumer .classpath has the Maven container");
 
 		// The consumer module demonstrates all five consumption styles and asserts the defaulted quantity.
 		String consumerTest = read(root, "consumer/src/test/java/com/acme/widgets/ConsumeWidgetTest.java");

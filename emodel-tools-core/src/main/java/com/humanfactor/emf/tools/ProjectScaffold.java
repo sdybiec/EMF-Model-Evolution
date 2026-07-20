@@ -91,6 +91,10 @@ public final class ProjectScaffold {
 					modelRoot.resolve("src/main/java"), false));
 			// The reactor: parent aggregator + the consumer module (round-trip test) + top-level README.
 			write(projectRoot.resolve("pom.xml"), renderParentPom(spec), written);
+			// The aggregator's own .project (a pom module: m2e nature only, no Java/EModel), so the whole
+			// reactor imports as plain projects (File > Import > Existing Projects into Workspace, "Search
+			// for nested projects") with no Maven import step. Named after the project (the artifactId).
+			write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
 			write(projectRoot.resolve("README.md"), renderReadme(spec), written);
 			writeConsumerModule(spec, projectRoot.resolve("consumer"), written);
 		} else {
@@ -106,6 +110,10 @@ public final class ProjectScaffold {
 		write(consumerRoot.resolve("pom.xml"), renderConsumerPom(spec), written);
 		write(consumerRoot.resolve("src/test/java/" + pkgPath + "/Consume" + spec.getModelName() + "Test.java"),
 				renderConsumerTest(spec), written);
+		// The consumer's IDE files (a plain Java module: m2e + JDT natures, no EModel), so it too imports as
+		// a plain project. Named after its folder, matching the model module's convention.
+		write(consumerRoot.resolve(".project"), renderDotProject("consumer", true, false), written);
+		write(consumerRoot.resolve(".classpath"), renderConsumerDotClasspath(), written);
 	}
 
 	/**
@@ -279,7 +287,18 @@ public final class ProjectScaffold {
 				.render();
 	}
 
+	/** The EModel model module's {@code .project}: m2e + JDT + EModel natures and their builders. */
 	static String renderDotProject(String projectName) {
+		return renderDotProject(projectName, true, true);
+	}
+
+	/**
+	 * A reactor module's {@code .project}, so the whole reactor imports as plain projects (File &gt;
+	 * Import &gt; Existing Projects into Workspace) without a Maven import — every module carries the m2e
+	 * nature + builder. {@code java} adds the JDT nature + builder (a jar module; a {@code pom} aggregator
+	 * omits it); {@code emodel} adds the EModel nature + builder (only the model module is EModel-managed).
+	 */
+	static String renderDotProject(String projectName, boolean java, boolean emodel) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<projectDescription>\n");
@@ -287,31 +306,55 @@ public final class ProjectScaffold {
 		sb.append("\t<comment></comment>\n");
 		sb.append("\t<projects></projects>\n");
 		sb.append("\t<buildSpec>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.jdt.core.javabuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		if (java) {
+			sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.jdt.core.javabuilder</name>\n"
+					+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		}
 		// The m2e builder, so importing the project (even as a plain folder, not via Maven import) gives it
 		// a configured Maven classpath container with no "Update Project" round-trip.
 		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.m2e.core.maven2Builder</name>\n"
 				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>").append(BUILDER_ID)
-				.append("</name>\n\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		if (emodel) {
+			sb.append("\t\t<buildCommand>\n\t\t\t<name>").append(BUILDER_ID)
+					.append("</name>\n\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		}
 		sb.append("\t</buildSpec>\n");
 		// m2e nature first (so m2e owns the Maven classpath container on import), then the JDT and EModel
 		// natures. Pre-baking the m2e nature saves the developer the Configure > Convert-to-Maven step.
 		sb.append("\t<natures>\n");
 		sb.append("\t\t<nature>org.eclipse.m2e.core.maven2Nature</nature>\n");
-		sb.append("\t\t<nature>org.eclipse.jdt.core.javanature</nature>\n");
-		sb.append("\t\t<nature>").append(NATURE_ID).append("</nature>\n");
+		if (java) {
+			sb.append("\t\t<nature>org.eclipse.jdt.core.javanature</nature>\n");
+		}
+		if (emodel) {
+			sb.append("\t\t<nature>").append(NATURE_ID).append("</nature>\n");
+		}
 		sb.append("\t</natures>\n");
 		sb.append("</projectDescription>\n");
 		return sb.toString();
 	}
 
+	/** The model module's {@code .classpath}: main sources + the JRE and Maven containers. */
 	static String renderDotClasspath() {
 		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 				+ "<classpath>\n"
 				+ "\t<classpathentry kind=\"src\" path=\"src/main/java\"/>\n"
 				+ "\t<classpathentry kind=\"src\" path=\"src/main/resources\"/>\n"
+				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.jdt.launching.JRE_CONTAINER\"/>\n"
+				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.m2e.MAVEN2_CLASSPATH_CONTAINER\"/>\n"
+				+ "\t<classpathentry kind=\"output\" path=\"target/classes\"/>\n"
+				+ "</classpath>\n";
+	}
+
+	/** The consumer module's {@code .classpath}: its test sources + the JRE and Maven containers. */
+	static String renderConsumerDotClasspath() {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<classpath>\n"
+				+ "\t<classpathentry kind=\"src\" output=\"target/test-classes\" path=\"src/test/java\">\n"
+				+ "\t\t<attributes>\n"
+				+ "\t\t\t<attribute name=\"test\" value=\"true\"/>\n"
+				+ "\t\t</attributes>\n"
+				+ "\t</classpathentry>\n"
 				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.jdt.launching.JRE_CONTAINER\"/>\n"
 				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.m2e.MAVEN2_CLASSPATH_CONTAINER\"/>\n"
 				+ "\t<classpathentry kind=\"output\" path=\"target/classes\"/>\n"
