@@ -49,6 +49,10 @@ class ProjectScaffoldTest {
 		assertTrue(dotProject.contains("<name>widgets</name>"), "single-module project named after its artifactId");
 		assertTrue(dotProject.contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"), "the EModel nature");
 		assertTrue(dotProject.contains("<name>" + ProjectScaffold.BUILDER_ID + "</name>"), "the EModel builder");
+		// The m2e nature + builder are pre-baked, so the project imports as a configured Maven project.
+		assertTrue(dotProject.contains("<nature>org.eclipse.m2e.core.maven2Nature</nature>"), "the m2e nature");
+		assertTrue(dotProject.contains("<nature>org.eclipse.jdt.core.javanature</nature>"), "the JDT nature");
+		assertTrue(dotProject.contains("<name>org.eclipse.m2e.core.maven2Builder</name>"), "the m2e builder");
 		String prefs = read(root, EModelSettings.SETTINGS_PATH);
 		assertTrue(prefs.contains("modelName=Widget"), "settings written");
 	}
@@ -113,6 +117,9 @@ class ProjectScaffoldTest {
 		// not its artifactId.
 		String modelDotProject = read(model, ".project");
 		assertTrue(modelDotProject.contains("<name>model</name>"), "model module .project named after its folder");
+		assertTrue(modelDotProject.contains("<nature>org.eclipse.m2e.core.maven2Nature</nature>")
+				&& modelDotProject.contains("<name>org.eclipse.m2e.core.maven2Builder</name>"),
+				"model module .project is m2e-provisioned");
 
 		// The step copier + migrator were generated under the conventional packages (in the model module).
 		assertTrue(written.stream().anyMatch(p -> p.toString().replace('\\', '/')

@@ -289,10 +289,17 @@ public final class ProjectScaffold {
 		sb.append("\t<buildSpec>\n");
 		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.jdt.core.javabuilder</name>\n"
 				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		// The m2e builder, so importing the project (even as a plain folder, not via Maven import) gives it
+		// a configured Maven classpath container with no "Update Project" round-trip.
+		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.m2e.core.maven2Builder</name>\n"
+				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
 		sb.append("\t\t<buildCommand>\n\t\t\t<name>").append(BUILDER_ID)
 				.append("</name>\n\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
 		sb.append("\t</buildSpec>\n");
+		// m2e nature first (so m2e owns the Maven classpath container on import), then the JDT and EModel
+		// natures. Pre-baking the m2e nature saves the developer the Configure > Convert-to-Maven step.
 		sb.append("\t<natures>\n");
+		sb.append("\t\t<nature>org.eclipse.m2e.core.maven2Nature</nature>\n");
 		sb.append("\t\t<nature>org.eclipse.jdt.core.javanature</nature>\n");
 		sb.append("\t\t<nature>").append(NATURE_ID).append("</nature>\n");
 		sb.append("\t</natures>\n");

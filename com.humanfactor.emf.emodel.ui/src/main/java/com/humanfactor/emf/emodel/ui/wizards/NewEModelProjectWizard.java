@@ -85,13 +85,14 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 		return true;
 	}
 
-	/** Ensure the Java + EModel natures are active; adding the EModel nature runs its configure(). */
+	/** Ensure the m2e + Java + EModel natures are active; adding the EModel nature runs its configure(). */
 	private void activateNatures(IProject project) throws Exception {
 		IProjectDescription desc = project.getDescription();
 		java.util.List<String> natures = new java.util.ArrayList<String>();
 		for (String n : desc.getNatureIds()) {
 			natures.add(n);
 		}
+		addIfAbsent(natures, "org.eclipse.m2e.core.maven2Nature");
 		addIfAbsent(natures, "org.eclipse.jdt.core.javanature");
 		addIfAbsent(natures, EModelNature.NATURE_ID);
 		desc.setNatureIds(natures.toArray(new String[0]));
