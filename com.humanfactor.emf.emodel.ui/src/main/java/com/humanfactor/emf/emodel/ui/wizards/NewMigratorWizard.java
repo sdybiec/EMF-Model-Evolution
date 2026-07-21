@@ -227,7 +227,7 @@ class MigratorPage extends WizardPage {
 
 		new Label(parent, SWT.NONE).setText(Messages.field_pluginXml);
 		pluginXmlPath = new Text(parent, SWT.BORDER);
-		pluginXmlPath.setText(CambiumPreferences.pluginXmlPath());
+		pluginXmlPath.setText(EcoreProjectFiles.pluginXml(context.project(), CambiumPreferences.pluginXmlPath()));
 		pluginXmlPath.setEnabled(wirePluginXml.getSelection());
 		pluginXmlPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		wirePluginXml.addListener(SWT.Selection, e -> pluginXmlPath.setEnabled(wirePluginXml.getSelection()));

@@ -162,7 +162,7 @@ class FreezeAndBumpPage extends WizardPage {
 		wirePluginXml.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
 		new Label(root, SWT.NONE).setText(Messages.field_pluginXml);
 		pluginXmlPath = new Text(root, SWT.BORDER);
-		pluginXmlPath.setText(CambiumPreferences.pluginXmlPath());
+		pluginXmlPath.setText(EcoreProjectFiles.pluginXml(context.project(), CambiumPreferences.pluginXmlPath()));
 		pluginXmlPath.setEnabled(wirePluginXml.getSelection());
 		pluginXmlPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		wirePluginXml.addListener(SWT.Selection, e -> pluginXmlPath.setEnabled(wirePluginXml.getSelection()));

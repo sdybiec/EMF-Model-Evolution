@@ -330,7 +330,11 @@ public final class FreezeAndBumpEngine {
 					+ "/" + newVersion + "/" + primary.fileName;
 			EvolutionWiringSpec wiringSpec = EvolutionWiringEngine.wiringSpecFor(migratorSpec)
 					.setDynamicPackageId(spec.getModelName() + "-" + newVersion)
-					.setDynamicPackageLocation(location);
+					.setDynamicPackageLocation(location)
+					// A dynamic versioned corpus assembles its evolution from the scan (no .evolution
+					// file), so it has no emodel_evolution terminal resource to declare — don't add one
+					// (it would point at a .evolution that does not exist).
+					.setBumpTerminalUri(false);
 			pluginXmlWiring = EvolutionWiringEngine.wire(spec.getPluginXml(), wiringSpec);
 		}
 

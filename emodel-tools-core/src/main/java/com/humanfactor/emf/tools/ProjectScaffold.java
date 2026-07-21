@@ -77,6 +77,7 @@ public final class ProjectScaffold {
 		String eclipseProjectName = example ? "model" : spec.getArtifactId();
 		write(modelRoot.resolve(".project"), renderDotProject(eclipseProjectName), written);
 		write(modelRoot.resolve(".classpath"), renderDotClasspath(), written);
+		write(modelRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 
 		if (example) {
 			writeExampleStep(spec, modelRoot, written);
@@ -95,6 +96,7 @@ public final class ProjectScaffold {
 			// reactor imports as plain projects (File > Import > Existing Projects into Workspace, "Search
 			// for nested projects") with no Maven import step. Named after the project (the artifactId).
 			write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
+			write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 			write(projectRoot.resolve("README.md"), renderReadme(spec), written);
 			writeConsumerModule(spec, projectRoot.resolve("consumer"), written);
 		} else {
@@ -114,6 +116,7 @@ public final class ProjectScaffold {
 		// a plain project. Named after its folder, matching the model module's convention.
 		write(consumerRoot.resolve(".project"), renderDotProject("consumer", true, false), written);
 		write(consumerRoot.resolve(".classpath"), renderConsumerDotClasspath(), written);
+		write(consumerRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 	}
 
 	/**
@@ -332,6 +335,19 @@ public final class ProjectScaffold {
 		sb.append("\t</natures>\n");
 		sb.append("</projectDescription>\n");
 		return sb.toString();
+	}
+
+	/** The workspace-preferences file that pins a project's default text encoding. */
+	static final String RESOURCES_PREFS_PATH = ".settings/org.eclipse.core.resources.prefs";
+
+	/**
+	 * Pins the generated project's default text encoding to UTF-8, so Eclipse does not warn "Project has
+	 * no explicit encoding set" and the sources are read the same everywhere. {@code encoding/<project>}
+	 * (a literal token) sets the project resource's own default charset.
+	 */
+	static String renderResourcesPrefs() {
+		return "eclipse.preferences.version=1\n"
+				+ "encoding/<project>=UTF-8\n";
 	}
 
 	/** The model module's {@code .classpath}: main sources + the JRE and Maven containers. */

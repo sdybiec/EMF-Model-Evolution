@@ -292,8 +292,9 @@ class FreezeAndBumpEngineTest {
 		String out = read(pluginXml);
 		assertTrue(out.contains("source-package-uri=\"http://www.humanfactor.com/Library/2.3.0\""), "migrator registered");
 		assertTrue(out.contains("target-package-uri=\"http://www.humanfactor.com/Library/2.4.0\""));
-		assertEquals("http://www.humanfactor.com/Library/2.4.0", EvolutionWiringEngine.readTerminalUri(out),
-				"terminal uri is the new version");
+		// A dynamic versioned corpus is scan-assembled (no .evolution), so no emodel_evolution terminal is
+		// declared — declaring one would point at a .evolution file that does not exist.
+		assertNull(EvolutionWiringEngine.readTerminalUri(out), "no emodel_evolution terminal for a scan-assembled corpus");
 
 		// The new version's package is declared for the runtime scan: dynamic_package + content_parser.
 		assertTrue(result.getPluginXmlWiring().isDynamicPackageDeclared(), "dynamic_package declared");

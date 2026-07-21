@@ -53,6 +53,9 @@ class ProjectScaffoldTest {
 		assertTrue(dotProject.contains("<nature>org.eclipse.m2e.core.maven2Nature</nature>"), "the m2e nature");
 		assertTrue(dotProject.contains("<nature>org.eclipse.jdt.core.javanature</nature>"), "the JDT nature");
 		assertTrue(dotProject.contains("<name>org.eclipse.m2e.core.maven2Builder</name>"), "the m2e builder");
+		// An explicit UTF-8 encoding, so Eclipse does not warn "project has no explicit encoding set".
+		assertTrue(read(root, ".settings/org.eclipse.core.resources.prefs").contains("encoding/<project>=UTF-8"),
+				"the project pins its default encoding to UTF-8");
 		String prefs = read(root, EModelSettings.SETTINGS_PATH);
 		assertTrue(prefs.contains("modelName=Widget"), "settings written");
 	}

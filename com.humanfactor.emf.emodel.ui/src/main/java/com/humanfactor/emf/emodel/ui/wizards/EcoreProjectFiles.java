@@ -93,6 +93,28 @@ final class EcoreProjectFiles {
 		return null;
 	}
 
+	/**
+	 * The project-relative path of the project's {@code plugin.xml}, so the wiring targets the file that
+	 * actually exists rather than a hard-coded default. Honours {@code preferred} when it points at an
+	 * existing file; otherwise detects the {@code plugin.xml} the project ships — a Maven-bundle project
+	 * keeps it under {@code src/main/resources/}, a classic PDE plugin at the root — falling back to
+	 * {@code preferred} (which the user can still edit in the field) when none is found.
+	 */
+	static String pluginXml(IProject project, String preferred) {
+		if (project == null) {
+			return preferred;
+		}
+		if (preferred != null && !preferred.trim().isEmpty() && project.getFile(preferred).exists()) {
+			return preferred;
+		}
+		for (String candidate : new String[] { "src/main/resources/plugin.xml", "plugin.xml" }) {
+			if (project.getFile(candidate).exists()) {
+				return candidate;
+			}
+		}
+		return preferred;
+	}
+
 	/** 0 for paths under a {@code model} folder (the likely living model), 1 otherwise. */
 	private static int modelFolderRank(String path) {
 		String p = path.replace('\\', '/').toLowerCase();

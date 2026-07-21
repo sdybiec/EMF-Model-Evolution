@@ -243,9 +243,12 @@ public final class ProjectCheckEngine {
 
 	/**
 	 * For a project that registers migrators via {@code plugin.xml}, flags the {@code emodel_evolution}
-	 * terminal {@code uri} when it lags the lineage — missing entirely, or an older version than the
-	 * newest Ecore's nsURI. Projects that don't register migrators in {@code plugin.xml} (scan-based or
-	 * {@code .evolution} read-mode) are not flagged. Any error here is non-fatal.
+	 * terminal {@code uri} when it lags the lineage — an older version than the newest Ecore's nsURI, or
+	 * (for a project that ships a {@code .evolution} read-mode snapshot) missing entirely. A project with
+	 * no {@code .evolution} file assembles its evolution from the scan or the generated builder — it has
+	 * no terminal resource to keep in sync — so a merely-absent {@code emodel_evolution} is not flagged
+	 * (e.g. the dynamic example, which registers migrators for the scan but ships no {@code .evolution}).
+	 * Projects that don't register migrators at all are not flagged. Any error here is non-fatal.
 	 */
 	private static void checkTerminalUri(Path projectRoot, List<Path> ecores, List<Finding> raw) {
 		if (ecores.isEmpty()) {
@@ -256,6 +259,7 @@ public final class ProjectCheckEngine {
 			return; // can't determine the lineage terminal (e.g. version-free nsURI) — nothing to compare
 		}
 		try {
+			boolean readMode = !findEvolutionResources(projectRoot).isEmpty();
 			for (Path pluginXml : findPluginXmls(projectRoot)) {
 				String content = new String(Files.readAllBytes(pluginXml), java.nio.charset.StandardCharsets.UTF_8);
 				if (!EvolutionWiringEngine.registersMigrators(content)) {
@@ -264,6 +268,9 @@ public final class ProjectCheckEngine {
 				String rel = relativize(projectRoot, pluginXml);
 				String current = EvolutionWiringEngine.readTerminalUri(content);
 				if (current == null) {
+					if (!readMode) {
+						continue; // scan/builder-assembled: no .evolution terminal resource to declare
+					}
 					raw.add(new Finding(CAT_TERMINAL_URI, Severity.WARNING, rel,
 							rel + " registers migrators but declares no terminal version (emodel_evolution uri) — "
 									+ "add one for " + terminalNsUri

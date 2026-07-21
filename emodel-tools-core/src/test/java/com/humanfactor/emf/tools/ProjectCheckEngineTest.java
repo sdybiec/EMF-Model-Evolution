@@ -125,14 +125,27 @@ class ProjectCheckEngineTest {
 	}
 
 	@Test
-	void flagsAMissingTerminalUriWhenPluginXmlRegistersMigrators(@TempDir Path root) throws Exception {
+	void flagsAMissingTerminalUriWhenAReadModeProjectRegistersMigrators(@TempDir Path root) throws Exception {
 		Path base = root.resolve("model/acme.com/Widget");
 		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
 		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
 		pluginXml(root, null); // registers migrators but declares no evolution terminal uri
+		Files.write(root.resolve("widget.evolution"), "x".getBytes(StandardCharsets.UTF_8)); // ships a read-mode snapshot
 
 		List<Finding> findings = ProjectCheckEngine.check(root, settings());
 		assertTrue(has(findings, ProjectCheckEngine.CAT_TERMINAL_URI, Severity.WARNING), "missing terminal uri flagged");
+	}
+
+	@Test
+	void doesNotFlagAMissingTerminalUriForAScanAssembledProject(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		pluginXml(root, null); // registers migrators for the scan; ships no .evolution (assembled at runtime)
+
+		List<Finding> findings = ProjectCheckEngine.check(root, settings());
+		assertFalse(has(findings, ProjectCheckEngine.CAT_TERMINAL_URI, Severity.WARNING),
+				"a scan-assembled project (no .evolution) is not asked to declare a terminal — the dynamic example");
 	}
 
 	@Test
