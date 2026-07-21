@@ -15,6 +15,8 @@ public final class EvolutionWiringSpec {
 	private String targetPackageUri;
 	private String evolutionLocation;
 	private boolean bumpTerminalUri = true;
+	private String dynamicPackageId;
+	private String dynamicPackageLocation;
 
 	/** The {@code <migrator id="...">} — a stable, unique id. */
 	public String getMigratorId() {
@@ -71,6 +73,32 @@ public final class EvolutionWiringSpec {
 
 	public EvolutionWiringSpec setBumpTerminalUri(boolean bumpTerminalUri) {
 		this.bumpTerminalUri = bumpTerminalUri;
+		return this;
+	}
+
+	/**
+	 * The {@code id} of the {@code org.eclipse.emf.ecore.dynamic_package} extension to declare for the
+	 * target version (paired with {@link #getDynamicPackageLocation()}). Set both to also register the
+	 * target version's package for the runtime scan (a dynamic model's versions are discovered from
+	 * these declarations); leave unset to touch only the migrator + terminal uri.
+	 */
+	public String getDynamicPackageId() {
+		return dynamicPackageId;
+	}
+
+	public EvolutionWiringSpec setDynamicPackageId(String dynamicPackageId) {
+		this.dynamicPackageId = dynamicPackageId;
+		return this;
+	}
+
+	/** The {@code <resource location>} (bundle-root-relative {@code .ecore} path) for the target version's
+	 *  {@code dynamic_package}. Set together with {@link #getDynamicPackageId()}. */
+	public String getDynamicPackageLocation() {
+		return dynamicPackageLocation;
+	}
+
+	public EvolutionWiringSpec setDynamicPackageLocation(String dynamicPackageLocation) {
+		this.dynamicPackageLocation = dynamicPackageLocation;
 		return this;
 	}
 }

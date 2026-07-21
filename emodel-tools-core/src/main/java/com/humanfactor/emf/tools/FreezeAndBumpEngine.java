@@ -323,8 +323,15 @@ public final class FreezeAndBumpEngine {
 
 		EvolutionWiringEngine.Result pluginXmlWiring = null;
 		if (spec.getPluginXml() != null) {
-			pluginXmlWiring = EvolutionWiringEngine.wire(spec.getPluginXml(),
-					EvolutionWiringEngine.wiringSpecFor(migratorSpec));
+			// Also declare the new version's dynamic_package + content_parser, so the runtime scan
+			// discovers it — the same shape ProjectScaffold wrote for the earlier versions. The resource
+			// location mirrors that convention: <modelDir-name>/<host>/<Segment>/<version>/<file>.ecore.
+			String location = spec.getModelDirectory().getFileName() + "/" + parsed.host + "/" + parsed.segment
+					+ "/" + newVersion + "/" + primary.fileName;
+			EvolutionWiringSpec wiringSpec = EvolutionWiringEngine.wiringSpecFor(migratorSpec)
+					.setDynamicPackageId(spec.getModelName() + "-" + newVersion)
+					.setDynamicPackageLocation(location);
+			pluginXmlWiring = EvolutionWiringEngine.wire(spec.getPluginXml(), wiringSpec);
 		}
 
 		// bumped = the freshly-created new-version Ecore (the new tip); nothing was frozen anew (the old

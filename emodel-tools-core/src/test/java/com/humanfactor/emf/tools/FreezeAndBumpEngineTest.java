@@ -294,6 +294,38 @@ class FreezeAndBumpEngineTest {
 		assertTrue(out.contains("target-package-uri=\"http://www.humanfactor.com/Library/2.4.0\""));
 		assertEquals("http://www.humanfactor.com/Library/2.4.0", EvolutionWiringEngine.readTerminalUri(out),
 				"terminal uri is the new version");
+
+		// The new version's package is declared for the runtime scan: dynamic_package + content_parser.
+		assertTrue(result.getPluginXmlWiring().isDynamicPackageDeclared(), "dynamic_package declared");
+		assertTrue(out.contains("point=\"org.eclipse.emf.ecore.dynamic_package\""), "dynamic_package extension present");
+		assertTrue(out.contains("<resource location=\"corpus/www.humanfactor.com/Library/2.4.0/library.ecore\" "
+				+ "uri=\"http://www.humanfactor.com/Library/2.4.0\"/>"), "dynamic_package points at the new version");
+		assertTrue(out.contains("contentTypeIdentifier=\"http://www.humanfactor.com/Library/2.4.0\""),
+				"content_parser registered for the new version");
+	}
+
+	@Test
+	void versionedCorpusPluginXmlWiringIsIdempotent(@TempDir Path root) throws Exception {
+		Path pluginXml = root.resolve("plugin.xml");
+		FreezeAndBumpEngine.run(versionedCorpusSpec(root).setPluginXml(pluginXml).setOverwrite(true));
+		String afterFirst = read(pluginXml);
+
+		// Re-running the same cut must not duplicate the migrator or the dynamic_package/content_parser.
+		FreezeAndBumpEngine.Result second = FreezeAndBumpEngine.run(
+				versionedCorpusSpec(root).setPluginXml(pluginXml).setOverwrite(true));
+		String afterSecond = read(pluginXml);
+		assertEquals(afterFirst, afterSecond, "a second identical cut leaves plugin.xml byte-for-byte unchanged");
+		assertFalse(second.getPluginXmlWiring().isDynamicPackageDeclared(), "dynamic_package not re-declared");
+		assertEquals(1, countOccurrences(afterSecond, "contentTypeIdentifier=\"http://www.humanfactor.com/Library/2.4.0\""),
+				"exactly one content_parser for the new version");
+	}
+
+	private static int countOccurrences(String haystack, String needle) {
+		int count = 0;
+		for (int i = haystack.indexOf(needle); i >= 0; i = haystack.indexOf(needle, i + needle.length())) {
+			count++;
+		}
+		return count;
 	}
 
 	@Test

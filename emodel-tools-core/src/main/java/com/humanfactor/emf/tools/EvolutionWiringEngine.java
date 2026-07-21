@@ -21,6 +21,8 @@ public final class EvolutionWiringEngine {
 
 	static final String MIGRATOR_POINT = "com.humanfactor.emf.emodel.emodel_migrator";
 	static final String EVOLUTION_POINT = "com.humanfactor.emf.emodel.emodel_evolution";
+	static final String DYNAMIC_PACKAGE_POINT = "org.eclipse.emf.ecore.dynamic_package";
+	static final String CONTENT_PARSER_POINT = "org.eclipse.emf.ecore.content_parser";
 
 	private static final String SKELETON = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 			+ "<?eclipse version=\"3.0\"?>\n\n<plugin>\n</plugin>\n";
@@ -38,14 +40,21 @@ public final class EvolutionWiringEngine {
 		private final boolean terminalBumped;
 		private final String previousTerminalUri;
 		private final String newTerminalUri;
+		private final boolean dynamicPackageDeclared;
 
 		Result(boolean fileCreated, MigratorState migratorState, boolean terminalBumped,
-				String previousTerminalUri, String newTerminalUri) {
+				String previousTerminalUri, String newTerminalUri, boolean dynamicPackageDeclared) {
 			this.fileCreated = fileCreated;
 			this.migratorState = migratorState;
 			this.terminalBumped = terminalBumped;
 			this.previousTerminalUri = previousTerminalUri;
 			this.newTerminalUri = newTerminalUri;
+			this.dynamicPackageDeclared = dynamicPackageDeclared;
+		}
+
+		/** True when a {@code dynamic_package} + {@code content_parser} were declared for the target version. */
+		public boolean isDynamicPackageDeclared() {
+			return dynamicPackageDeclared;
 		}
 
 		public boolean isFileCreated() {
@@ -70,7 +79,7 @@ public final class EvolutionWiringEngine {
 
 		/** True when the file was actually changed. */
 		public boolean isChanged() {
-			return fileCreated || migratorState == MigratorState.ADDED || terminalBumped;
+			return fileCreated || migratorState == MigratorState.ADDED || terminalBumped || dynamicPackageDeclared;
 		}
 
 		public String render() {
@@ -79,6 +88,9 @@ public final class EvolutionWiringEngine {
 			sb.append(migratorState == MigratorState.ADDED ? "migrator added" : "migrator already present");
 			if (terminalBumped) {
 				sb.append("; terminal uri bumped ").append(previousTerminalUri).append(" -> ").append(newTerminalUri);
+			}
+			if (dynamicPackageDeclared) {
+				sb.append("; dynamic_package declared for ").append(newTerminalUri);
 			}
 			return sb.toString();
 		}
@@ -176,7 +188,18 @@ public final class EvolutionWiringEngine {
 			}
 		}
 
-		Result result = new Result(created, state, bumped, previous, next);
+		// 3. Optionally declare the target version's package for the runtime scan — a dynamic_package
+		//    (so its EPackage is discovered) plus an XMI content_parser (so its instances parse). Keyed
+		//    by the parser's contentTypeIdentifier, which is unique to this declaration (the terminal uri
+		//    bump above also writes uri="<target>", so we cannot key on that).
+		boolean dynamicPackageDeclared = false;
+		if (!isBlank(spec.getDynamicPackageLocation()) && !isBlank(spec.getDynamicPackageId())
+				&& !content.contains("contentTypeIdentifier=\"" + spec.getTargetPackageUri() + "\"")) {
+			content = insertBeforePluginClose(content, dynamicPackageExtensions(spec));
+			dynamicPackageDeclared = true;
+		}
+
+		Result result = new Result(created, state, bumped, previous, next, dynamicPackageDeclared);
 		if (result.isChanged()) {
 			if (pluginXml.getParent() != null) {
 				Files.createDirectories(pluginXml.getParent());
@@ -184,6 +207,25 @@ public final class EvolutionWiringEngine {
 			Files.write(pluginXml, content.getBytes(StandardCharsets.UTF_8));
 		}
 		return result;
+	}
+
+	/**
+	 * The {@code dynamic_package} + {@code content_parser} extensions for the target version, in the same
+	 * shape {@code ProjectScaffold} writes for the example's earlier versions, so the runtime scan (or the
+	 * platform, in Eclipse) discovers the new version's EPackage and can parse its instances.
+	 */
+	private static String dynamicPackageExtensions(EvolutionWiringSpec spec) {
+		return "   <extension\n"
+				+ "         id=\"" + spec.getDynamicPackageId() + "\"\n"
+				+ "         point=\"" + DYNAMIC_PACKAGE_POINT + "\">\n"
+				+ "      <resource location=\"" + spec.getDynamicPackageLocation() + "\" uri=\""
+				+ spec.getTargetPackageUri() + "\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension\n"
+				+ "         point=\"" + CONTENT_PARSER_POINT + "\">\n"
+				+ "      <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" "
+				+ "contentTypeIdentifier=\"" + spec.getTargetPackageUri() + "\"/>\n"
+				+ "   </extension>\n";
 	}
 
 	private static String migratorElement(EvolutionWiringSpec spec) {
