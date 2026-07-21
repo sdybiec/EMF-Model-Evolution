@@ -51,13 +51,17 @@ public class AddVersionWizard extends EModelWizardBase {
 			page.setErrorMessage(Messages.error_noSettings);
 			return false;
 		}
+		// Read widget values on the UI thread; EngineProgress.run forks a worker thread, where any SWT
+		// widget access throws "Invalid thread access".
+		String version = page.version();
+		boolean generated = page.generated();
 		boolean[] nothingWritten = { false };
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_addVersion, monitor -> {
 			EModelSettings s = context().settings();
 			VersionSpec spec = new VersionSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
-					.setVersion(page.version())
-					.setGenerated(page.generated())
+					.setVersion(version)
+					.setGenerated(generated)
 					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
 					.setNsUriBase(s.get(EModelSettings.NS_URI_BASE))
 					.setModelFileBaseName(s.get(EModelSettings.MODEL_FILE_BASE_NAME));

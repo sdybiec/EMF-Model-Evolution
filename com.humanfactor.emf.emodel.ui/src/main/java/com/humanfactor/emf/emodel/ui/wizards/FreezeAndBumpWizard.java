@@ -59,22 +59,29 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			page.setErrorMessage(Messages.error_noSettings);
 			return false;
 		}
+		// Read every widget value here, on the UI thread. EngineProgress.run forks a worker thread for the
+		// engine, and any SWT widget access off the UI thread throws "Invalid thread access".
+		String livingEcoreRel = page.livingEcore();
+		String newVersion = page.newVersion();
+		boolean repoint = page.repoint();
+		boolean wirePluginXml = page.wirePluginXml();
+		String pluginXmlPath = page.pluginXmlPath();
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_freeze, monitor -> {
 			EModelSettings s = context().settings();
-			Path livingEcore = context().root().resolve(page.livingEcore());
-			Path genmodel = livingEcore.resolveSibling(page.livingEcore()
-					.substring(page.livingEcore().lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
+			Path livingEcore = context().root().resolve(livingEcoreRel);
+			Path genmodel = livingEcore.resolveSibling(livingEcoreRel
+					.substring(livingEcoreRel.lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
 			FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
-					.setNewVersion(page.newVersion())
+					.setNewVersion(newVersion)
 					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
 					.setLivingEcore(livingEcore)
 					.setLivingGenmodel(Files.isRegularFile(genmodel) ? genmodel : null)
 					.setModelDirectory(context().modelDir())
 					.setOutputDirectory(context().outputDir())
-					.setRepointPrevious(page.repoint());
-			if (page.wirePluginXml()) {
-				spec.setPluginXml(context().root().resolve(page.pluginXmlPath()));
+					.setRepointPrevious(repoint);
+			if (wirePluginXml) {
+				spec.setPluginXml(context().root().resolve(pluginXmlPath));
 			}
 			FreezeAndBumpEngine.run(spec);
 			context().refresh();

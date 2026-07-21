@@ -58,16 +58,20 @@ public class AdoptWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
+		// Read every widget value on the UI thread; EngineProgress.run forks a worker thread, where any SWT
+		// widget access throws "Invalid thread access".
+		String livingEcoreRel = page.livingEcore();
+		String baseline = page.baselineVersion();
+		boolean reversion = page.reversion();
+		String enteredProject = page.projectName();
 		String[] warnNsUri = { null };
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_adopt, monitor -> {
-			Path ecore = context().root().resolve(page.livingEcore());
-			Path genmodel = ecore.resolveSibling(page.livingEcore()
-					.substring(page.livingEcore().lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
+			Path ecore = context().root().resolve(livingEcoreRel);
+			Path genmodel = ecore.resolveSibling(livingEcoreRel
+					.substring(livingEcoreRel.lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
 			Path genmodelOrNull = Files.isRegularFile(genmodel) ? genmodel : null;
 
 			ModelFacts facts = ModelIntrospector.introspect(ecore, genmodelOrNull);
-			String baseline = page.baselineVersion();
-			boolean reversion = page.reversion();
 			String legacyNsUri = null;
 
 			if (reversion) {
@@ -83,8 +87,8 @@ public class AdoptWizard extends EModelWizardBase {
 					? stripSlash(facts.getNsURI()) : facts.getNsUriBase();
 			String model = facts.getModelName();
 			String base = facts.getBasePackage();
-			String project = page.projectName().isEmpty() ? AdoptionScaffold.lastSegment(versionPrefix)
-					: page.projectName();
+			String project = enteredProject.isEmpty() ? AdoptionScaffold.lastSegment(versionPrefix)
+					: enteredProject;
 
 			AdoptionScaffold.generateBaseCopier(model, base, versionPrefix, context().outputDir(), false);
 			AdoptionScaffold.generateEvolutionBuilder(model, base, versionPrefix, facts.getModelFileBaseName(),

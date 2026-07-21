@@ -58,25 +58,33 @@ public class NewMigratorWizard extends EModelWizardBase {
 			page.setErrorMessage(Messages.error_noSettings);
 			return false;
 		}
+		// Read every widget value on the UI thread; EngineProgress.run forks a worker thread, where any SWT
+		// widget access throws "Invalid thread access".
+		String source = page.source();
+		String target = page.target();
+		boolean autoDetectRenames = page.autoDetectRenames();
+		String renameMatcher = page.renameMatcher();
+		boolean wirePluginXml = page.wirePluginXml();
+		String pluginXmlPath = page.pluginXmlPath();
 		boolean[] nothingChanged = { false };
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_migrator, monitor -> {
 			EModelSettings s = context().settings();
 			MigratorSpec spec = new MigratorSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
-					.setSourceVersion(page.source())
-					.setTargetVersion(page.target())
+					.setSourceVersion(source)
+					.setTargetVersion(target)
 					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
 					.setNsUriBase(s.get(EModelSettings.NS_URI_BASE));
-			if (page.autoDetectRenames()) {
-				applyDetectedRenames(spec, s);
+			if (autoDetectRenames) {
+				applyDetectedRenames(spec, s, source, target, renameMatcher);
 			}
 			if (monitor.isCanceled()) {
 				throw new InterruptedException();
 			}
 			List<Path> written = MigratorScaffold.generate(spec, context().outputDir(), false);
 			boolean wired = false;
-			if (page.wirePluginXml()) {
-				Path pluginXml = context().root().resolve(page.pluginXmlPath());
+			if (wirePluginXml) {
+				Path pluginXml = context().root().resolve(pluginXmlPath);
 				EvolutionWiringEngine.Result wiring = EvolutionWiringEngine.wire(pluginXml,
 						EvolutionWiringEngine.wiringSpecFor(spec));
 				wired = wiring.isChanged();
@@ -100,20 +108,25 @@ public class NewMigratorWizard extends EModelWizardBase {
 		return true;
 	}
 
-	/** Runs the chosen rename matcher over the two Ecores and bakes the detected renames into the spec. */
-	private void applyDetectedRenames(MigratorSpec spec, EModelSettings s) throws Exception {
+	/**
+	 * Runs the chosen rename matcher over the two Ecores and bakes the detected renames into the spec.
+	 * Takes the source/target versions and matcher name as values (captured on the UI thread), since it
+	 * runs on the forked worker thread where reading the page's SWT widgets would be illegal.
+	 */
+	private void applyDetectedRenames(MigratorSpec spec, EModelSettings s, String source, String target,
+			String renameMatcher) throws Exception {
 		String model = s.get(EModelSettings.MODEL_NAME);
 		String base = s.get(EModelSettings.MODEL_FILE_BASE_NAME);
 		String host = context().host();
 		Path srcEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, model,
-				page.source(), base);
+				source, base);
 		Path tgtEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, model,
-				page.target(), base);
+				target, base);
 		if (srcEcore == null || tgtEcore == null) {
 			return;
 		}
 		com.humanfactor.emf.tools.RenameDetector detector = com.humanfactor.emf.tools.RenameDetector
-				.forName(page.renameMatcher());
+				.forName(renameMatcher);
 		com.humanfactor.emf.tools.DetectedRenames detected = detector.detect(srcEcore, tgtEcore);
 		detected.applyTo(spec);
 	}
