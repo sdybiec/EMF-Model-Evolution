@@ -222,6 +222,94 @@ class FreezeAndBumpEngineTest {
 		assertFalse(frozenXml.contains("Library/2.4.0"), "frozen snapshot must not carry the new version");
 	}
 
+	/**
+	 * A living tip Ecore laid out the way ProjectScaffold generates it: in its own version directory
+	 * under the model root ({@code <modelDir>/<host>/<Segment>/<version>/}), so its freeze target is the
+	 * file itself.
+	 */
+	private FreezeAndBumpSpec versionedCorpusSpec(Path root) throws IOException {
+		Path modelDir = root.resolve("corpus");
+		Path living = modelDir.resolve("www.humanfactor.com/Library/2.3.0/library.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
+		return new FreezeAndBumpSpec()
+				.setModelName("Library")
+				.setNewVersion("2.4.0")
+				.setBasePackage("com.acme.model")
+				.setLivingEcore(living)
+				.setModelDirectory(modelDir)
+				.setOutputDirectory(root.resolve("java"));
+	}
+
+	@Test
+	void versionedCorpusCutsANewVersionDirAndLeavesTheTipUntouched(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = versionedCorpusSpec(root); // living 2.3.0 already in its version dir -> 2.4.0
+		Path tip = spec.getLivingEcore();
+		String tipBefore = read(tip);
+
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		// The tip version is already frozen where it lives: it must NOT be rewritten in place (the reported
+		// corruption — a 2.0.0 nsURI landing in the 1.1.0 dir, orphaning the earlier migrator).
+		assertEquals(tipBefore, read(tip), "the tip version's Ecore is left byte-for-byte untouched");
+
+		// The new version is cut as a fresh dir: a copy of the tip with the bumped nsURI.
+		Path newEcore = root.resolve("corpus/www.humanfactor.com/Library/2.4.0/library.ecore");
+		assertTrue(Files.isRegularFile(newEcore), "the new version Ecore is created in its own dir");
+		String newXml = read(newEcore);
+		assertTrue(newXml.contains("nsURI=\"http://www.humanfactor.com/Library/2.4.0\""), "new version carries new nsURI");
+		assertFalse(newXml.contains("Library/2.3.0"), "no stale old nsURI in the new version");
+		assertTrue(newXml.contains("name=\"library\""), "root package name unchanged (dynamic corpus)");
+		assertTrue(newXml.contains("name=\"Book\""), "the new version starts as a copy of the tip schema");
+		assertEquals(newEcore.toAbsolutePath(), result.getBumpedEcore().toAbsolutePath(), "new tip reported as bumped");
+		assertTrue(result.isBumpApplied());
+		assertTrue(result.getFrozenFiles().isEmpty(), "nothing frozen anew — the old version was already frozen");
+		assertEquals("2.3.0", result.getOutgoingVersion());
+	}
+
+	@Test
+	void versionedCorpusScaffoldsAReflectiveMigratorNotAGeneratedOne(@TempDir Path root) throws Exception {
+		FreezeAndBumpEngine.run(versionedCorpusSpec(root)); // 2.3.0 -> 2.4.0
+
+		// Reflective copier: no generated imports — the fix for "a copier with compiler errors because it
+		// expects a generated model" when the version-free path's type-safe copier was used on the example.
+		Path copier = root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		Path migrator = root.resolve("java/com/acme/model/migrator/LibraryMigratorV2_3_0.java");
+		assertTrue(Files.isRegularFile(copier) && Files.isRegularFile(migrator), "reflective migrator pair scaffolded");
+		String copierSrc = read(copier);
+		assertFalse(copierSrc.contains("com.acme.model.library230"), "no import of a generated source package");
+		assertFalse(copierSrc.contains("com.acme.model.library.Library"), "no cast to a generated target package");
+		assertTrue(read(migrator).contains(
+				"super(\"http://www.humanfactor.com/Library/2.3.0\", \"http://www.humanfactor.com/Library/2.4.0\")"),
+				"migrator carries the old->new nsURIs");
+	}
+
+	@Test
+	void versionedCorpusOptionallyWiresThePluginXml(@TempDir Path root) throws Exception {
+		Path pluginXml = root.resolve("plugin.xml");
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(versionedCorpusSpec(root).setPluginXml(pluginXml));
+		assertTrue(result.getPluginXmlWiring() != null && result.getPluginXmlWiring().isChanged(), "wiring reported");
+		String out = read(pluginXml);
+		assertTrue(out.contains("source-package-uri=\"http://www.humanfactor.com/Library/2.3.0\""), "migrator registered");
+		assertTrue(out.contains("target-package-uri=\"http://www.humanfactor.com/Library/2.4.0\""));
+		assertEquals("http://www.humanfactor.com/Library/2.4.0", EvolutionWiringEngine.readTerminalUri(out),
+				"terminal uri is the new version");
+	}
+
+	@Test
+	void versionedCorpusWithAGenmodelIsRefusedWithGuidance(@TempDir Path root) throws Exception {
+		FreezeAndBumpSpec spec = versionedCorpusSpec(root);
+		Path genmodel = spec.getLivingEcore().resolveSibling("library.genmodel");
+		Files.write(genmodel, "<genmodel:GenModel/>".getBytes(StandardCharsets.UTF_8));
+		spec.setLivingGenmodel(genmodel);
+
+		ScaffoldException e = assertThrows(ScaffoldException.class, () -> FreezeAndBumpEngine.run(spec));
+		assertTrue(e.getMessage().contains("generated"), "the message steers the generated case to add-version + codegen");
+		// The tip is not touched and no new version is written on the refused path.
+		assertFalse(Files.exists(root.resolve("corpus/www.humanfactor.com/Library/2.4.0/library.ecore")),
+				"nothing written when refused");
+	}
+
 	private static final String PERSON_ECORE =
 			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 			+ "<ecore:EPackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\""

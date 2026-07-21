@@ -45,6 +45,15 @@ import org.w3c.dom.Element;
  * Because the nsURI carries version identity, the bump also guarantees the new version and
  * the frozen one no longer collide.
  *
+ * <p><b>Versioned-corpus layout.</b> The steps above assume the living tip is a version-free Ecore
+ * (its snapshot is a <i>different</i> file). When instead the selected Ecore already sits in its own
+ * {@code <host>/<Segment>/<version>/} directory — the layout {@code ProjectScaffold} generates for the
+ * getting-started example — its freeze target <i>is</i> the file itself, so bumping in place would
+ * overwrite the frozen version. The engine detects this and instead cuts the next version as a fresh
+ * version directory (a copy of the tip's schema with the bumped nsURI), leaving the tip untouched and
+ * scaffolding a <b>reflective</b> migrator (see {@link #bumpVersionedCorpus}). This is supported for the
+ * single-package dynamic model; a generated model in that layout is refused with guidance.
+ *
  * <p>UI-agnostic: JDK-only (DOM for the Ecore rewrites), no Maven or Eclipse dependency.
  */
 public final class FreezeAndBumpEngine {
@@ -162,6 +171,20 @@ public final class FreezeAndBumpEngine {
 			all.add(locate(ecore, spec.getModelDirectory()));
 		}
 		Frozen primary = all.get(0);
+
+		// Versioned-corpus layout (what ProjectScaffold generates: every version in its own
+		// <host>/<Segment>/<version>/ dir). Here the "living" tip Ecore already sits AT its freeze target,
+		// so the version-free freeze-and-bump — freeze a snapshot, then bump the living nsURI in place —
+		// would overwrite the frozen version and rewrite its nsURI, leaving two terminals, an orphaned
+		// migrator, and a version/nsURI mismatch. Cut the next version as a NEW version dir instead.
+		Path livingSnapshotFile = primary.dir.resolve(primary.fileName);
+		// Files.isSameFile requires both paths to exist, so guard on the snapshot dir being occupied first:
+		// in the version-free layout the snapshot does not exist yet (it is about to be written).
+		if (!spec.isFreezeOnly() && Files.isRegularFile(livingSnapshotFile)
+				&& Files.isSameFile(livingSnapshotFile, spec.getLivingEcore())) {
+			return bumpVersionedCorpus(spec, livingXml, oldNsUri, parsed, oldVersion, newVersion, newNsUri, primary);
+		}
+
 		for (int i = 0; i < allEcorePaths.size(); i++) {
 			freeze(all.get(i), allEcorePaths.get(i), all, spec.isOverwrite(), frozenFiles);
 		}
@@ -240,6 +263,74 @@ public final class FreezeAndBumpEngine {
 
 		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
 				repointedCopier, pluginXmlWiring);
+	}
+
+	/**
+	 * Cuts the next version for a <b>versioned-corpus</b> model (every version in its own
+	 * {@code <host>/<Segment>/<version>/} dir — the shape {@code ProjectScaffold} generates), where the
+	 * living tip Ecore already sits at its frozen location. Rather than rewrite the tip in place (which
+	 * would destroy the frozen version), it:
+	 * <ol>
+	 * <li>leaves the current version untouched (it is already frozen where it lives);</li>
+	 * <li>writes the <i>new</i> version as a fresh {@code <host>/<Segment>/<newVersion>/} dir — a copy of
+	 * the tip's schema with the bumped nsURI (root package name unchanged; a dynamic model has no
+	 * generated Java to disambiguate), for the developer to edit into the new schema;</li>
+	 * <li>scaffolds a <b>reflective</b> name-matching migrator {@code oldVersion -> newVersion}, matching
+	 * the dynamic corpus's existing steps (no generated imports — the cause of the "expects a generated
+	 * model" compile errors when the version-free path's type-safe copier was used here).</li>
+	 * </ol>
+	 *
+	 * <p>Only the single-package dynamic case is handled; a generated model (a genmodel beside the tip)
+	 * or a multi-package model in this layout is refused with guidance, rather than silently mis-scaffolded.
+	 */
+	private static Result bumpVersionedCorpus(FreezeAndBumpSpec spec, String livingXml, String oldNsUri, NsUri parsed,
+			Version oldVersion, Version newVersion, String newNsUri, Frozen primary)
+			throws ScaffoldException, IOException {
+		if (!spec.getAdditionalEcores().isEmpty()) {
+			throw new ScaffoldException("freeze-and-bump on a versioned corpus (the selected Ecore already lives in "
+					+ "its own version directory) supports a single-package model; the multi-package case (additional "
+					+ "Ecores) is not handled for this layout.");
+		}
+		if (spec.getLivingGenmodel() != null) {
+			throw new ScaffoldException("freeze-and-bump on a versioned corpus (the selected Ecore already lives in "
+					+ "its own version directory) is supported for dynamic models. This model is generated (a genmodel "
+					+ "sits beside it): add the version with add-version, run codegen (generate-all), then scaffold the "
+					+ "step with new-migrator.");
+		}
+
+		// Write the new version as a copy of the tip with the bumped nsURI (the developer edits it next).
+		Path newDir = spec.getModelDirectory().resolve(parsed.host).resolve(parsed.segment)
+				.resolve(newVersion.toString());
+		String newXml = livingXml.replace("nsURI=\"" + oldNsUri + "\"", "nsURI=\"" + newNsUri + "\"");
+		if (newXml.equals(livingXml)) {
+			throw new ScaffoldException("could not set the new nsURI on the copied version: nsURI '" + oldNsUri
+					+ "' not found in " + spec.getLivingEcore());
+		}
+		List<Path> created = writeBytes(newDir, primary.fileName, newXml.getBytes(StandardCharsets.UTF_8),
+				spec.isOverwrite());
+		Path newVersionEcore = newDir.resolve(primary.fileName).toAbsolutePath();
+
+		// Reflective migrator (no generated imports), oldVersion -> newVersion.
+		MigratorSpec migratorSpec = new MigratorSpec()
+				.setModelName(spec.getModelName())
+				.setSourceVersion(oldVersion.toString())
+				.setTargetVersion(newVersion.toString())
+				.setBasePackage(spec.getBasePackage())
+				.setNsUriBase(parsed.base)
+				.setScenario(spec.getScenario());
+		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
+				spec.isOverwrite());
+
+		EvolutionWiringEngine.Result pluginXmlWiring = null;
+		if (spec.getPluginXml() != null) {
+			pluginXmlWiring = EvolutionWiringEngine.wire(spec.getPluginXml(),
+					EvolutionWiringEngine.wiringSpecFor(migratorSpec));
+		}
+
+		// bumped = the freshly-created new-version Ecore (the new tip); nothing was frozen anew (the old
+		// version was already frozen where it lives), so frozenFiles is empty.
+		return new Result(oldVersion.toString(), new ArrayList<Path>(), newVersionEcore, !created.isEmpty(),
+				migratorFiles, null, pluginXmlWiring);
 	}
 
 	/**
