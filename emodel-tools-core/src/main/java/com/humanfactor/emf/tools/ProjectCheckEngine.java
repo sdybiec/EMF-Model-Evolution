@@ -107,8 +107,11 @@ public final class ProjectCheckEngine {
 		// real model folder (honors the setting when its corpus exists).
 		Path modelDir = projectRoot.resolve(ProjectLayout.detectModelDirectory(projectRoot, host, modelName,
 				settings.get(EModelSettings.MODEL_DIRECTORY)));
-		Path outputDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.OUTPUT_DIRECTORY),
-				"src/main/java"));
+		// Detect the source folder holding the copier/migrator/runtime code when OUTPUT_DIRECTORY is absent,
+		// so a PDE project is checked against its real source folder (honors the setting when its base-package
+		// folder exists).
+		Path outputDir = projectRoot.resolve(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
+				settings.get(EModelSettings.OUTPUT_DIRECTORY)));
 
 		List<String> versionStrings = ModelDiscovery.findVersions(modelDir, host, modelName);
 		List<Version> versions = new ArrayList<Version>();

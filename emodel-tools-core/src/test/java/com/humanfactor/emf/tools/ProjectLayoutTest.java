@@ -168,4 +168,55 @@ class ProjectLayoutTest {
 				ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", "kept/setting"),
 				"no corpus, but a persisted setting -> keep the setting rather than override it");
 	}
+
+	private static void pkg(Path sourceDir, String basePackage) throws Exception {
+		Files.createDirectories(sourceDir.resolve(basePackage.replace('.', '/')));
+	}
+
+	@Test
+	void detectOutputHonorsThePersistedSettingWhenItHoldsTheBasePackage(@TempDir Path root) throws Exception {
+		pkg(root.resolve("src-gen"), "com.acme.widget");
+		assertEquals("src-gen", ProjectLayout.detectOutputDirectory(root, "com.acme.widget", "src-gen"),
+				"the persisted OUTPUT_DIRECTORY is honored when its base-package folder is present");
+	}
+
+	@Test
+	void detectOutputFindsThePdeSourceFolderWhenTheSettingIsAbsent(@TempDir Path root) throws Exception {
+		pkg(root.resolve("src"), "com.acme.widget");
+		assertEquals("src", ProjectLayout.detectOutputDirectory(root, "com.acme.widget", null),
+				"a PDE plug-in's src/ source folder is detected with no persisted setting");
+	}
+
+	@Test
+	void detectOutputFollowsTheGenmodelSourceFolder(@TempDir Path root) throws Exception {
+		write(root.resolve("model/my.genmodel"), genmodel("/MyModel/src-gen"));
+		pkg(root.resolve("src-gen"), "com.acme.widget");
+		assertEquals("src-gen", ProjectLayout.detectOutputDirectory(root, "com.acme.widget", null),
+				"the genmodel's declared source folder is preferred when it holds the base package");
+	}
+
+	@Test
+	void detectOutputFollowsTheClasspathSourceFolderHoldingTheBasePackage(@TempDir Path root) throws Exception {
+		write(root.resolve(".classpath"), dotClasspath(
+				"  <classpathentry kind=\"src\" path=\"src\"/>",
+				"  <classpathentry kind=\"src\" path=\"src-gen\"/>"));
+		pkg(root.resolve("src-gen"), "com.acme.widget"); // generated code lives under src-gen, not src
+		assertEquals("src-gen", ProjectLayout.detectOutputDirectory(root, "com.acme.widget", null),
+				"the .classpath source folder that already holds the base package is chosen");
+	}
+
+	@Test
+	void detectOutputFallsBackToProbingWhenThePersistedSettingHasNoPackage(@TempDir Path root) throws Exception {
+		pkg(root.resolve("src"), "com.acme.widget");
+		assertEquals("src", ProjectLayout.detectOutputDirectory(root, "com.acme.widget", "src/main/java"),
+				"a stale setting whose base-package folder is missing gives way to the probed src/ folder");
+	}
+
+	@Test
+	void detectOutputFallsBackToTheMavenDefaultWhenNothingIsFound(@TempDir Path root) throws Exception {
+		assertEquals("src/main/java", ProjectLayout.detectOutputDirectory(root, "com.acme.widget", ""),
+				"no generated code anywhere -> the Maven convention");
+		assertEquals("kept/src", ProjectLayout.detectOutputDirectory(root, "com.acme.widget", "kept/src"),
+				"no generated code, but a persisted setting -> keep the setting rather than override it");
+	}
 }

@@ -150,6 +150,78 @@ public final class ProjectLayout {
 	}
 
 	/**
+	 * The project-relative Java source directory the generated copier/migrator/runtime code lives under,
+	 * for a project with no genmodel selection to key off — the Lineage overview and the builder's checks,
+	 * which have only the project root and its settings. The generated code sits under
+	 * {@code <outputDir>/<basePackage>/…}, so this is keyed on the base package: it honors {@code preferred}
+	 * (the persisted {@code OUTPUT_DIRECTORY}) when its {@code <basePackage>} directory is present; otherwise
+	 * a genmodel's declared source folder, then the {@code .classpath} source folder holding the base
+	 * package, then the conventional roots ({@code src/main/java} for Maven, {@code src}/{@code src-gen} for
+	 * a PDE plug-in). This lets a PDE project's copier/migrator badges resolve against the real source folder
+	 * even without the persisted setting. Falls back to a located genmodel/{@code .classpath} source (even if
+	 * empty), else {@code preferred} (or the Maven default). Best-effort: an unreadable genmodel or
+	 * {@code .classpath} never fails detection — it drops through to conventional probing.
+	 */
+	public static String detectOutputDirectory(Path projectRoot, String basePackage, String preferred) {
+		String pref = preferred == null ? "" : preferred.trim();
+		if (!pref.isEmpty() && holdsPackage(projectRoot.resolve(pref), basePackage)) {
+			return pref;
+		}
+		String fromGenmodel = null;
+		String fromClasspath = null;
+		try {
+			fromGenmodel = firstGenmodelSourceDirectory(projectRoot);
+			if (fromGenmodel != null && holdsPackage(projectRoot.resolve(fromGenmodel), basePackage)) {
+				return fromGenmodel;
+			}
+			fromClasspath = classpathSourceDirectory(projectRoot, basePackage);
+			if (fromClasspath != null && holdsPackage(projectRoot.resolve(fromClasspath), basePackage)) {
+				return fromClasspath;
+			}
+		} catch (IOException e) {
+			// unreadable genmodel / .classpath — fall through to conventional probing
+		}
+		for (String candidate : new String[] { "src/main/java", "src", "src-gen" }) {
+			if (holdsPackage(projectRoot.resolve(candidate), basePackage)) {
+				return candidate;
+			}
+		}
+		if (fromGenmodel != null) {
+			return fromGenmodel;
+		}
+		if (fromClasspath != null) {
+			return fromClasspath;
+		}
+		return pref.isEmpty() ? "src/main/java" : pref;
+	}
+
+	/** Whether {@code <sourceDir>/<basePackage>} (the base package as a folder path) is a directory. */
+	private static boolean holdsPackage(Path sourceDir, String basePackage) {
+		return basePackage != null && !basePackage.isEmpty()
+				&& Files.isDirectory(sourceDir.resolve(basePackage.replace('.', '/')));
+	}
+
+	/** The declared source folder of the first genmodel found in the project (skipping build output), or
+	 *  {@code null} when there is none or it declares no usable {@code modelDirectory}. */
+	private static String firstGenmodelSourceDirectory(Path projectRoot) throws IOException {
+		if (!Files.isDirectory(projectRoot)) {
+			return null;
+		}
+		try (java.util.stream.Stream<Path> walk = Files.walk(projectRoot)) {
+			for (Path p : (Iterable<Path>) walk::iterator) {
+				if (Files.isRegularFile(p) && p.getFileName().toString().endsWith(".genmodel")
+						&& !excluded(projectRoot, p)) {
+					String src = genmodelSourceDirectory(p);
+					if (src != null) {
+						return src;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The project-relative resource root a portable {@code <model>.evolution} ships from — the bundle /
 	 * classpath root, which the model folder sits under. By convention the model folder is the corpus's
 	 * {@code model} directory, so this strips a trailing {@code model} segment: {@code
