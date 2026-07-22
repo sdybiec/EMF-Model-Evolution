@@ -114,8 +114,10 @@ public final class LineageOverviewEngine {
 		}
 		String host = hostOf(settings);
 		String base = orDefault(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
-		Path modelDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.MODEL_DIRECTORY),
-				"src/main/resources/model"));
+		// Detect the corpus dir when MODEL_DIRECTORY is absent, so a PDE project's versions are reported
+		// even without the persisted setting (honors the setting when its corpus exists).
+		Path modelDir = projectRoot.resolve(ProjectLayout.detectModelDirectory(projectRoot, host, modelName,
+				settings.get(EModelSettings.MODEL_DIRECTORY)));
 		Path outputDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.OUTPUT_DIRECTORY),
 				"src/main/java"));
 		Path testDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.TEST_OUTPUT_DIRECTORY),

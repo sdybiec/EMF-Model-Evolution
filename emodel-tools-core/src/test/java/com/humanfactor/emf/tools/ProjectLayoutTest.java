@@ -111,4 +111,61 @@ class ProjectLayoutTest {
 		assertEquals("fallback", ProjectLayout.resolveModelDirectory(root, root.resolve("widget.ecore"), "fallback"),
 				"an Ecore at the project root -> the fallback");
 	}
+
+	private static void corpus(Path modelDir, String host, String model) throws Exception {
+		Files.createDirectories(modelDir.resolve(host).resolve(model).resolve("1.0.0"));
+	}
+
+	@Test
+	void detectHonorsThePersistedSettingWhenItsCorpusExists(@TempDir Path root) throws Exception {
+		corpus(root.resolve("custom/models"), "acme.com", "Widget");
+		assertEquals("custom/models", ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", "custom/models"),
+				"the persisted MODEL_DIRECTORY is honored when its <host>/<Model> corpus is present");
+	}
+
+	@Test
+	void detectFindsThePdeModelFolderWhenTheSettingIsAbsent(@TempDir Path root) throws Exception {
+		corpus(root.resolve("model"), "acme.com", "Widget");
+		assertEquals("model", ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", null),
+				"a PDE plug-in's model/ corpus is detected with no persisted setting");
+	}
+
+	@Test
+	void detectFindsTheMavenModelFolderWhenTheSettingIsAbsent(@TempDir Path root) throws Exception {
+		corpus(root.resolve("src/main/resources/model"), "acme.com", "Widget");
+		assertEquals("src/main/resources/model",
+				ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", ""),
+				"a Maven corpus root is detected with no persisted setting");
+	}
+
+	@Test
+	void detectFallsBackToProbingWhenThePersistedSettingHasNoCorpus(@TempDir Path root) throws Exception {
+		corpus(root.resolve("model"), "acme.com", "Widget");
+		assertEquals("model", ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", "src/main/resources/model"),
+				"a stale setting whose corpus is missing gives way to the probed PDE model/ folder");
+	}
+
+	@Test
+	void detectScansForANonConventionalCorpusRoot(@TempDir Path root) throws Exception {
+		corpus(root.resolve("schemas/ecore"), "acme.com", "Widget");
+		assertEquals("schemas/ecore", ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", null),
+				"a corpus under a non-conventional folder is found by scanning");
+	}
+
+	@Test
+	void detectSkipsBuildOutputWhenScanning(@TempDir Path root) throws Exception {
+		corpus(root.resolve("target/classes"), "acme.com", "Widget"); // a copied-to-output corpus must be ignored
+		corpus(root.resolve("schemas"), "acme.com", "Widget");
+		assertEquals("schemas", ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", null),
+				"a corpus under target/ is skipped in favor of the real source folder");
+	}
+
+	@Test
+	void detectFallsBackToTheMavenDefaultWhenNothingIsFound(@TempDir Path root) throws Exception {
+		assertEquals("src/main/resources/model", ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", ""),
+				"no corpus anywhere -> the Maven convention");
+		assertEquals("kept/setting",
+				ProjectLayout.detectModelDirectory(root, "acme.com", "Widget", "kept/setting"),
+				"no corpus, but a persisted setting -> keep the setting rather than override it");
+	}
 }

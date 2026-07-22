@@ -80,6 +80,76 @@ public final class ProjectLayout {
 	}
 
 	/**
+	 * The project-relative model (corpus) directory for a project with no selected Ecore to key off — the
+	 * Lineage overview and the builder's checks, which have only the project root and its settings. Honors
+	 * {@code preferred} (the persisted {@code MODEL_DIRECTORY}) when its {@code <host>/<Model>} corpus
+	 * actually exists; otherwise probes the conventional roots ({@code src/main/resources/model} for Maven,
+	 * {@code model} for a PDE plug-in) and finally scans the project for a {@code <host>/<Model>} corpus —
+	 * so a PDE project's versions are found even without the persisted setting. Falls back to
+	 * {@code preferred} (or the Maven default) when nothing is located.
+	 */
+	public static String detectModelDirectory(Path projectRoot, String host, String modelName, String preferred) {
+		String pref = preferred == null ? "" : preferred.trim();
+		if (!pref.isEmpty() && hasCorpus(projectRoot.resolve(pref), host, modelName)) {
+			return pref;
+		}
+		for (String candidate : new String[] { "src/main/resources/model", "model" }) {
+			if (hasCorpus(projectRoot.resolve(candidate), host, modelName)) {
+				return candidate;
+			}
+		}
+		String scanned = scanForCorpus(projectRoot, host, modelName);
+		if (scanned != null) {
+			return scanned;
+		}
+		return pref.isEmpty() ? "src/main/resources/model" : pref;
+	}
+
+	/** Whether {@code <modelDir>/<host>/<modelName>} is a directory — the corpus root the scan reads under. */
+	private static boolean hasCorpus(Path modelDir, String host, String modelName) {
+		return host != null && !host.isEmpty() && modelName != null && !modelName.isEmpty()
+				&& Files.isDirectory(modelDir.resolve(host).resolve(modelName));
+	}
+
+	/** Scans the project (skipping build output) for a {@code <host>/<Model>} corpus, returning its parent
+	 *  (the model directory), project-relative, or {@code null}. */
+	private static String scanForCorpus(Path projectRoot, String host, String modelName) {
+		if (host == null || host.isEmpty() || modelName == null || modelName.isEmpty()
+				|| !Files.isDirectory(projectRoot)) {
+			return null;
+		}
+		try (java.util.stream.Stream<Path> walk = Files.walk(projectRoot)) {
+			for (Path p : (Iterable<Path>) walk::iterator) {
+				if (!Files.isDirectory(p) || !modelName.equals(p.getFileName().toString())) {
+					continue;
+				}
+				Path parent = p.getParent();
+				if (parent == null || !host.equals(String.valueOf(parent.getFileName())) || excluded(projectRoot, p)) {
+					continue;
+				}
+				Path modelDir = parent.getParent();
+				if (modelDir == null || !modelDir.startsWith(projectRoot)) {
+					continue;
+				}
+				return modelDir.equals(projectRoot) ? "" : projectRoot.relativize(modelDir).toString().replace('\\', '/');
+			}
+		} catch (IOException e) {
+			return null;
+		}
+		return null;
+	}
+
+	private static boolean excluded(Path projectRoot, Path p) {
+		for (Path seg : projectRoot.relativize(p)) {
+			String s = seg.toString();
+			if (s.equals("target") || s.equals("bin") || s.equals(".git") || s.equals(".metadata")) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The project-relative resource root a portable {@code <model>.evolution} ships from — the bundle /
 	 * classpath root, which the model folder sits under. By convention the model folder is the corpus's
 	 * {@code model} directory, so this strips a trailing {@code model} segment: {@code
