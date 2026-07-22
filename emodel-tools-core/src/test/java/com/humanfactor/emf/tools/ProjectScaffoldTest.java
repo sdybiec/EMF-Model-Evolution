@@ -208,6 +208,62 @@ class ProjectScaffoldTest {
 	}
 
 	@Test
+	void splitScaffoldsAThreeModuleLivingLegacyMigrationReactor(@TempDir Path root) throws Exception {
+		ProjectScaffold.generate(spec().setSplit(true).setGenerated(true), root);
+
+		// Parent aggregates the three modules and takes the plain project name.
+		String parent = read(root, "pom.xml");
+		assertTrue(parent.contains("<packaging>pom</packaging>"), "parent is an aggregator");
+		assertTrue(parent.contains("<module>model</module>") && parent.contains("<module>legacy</module>")
+				&& parent.contains("<module>migration</module>"), "parent aggregates model + legacy + migration");
+		assertTrue(read(root, ".project").contains("<name>widgets</name>"), "aggregator .project named after the project");
+
+		// Living module: the tip ecore + genmodel + a bundle pom; EModel-managed (freeze-and-bump runs here).
+		Path model = root.resolve("model");
+		assertTrue(Files.exists(model.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore")),
+				"living tip ecore");
+		String genmodel = read(model, "src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel");
+		assertTrue(genmodel.contains("modelDirectory=\"/widgets-model/src/main/java\""),
+				"living genmodel targets the living module's source root");
+		assertTrue(read(model, "pom.xml").contains("<artifactId>widgets-model</artifactId>"), "living module artifactId");
+		assertTrue(read(model, ".project").contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"),
+				"the living module is the EModel-managed one");
+		// The living module carries the split routing settings.
+		EModelSettings settings = EModelSettings.parse(read(model, EModelSettings.SETTINGS_PATH));
+		assertTrue("widgets-legacy".equals(settings.get(EModelSettings.LEGACY_PROJECT_NAME))
+				&& "widgets-migration".equals(settings.get(EModelSettings.MIGRATION_PROJECT_NAME)),
+				"the living settings name the legacy + migration projects");
+
+		// Migration module: holds the base copier + evolution builder (NOT the living module); builder names
+		// both the living and legacy projects; pom depends on both siblings.
+		Path migration = root.resolve("migration");
+		assertTrue(Files.exists(migration.resolve("src/main/java/com/acme/widgets/upgrade/BaseWidgetVersionCopier.java")),
+				"base copier lives in the migration module");
+		assertFalse(Files.exists(model.resolve("src/main/java/com/acme/widgets/upgrade/BaseWidgetVersionCopier.java")),
+				"the base copier is NOT in the living module");
+		String builder = read(migration, "src/main/java/com/acme/widgets/builder/WidgetEvolutionBuilder.java");
+		assertTrue(builder.contains("projectNames.add(\"widgets-model\")")
+				&& builder.contains("projectNames.add(\"widgets-legacy\")"),
+				"the evolution builder lists both the living and legacy project names");
+		String migrationPom = read(migration, "pom.xml");
+		assertTrue(migrationPom.contains("<artifactId>widgets-model</artifactId>")
+				&& migrationPom.contains("<artifactId>widgets-legacy</artifactId>"),
+				"migration depends on both the living and legacy modules");
+
+		// Legacy module: a bundle with the codegen toolchain, empty of versions until freeze-and-bump.
+		Path legacy = root.resolve("legacy");
+		String legacyPom = read(legacy, "pom.xml");
+		assertTrue(legacyPom.contains("<packaging>bundle</packaging>")
+				&& legacyPom.contains("<Bundle-SymbolicName>widgets-legacy</Bundle-SymbolicName>"),
+				"legacy is an OSGi bundle for the frozen versions");
+		assertTrue(legacyPom.contains("<artifactId>emodel-maven-plugin</artifactId>"),
+				"legacy carries the codegen toolchain (emodel:generate-all on frozen genmodels)");
+		assertFalse(Files.exists(legacy.resolve("src/main/resources/model/acme.com")),
+				"a fresh split has no frozen versions yet");
+		assertTrue(read(root, "README.md").contains("living/legacy split"), "README documents the split");
+	}
+
+	@Test
 	void isNonDestructive(@TempDir Path root) throws Exception {
 		Path pom = root.resolve("pom.xml");
 		Files.createDirectories(root);

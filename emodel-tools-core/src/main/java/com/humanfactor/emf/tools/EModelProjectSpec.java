@@ -18,6 +18,7 @@ public final class EModelProjectSpec {
 	private String modelFileBaseName = "model";
 	private boolean generated = false;
 	private boolean example = false;
+	private boolean split = false;
 	private String emodelVersion = "1.0.0-SNAPSHOT";
 
 	public String getGroupId() {
@@ -115,6 +116,23 @@ public final class EModelProjectSpec {
 
 	public EModelProjectSpec setExample(boolean example) {
 		this.example = example;
+		return this;
+	}
+
+	/**
+	 * Whether to scaffold the Option B <b>living/legacy/migration</b> split: a three-module reactor whose
+	 * {@code model/} module is the living tip, with sibling {@code legacy/} (frozen versions + their
+	 * generated code) and {@code migration/} (copiers, migrators, the evolution builder) modules that
+	 * {@code freeze-and-bump} populates going forward. A fresh split project starts with the living tip and
+	 * empty legacy/migration modules. Off (default) keeps the single-project layout. See
+	 * {@code docs/EModel-Living-Legacy-Split-Design.md}.
+	 */
+	public boolean isSplit() {
+		return split;
+	}
+
+	public EModelProjectSpec setSplit(boolean split) {
+		this.split = split;
 		return this;
 	}
 

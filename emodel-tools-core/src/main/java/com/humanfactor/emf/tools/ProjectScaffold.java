@@ -34,6 +34,11 @@ public final class ProjectScaffold {
 	 * written, in a stable order. Non-destructive: existing files are left untouched.
 	 */
 	public static List<Path> generate(EModelProjectSpec spec, Path projectRoot) throws IOException {
+		if (spec.isSplit()) {
+			// Option B: a three-module living/legacy/migration reactor (its own isolated writer, so the
+			// single-project and example paths below are untouched).
+			return generateSplit(spec, projectRoot);
+		}
 		List<Path> written = new ArrayList<Path>();
 		String pkgPath = spec.getBasePackage().replace('.', '/');
 		boolean example = spec.isExample();
@@ -265,7 +270,7 @@ public final class ProjectScaffold {
 		sb.append("<genmodel:GenModel xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\"\n");
 		sb.append("    xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\" "
 				+ "xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\"\n");
-		sb.append("    modelDirectory=\"/").append(spec.getArtifactId()).append("/src/main/java\" modelPluginID=\"")
+		sb.append("    modelDirectory=\"/").append(modelArtifactId(spec)).append("/src/main/java\" modelPluginID=\"")
 				.append(spec.getBasePackage()).append("\"\n");
 		sb.append("    modelName=\"").append(spec.getModelName())
 				.append("\" complianceLevel=\"17.0\" copyrightFields=\"false\">\n");
@@ -509,7 +514,17 @@ public final class ProjectScaffold {
 	 * {@code -model} to disambiguate; a plain single-module project keeps the artifactId as-is.
 	 */
 	static String modelArtifactId(EModelProjectSpec spec) {
-		return spec.isExample() ? spec.getArtifactId() + "-model" : spec.getArtifactId();
+		return spec.isExample() || spec.isSplit() ? spec.getArtifactId() + "-model" : spec.getArtifactId();
+	}
+
+	/** Option B: the legacy module's artifactId (and OSGi Bundle-SymbolicName) — {@code <project>-legacy}. */
+	static String legacyArtifactId(EModelProjectSpec spec) {
+		return spec.getArtifactId() + "-legacy";
+	}
+
+	/** Option B: the migration module's artifactId — {@code <project>-migration}. */
+	static String migrationArtifactId(EModelProjectSpec spec) {
+		return spec.getArtifactId() + "-migration";
 	}
 
 	static String renderParentPom(EModelProjectSpec spec) {
@@ -882,6 +897,255 @@ public final class ProjectScaffold {
 		sb.append("    </plugins>\n  </build>\n");
 		sb.append("</project>\n");
 		return sb.toString();
+	}
+
+	// ===================== Option B: living/legacy/migration split =====================
+
+	/**
+	 * Scaffolds the Option B three-module reactor: a {@code model/} module holding the living tip, a
+	 * {@code migration/} module holding the copiers/migrators/evolution-builder (which depends on both
+	 * siblings), and a {@code legacy/} module that {@code freeze-and-bump} fills with frozen versions and
+	 * their generated code. A fresh split project starts with only the living tip; the legacy and
+	 * migration modules are configured-but-empty, populated as the model evolves. The evolution builder
+	 * lives in {@code migration/} and lists both the living and legacy project names so the runtime scan
+	 * aggregates the packages across both bundles. See {@code docs/EModel-Living-Legacy-Split-Design.md}.
+	 */
+	private static List<Path> generateSplit(EModelProjectSpec spec, Path projectRoot) throws IOException {
+		List<Path> written = new ArrayList<Path>();
+		String pkgPath = spec.getBasePackage().replace('.', '/');
+		Path modelRoot = projectRoot.resolve("model");
+		Path legacyRoot = projectRoot.resolve("legacy");
+		Path migrationRoot = projectRoot.resolve("migration");
+
+		// --- living module (the tip): its ecore [+ genmodel], bundle pom, settings, IDE files. ---
+		String ecoreDir = "src/main/resources/model/" + spec.getHost() + "/" + spec.getModelName() + "/"
+				+ spec.getInitialVersion();
+		write(modelRoot.resolve(ecoreDir + "/" + spec.getModelFileBaseName() + ".ecore"), renderEcore(spec), written);
+		if (spec.isGenerated()) {
+			write(modelRoot.resolve(ecoreDir + "/" + spec.getModelFileBaseName() + ".genmodel"),
+					renderGenmodel(spec), written);
+		}
+		write(modelRoot.resolve("pom.xml"), renderModelBundlePom(spec), written);
+		write(modelRoot.resolve(EModelSettings.SETTINGS_PATH), renderSplitLivingSettings(spec), written);
+		write(modelRoot.resolve(".project"), renderDotProject("model"), written); // EModel-managed (freeze-and-bump)
+		write(modelRoot.resolve(".classpath"), renderDotClasspath(), written);
+		write(modelRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+		write(modelRoot.resolve("README.md"), renderSplitModuleReadme(spec, "model"), written);
+
+		// --- migration module: the base copier + evolution builder (which names living + legacy). The
+		//     per-step copiers/migrators/runtime land here as freeze-and-bump adds them. ---
+		write(migrationRoot.resolve("src/main/java/" + pkgPath + "/upgrade/"
+				+ AdoptionScaffold.baseCopierClassName(spec.getModelName()) + ".java"),
+				AdoptionScaffold.renderBaseCopier(spec.getModelName(), spec.getBasePackage(),
+						spec.nsUriVersionPrefix()),
+				written);
+		write(migrationRoot.resolve("src/main/java/" + pkgPath + "/builder/"
+				+ AdoptionScaffold.evolutionBuilderClassName(spec.getModelName()) + ".java"),
+				AdoptionScaffold.renderEvolutionBuilder(spec.getModelName(), spec.getBasePackage(),
+						spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), spec.getInitialVersion(),
+						java.util.Arrays.asList(modelArtifactId(spec), legacyArtifactId(spec))),
+				written);
+		write(migrationRoot.resolve("pom.xml"), renderMigrationPom(spec), written);
+		write(migrationRoot.resolve(".project"), renderDotProject("migration", true, false), written);
+		write(migrationRoot.resolve(".classpath"), renderDotClasspath(), written);
+		write(migrationRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+		write(migrationRoot.resolve("README.md"), renderSplitModuleReadme(spec, "migration"), written);
+
+		// --- legacy module: frozen versions + their generated code (empty until the first freeze-and-bump). ---
+		write(legacyRoot.resolve("pom.xml"), renderLegacyPom(spec), written);
+		write(legacyRoot.resolve(".project"), renderDotProject("legacy", true, false), written);
+		write(legacyRoot.resolve(".classpath"), renderDotClasspath(), written);
+		write(legacyRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+		write(legacyRoot.resolve("README.md"), renderSplitModuleReadme(spec, "legacy"), written);
+
+		// --- reactor parent + its IDE files. ---
+		write(projectRoot.resolve("pom.xml"), renderSplitParentPom(spec), written);
+		write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
+		write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+		write(projectRoot.resolve("README.md"), renderSplitReadme(spec), written);
+		return written;
+	}
+
+	/** The living module's settings: the model identity plus the legacy/migration roots freeze-and-bump routes to. */
+	static String renderSplitLivingSettings(EModelProjectSpec spec) {
+		return new EModelSettings()
+				.set(EModelSettings.MODEL_NAME, spec.getModelName())
+				.set(EModelSettings.BASE_PACKAGE, spec.getBasePackage())
+				.set(EModelSettings.NS_URI_BASE, spec.getNsUriBase())
+				.set(EModelSettings.HOST, spec.getHost())
+				.set(EModelSettings.MODEL_FILE_BASE_NAME, spec.getModelFileBaseName())
+				.set(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model")
+				.set(EModelSettings.OUTPUT_DIRECTORY, "src/main/java")
+				.set(EModelSettings.PROJECT_NAME, modelArtifactId(spec))
+				// Option B: the sibling projects (relative dirs are each resolved against that project's root).
+				.set(EModelSettings.LEGACY_PROJECT_NAME, legacyArtifactId(spec))
+				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, "src/main/resources/model")
+				.set(EModelSettings.MIGRATION_PROJECT_NAME, migrationArtifactId(spec))
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, "src/main/java")
+				.render();
+	}
+
+	/** The split reactor's parent (aggregator) pom: the model + legacy + migration modules and shared properties. */
+	static String renderSplitParentPom(EModelProjectSpec spec) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
+		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
+				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
+		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
+		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
+		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
+		sb.append("  <packaging>pom</packaging>\n\n");
+		sb.append("  <name>").append(spec.getModelName()).append(" EModel (living/legacy split reactor)</name>\n\n");
+		sb.append("  <properties>\n");
+		sb.append("    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n");
+		sb.append("    <maven.compiler.release>17</maven.compiler.release>\n");
+		sb.append("    <emodelVersion>").append(spec.getEmodelVersion()).append("</emodelVersion>\n");
+		sb.append("  </properties>\n\n");
+		sb.append("  <modules>\n");
+		sb.append("    <module>model</module>\n");
+		sb.append("    <module>legacy</module>\n");
+		sb.append("    <module>migration</module>\n");
+		sb.append("  </modules>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
+	/**
+	 * The legacy module's pom: an OSGi bundle ({@code Bundle-SymbolicName = <project>-legacy}) that ships
+	 * the frozen versions' Ecores and their generated code. Carries the {@code emodel-maven-plugin} so
+	 * {@code mvn emodel:generate-all} builds the frozen snapshots' genmodels into version-stamped types.
+	 */
+	static String renderLegacyPom(EModelProjectSpec spec) {
+		StringBuilder sb = new StringBuilder();
+		splitChildHeader(sb, spec, legacyArtifactId(spec), "bundle",
+				spec.getModelName() + " legacy versions (frozen Ecores + generated code)");
+		sb.append("  <dependencies>\n");
+		dep(sb, "com.humanfactor.emf", "emodel", "${emodelVersion}", null);
+		dep(sb, "org.eclipse.emf", "org.eclipse.emf.ecore", "2.35.0", null);
+		dep(sb, "org.eclipse.emf", "org.eclipse.emf.ecore.xmi", "2.36.0", null);
+		sb.append("  </dependencies>\n\n");
+		sb.append("  <build>\n    <plugins>\n");
+		bundlePlugin(sb, legacyArtifactId(spec));
+		emodelPlugin(sb, spec);
+		sb.append("    </plugins>\n  </build>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
+	/**
+	 * The migration module's pom: the copiers, migrators and evolution builder. Depends on <b>both</b> the
+	 * living model bundle and the legacy bundle (the terminal type-safe copier's cross-version edge lives
+	 * here) plus the framework runtime.
+	 */
+	static String renderMigrationPom(EModelProjectSpec spec) {
+		StringBuilder sb = new StringBuilder();
+		splitChildHeader(sb, spec, migrationArtifactId(spec), "jar",
+				spec.getModelName() + " migration (copiers, migrators, evolution builder)");
+		sb.append("  <dependencies>\n");
+		dep(sb, spec.getGroupId(), modelArtifactId(spec), "1.0.0-SNAPSHOT", null);
+		dep(sb, spec.getGroupId(), legacyArtifactId(spec), "1.0.0-SNAPSHOT", null);
+		dep(sb, "com.humanfactor.emf", "emodel", "${emodelVersion}", null);
+		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder", "${emodelVersion}", null);
+		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder.projectmap", "${emodelVersion}",
+				null);
+		dep(sb, "org.junit.jupiter", "junit-jupiter", "5.10.2", "test");
+		sb.append("  </dependencies>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
+	/** The shared preamble of a split child pom: header, parent, artifactId, packaging, name. */
+	private static void splitChildHeader(StringBuilder sb, EModelProjectSpec spec, String artifactId, String packaging,
+			String name) {
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
+		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
+				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
+		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		sb.append("  <parent>\n");
+		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
+		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
+		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
+		sb.append("  </parent>\n\n");
+		sb.append("  <artifactId>").append(artifactId).append("</artifactId>\n");
+		sb.append("  <packaging>").append(packaging).append("</packaging>\n\n");
+		sb.append("  <name>").append(name).append("</name>\n\n");
+	}
+
+	/** The maven-bundle-plugin block with the given Bundle-SymbolicName (optional-resolution imports). */
+	private static void bundlePlugin(StringBuilder sb, String bundleSymbolicName) {
+		sb.append("      <plugin>\n");
+		sb.append("        <groupId>org.apache.felix</groupId>\n");
+		sb.append("        <artifactId>maven-bundle-plugin</artifactId>\n");
+		sb.append("        <version>5.1.9</version>\n");
+		sb.append("        <extensions>true</extensions>\n");
+		sb.append("        <configuration>\n          <instructions>\n");
+		sb.append("            <Bundle-SymbolicName>").append(bundleSymbolicName).append("</Bundle-SymbolicName>\n");
+		sb.append("            <Import-Package>*;resolution:=optional</Import-Package>\n");
+		sb.append("          </instructions>\n        </configuration>\n");
+		sb.append("      </plugin>\n");
+	}
+
+	/** The emodel-maven-plugin block with the model's identity (drives generate-all / status / freeze-and-bump). */
+	private static void emodelPlugin(StringBuilder sb, EModelProjectSpec spec) {
+		sb.append("      <plugin>\n        <groupId>com.humanfactor.emf</groupId>\n");
+		sb.append("        <artifactId>emodel-maven-plugin</artifactId>\n");
+		sb.append("        <version>${emodelVersion}</version>\n");
+		sb.append("        <configuration>\n");
+		sb.append("          <modelName>").append(spec.getModelName()).append("</modelName>\n");
+		sb.append("          <basePackage>").append(spec.getBasePackage()).append("</basePackage>\n");
+		sb.append("          <nsUriBase>").append(spec.getNsUriBase()).append("</nsUriBase>\n");
+		sb.append("          <modelFileBaseName>").append(spec.getModelFileBaseName()).append("</modelFileBaseName>\n");
+		sb.append("        </configuration>\n      </plugin>\n");
+	}
+
+	/** The reactor's top-level README: what the three modules are and how a version bump flows across them. */
+	static String renderSplitReadme(EModelProjectSpec spec) {
+		String model = spec.getModelName();
+		StringBuilder sb = new StringBuilder();
+		sb.append("# ").append(model).append(" EModel (living/legacy split)\n\n");
+		sb.append("A model that evolves across versions with the EModel framework, in the **Option B** three-module ")
+				.append("split (see the framework's *Living/Legacy Split Design* doc). Initial version ")
+				.append(spec.getInitialVersion()).append(" (`").append(spec.initialNsUri()).append("`).\n\n");
+		sb.append("## Modules\n\n");
+		sb.append("- **`model/`** (`").append(modelArtifactId(spec)).append("`) — the **living** tip: the current ")
+				.append(".ecore").append(spec.isGenerated() ? " + .genmodel and its generated code" : " (dynamic)")
+				.append(". This is the EModel-managed module you edit and run `freeze-and-bump` in.\n");
+		sb.append("- **`legacy/`** (`").append(legacyArtifactId(spec)).append("`) — the **frozen** versions and ")
+				.append("their generated code. Empty until the first `freeze-and-bump`, which snapshots the outgoing ")
+				.append("version here.\n");
+		sb.append("- **`migration/`** (`").append(migrationArtifactId(spec)).append("`) — the **copiers, migrators ")
+				.append("and evolution builder**, depending on both siblings. Each `freeze-and-bump` scaffolds the ")
+				.append("step's copier/migrator here.\n\n");
+		sb.append("## Evolve\n\n");
+		sb.append("From `model/`, `freeze-and-bump` freezes the outgoing version into `legacy/` (keeping generated ")
+				.append("code when a genmodel is present, or dynamic when not) and scaffolds the migrator into ")
+				.append("`migration/`, while the living tip is bumped in place:\n\n");
+		sb.append("```bash\n");
+		sb.append("cd model\n");
+		sb.append("mvn emodel:freeze-and-bump -Demf.newVersion=<next>\n");
+		sb.append("mvn -f .. verify                 # builds all three modules\n");
+		sb.append("```\n");
+		return sb.toString();
+	}
+
+	/** A per-module README pointing back at the reactor README. */
+	static String renderSplitModuleReadme(EModelProjectSpec spec, String module) {
+		String role;
+		if ("model".equals(module)) {
+			role = "the **living** model tip (current version). Edit the schema here and run `emodel:freeze-and-bump`.";
+		} else if ("legacy".equals(module)) {
+			role = "the **frozen** versions and their generated code. Populated by `freeze-and-bump`; empty at first.";
+		} else {
+			role = "the **copiers, migrators and evolution builder**. Depends on the living and legacy modules.";
+		}
+		return "# " + spec.getModelName() + " — `" + module + "` module\n\n"
+				+ "This module holds " + role + "\n\n"
+				+ "See the reactor [README](../README.md) for the whole living/legacy split.\n";
 	}
 
 	private static void dep(StringBuilder sb, String g, String a, String v, String scope) {

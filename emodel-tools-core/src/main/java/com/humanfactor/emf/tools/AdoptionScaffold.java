@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Renders the authoring artifacts a brown-field model is missing so the standard flow
@@ -103,6 +105,19 @@ public final class AdoptionScaffold {
 	 */
 	public static String renderEvolutionBuilder(String modelName, String basePackage, String nsUriVersionPrefix,
 			String modelFileExtension, String initialVersion, String projectName) {
+		return renderEvolutionBuilder(modelName, basePackage, nsUriVersionPrefix, modelFileExtension, initialVersion,
+				Collections.singletonList(projectName));
+	}
+
+	/**
+	 * As {@link #renderEvolutionBuilder(String, String, String, String, String, String)}, but the
+	 * generated {@code getProjectNames()} lists <b>every</b> project that ships this model's resources —
+	 * the living project (the tip) and the legacy project (the frozen snapshots) in an Option B split, so
+	 * the runtime scan aggregates the packages across both bundles. See
+	 * {@code docs/EModel-Living-Legacy-Split-Design.md}.
+	 */
+	public static String renderEvolutionBuilder(String modelName, String basePackage, String nsUriVersionPrefix,
+			String modelFileExtension, String initialVersion, List<String> projectNames) {
 		String cls = evolutionBuilderClassName(modelName);
 		String packageId = lastSegment(nsUriVersionPrefix);
 		int[] offsets = segmentOffsets(nsUriVersionPrefix);
@@ -158,7 +173,9 @@ public final class AdoptionScaffold {
 		sb.append("\t\t@Override\n");
 		sb.append("\t\tprotected List<String> getProjectNames() {\n");
 		sb.append("\t\t\tList<String> projectNames = new ArrayList<String>();\n");
-		sb.append("\t\t\tprojectNames.add(\"").append(projectName).append("\");\n");
+		for (String projectName : projectNames) {
+			sb.append("\t\t\tprojectNames.add(\"").append(projectName).append("\");\n");
+		}
 		sb.append("\t\t\treturn projectNames;\n\t\t}\n\n");
 		sb.append("\t\t@Override\n");
 		sb.append("\t\tprotected MetadataExtractor getMetadataExtractor(String packageId) {\n");

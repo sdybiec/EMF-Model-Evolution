@@ -273,10 +273,16 @@ The engine core is landed (`emodel-tools-core`, unit-tested):
   code** (type-safe copiers) when a genmodel is supplied, or stay **dynamic** (reflective copiers) when
   it is not — the developer's per-version choice.
 
-Remaining (larger, and not runtime-verifiable headless here): the reactor/`.project` **scaffold** that
-emits the three-module skeleton (`ProjectScaffold`), the Maven **mojo** / Eclipse **handler** that read
-the split settings and drive the two-root engine, and the **multi-root** Lineage view / project checks
-(Phase 2).
+- **New-project scaffold** — `EModelProjectSpec.setSplit(true)` makes `ProjectScaffold` emit the
+  three-module reactor: a `model/` living module (EModel-managed, holds the tip), a `migration/` module
+  with the base copier + evolution builder (which lists both the living and legacy project names) that
+  depends on both siblings, and a `legacy/` bundle (with the codegen toolchain) that `freeze-and-bump`
+  fills as the model evolves. The living module's settings carry the legacy/migration roots. A fresh
+  split starts with only the tip; the legacy/migration modules are configured-but-empty.
+
+Remaining (larger, and not runtime-verifiable headless here): the Maven **mojo** / Eclipse **handler**
+that read the split settings and drive the two-root engine, the one-shot **extract** command that
+splits an *existing* single project, and the **multi-root** Lineage view / project checks (Phase 2).
 
 ## 8. Recommendation
 
