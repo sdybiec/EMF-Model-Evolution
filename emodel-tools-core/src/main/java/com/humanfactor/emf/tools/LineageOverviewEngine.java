@@ -114,15 +114,12 @@ public final class LineageOverviewEngine {
 		}
 		String host = hostOf(settings);
 		String base = orDefault(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
-		// Detect the corpus dir when MODEL_DIRECTORY is absent, so a PDE project's versions are reported
-		// even without the persisted setting (honors the setting when its corpus exists).
-		Path modelDir = projectRoot.resolve(ProjectLayout.detectModelDirectory(projectRoot, host, modelName,
-				settings.get(EModelSettings.MODEL_DIRECTORY)));
-		// Detect the source folder holding the copier/migrator/runtime code when OUTPUT_DIRECTORY is absent,
-		// so a PDE project's step badges resolve against its real source folder (honors the setting when its
-		// base-package folder exists).
-		Path outputDir = projectRoot.resolve(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
-				settings.get(EModelSettings.OUTPUT_DIRECTORY)));
+		// Option B split: the frozen versions live in the legacy project and the copiers/migrators in the
+		// migration project, so redirect the corpus/copier scan to those sibling roots when the split
+		// settings are present. Otherwise detect the corpus/output dir on this project (honoring the
+		// persisted setting, else the PDE/Maven convention).
+		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host, modelName);
+		Path outputDir = SplitLayout.copierDirectory(projectRoot, settings, basePackage);
 		Path testDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.TEST_OUTPUT_DIRECTORY),
 				"src/test/java"));
 

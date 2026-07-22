@@ -61,6 +61,37 @@ class LineageOverviewEngineTest {
 	}
 
 	@Test
+	void splitReportsTheFrozenLineageFromLegacyAndResolvesCopiersFromMigration(@TempDir Path reactor)
+			throws Exception {
+		// A living/legacy/migration reactor: run the Lineage on the living module; the frozen versions live
+		// in ../legacy and the copiers/migrators in ../migration.
+		Path living = reactor.resolve("model");
+		Path legacyCorpus = reactor.resolve("legacy/src/main/resources/model/acme.com/Widget");
+		ecore(legacyCorpus.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(legacyCorpus.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		// The step's copier + migrator, scaffolded into the migration module's source root.
+		MigratorScaffold.generate(new MigratorSpec().setModelName("Widget").setSourceVersion("1.0.0")
+				.setTargetVersion("2.0.0").setBasePackage("com.acme.widgets").setNsUriBase("http://acme.com"),
+				reactor.resolve("migration/src/main/java"), false);
+
+		EModelSettings split = new EModelSettings()
+				.set(EModelSettings.MODEL_NAME, "Widget")
+				.set(EModelSettings.BASE_PACKAGE, "com.acme.widgets")
+				.set(EModelSettings.HOST, "acme.com")
+				.set(EModelSettings.MODEL_FILE_BASE_NAME, "widget")
+				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, "../legacy/src/main/resources/model")
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, "../migration/src/main/java");
+		Files.createDirectories(living);
+
+		Overview overview = LineageOverviewEngine.build(living, split);
+		assertEquals(java.util.List.of("1.0.0", "2.0.0"), overview.getVersions(),
+				"the frozen lineage is read from the legacy project");
+		assertEquals(1, overview.getSteps().size(), "one step 1.0.0 -> 2.0.0");
+		assertFalse(overview.getSteps().get(0).getBadge() == Badge.MISSING,
+				"the copier + migrator are resolved from the migration project (not MISSING)");
+	}
+
+	@Test
 	void nullForANonEModelProject(@TempDir Path root) throws Exception {
 		assertNull(LineageOverviewEngine.build(root, new EModelSettings()));
 	}

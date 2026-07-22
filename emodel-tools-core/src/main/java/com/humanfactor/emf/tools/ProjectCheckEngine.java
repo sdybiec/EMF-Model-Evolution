@@ -103,15 +103,11 @@ public final class ProjectCheckEngine {
 		}
 		String host = hostOf(settings);
 		String base = orDefault(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
-		// Detect the corpus dir when MODEL_DIRECTORY is absent, so a PDE project is checked against its
-		// real model folder (honors the setting when its corpus exists).
-		Path modelDir = projectRoot.resolve(ProjectLayout.detectModelDirectory(projectRoot, host, modelName,
-				settings.get(EModelSettings.MODEL_DIRECTORY)));
-		// Detect the source folder holding the copier/migrator/runtime code when OUTPUT_DIRECTORY is absent,
-		// so a PDE project is checked against its real source folder (honors the setting when its base-package
-		// folder exists).
-		Path outputDir = projectRoot.resolve(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
-				settings.get(EModelSettings.OUTPUT_DIRECTORY)));
+		// Option B split: check the frozen versions in the legacy project against the copiers/migrators in the
+		// migration project (redirect to those sibling roots). Otherwise detect the corpus/output dir on this
+		// project, honoring the persisted setting else the PDE/Maven convention.
+		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host, modelName);
+		Path outputDir = SplitLayout.copierDirectory(projectRoot, settings, basePackage);
 
 		List<String> versionStrings = ModelDiscovery.findVersions(modelDir, host, modelName);
 		List<Version> versions = new ArrayList<Version>();

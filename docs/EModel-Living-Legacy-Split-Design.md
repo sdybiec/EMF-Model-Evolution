@@ -288,9 +288,18 @@ The engine core is landed (`emodel-tools-core`, unit-tested):
   source is copied, not moved, so it stays as a backup); a versioned-corpus project with no distinct tip is
   refused with guidance.
 
+- **Multi-root Lineage + checks** — `LineageOverviewEngine` and `ProjectCheckEngine` now redirect the
+  corpus scan to the legacy project and the copier/migrator scan to the migration project when the split
+  settings are present (via a shared `SplitLayout` helper), so running the Lineage view / builder checks on
+  the living module reports the frozen lineage and resolves the step badges across the sibling modules
+  instead of showing blank. The split settings record the sibling directories relative to the living
+  project's root (`../legacy/…`, `../migration/…`) so they resolve directly. (The version-free living *tip*
+  is not itself a versioned directory, so it is not enumerated as a lineage node — a pre-existing property
+  of the live-model layout, orthogonal to the split.)
+
 Remaining (needs Eclipse / Maven, not runtime-verifiable headless here): the Maven **mojo** / Eclipse
-**handler** that read the split settings and drive the two-root engine (and expose the scaffold + extract
-as a goal / wizard), and the **multi-root** Lineage view / project checks (Phase 2).
+**handler** that read the split settings and drive the two-root engine and expose the scaffold + extract as
+a goal / wizard.
 
 ## 8. Recommendation
 

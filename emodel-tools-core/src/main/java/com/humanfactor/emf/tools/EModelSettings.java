@@ -44,9 +44,10 @@ public final class EModelSettings {
 	public static final String LEGACY_PROJECT_NAME = "legacyProjectName";
 
 	/**
-	 * The legacy project's corpus (model) directory, relative to the legacy project root — the frozen
-	 * {@code <host>/<Model>/<version>/} snapshots live under it (e.g. {@code src/main/resources/model}
-	 * for a Maven module, {@code model} for a PDE plug-in).
+	 * The legacy project's corpus (model) directory, relative to <b>this</b> (the living) project's root so
+	 * it is directly resolvable from the living project's settings — the frozen
+	 * {@code <host>/<Model>/<version>/} snapshots live under it (e.g. {@code ../legacy/src/main/resources/model}
+	 * in the scaffolded reactor).
 	 */
 	public static final String LEGACY_MODEL_DIRECTORY = "legacyModelDirectory";
 
@@ -58,9 +59,10 @@ public final class EModelSettings {
 	public static final String MIGRATION_PROJECT_NAME = "migrationProjectName";
 
 	/**
-	 * The migration project's Java source root, relative to the migration project root — the copier /
-	 * migrator packages live under it. When absent on a split project, the copier/migrator scaffolding
-	 * falls back to the living project's {@link #OUTPUT_DIRECTORY}.
+	 * The migration project's Java source root, relative to <b>this</b> (the living) project's root so it is
+	 * directly resolvable from the living project's settings — the copier / migrator packages live under it
+	 * (e.g. {@code ../migration/src/main/java} in the scaffolded reactor). When absent on a split project,
+	 * the copier/migrator scaffolding falls back to the living project's {@link #OUTPUT_DIRECTORY}.
 	 */
 	public static final String MIGRATION_OUTPUT_DIRECTORY = "migrationOutputDirectory";
 

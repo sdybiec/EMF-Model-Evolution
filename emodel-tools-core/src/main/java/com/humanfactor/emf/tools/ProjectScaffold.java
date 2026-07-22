@@ -978,11 +978,13 @@ public final class ProjectScaffold {
 				.set(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model")
 				.set(EModelSettings.OUTPUT_DIRECTORY, "src/main/java")
 				.set(EModelSettings.PROJECT_NAME, modelArtifactId(spec))
-				// Option B: the sibling projects (relative dirs are each resolved against that project's root).
+				// Option B: the sibling projects. The dirs are relative to THIS (the living) project's root
+				// (../legacy, ../migration in the reactor), so the Lineage view / checks and the
+				// freeze-and-bump driver resolve the legacy corpus and migration output directly from here.
 				.set(EModelSettings.LEGACY_PROJECT_NAME, legacyArtifactId(spec))
-				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, "src/main/resources/model")
+				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, "../legacy/src/main/resources/model")
 				.set(EModelSettings.MIGRATION_PROJECT_NAME, migrationArtifactId(spec))
-				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, "src/main/java")
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, "../migration/src/main/java")
 				.render();
 	}
 
