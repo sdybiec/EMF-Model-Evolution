@@ -1,0 +1,287 @@
+# EModel Design: Splitting the Living Model from Legacy Versions
+
+Today a Cambium model project is a single unit that holds **everything**: the current ("living")
+schema and its generated Java, every older schema, all of the generated code for those older
+versions, and the copiers/migrators that walk between them. As a lineage grows, the bulk of the
+project becomes frozen generated code the developer never edits. This document explores **leaving the
+living model in its own project and moving the legacy schemas (and their generated code) into a
+separate project** — the feasibility, the one real constraint, the layout options, and a migration
+plan.
+
+This is a **tooling** change, not an architecture rewrite: the runtime and the five framework bundles
+need no modification (§4). For the code this touches, see the
+[Architecture & Module Map](EModel-Architecture.md); for the live-model shape this builds on, see the
+[Live-Model Tutorial](EModel-Live-Model-Tutorial.md); for how discovery reassembles a lineage at
+runtime, see the [Registry Evolution & Discovery Spec](EModel-Registry-Evolution-Discovery-Spec.md).
+
+## 1. What one project holds today
+
+A single model project/bundle plays four roles at once:
+
+| Role | Concretely (model `Widget`, base `com.acme.model`, host `acme.com`) |
+|---|---|
+| **Living model** | version-free `model/widget.ecore` + `widget.genmodel` at the corpus root → generated package `com.acme.model.widget` |
+| **Legacy schemas** | self-contained snapshot dirs `model/acme.com/Widget/<version>/widget.ecore` (+ `.genmodel`) |
+| **Legacy generated code** | one Java package per frozen version — `com.acme.model.widget100`, `widget200`, … each with `impl/`, `util/`; **no reference back to the living package** |
+| **Migration + discovery surface** | `upgrade/` (copiers), `migrator/` (migrators), `builder/<Model>EvolutionBuilder`, `runtime/<Model>Upgrade`, and one `plugin.xml` enumerating every version's `dynamic_package`/`generated_package`/`emodel_migrator` + the terminal `emodel_evolution` |
+
+On disk (live-model shape, versions 1.0.0 and 2.0.0 frozen, 3.0.0 living):
+
+```
+widget-model/                                          ← ONE project today
+├── src/main/resources/model/
+│   ├── widget.ecore        nsURI = http://acme.com/Widget/3.0.0   ← living (version-free)
+│   ├── widget.genmodel
+│   ├── acme.com/Widget/1.0.0/widget.ecore + .genmodel  ← frozen snapshot (root pkg "widget100")
+│   └── acme.com/Widget/2.0.0/widget.ecore + .genmodel  ← frozen snapshot (root pkg "widget200")
+├── src/main/resources/plugin.xml                       ← declares ALL versions + terminal evolution
+└── src/main/java/com/acme/model/
+    ├── widget/         generated LIVING 3.0.0   (version-free package)
+    ├── widget100/      generated frozen 1.0.0
+    ├── widget200/      generated frozen 2.0.0
+    ├── upgrade/        BaseWidgetVersionCopier, WidgetUpgradeNameMatchingCopierV1_0_0, …V2_0_0
+    ├── migrator/       WidgetMigratorV1_0_0, WidgetMigratorV2_0_0
+    └── runtime/        WidgetUpgrade, WidgetBatchUpgradeConfigurer
+```
+
+## 2. The coupling analysis — one load-bearing constraint
+
+Splitting is feasible because almost nothing couples the living and legacy sides. Each element and
+whether it can move freely:
+
+| Element | Cross-version compile coupling | Free to relocate? |
+|---|---|---|
+| Legacy `.ecore`s | none (pure data) | ✅ anywhere |
+| Legacy generated packages (`widget100`…) | none — self-contained, no ref to living | ✅ anywhere |
+| **Migrators** (`WidgetMigratorVx`) | only **nsURI strings** + their own copier + framework base classes¹ | ✅ anywhere |
+| **Copiers — name-matching / reflective** | target-only (or nothing); source read generically | ✅ move with target |
+| **Copiers — type-safe** | **`import`s the source pkg + references the target pkg**² | ⚠️ **the pinch point** |
+| `<Model>EvolutionBuilder` | references both projects by **name string**, not Java type³ | ✅ (just list both names) |
+| `<Model>Upgrade` (runtime facade) | terminal referenced only as an nsURI string + the generated builder | ✅ |
+
+¹ `MigratorScaffold.renderMigrator` (`emodel-tools-core/.../MigratorScaffold.java:717-748`) emits
+`super("http://acme.com/Widget/1.0.0", "http://acme.com/Widget/2.0.0")` — versions are string
+literals, not types.
+² `MigratorScaffold.renderTypeSafeCopier` (`:659-708`): `import <sourceGeneratedPackage>.<Root>;` plus
+a fully-qualified reference to `<targetGeneratedPackage>.<Root>` (their simple names collide).
+³ `<Model>EvolutionBuilder.getProjectNames()` returns a `List<String>` of owning project names (see
+the corpus builder `test/.../ScanningLibraryEvolutionBuilder.java:74-80`).
+
+**The single edge that resists a clean cut** is the *type-safe copier for the step that upgrades the
+second-newest version into the living version* — it compiles against **both** the legacy source
+package and the living target package. Every other legacy copier is source+target-both-legacy
+(self-contained), and `freeze-and-bump` already re-points the terminal copier off the living package
+onto the newly-frozen snapshot package at each bump
+(`FreezeAndBumpEngine.repointPreviousCopier`, `:348-386`).
+
+> **Consequence:** you cannot have two *fully independent* projects — whatever module holds that
+> straddling copier must compile-depend on both sides. That is the entire structural cost, and it is
+> small.
+
+## 3. The strategic fork that reframes the problem
+
+Before choosing a layout, decide the bigger lever: **do frozen versions keep generated code at all?**
+
+- **Generated legacy** (today's default): every frozen version carries full generated Java — this is
+  the bulk of the bloat. Type-safe copiers straddle. A split *relocates* thousands of generated
+  classes.
+- **Dynamic legacy**: a frozen version keeps only its `.ecore` + a `dynamic_package` declaration; EMF
+  loads it reflectively at runtime. Copiers become name-matching (**target-only** compile dep) or
+  reflective (**no** generated dep). Fully supported today — the archetype example and the corpus's
+  into-terminal copier already work this way.
+
+Your stated pain is *"all the generated classes for older models."* Two independent ways to relieve
+it — **relocate** them (a project split, §5) or **eliminate** them (make frozen versions dynamic).
+They compose. Dynamic-legacy is often the larger win because it also dissolves the §2 pinch point:
+with a name-matching into-terminal copier there is no legacy *source* import, so even that copier
+stops straddling.
+
+| | Generated legacy | Dynamic legacy |
+|---|---|---|
+| Legacy project size | large (all versioned generated packages) | small (ecores + `plugin.xml` only) |
+| Copier style | type-safe (straddles) | name-matching (target-only) / reflective (none) |
+| §2 pinch point | present (terminal copier) | **gone** |
+| Migration-time type safety | compile-checked field copies | runtime name matching |
+| `freeze-and-bump` work in a split | relocate generated code across projects | relocate an ecore only |
+
+## 4. Runtime discovery needs no change
+
+Discovery already aggregates across bundles, so a two-bundle lineage reassembles with no framework
+edit:
+
+- **Standalone** — `StandaloneProjectMap.initializeResourceSet` scans *every* classpath root
+  (`java.class.path`), running SAX handlers over each bundle's `plugin.xml` and **merging** the
+  package/migrator/evolution descriptors across all roots
+  (`projectmap.standalone/.../StandaloneProjectMap.java:425-434`, per-descriptor merge `:317-393`).
+- **Migrators** are found by `ClasspathMigratorScanner` walking directory + jar entries for `IMigrator`
+  classes and keying the registry by **source nsURI string**
+  (`emodel/.../registry/ClasspathMigratorScanner.java`) — a migrator is discovered wherever it sits on
+  the classpath, provided the scanned package name is consistent.
+- **Eclipse** — the platform populates the registries from each bundle's extensions; two bundles
+  simply contribute two `plugin.xml` slices.
+
+```mermaid
+graph TD
+    subgraph runtime["runtime classpath / OSGi (aggregated by the scanner)"]
+        living["widget-model (living)<br/>widget.ecore + widget pkg<br/>plugin.xml: terminal emodel_evolution"]
+        legacy["widget-legacy<br/>legacy ecores + widget100/200 pkgs<br/>plugin.xml: dynamic_package + emodel_migrator"]
+    end
+    scan["StandaloneProjectMap scan /<br/>Eclipse extension registry"]
+    living --> scan
+    legacy --> scan
+    scan --> reg["EModelEvolution.Registry +<br/>IMigrator.Registry (merged)"]
+```
+
+## 5. Target layouts
+
+The §2 pinch point means the migration layer must live in a module that depends on both sides. Three
+shapes result.
+
+### Option A — Two projects, migration logic in the legacy project
+
+*Recommended when the goal is literally "two projects."* The living project is pristine; the legacy
+project owns the frozen data **and** the migration code and depends on the living project for the one
+straddling copier.
+
+```mermaid
+graph TD
+    consumer["consumer / app"] --> legacyA
+    legacyA["widget-legacy<br/>legacy ecores + generated code<br/>+ upgrade/ + migrator/ + builder/ + runtime/"]
+    livingA["widget-model (living)<br/>current ecore + generated code<br/>ZERO legacy dependency"]
+    legacyA --> livingA
+    legacyA --> fw["emodel · evolutionbuilder ·<br/>evolutionbuilder.projectmap"]
+    livingA --> fw
+```
+
+- Dependency direction **legacy → living** is natural: frozen code depends on the moving tip, never
+  the reverse. Adding a legacy migrator never rebuilds the living project.
+- The living deployable stays lean; the legacy artifact churns rarely and can be versioned
+  independently.
+
+### Option B — Three projects: living + legacy-data + migration
+
+*Cleanest separation, and already proven in this repo.* The straddle lives in one dedicated module;
+both the living and legacy-data artifacts stay pristine.
+
+```mermaid
+graph TD
+    consumer["consumer / app"] --> migB
+    migB["widget-migration<br/>upgrade/ + migrator/ + builder/ + runtime/"]
+    livingB["widget-model (living)<br/>current ecore + generated code"]
+    legacyB["widget-legacy (data)<br/>legacy ecores + generated code only<br/>no logic"]
+    migB --> livingB
+    migB --> legacyB
+    migB --> fw["framework bundles"]
+    livingB --> fw
+    legacyB --> fw
+```
+
+This is **exactly the arrangement the codebase already uses for its own fixtures**, which is strong
+evidence it works end to end:
+
+| Fixture module | Plays the role of |
+|---|---|
+| `test.model.library` (`com.humanfactor.emf.emodel.test.model.library`) | living, version-free model |
+| `test.model` (`com.humanfactor.emf.emodel.test.model`) | legacy versioned generated code (`library050…library240`) |
+| `test` (`com.humanfactor.emf.emodel.test`) | copiers + migrators + evolution builder — depends on **both** (`test/pom.xml`) |
+
+### Option C — Two projects, migration logic in the living project
+
+Logic stays with the living model (matches where `freeze-and-bump` edits), but the direction inverts
+to **living → legacy**, so the "living" deployable transitively drags in all legacy code — it is no
+longer lean, which defeats the goal. Not recommended unless workflow colocation outweighs leanness.
+
+### Choosing
+
+| | Option A | Option B | Option C |
+|---|---|---|---|
+| Projects | 2 | 3 | 2 |
+| Living artifact pristine | ✅ | ✅ | ❌ (drags legacy) |
+| Legacy-data artifact pristine | ❌ (holds logic) | ✅ | ✅ |
+| Dependency direction | legacy → living | migration → both | living → legacy |
+| Matches existing precedent | partial | ✅ exact | ✗ |
+
+## 6. Tooling changes the split requires
+
+All the work is in **authoring tooling**; the framework and runtime are untouched (§4). Concentrated
+in five places:
+
+1. **`freeze-and-bump` becomes two-root** *(the main investment)*. Today `FreezeAndBumpEngine`
+   assumes a single `outputDirectory`/`modelDir`: it creates the new tip in place, freezes the old
+   tip's generated code into a `<digits>` package, and repoints the previous copier
+   (`FreezeAndBumpEngine.java`). In a split it must write the frozen ecore + generated package (and
+   the old→new copier/migrator) into the *legacy/migration* project while the new tip lands in
+   *living*, and repoint across the project boundary. **With dynamic-legacy (§3) this shrinks to
+   relocating a single `.ecore`** — no generated code to move.
+2. **`PROJECT_NAME` / evolution-builder project list**. `EModelSettings.PROJECT_NAME` and
+   `<Model>EvolutionBuilder.getProjectNames()` assume one owning project; both must name the living
+   **and** legacy roots so the scan aggregates across both bundles.
+3. **Lineage view + `ProjectCheckEngine`**. Today they scan one project's `modelDir` + `outputDir`
+   (the `ProjectLayout.detectModelDirectory`/`detectOutputDirectory` detection is single-root). They
+   must union the living ecore, the legacy corpus, and the copiers/migrators across two project roots.
+4. **`plugin.xml` splits in two**. Living declares the terminal `emodel_evolution`; legacy declares
+   the legacy `dynamic_package`/`emodel_migrator` entries. `EvolutionWiringEngine` edits one file
+   today and must target the correct project's `plugin.xml` per entry.
+5. **Dependent packages** (e.g. `Person`) split along the same living/legacy line — the living
+   version's dependents go to living; each frozen version's dependents (`person100`, `person105`) go
+   to legacy.
+
+## 7. Migration plan
+
+A phased path that keeps every step shippable. Choose the §3 fork first — the plan below assumes
+**Option B target** (it degenerates cleanly to A by folding the migration module into legacy).
+
+**Phase 0 — Decide the two forks.** (a) generated vs dynamic legacy; (b) 2- vs 3-project layout.
+Record the choice in this doc and in the project's `.settings`. *No code.*
+
+**Phase 1 — Split settings & discovery model.** Extend `EModelSettings` with the legacy/migration
+project roots (e.g. `LEGACY_PROJECT_NAME`, `LEGACY_MODEL_DIRECTORY`, `LEGACY_OUTPUT_DIRECTORY`);
+teach `<Model>EvolutionBuilder.getProjectNames()` generation to emit both. Ship: single-project
+projects still work (new settings default to the living root).
+
+**Phase 2 — Multi-root read tooling.** Make `LineageOverviewEngine` and `ProjectCheckEngine` union
+the living + legacy roots. This is read-only and independently valuable — the Lineage view then
+reports correctly for an already-split project even if nothing else changes yet.
+
+**Phase 3 — A one-shot "extract legacy" command.** A new tooling action that, given a single-project
+lineage, physically moves the frozen `<digits>` packages + snapshot ecores + `plugin.xml` slices into
+the legacy project, rewrites the migration module's dependencies, and leaves the living project with
+only the tip. Idempotent, with a `.bak`/workspace-snapshot safety net (mirrors the existing
+Write-Evolution safety net). This is the "do the split" button.
+
+**Phase 4 — Two-root `freeze-and-bump`.** Teach `FreezeAndBumpEngine` the living/legacy target roots
+so ongoing evolution writes new snapshots to the legacy project and the tip to living, repointing the
+terminal copier across the boundary. After this, the split is self-sustaining.
+
+**Phase 5 — Archetype & docs.** Offer a `split=true` archetype variant that scaffolds the 2-/3-module
+layout from the start, and fold the outcome into the [Live-Model Tutorial](EModel-Live-Model-Tutorial.md).
+
+Each phase is shippable on its own; Phases 1–2 add value even if 3–5 never land.
+
+## 8. Recommendation
+
+- **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider
+  **dynamic legacy** — it eliminates most of the bloat outright and dissolves the one structural
+  constraint, often making the project split optional rather than necessary.
+- **If you split, prefer Option B** (living + legacy-data + migration). It keeps both durable
+  artifacts pristine, isolates the unavoidable straddle in one small module, and is the exact shape
+  the repository already exercises in its own test fixtures — the lowest-risk target. Collapse to
+  **Option A** if a third module is unwelcome.
+- **Sequence the tooling** per §7; Phases 1–2 are low-risk and useful immediately, Phase 3 is the
+  one-time cutover, Phase 4 makes it sustainable.
+
+## 9. Open questions & risks
+
+- **Independent versioning of the legacy artifact.** If legacy is republished rarely, a consumer may
+  pin an older legacy bundle than the living one expects. The evolution builder tolerates this (it
+  keys on nsURI strings), but CI should assert the two bundles' declared lineages agree.
+- **Split point for a merged multi-package model.** When a living version and a frozen version share a
+  dependent package at *different* versions (`Person 1.1.0` living vs `person105` frozen), the
+  dependent must be duplicated across the split along the same line — verify no single generated
+  package is claimed by both projects (an OSGi split-package hazard).
+- **Type-safe into-terminal copier under Option A/C.** If you keep generated legacy *and* type-safe
+  copiers, confirm the chosen module genuinely compile-depends on both sides before cutover (Phase 3
+  should fail fast otherwise).
+- **Eclipse project references.** In the IDE the split becomes two `.project`s; the living project's
+  `.classpath`/`Require-Bundle` must not reference legacy (Option A/B), and the legacy/migration
+  project must reference the living one.

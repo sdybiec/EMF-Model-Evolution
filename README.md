@@ -20,6 +20,7 @@ backs both a Maven toolchain and an Eclipse plug-in.
 | Use the IDE tooling | [Eclipse Tooling](docs/EModel-Eclipse-Tooling.md) |
 | Understand the design | [Framework Specification](docs/EModel-Framework-Specification.md) |
 | Navigate the source (modules, layers) | [Architecture & Module Map](docs/EModel-Architecture.md) |
+| Split the living model from legacy versions | [Living/Legacy Split Design](docs/EModel-Living-Legacy-Split-Design.md) |
 | Learn the vocabulary (terms, object model) | [Glossary & Object Model](docs/EModel-Glossary.md) |
 | Understand migration performance | [Migration Performance](docs/EModel-Migration-Performance.md) |
 | Understand migration memory & leaks | [Migration Memory & Leaks](docs/EModel-Migration-Memory.md) |
