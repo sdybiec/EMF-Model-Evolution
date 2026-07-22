@@ -43,10 +43,14 @@ class EModelEvolutionUtilTest {
 	}
 
 	@Test
-	void resourceUriRoutesPlainPathsThroughFileButLeavesGenuineUrisAlone() {
-		// POSIX absolute path -> a file: URI (was a scheme-less URI before, which happened to work on Linux).
-		assertEquals("file", EModelEvolutionUtil.toResourceURI("/tmp/widget.evolution").scheme());
-		// A relative path stays a relative file URI (isFile, no scheme) — the scan-time save target.
+	void resourceUriRoutesAnAbsoluteFilePathThroughFileAndLeavesGenuineUrisAlone() {
+		// An OS-absolute path — POSIX (/home/...) or Windows (C:\...), whichever this host produces —
+		// becomes a proper file: URI, never a bogus one-char-scheme URI. (createFileURI's absolute/relative
+		// determination is OS-dependent, so derive the path from the running OS rather than hard-coding one.)
+		String osAbsolute = new java.io.File("widget.evolution").getAbsolutePath();
+		assertEquals("file", EModelEvolutionUtil.toResourceURI(osAbsolute).scheme(),
+				"an absolute filesystem path becomes a file: URI on any OS");
+		// A relative path (no separator/drive) is relative on any OS — the scan-time save target.
 		assertNull(EModelEvolutionUtil.toResourceURI("library.evolution").scheme(), "a relative path stays relative");
 		// Genuine multi-character-scheme URIs (what ResourceEvolutionSource loads) pass through unchanged.
 		for (String genuine : new String[] {
