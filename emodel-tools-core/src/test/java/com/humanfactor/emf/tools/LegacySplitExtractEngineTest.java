@@ -160,6 +160,25 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void isSplittableRecognizesALiveModelProjectButNotAFlatOrVersionedCorpusOne(@TempDir Path root) throws Exception {
+		// A live-model project (version-free tip at the corpus root) is splittable.
+		Path live = singleProject(root.resolve("live"));
+		assertTrue(LegacySplitExtractEngine.isSplittable(live, "acme.com", "Widget", "widget"),
+				"a version-free tip -> splittable");
+
+		// A flat single-version PDE-style model (a bare model/widget.ecore, no versioned corpus) is not.
+		Path flat = root.resolve("flat");
+		write(flat.resolve("model/widget.ecore"),
+				"<ecore:EPackage name=\"widget\" nsURI=\"http://acme.com/Widget/1.0.0\"/>\n");
+		assertFalse(LegacySplitExtractEngine.isSplittable(flat, "acme.com", "Widget", "widget"),
+				"a flat single-version model has no detectable corpus tip -> not splittable");
+
+		// A wrong modelFileBaseName (the tip is widget.ecore, not model.ecore) is not splittable either.
+		assertFalse(LegacySplitExtractEngine.isSplittable(live, "acme.com", "Widget", "model"),
+				"a mismatched modelFileBaseName -> not splittable");
+	}
+
+	@Test
 	void refusesAVersionedCorpusWithNoDistinctLivingTip(@TempDir Path root) throws Exception {
 		// A versioned-corpus layout: every version in its own dir, no version-free tip at the corpus root.
 		Path source = root.resolve("source");

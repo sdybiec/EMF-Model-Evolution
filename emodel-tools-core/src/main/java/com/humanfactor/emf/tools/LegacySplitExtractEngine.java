@@ -97,6 +97,23 @@ public final class LegacySplitExtractEngine {
 	}
 
 	/**
+	 * Whether {@code sourceRoot} is a live-model project this engine can split — a version-free tip Ecore
+	 * ({@code <modelDir>/<modelFileBaseName>.ecore}) exists at the detected corpus root. A plain
+	 * single-version EMF/PDE model, or a versioned-corpus project with no version-free tip, is not
+	 * splittable (there is no living tip to separate the frozen versions from). Callers use this to guide
+	 * the user before doing any work; {@link #extract} enforces the same precondition and throws otherwise.
+	 */
+	public static boolean isSplittable(Path sourceRoot, String host, String modelName, String modelFileBaseName) {
+		if (sourceRoot == null || modelName == null || modelName.isEmpty()) {
+			return false;
+		}
+		String baseName = modelFileBaseName == null || modelFileBaseName.trim().isEmpty()
+				? modelName.toLowerCase() : modelFileBaseName.trim();
+		String modelDir = ProjectLayout.detectModelDirectory(sourceRoot, host, modelName, null);
+		return Files.isRegularFile(sourceRoot.resolve(modelDir).resolve(baseName + ".ecore"));
+	}
+
+	/**
 	 * Extracts {@code sourceRoot} into a fresh Option B reactor under {@code targetRoot}. {@code spec}
 	 * supplies the coordinates (groupId/artifactId/basePackage/modelName/host/modelFileBaseName) — the same
 	 * spec used to scaffold; the caller builds it from the source project's pom + settings.

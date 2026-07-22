@@ -30,6 +30,7 @@ import org.w3c.dom.NodeList;
 import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.LegacySplitExtractEngine;
+import com.humanfactor.emf.tools.ProjectLayout;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
@@ -71,6 +72,26 @@ public class SplitProjectHandler extends AbstractHandler {
 			return null;
 		}
 
+		// Preflight: Split separates an evolved LIVE-MODEL project (a version-free tip Ecore at the corpus
+		// root plus frozen <host>/<Model>/<version>/ snapshots). A plain single-version EMF/PDE model — or a
+		// versioned-corpus project with no version-free tip — has nothing to split, so check before prompting
+		// for a target directory (the engine enforces the same precondition, so a pass here means it will run).
+		String baseName = firstNonBlank(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
+		if (!LegacySplitExtractEngine.isSplittable(ctx.root(), ctx.host(), modelName, baseName)) {
+			String modelDir = ProjectLayout.detectModelDirectory(ctx.root(), ctx.host(), modelName, null);
+			MessageDialog.openError(shell, "Cambium: Split into Living/Legacy/Migration",
+					"'" + project.getName() + "' cannot be split — it is not a live-model project.\n\n"
+							+ "Split moves the legacy versions and their generated code out of an evolved "
+							+ "live-model project: a version-free tip Ecore at the corpus root (looked for "
+							+ modelDir + "/" + baseName + ".ecore) plus frozen <host>/<Model>/<version>/ snapshots. "
+							+ "No such tip was found here.\n\n"
+							+ "If this is a single-version EMF model, evolve it with Freeze-and-Bump first (each "
+							+ "bump freezes the outgoing version); the split becomes meaningful once the project "
+							+ "has frozen versions to move out. If the tip is named differently, check the "
+							+ "modelFileBaseName in the project's Cambium settings.");
+			return null;
+		}
+
 		// Choose where to write the reactor (a new directory; the source is left intact).
 		String artifactId = firstNonBlank(settings.get(EModelSettings.PROJECT_NAME), project.getName());
 		DirectoryDialog dialog = new DirectoryDialog(shell, SWT.SAVE);
@@ -105,7 +126,11 @@ public class SplitProjectHandler extends AbstractHandler {
 				PlatformUI.getWorkbench().getProgressService(), Messages.progress_split,
 				monitor -> result.set(LegacySplitExtractEngine.extract(ctx.root(), spec, targetRoot)));
 		if (failure != null) {
-			throw new ExecutionException("Split failed: " + failure.getMessage(), failure);
+			// Surface it as a dialog: an ExecutionException out of a handler is only logged, so the command
+			// would otherwise look like it did nothing.
+			MessageDialog.openError(shell, "Cambium: Split into Living/Legacy/Migration",
+					"Split failed: " + failure.getMessage());
+			return null;
 		}
 
 		try {
