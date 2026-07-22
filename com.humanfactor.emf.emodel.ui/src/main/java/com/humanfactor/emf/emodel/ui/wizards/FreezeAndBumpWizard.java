@@ -66,7 +66,8 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 		boolean repoint = page.repoint();
 		boolean wirePluginXml = page.wirePluginXml();
 		String pluginXmlPath = page.pluginXmlPath();
-		Throwable t = EngineProgress.run(getContainer(), Messages.progress_freeze, monitor -> {
+		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_freeze,
+				Messages.freeze_windowTitle, monitor -> {
 			EModelSettings s = context().settings();
 			Path livingEcore = context().root().resolve(livingEcoreRel);
 			Path genmodel = livingEcore.resolveSibling(livingEcoreRel

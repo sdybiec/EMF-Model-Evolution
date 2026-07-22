@@ -67,7 +67,8 @@ public class NewMigratorWizard extends EModelWizardBase {
 		boolean wirePluginXml = page.wirePluginXml();
 		String pluginXmlPath = page.pluginXmlPath();
 		boolean[] nothingChanged = { false };
-		Throwable t = EngineProgress.run(getContainer(), Messages.progress_migrator, monitor -> {
+		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_migrator,
+				Messages.migrator_windowTitle, monitor -> {
 			EModelSettings s = context().settings();
 			MigratorSpec spec = new MigratorSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))

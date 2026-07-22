@@ -449,8 +449,9 @@ public class LineageView extends ViewPart {
 		if (project == null) {
 			return;
 		}
-		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
-				Messages.progress_generateRuntimeAdapter, monitor -> RuntimeAdapterGenerator.generate(project));
+		Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), project,
+				Messages.progress_generateRuntimeAdapter, Messages.progress_generateRuntimeAdapter,
+				monitor -> RuntimeAdapterGenerator.generate(project));
 		if (t != null && !(t instanceof InterruptedException)) {
 			EModelStatus.error(NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelStatus.describe(t)), t);
 		}
@@ -462,8 +463,8 @@ public class LineageView extends ViewPart {
 			return;
 		}
 		java.util.concurrent.atomic.AtomicReference<java.util.List<Path>> out = new java.util.concurrent.atomic.AtomicReference<>();
-		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(),
-				Messages.progress_generateMigrationTests,
+		Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), project,
+				Messages.progress_generateMigrationTests, Messages.progress_generateMigrationTests,
 				monitor -> out.set(MigrationTestGeneratorUI.generateMissing(project)));
 		refresh();
 		if (t instanceof InterruptedException) {
@@ -529,7 +530,8 @@ public class LineageView extends ViewPart {
 		IProject project = selected.project;
 		Overview overview = selected.overview;
 		java.util.concurrent.atomic.AtomicReference<IFile> fileRef = new java.util.concurrent.atomic.AtomicReference<>();
-		Throwable t = EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), task, monitor -> {
+		Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), project, task, task,
+				monitor -> {
 			String doc = renderer.render(overview);
 			IFile file = project.getFile(overview.getModelName() + suffix);
 			byte[] bytes = doc.getBytes(StandardCharsets.UTF_8);

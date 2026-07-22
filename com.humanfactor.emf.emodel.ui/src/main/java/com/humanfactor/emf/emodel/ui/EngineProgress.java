@@ -1,13 +1,25 @@
 package com.humanfactor.emf.emodel.ui;
 
+import java.io.File;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.eclipse.core.commands.operations.IUndoContext;
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IWorkspaceRunnable;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.jface.operation.IRunnableContext;
 import org.eclipse.jface.operation.IRunnableWithProgress;
+import org.eclipse.ui.IWorkbench;
+import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.ide.undo.WorkspaceUndoUtil;
+
+import com.humanfactor.emf.tools.WorkspaceDelta;
+import com.humanfactor.emf.tools.WorkspaceSnapshot;
 
 /**
  * Runs a Cambium engine action off the UI thread with a progress dialog, batching resource changes
@@ -34,6 +46,51 @@ public final class EngineProgress {
 	}
 
 	private EngineProgress() {
+	}
+
+	/**
+	 * Like {@link #run}, but makes the change reversible: it snapshots the project before and after the
+	 * work, and on success registers an {@link EModelUndoableOperation} in the workbench operation
+	 * history so Edit &gt; Undo (Ctrl+Z) takes back exactly the files the command changed. Falls back to a
+	 * plain run when the project is null or the tree is too large to snapshot; undo registration is
+	 * best-effort and never turns a successful command into a failure.
+	 */
+	public static Throwable runUndoable(IRunnableContext context, IProject project, String taskName,
+			String undoLabel, Work work) {
+		final Path root = project == null ? null : new File(project.getLocation().toOSString()).toPath();
+		final AtomicReference<Map<String, byte[]>> before = new AtomicReference<Map<String, byte[]>>();
+		final AtomicReference<Map<String, byte[]>> after = new AtomicReference<Map<String, byte[]>>();
+		Throwable t = run(context, taskName, monitor -> {
+			if (root != null) {
+				before.set(WorkspaceSnapshot.capture(root));
+			}
+			work.run(monitor);
+			if (root != null && before.get() != null) {
+				after.set(WorkspaceSnapshot.capture(root));
+			}
+		});
+		if (t == null && root != null && before.get() != null && after.get() != null) {
+			registerUndo(project, root, undoLabel, WorkspaceSnapshot.diff(before.get(), after.get()));
+		}
+		return t;
+	}
+
+	private static void registerUndo(IProject project, Path root, String label, WorkspaceDelta delta) {
+		if (delta.isEmpty()) {
+			return;
+		}
+		try {
+			IWorkbench workbench = PlatformUI.getWorkbench();
+			EModelUndoableOperation op = new EModelUndoableOperation(label, project, root, delta);
+			op.addContext(WorkspaceUndoUtil.getWorkspaceUndoContext());
+			IUndoContext workbenchContext = workbench.getOperationSupport().getUndoContext();
+			if (workbenchContext != null) {
+				op.addContext(workbenchContext);
+			}
+			workbench.getOperationSupport().getOperationHistory().add(op);
+		} catch (Exception ignored) {
+			// undo registration is best-effort; the command already succeeded
+		}
 	}
 
 	public static Throwable run(IRunnableContext context, String taskName, Work work) {

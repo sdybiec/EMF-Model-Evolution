@@ -56,7 +56,8 @@ public class AddVersionWizard extends EModelWizardBase {
 		String version = page.version();
 		boolean generated = page.generated();
 		boolean[] nothingWritten = { false };
-		Throwable t = EngineProgress.run(getContainer(), Messages.progress_addVersion, monitor -> {
+		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_addVersion,
+				Messages.addVersion_windowTitle, monitor -> {
 			EModelSettings s = context().settings();
 			VersionSpec spec = new VersionSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))

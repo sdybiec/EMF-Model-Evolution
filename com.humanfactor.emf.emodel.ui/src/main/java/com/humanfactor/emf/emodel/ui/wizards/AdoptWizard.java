@@ -67,7 +67,8 @@ public class AdoptWizard extends EModelWizardBase {
 		String outputFolder = page.outputFolder();
 		String modelFolder = page.modelFolder();
 		String[] warnNsUri = { null };
-		Throwable t = EngineProgress.run(getContainer(), Messages.progress_adopt, monitor -> {
+		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_adopt,
+				Messages.adopt_windowTitle, monitor -> {
 			Path ecore = context().root().resolve(livingEcoreRel);
 			Path genmodel = ecore.resolveSibling(livingEcoreRel
 					.substring(livingEcoreRel.lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
