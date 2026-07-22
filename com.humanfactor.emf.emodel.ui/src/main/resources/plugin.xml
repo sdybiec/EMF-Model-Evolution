@@ -158,6 +158,29 @@
       </wizard>
    </extension>
 
+   <!-- Gate the Cambium project actions to EModel projects, so they do not clutter every project's
+        Configure menu. isEModelProject = the project carries Cambium settings naming a model. -->
+   <extension point="org.eclipse.core.expressions.propertyTesters">
+      <propertyTester
+            id="com.humanfactor.emf.emodel.ui.emodelProjectTester"
+            type="org.eclipse.core.resources.IProject"
+            namespace="com.humanfactor.emf.emodel.ui"
+            properties="isEModelProject"
+            class="com.humanfactor.emf.emodel.ui.EModelPropertyTester"/>
+   </extension>
+   <extension point="org.eclipse.core.expressions.definitions">
+      <definition id="com.humanfactor.emf.emodel.ui.selectionIsEModelProject">
+         <with variable="selection">
+            <count value="1"/>
+            <iterate>
+               <adapt type="org.eclipse.core.resources.IProject">
+                  <test property="com.humanfactor.emf.emodel.ui.isEModelProject"/>
+               </adapt>
+            </iterate>
+         </with>
+      </definition>
+   </extension>
+
    <!-- Generate the runtime upgrade adapter for the selected EModel project. -->
    <extension point="org.eclipse.ui.commands">
       <command
@@ -175,7 +198,11 @@
          <command
                commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
                label="%command.generateRuntimeAdapter.label"
-               style="push"/>
+               style="push">
+            <visibleWhen checkEnabled="false">
+               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+            </visibleWhen>
+         </command>
       </menuContribution>
    </extension>
 
@@ -196,7 +223,11 @@
          <command
                commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
                label="%command.generateMigrationTest.label"
-               style="push"/>
+               style="push">
+            <visibleWhen checkEnabled="false">
+               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+            </visibleWhen>
+         </command>
       </menuContribution>
    </extension>
 
@@ -267,7 +298,11 @@
          <command
                commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
                label="%command.writeEvolutionResource.label"
-               style="push"/>
+               style="push">
+            <visibleWhen checkEnabled="false">
+               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+            </visibleWhen>
+         </command>
       </menuContribution>
    </extension>
 
@@ -288,7 +323,11 @@
          <command
                commandId="com.humanfactor.emf.emodel.ui.splitProject"
                label="%command.splitProject.label"
-               style="push"/>
+               style="push">
+            <visibleWhen checkEnabled="false">
+               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+            </visibleWhen>
+         </command>
       </menuContribution>
    </extension>
 

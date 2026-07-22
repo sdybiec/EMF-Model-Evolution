@@ -9,6 +9,7 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 
 import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.ProjectLayout;
 
 /**
  * Adapts an {@code IProject} to what the engines need: its on-disk root {@link Path} and its
@@ -54,14 +55,27 @@ public final class EModelProjectContext {
 		return (v != null && !v.isEmpty()) ? v : fallback;
 	}
 
-	/** The model resources root, defaulting to the corpus convention. */
+	/**
+	 * The model (corpus) resources root. Honors the persisted {@code MODEL_DIRECTORY} when its
+	 * {@code <host>/<Model>} corpus exists, otherwise detects the project's real layout — {@code model} for
+	 * a PDE plug-in, {@code src/main/resources/model} for Maven — so the authoring actions read/write the
+	 * corpus the project actually uses rather than the Maven convention.
+	 */
 	public Path modelDir() {
-		return root.resolve(setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"));
+		return root.resolve(ProjectLayout.detectModelDirectory(root, host(),
+				settings.get(EModelSettings.MODEL_NAME), settings.get(EModelSettings.MODEL_DIRECTORY)));
 	}
 
-	/** The Java source root, defaulting to the corpus convention. */
+	/**
+	 * The Java source root the generated copier/migrator/runtime code lives under. Honors the persisted
+	 * {@code OUTPUT_DIRECTORY} when its {@code basePackage} folder exists, otherwise detects the project's
+	 * real source folder — {@code src} (or {@code src-gen}) for a PDE plug-in, {@code src/main/java} for
+	 * Maven — so, e.g., Generate Runtime Adapter lands the files in a PDE project's actual source folder
+	 * rather than a stray {@code src/main/java}.
+	 */
 	public Path outputDir() {
-		return root.resolve(setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java"));
+		return root.resolve(ProjectLayout.detectOutputDirectory(root,
+				settings.get(EModelSettings.BASE_PACKAGE), settings.get(EModelSettings.OUTPUT_DIRECTORY)));
 	}
 
 	/** The test Java source root the generated migration tests are written under. */
