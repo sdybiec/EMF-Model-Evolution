@@ -90,7 +90,10 @@ class RuntimeAdapterScaffoldTest {
 		assertTrue(src.contains("package com.acme.model.runtime;"), "same runtime package");
 		assertTrue(src.contains("public class FooBatchUpgradeConfigurer implements BatchUpgradeConfigurer"),
 				"the configurer class");
-		assertTrue(src.contains("FooUpgrade.converter(resourceSet, evolution, policy)"), "reuses the facade converter");
+		assertTrue(src.contains("FooUpgrade.install(resourceSet, policy)"), "reuses the facade wiring");
+		assertTrue(src.contains("(UpgradingURIConverter) resourceSet.getURIConverter()"), "returns the installed converter");
+		assertFalse(src.contains("EModelRegistrySetup"),
+				"the configurer delegates to the facade, not the standalone-bootstrap bundle");
 		assertTrue(src.contains("return FooUpgrade.targetContentType();"), "reuses the facade content type");
 		assertTrue(src.contains("return \"foo\";"), "the file extension");
 	}

@@ -202,19 +202,19 @@ public final class RuntimeAdapterScaffold {
 		sb.append("package ").append(basePackage).append(".runtime;\n\n");
 		sb.append("import org.eclipse.emf.ecore.resource.ResourceSet;\n");
 		sb.append("import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;\n\n");
-		sb.append("import com.humanfactor.emf.emodel.EModelEvolution;\n");
 		sb.append("import com.humanfactor.emf.upgrade.BatchUpgradeConfigurer;\n");
 		sb.append("import com.humanfactor.emf.upgrade.UpgradingURIConverter;\n");
-		sb.append("import com.humanfactor.emf.upgrade.ValidationPolicy;\n");
-		sb.append("import com.humanfactor.emf.util.projectmap.standalone.EModelRegistrySetup;\n\n");
+		sb.append("import com.humanfactor.emf.upgrade.ValidationPolicy;\n\n");
 		sb.append("/**\n * Wires {@code batch-upgrade} to the ").append(modelName)
 				.append(" evolution by reusing ").append(facade).append(". Public no-arg ctor for the CLI.\n */\n");
 		sb.append("public class ").append(cls).append(" implements BatchUpgradeConfigurer {\n\n");
 		sb.append("\tpublic UpgradingURIConverter createConverter(ValidationPolicy policy) throws Exception {\n");
+		sb.append("\t\t// Delegate to the facade's install(): it runs the same registry bootstrap + package/\n");
+		sb.append("\t\t// converter wiring as runtime upgrade-on-load (via EModelUpgrades), so the configurer\n");
+		sb.append("\t\t// depends only on the facade — no direct reference to the standalone bootstrap bundle.\n");
 		sb.append("\t\tResourceSet resourceSet = new ResourceSetImpl();\n");
-		sb.append("\t\tEModelRegistrySetup.initialize(resourceSet);\n");
-		sb.append("\t\tEModelEvolution evolution = ").append(facade).append(".evolution();\n");
-		sb.append("\t\treturn ").append(facade).append(".converter(resourceSet, evolution, policy);\n\t}\n\n");
+		sb.append("\t\t").append(facade).append(".install(resourceSet, policy);\n");
+		sb.append("\t\treturn (UpgradingURIConverter) resourceSet.getURIConverter();\n\t}\n\n");
 		sb.append("\tpublic String getTargetContentType() {\n");
 		sb.append("\t\ttry {\n");
 		sb.append("\t\t\treturn ").append(facade).append(".targetContentType();\n");
