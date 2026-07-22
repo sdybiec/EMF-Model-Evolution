@@ -1,0 +1,135 @@
+package com.humanfactor.emf.tools.maven;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+
+import com.humanfactor.emf.tools.EModelProjectSpec;
+import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.LegacySplitExtractEngine;
+
+/**
+ * Splits an existing single-project (live-model) EModel project into the Option B
+ * <b>living/legacy/migration</b> three-module reactor — moving the legacy versions and their generated
+ * code into a separate project (see {@code docs/EModel-Living-Legacy-Split-Design.md}).
+ *
+ * <p>Non-destructive: it reads the current project and writes a fresh reactor under
+ * {@code -Demf.targetDirectory}; review it, then replace the old project. The model coordinates default to
+ * the project's {@code .settings} (falling back to prompts / {@code -Demf.*}).
+ *
+ * <pre>{@code
+ * mvn com.humanfactor.emf:emodel-maven-plugin:split -Demf.targetDirectory=../widgets-split
+ * }</pre>
+ */
+@Mojo(name = "split", requiresProject = false, threadSafe = true)
+public class SplitMojo extends AbstractScaffoldMojo {
+
+	/** The existing project to split. Default: the current project's base directory. */
+	@Parameter(property = "emf.sourceDirectory", defaultValue = "${project.basedir}")
+	private File sourceDirectory;
+
+	/** Where to write the new living/legacy/migration reactor (must not already contain a reactor). */
+	@Parameter(property = "emf.targetDirectory")
+	private File targetDirectory;
+
+	/** Maven groupId for the generated reactor. Default: the current project's groupId. */
+	@Parameter(property = "emf.groupId", defaultValue = "${project.groupId}")
+	private String groupId;
+
+	/** Maven artifactId for the reactor (the modules are suffixed {@code -model}/{@code -legacy}/{@code -migration}). */
+	@Parameter(property = "emf.artifactId", defaultValue = "${project.artifactId}")
+	private String artifactId;
+
+	/** Model name (e.g. {@code Widget}). Default: the {@code modelName} in the project's {@code .settings}. */
+	@Parameter(property = "emf.modelName")
+	private String modelName;
+
+	/** Java base package. Default: the {@code basePackage} in the project's {@code .settings}. */
+	@Parameter(property = "emf.basePackage")
+	private String basePackage;
+
+	/** nsURI base (e.g. {@code http://acme.com}). Default: the {@code nsUriBase} in the project's {@code .settings}. */
+	@Parameter(property = "emf.nsUriBase")
+	private String nsUriBase;
+
+	/** Corpus host segment (e.g. {@code acme.com}). Default: the {@code host} in the project's {@code .settings}. */
+	@Parameter(property = "emf.host")
+	private String host;
+
+	/** Ecore/instance file base name. Default: the {@code .settings} value, else the lowercased model name. */
+	@Parameter(property = "emf.modelFileBaseName")
+	private String modelFileBaseName;
+
+	/** The framework version the generated poms depend on. */
+	@Parameter(property = "emf.emodelVersion", defaultValue = "1.0.0-SNAPSHOT")
+	private String emodelVersion;
+
+	public void execute() throws MojoFailureException {
+		Path source = sourceDirectory.toPath();
+		EModelSettings settings = loadSettings(source);
+
+		modelName = require(coalesce(modelName, settings.get(EModelSettings.MODEL_NAME)), "modelName",
+				"Model name (e.g. Widget)");
+		basePackage = require(coalesce(basePackage, settings.get(EModelSettings.BASE_PACKAGE)), "basePackage",
+				"Java base package (e.g. com.acme.widget)");
+		nsUriBase = require(coalesce(nsUriBase, settings.get(EModelSettings.NS_URI_BASE)), "nsUriBase",
+				"nsURI base (e.g. http://acme.com)");
+		host = require(coalesce(host, settings.get(EModelSettings.HOST)), "host", "Corpus host (e.g. acme.com)");
+		modelFileBaseName = coalesce(modelFileBaseName, settings.get(EModelSettings.MODEL_FILE_BASE_NAME),
+				modelName.toLowerCase());
+		String target = require(targetDirectory == null ? null : targetDirectory.getPath(), "targetDirectory",
+				"Where to write the split reactor (e.g. ../" + artifactId + "-split)");
+		targetDirectory = new File(target);
+
+		EModelProjectSpec spec = new EModelProjectSpec()
+				.setGroupId(groupId).setArtifactId(artifactId)
+				.setBasePackage(basePackage).setModelName(modelName)
+				.setNsUriBase(nsUriBase).setHost(host)
+				.setModelFileBaseName(modelFileBaseName)
+				.setEmodelVersion(emodelVersion);
+
+		try {
+			LegacySplitExtractEngine.Result result = LegacySplitExtractEngine.extract(source, spec,
+					targetDirectory.toPath());
+			getLog().info("split " + modelName + ": wrote a living/legacy/migration reactor to " + targetDirectory);
+			getLog().info("  living  (model/):     the tip + " + result.getLivingPackages());
+			getLog().info("  legacy  (legacy/):    " + result.getLegacyPackages().size() + " frozen generated package(s) "
+					+ result.getLegacyPackages() + " + the frozen corpus + plugin.xml");
+			getLog().info("  migration (migration/): " + result.getMigrationPackages()
+					+ " (evolution builder regenerated to name the living + legacy projects)");
+			getLog().info("  " + result.getWritten().size() + " files written. The source project is preserved — "
+					+ "review " + targetDirectory + ", then replace the old project with it.");
+		} catch (IllegalStateException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		} catch (IOException e) {
+			throw new MojoFailureException("split failed: " + e.getMessage(), e);
+		}
+	}
+
+	private EModelSettings loadSettings(Path source) {
+		Path prefs = source.resolve(EModelSettings.SETTINGS_PATH);
+		try {
+			if (Files.isRegularFile(prefs)) {
+				return EModelSettings.parse(new String(Files.readAllBytes(prefs), StandardCharsets.UTF_8));
+			}
+		} catch (IOException ignored) {
+			// fall through to an empty settings — the required values are then prompted / passed
+		}
+		return new EModelSettings();
+	}
+
+	private static String coalesce(String... values) {
+		for (String v : values) {
+			if (v != null && !v.trim().isEmpty()) {
+				return v.trim();
+			}
+		}
+		return null;
+	}
+}

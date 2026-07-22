@@ -77,6 +77,16 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.outputDirectory", defaultValue = "src/main/java")
 	private File outputDirectory;
 
+	/**
+	 * Option B living/legacy/migration split: the Eclipse {@code modelDirectory} to stamp into the frozen
+	 * genmodel (e.g. {@code /widget-legacy/src/main/java}), so codegen on it emits the version-stamped types
+	 * into the <b>legacy</b> project. Combine with {@code -Demf.modelDirectory} pointing at the legacy
+	 * project's corpus and {@code -Demf.outputDirectory} at the migration project's source root to route a
+	 * bump across the split. Leave unset for a single-project model (the frozen types land beside the living).
+	 */
+	@Parameter(property = "emf.frozenGenmodelModelDirectory")
+	private String frozenGenmodelModelDirectory;
+
 	/** Migration scenario for the scaffolded copier (see {@code new-migrator}); default unspecified. */
 	@Parameter(property = "emf.scenario")
 	private String scenario;
@@ -135,7 +145,8 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				.setScenario(migrationScenario)
 				.setOverwrite(overwrite)
 				.setRepointPrevious(repointPrevious)
-				.setCopierStyle(style);
+				.setCopierStyle(style)
+				.setFrozenGenmodelModelDirectory(frozenGenmodelModelDirectory);
 		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
 			for (String path : additionalEcores.split(",")) {
 				if (!path.trim().isEmpty()) {

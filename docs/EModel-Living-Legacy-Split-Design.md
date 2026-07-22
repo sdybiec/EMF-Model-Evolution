@@ -297,9 +297,15 @@ The engine core is landed (`emodel-tools-core`, unit-tested):
   is not itself a versioned directory, so it is not enumerated as a lineage node — a pre-existing property
   of the live-model layout, orthogonal to the split.)
 
-Remaining (needs Eclipse / Maven, not runtime-verifiable headless here): the Maven **mojo** / Eclipse
-**handler** that read the split settings and drive the two-root engine and expose the scaffold + extract as
-a goal / wizard.
+- **Maven driver** — the `emodel:split` goal (`SplitMojo`) runs the extract on the current project into a
+  target reactor (`-Demf.targetDirectory`), defaulting the model coordinates from the project's
+  `.settings`; and `emodel:freeze-and-bump` gained `-Demf.frozenGenmodelModelDirectory` so a bump can be
+  routed across the split (snapshot → legacy corpus, migrator → migration source, frozen types → legacy).
+  Verified end-to-end against a synthesized project.
+
+Remaining (needs Eclipse, not runtime-verifiable headless here): the Eclipse **wizard / handler** exposing
+the scaffold + extract + two-root freeze-and-bump in the IDE, and — optionally — a `split=true` archetype
+variant that scaffolds the three-module layout from `mvn archetype:generate`.
 
 ## 8. Recommendation
 
