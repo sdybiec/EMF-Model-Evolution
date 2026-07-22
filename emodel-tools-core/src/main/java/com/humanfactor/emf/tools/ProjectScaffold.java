@@ -917,12 +917,13 @@ public final class ProjectScaffold {
 		Path legacyRoot = projectRoot.resolve("legacy");
 		Path migrationRoot = projectRoot.resolve("migration");
 
-		// --- living module (the tip): its ecore [+ genmodel], bundle pom, settings, IDE files. ---
-		String ecoreDir = "src/main/resources/model/" + spec.getHost() + "/" + spec.getModelName() + "/"
-				+ spec.getInitialVersion();
-		write(modelRoot.resolve(ecoreDir + "/" + spec.getModelFileBaseName() + ".ecore"), renderEcore(spec), written);
+		// --- living module (the tip): a version-free live-model tip at the corpus root (its nsURI carries
+		//     the version, which freeze-and-bump advances). Version-free is required by the two-root
+		//     freeze-and-bump's main path; a versioned tip would be rewritten in place at the wrong path. ---
+		String corpusRoot = "src/main/resources/model";
+		write(modelRoot.resolve(corpusRoot + "/" + spec.getModelFileBaseName() + ".ecore"), renderEcore(spec), written);
 		if (spec.isGenerated()) {
-			write(modelRoot.resolve(ecoreDir + "/" + spec.getModelFileBaseName() + ".genmodel"),
+			write(modelRoot.resolve(corpusRoot + "/" + spec.getModelFileBaseName() + ".genmodel"),
 					renderGenmodel(spec), written);
 		}
 		write(modelRoot.resolve("pom.xml"), renderModelBundlePom(spec), written);

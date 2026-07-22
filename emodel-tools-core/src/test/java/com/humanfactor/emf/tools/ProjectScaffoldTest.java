@@ -218,11 +218,13 @@ class ProjectScaffoldTest {
 				&& parent.contains("<module>migration</module>"), "parent aggregates model + legacy + migration");
 		assertTrue(read(root, ".project").contains("<name>widgets</name>"), "aggregator .project named after the project");
 
-		// Living module: the tip ecore + genmodel + a bundle pom; EModel-managed (freeze-and-bump runs here).
+		// Living module: a version-free live-model tip at the corpus root (its nsURI carries the version), so
+		// the two-root freeze-and-bump's main path can bump it in place. EModel-managed (freeze-and-bump here).
 		Path model = root.resolve("model");
-		assertTrue(Files.exists(model.resolve("src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore")),
-				"living tip ecore");
-		String genmodel = read(model, "src/main/resources/model/acme.com/Widget/1.0.0/widget.genmodel");
+		assertTrue(Files.exists(model.resolve("src/main/resources/model/widget.ecore")), "version-free living tip ecore");
+		assertFalse(Files.exists(model.resolve("src/main/resources/model/acme.com")),
+				"the tip is not placed in a version directory (that would break freeze-and-bump)");
+		String genmodel = read(model, "src/main/resources/model/widget.genmodel");
 		assertTrue(genmodel.contains("modelDirectory=\"/widgets-model/src/main/java\""),
 				"living genmodel targets the living module's source root");
 		assertTrue(read(model, "pom.xml").contains("<artifactId>widgets-model</artifactId>"), "living module artifactId");
