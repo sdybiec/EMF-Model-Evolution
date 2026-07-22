@@ -31,11 +31,15 @@ spec.setHost(props['host'])
 spec.setModelFileBaseName(props['modelFileBaseName'])
 spec.setEmodelVersion(emodelVersion)
 spec.setExample(Boolean.parseBoolean(props['example'] ?: 'true'))
+spec.setGenerated(Boolean.parseBoolean(props['generated'] ?: 'false'))
+// Option B split takes precedence over 'example' (ProjectScaffold dispatches on isSplit first).
+spec.setSplit(Boolean.parseBoolean(props['split'] ?: 'false'))
 
 // (3) Replace the stub with ProjectScaffold's output. Delete the stub files first (ProjectScaffold is
 //     non-destructive and would otherwise skip an existing pom.xml), then regenerate.
 projectDir.eachFileRecurse { it.delete() }
 projectDir.listFiles()?.each { it.deleteDir() }
 scaffoldClass.getMethod('generate', specClass, Path).invoke(null, spec, projectDir.toPath())
-println "EModel archetype: generated ${spec.isExample() ? 'a reactor (model + consumer)' : 'a model project'} " +
-        "via ProjectScaffold into ${projectDir}"
+def shape = spec.isSplit() ? 'a living/legacy/migration split reactor'
+        : (spec.isExample() ? 'a reactor (model + consumer)' : 'a model project')
+println "EModel archetype: generated ${shape} via ProjectScaffold into ${projectDir}"

@@ -39,6 +39,17 @@
     <requiredProperty key="example">
       <defaultValue>true</defaultValue>
     </requiredProperty>
+    <!-- Scaffold the Option B living/legacy/migration three-module split (docs/EModel-Living-Legacy-Split-Design.md)
+         instead of a single project: a model/ living tip module with sibling legacy/ and migration/ modules
+         that freeze-and-bump fills as the model evolves. Takes precedence over 'example' when true. -->
+    <requiredProperty key="split">
+      <defaultValue>false</defaultValue>
+    </requiredProperty>
+    <!-- Ship the initial version's genmodel (a generated, type-safe model) instead of a dynamic
+         (.ecore-only) one. Applies to a plain or split project; the example is always dynamic. -->
+    <requiredProperty key="generated">
+      <defaultValue>false</defaultValue>
+    </requiredProperty>
   </requiredProperties>
 
   <!-- The archetype's own templates are only a throwaway stub: the whole project (parent + model bundle

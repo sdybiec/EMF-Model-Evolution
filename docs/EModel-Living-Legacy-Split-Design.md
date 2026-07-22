@@ -303,9 +303,12 @@ The engine core is landed (`emodel-tools-core`, unit-tested):
   routed across the split (snapshot → legacy corpus, migrator → migration source, frozen types → legacy).
   Verified end-to-end against a synthesized project.
 
+- **Archetype variant** — the starter archetype gained `split` (and `generated`) properties, so
+  `mvn archetype:generate -Dsplit=true` scaffolds the three-module reactor directly (the post-generate
+  step drives `EModelProjectSpec.setSplit`). Covered by a `split` archetype integration-test.
+
 Remaining (needs Eclipse, not runtime-verifiable headless here): the Eclipse **wizard / handler** exposing
-the scaffold + extract + two-root freeze-and-bump in the IDE, and — optionally — a `split=true` archetype
-variant that scaffolds the three-module layout from `mvn archetype:generate`.
+the scaffold + extract + two-root freeze-and-bump in the IDE.
 
 ## 8. Recommendation
 
