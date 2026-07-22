@@ -64,6 +64,8 @@ public class AdoptWizard extends EModelWizardBase {
 		String baseline = page.baselineVersion();
 		boolean reversion = page.reversion();
 		String enteredProject = page.projectName();
+		String outputFolder = page.outputFolder();
+		String modelFolder = page.modelFolder();
 		String[] warnNsUri = { null };
 		Throwable t = EngineProgress.run(getContainer(), Messages.progress_adopt, monitor -> {
 			Path ecore = context().root().resolve(livingEcoreRel);
@@ -90,9 +92,12 @@ public class AdoptWizard extends EModelWizardBase {
 			String project = enteredProject.isEmpty() ? AdoptionScaffold.lastSegment(versionPrefix)
 					: enteredProject;
 
-			AdoptionScaffold.generateBaseCopier(model, base, versionPrefix, context().outputDir(), false);
+			// Generate into the project's own Java source folder (detected/entered), not the Maven default,
+			// so the copier/builder land on the build path of a standard EMF/PDE project too.
+			Path outDir = outputFolder.isEmpty() ? context().outputDir() : context().root().resolve(outputFolder);
+			AdoptionScaffold.generateBaseCopier(model, base, versionPrefix, outDir, false);
 			AdoptionScaffold.generateEvolutionBuilder(model, base, versionPrefix, facts.getModelFileBaseName(),
-					baseline, project, context().outputDir(), false);
+					baseline, project, outDir, false);
 
 			EModelSettings s = context().settings();
 			s.set(EModelSettings.MODEL_NAME, model).set(EModelSettings.BASE_PACKAGE, base)
@@ -102,6 +107,13 @@ public class AdoptWizard extends EModelWizardBase {
 					.set(EModelSettings.BASELINE_VERSION, baseline)
 					.set(EModelSettings.NS_URI_STRATEGY, reversion ? "reversion" : "keep")
 					.set(EModelSettings.PROJECT_NAME, project);
+			// Persist the resolved layout so freeze-and-bump / new-migrator / the builder all agree with it.
+			if (!outputFolder.isEmpty()) {
+				s.set(EModelSettings.OUTPUT_DIRECTORY, outputFolder);
+			}
+			if (!modelFolder.isEmpty()) {
+				s.set(EModelSettings.MODEL_DIRECTORY, modelFolder);
+			}
 			if (legacyNsUri != null) {
 				s.set(EModelSettings.LEGACY_NS_URI, legacyNsUri + "=" + baseline);
 			}
@@ -146,6 +158,8 @@ class AdoptPage extends WizardPage {
 	private Text livingEcore;
 	private Text baselineVersion;
 	private Text projectName;
+	private Text outputFolder;
+	private Text modelFolder;
 	private Button keep;
 	private Button reversion;
 	private boolean noEcoreCandidate;
@@ -197,6 +211,16 @@ class AdoptPage extends WizardPage {
 		projectName.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		projectName.setText(context.project().getName());
 
+		// Where the generated copier/builder are written (the project's Java source folder) and where its
+		// Ecores live — detected from the project's layout so a standard EMF/PDE plug-in (src/, model/) is
+		// handled as cleanly as a Maven project. Seeded below, once the Ecore field is known.
+		new Label(root, SWT.NONE).setText(Messages.adopt_field_outputFolder);
+		outputFolder = new Text(root, SWT.BORDER);
+		outputFolder.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		new Label(root, SWT.NONE).setText(Messages.adopt_field_modelFolder);
+		modelFolder = new Text(root, SWT.BORDER);
+		modelFolder.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
 		new Label(root, SWT.NONE).setText(Messages.adopt_field_baselineIdentity);
 		Composite radios = new Composite(root, SWT.NONE);
 		radios.setLayout(new GridLayout(1, false));
@@ -229,6 +253,8 @@ class AdoptPage extends WizardPage {
 			}
 		}
 
+		seedOutputAndModelFolders();
+
 		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
 				.setHelp(root, "com.humanfactor.emf.emodel.ui.adopt_wizard");
 		setControl(root);
@@ -260,7 +286,42 @@ class AdoptPage extends WizardPage {
 		return projectName.getText().trim();
 	}
 
+	String outputFolder() {
+		return outputFolder.getText().trim();
+	}
+
+	String modelFolder() {
+		return modelFolder.getText().trim();
+	}
+
 	boolean reversion() {
 		return reversion.getSelection();
+	}
+
+	/**
+	 * Seeds the Java-source and model folders from the project's actual layout: an existing setting wins
+	 * (a re-adopt keeps the earlier choice); otherwise {@link com.humanfactor.emf.tools.ProjectLayout}
+	 * detects them from the selected Ecore's genmodel / {@code .classpath} (falling back to the Maven
+	 * convention). The developer can still override either field.
+	 */
+	private void seedOutputAndModelFolders() {
+		String detectedOutput = "src/main/java";
+		String detectedModel = "src/main/resources/model";
+		String ecoreRel = livingEcore.getText().trim();
+		if (!ecoreRel.isEmpty()) {
+			try {
+				java.nio.file.Path root = context.root();
+				java.nio.file.Path ecore = root.resolve(ecoreRel);
+				java.nio.file.Path genmodel = ecore.resolveSibling(
+						ecore.getFileName().toString().replaceAll("\\.ecore$", ".genmodel"));
+				detectedOutput = com.humanfactor.emf.tools.ProjectLayout.resolveOutputDirectory(root,
+						java.nio.file.Files.isRegularFile(genmodel) ? genmodel : null, null, detectedOutput);
+				detectedModel = com.humanfactor.emf.tools.ProjectLayout.resolveModelDirectory(root, ecore, detectedModel);
+			} catch (Exception ignored) {
+				// detection is best-effort; the developer can still type the folders
+			}
+		}
+		outputFolder.setText(context.setting(com.humanfactor.emf.tools.EModelSettings.OUTPUT_DIRECTORY, detectedOutput));
+		modelFolder.setText(context.setting(com.humanfactor.emf.tools.EModelSettings.MODEL_DIRECTORY, detectedModel));
 	}
 }

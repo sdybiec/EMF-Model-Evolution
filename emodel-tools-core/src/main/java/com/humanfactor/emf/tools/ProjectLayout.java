@@ -1,0 +1,185 @@
+package com.humanfactor.emf.tools;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+/**
+ * Resolves where a project keeps its Java sources and its model {@code .ecore}s, so the scaffolding
+ * writes into the folders the project actually uses rather than the Maven convention baked into
+ * {@code EModelProjectContext}. This lets Cambium adopt a standard EMF/PDE plug-in project — whose
+ * source folder is {@code src} and whose Ecores live in {@code model/} — as cleanly as a Maven project.
+ *
+ * <p>JDK-only (DOM over the genmodel and {@code .classpath}); no EMF, Maven, or Eclipse dependency, so
+ * the same detection runs from the Eclipse wizards and (if ever needed) the command line.
+ */
+public final class ProjectLayout {
+
+	private ProjectLayout() {
+	}
+
+	/**
+	 * The project-relative Java source directory to generate into, resolved in order of authority:
+	 * <ol>
+	 * <li>the EMF genmodel's {@code modelDirectory} ({@code /MyModel/src} → {@code src}) — where an
+	 * EMF-wizard project already emits its generated model code, so Cambium's copier/builder land beside
+	 * it;</li>
+	 * <li>the project's {@code .classpath} source folders — the one that already holds {@code basePackage},
+	 * else the first non-test source folder;</li>
+	 * <li>{@code fallback} (the Maven {@code src/main/java} convention).</li>
+	 * </ol>
+	 */
+	public static String resolveOutputDirectory(Path projectRoot, Path genmodel, String basePackage, String fallback)
+			throws IOException {
+		String fromGenmodel = genmodelSourceDirectory(genmodel);
+		if (fromGenmodel != null) {
+			return fromGenmodel;
+		}
+		String fromClasspath = classpathSourceDirectory(projectRoot, basePackage);
+		if (fromClasspath != null) {
+			return fromClasspath;
+		}
+		return fallback;
+	}
+
+	/**
+	 * The project-relative model (corpus) directory: the selected Ecore's ancestor named {@code model}
+	 * (the corpus root — {@code model/My.ecore} → {@code model}, {@code src/main/resources/model/…} →
+	 * {@code src/main/resources/model}), else the Ecore's own folder, else {@code fallback}.
+	 */
+	public static String resolveModelDirectory(Path projectRoot, Path selectedEcore, String fallback) {
+		if (selectedEcore == null) {
+			return fallback;
+		}
+		Path rel;
+		try {
+			rel = projectRoot.toAbsolutePath().normalize().relativize(selectedEcore.toAbsolutePath().normalize());
+		} catch (RuntimeException e) {
+			return fallback;
+		}
+		Path dirs = rel.getParent();
+		if (dirs == null || dirs.startsWith("..")) {
+			return fallback; // the Ecore is at the project root, or outside the project entirely
+		}
+		Path acc = null;
+		for (Path seg : dirs) {
+			acc = acc == null ? seg : acc.resolve(seg);
+			if ("model".equals(seg.toString())) {
+				return acc.toString().replace('\\', '/');
+			}
+		}
+		return dirs.toString().replace('\\', '/');
+	}
+
+	/**
+	 * The project-relative source directory an EMF genmodel emits into — its {@code modelDirectory}
+	 * ({@code /MyModel/src}) with the leading {@code /<project>/} stripped — or {@code null} if the
+	 * genmodel is absent/unreadable or declares no usable {@code modelDirectory}.
+	 */
+	static String genmodelSourceDirectory(Path genmodel) throws IOException {
+		if (genmodel == null || !Files.isRegularFile(genmodel)) {
+			return null;
+		}
+		try {
+			Document doc = newDocumentBuilderFactory().newDocumentBuilder().parse(genmodel.toFile());
+			String stripped = stripLeadingProjectSegment(doc.getDocumentElement().getAttribute("modelDirectory"));
+			return stripped == null || stripped.isEmpty() ? null : stripped;
+		} catch (IOException e) {
+			throw e;
+		} catch (Exception e) {
+			return null; // not parseable as a genmodel — fall through to the next detector
+		}
+	}
+
+	/** The {@code .classpath} source folder that best fits {@code basePackage}, else the first, else null. */
+	static String classpathSourceDirectory(Path projectRoot, String basePackage) throws IOException {
+		List<String> sources = classpathSourceDirectories(projectRoot);
+		if (sources.isEmpty()) {
+			return null;
+		}
+		if (basePackage != null && !basePackage.isEmpty()) {
+			String pkgPath = basePackage.replace('.', '/');
+			for (String source : sources) {
+				if (Files.isDirectory(projectRoot.resolve(source).resolve(pkgPath))) {
+					return source;
+				}
+			}
+		}
+		return sources.get(0);
+	}
+
+	/**
+	 * Every {@code kind="src"} source folder declared in the project's {@code .classpath}, project-relative,
+	 * with test source folders sorted last. Project-reference entries ({@code path="/OtherProject"}) are
+	 * skipped. Empty when there is no {@code .classpath} or it declares no source folders.
+	 */
+	static List<String> classpathSourceDirectories(Path projectRoot) throws IOException {
+		List<String> main = new ArrayList<String>();
+		List<String> test = new ArrayList<String>();
+		Path dotClasspath = projectRoot.resolve(".classpath");
+		if (!Files.isRegularFile(dotClasspath)) {
+			return main;
+		}
+		try {
+			Document doc = newDocumentBuilderFactory().newDocumentBuilder().parse(dotClasspath.toFile());
+			NodeList entries = doc.getElementsByTagName("classpathentry");
+			for (int i = 0; i < entries.getLength(); i++) {
+				Element entry = (Element) entries.item(i);
+				if (!"src".equals(entry.getAttribute("kind"))) {
+					continue;
+				}
+				String path = entry.getAttribute("path");
+				if (path == null || path.isEmpty() || path.startsWith("/")) {
+					continue; // a "/OtherProject" reference, not a source folder in this project
+				}
+				(isTestEntry(path, entry) ? test : main).add(path);
+			}
+		} catch (Exception e) {
+			return main; // unreadable .classpath — no detection
+		}
+		main.addAll(test);
+		return main;
+	}
+
+	private static boolean isTestEntry(String path, Element entry) {
+		if ("true".equals(entry.getAttribute("test"))) {
+			return true;
+		}
+		NodeList attrs = entry.getElementsByTagName("attribute");
+		for (int i = 0; i < attrs.getLength(); i++) {
+			Element attr = (Element) attrs.item(i);
+			if ("test".equals(attr.getAttribute("name")) && "true".equals(attr.getAttribute("value"))) {
+				return true;
+			}
+		}
+		return path.contains("test");
+	}
+
+	/** {@code /MyModel/src} → {@code src}; {@code /my-model/src/main/java} → {@code src/main/java}; a
+	 *  path with no leading {@code /project} segment is returned as-is (trimmed). */
+	static String stripLeadingProjectSegment(String modelDirectory) {
+		if (modelDirectory == null) {
+			return null;
+		}
+		String d = modelDirectory.trim().replace('\\', '/');
+		if (d.startsWith("/")) {
+			int second = d.indexOf('/', 1);
+			return second < 0 ? "" : d.substring(second + 1);
+		}
+		return d;
+	}
+
+	private static DocumentBuilderFactory newDocumentBuilderFactory() {
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setNamespaceAware(true);
+		return factory;
+	}
+}

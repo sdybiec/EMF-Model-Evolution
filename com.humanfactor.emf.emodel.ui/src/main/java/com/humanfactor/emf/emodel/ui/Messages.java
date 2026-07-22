@@ -110,6 +110,8 @@ public final class Messages extends NLS {
 	public static String adopt_field_baselineVersion;
 	public static String adopt_field_projectToScan;
 	public static String adopt_field_baselineIdentity;
+	public static String adopt_field_outputFolder;
+	public static String adopt_field_modelFolder;
 	public static String adopt_radio_keep;
 	public static String adopt_radio_reversion;
 	public static String adopt_radio_keep_tooltip;
