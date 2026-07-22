@@ -3,6 +3,7 @@ package com.humanfactor.emf.emodel.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.eclipse.emf.common.util.URI;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,35 @@ class EModelEvolutionUtilTest {
 		URI in = URI.createURI("file:/home/scott/git/proj/target/classes/model/foo/1.0.0/foo.ecore");
 		assertEquals("platform:/plugin/com.acme.model/model/foo/1.0.0/foo.ecore",
 				EModelEvolutionUtil.toPortableURI(in, PROJECT).toString());
+	}
+
+	@Test
+	void resourceUriDoesNotMistakeAWindowsDriveLetterForAScheme() {
+		// The bug: URI.createURI("C:\\...") reads the drive letter as a one-character scheme, so the save
+		// builds a java.net.URL with an unknown protocol ("c") and fails on Windows.
+		assertEquals(1, URI.createURI("C:\\Users\\scott\\widget.evolution").scheme().length(),
+				"createURI misreads the drive letter as a one-character scheme");
+		// toResourceURI routes it to createFileURI instead. The exact result is OS-dependent (file:/C:/...
+		// on Windows, a relative file URI on this POSIX test host), but the drive letter is never the scheme.
+		URI fixed = EModelEvolutionUtil.toResourceURI("C:\\Users\\scott\\widget.evolution");
+		assertTrue(fixed.scheme() == null || fixed.scheme().length() > 1, "the drive letter is no longer the scheme");
+	}
+
+	@Test
+	void resourceUriRoutesPlainPathsThroughFileButLeavesGenuineUrisAlone() {
+		// POSIX absolute path -> a file: URI (was a scheme-less URI before, which happened to work on Linux).
+		assertEquals("file", EModelEvolutionUtil.toResourceURI("/tmp/widget.evolution").scheme());
+		// A relative path stays a relative file URI (isFile, no scheme) — the scan-time save target.
+		assertNull(EModelEvolutionUtil.toResourceURI("library.evolution").scheme(), "a relative path stays relative");
+		// Genuine multi-character-scheme URIs (what ResourceEvolutionSource loads) pass through unchanged.
+		for (String genuine : new String[] {
+				"platform:/plugin/com.acme.model/model/widget.evolution",
+				"file:/home/scott/model/widget.evolution",
+				"archive:file:/home/scott/.m2/x.jar!/model/widget.evolution",
+				"jar:file:/home/scott/x.jar!/model/widget.evolution" }) {
+			assertEquals(genuine, EModelEvolutionUtil.toResourceURI(genuine).toString(),
+					"a genuine resource URI is used as-is");
+		}
 	}
 
 	@Test

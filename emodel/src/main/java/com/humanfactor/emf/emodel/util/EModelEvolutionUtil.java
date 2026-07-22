@@ -92,9 +92,27 @@ public class EModelEvolutionUtil {
 
 	public static void saveEModelEvolution(EModelEvolution evolution, String fileNameURI) throws IOException {
 		ResourceSet resourceSet = createResourceSet();
-		Resource resource = resourceSet.createResource(URI.createURI(fileNameURI), EModelPackage.eNS_URI);
+		Resource resource = resourceSet.createResource(toResourceURI(fileNameURI), EModelPackage.eNS_URI);
 		resource.getContents().add(evolution);
 		resource.save(null);
+	}
+
+	/**
+	 * Converts a save/load target — which may be either an EMF resource URI (a {@code file:},
+	 * {@code platform:}, {@code archive:}, {@code jar:} or {@code http:} URI, as {@code
+	 * ResourceEvolutionSource} passes) or a plain OS filesystem path (as the Write-Evolution / reemit path
+	 * passes) — into a proper EMF {@link URI}. A filesystem path is routed through
+	 * {@link URI#createFileURI}: this covers a POSIX path (which {@link URI#createURI} leaves scheme-less)
+	 * and, critically, a Windows path whose leading drive letter {@code URI.createURI} would misread as a
+	 * one-character scheme (e.g. {@code C:\…} → a bogus protocol {@code c}, failing the save on Windows). A
+	 * genuine multi-character-scheme URI is used unchanged.
+	 */
+	static URI toResourceURI(String fileNameURI) {
+		URI uri = URI.createURI(fileNameURI);
+		if (uri.scheme() == null || uri.scheme().length() == 1) {
+			return URI.createFileURI(fileNameURI);
+		}
+		return uri;
 	}
 
 	/**
@@ -140,7 +158,7 @@ public class EModelEvolutionUtil {
 	 * read, the {@code .bak} still preserves it and the re-emit proceeds from the scan.
 	 */
 	public static void reemitPortableEModelEvolution(EModelEvolution built, String fileNameURI) throws IOException {
-		URI target = URI.createURI(fileNameURI);
+		URI target = toResourceURI(fileNameURI);
 		URIConverter uriConverter = createResourceSet().getURIConverter();
 		if (uriConverter.exists(target, null)) {
 			backupExisting(uriConverter, target);
@@ -308,7 +326,7 @@ public class EModelEvolutionUtil {
 
 	public static EModelEvolution loadEModelEvolution(String fileNameURI) throws IOException {
 		ResourceSet resourceSet = createResourceSet();
-		URI fileURI = URI.createURI(fileNameURI);
+		URI fileURI = toResourceURI(fileNameURI);
 		Resource resource = resourceSet.createResource(fileURI, EModelPackage.eNS_URI);
 		resource.load(null);
 		// Resource resource = resourceSet.getResource(fileURI, true);
