@@ -36,7 +36,21 @@ class LegacySplitExtractEngineTest {
 				"<ecore:EPackage name=\"widget100\" nsURI=\"http://acme.com/Widget/1.0.0\"/>\n");
 		write(root.resolve(model + "/acme.com/Widget/2.0.0/widget.ecore"),
 				"<ecore:EPackage name=\"widget200\" nsURI=\"http://acme.com/Widget/2.0.0\"/>\n");
-		write(root.resolve("src/main/resources/plugin.xml"), "<plugin><!-- versions --></plugin>\n");
+		// A realistic plugin.xml: a frozen dynamic_package (1.0.0), the step migrator, and the terminal
+		// (3.0.0) emodel_evolution wiring — the three point types the extract partitions across the modules.
+		write(root.resolve("src/main/resources/plugin.xml"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "    <resource uri=\"http://acme.com/Widget/1.0.0\" location=\"model/acme.com/Widget/1.0.0/widget.ecore\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "    <migrator migrator=\"com.acme.widget.migrator.WidgetMigratorV1_0_0\""
+				+ " source-package-uri=\"http://acme.com/Widget/1.0.0\" target-package-uri=\"http://acme.com/Widget/2.0.0\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"http://acme.com/Widget/3.0.0\" location=\"widget.evolution\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+		write(root.resolve("src/main/resources/widget.evolution"), "<evolution/>\n");
 		// Generated code: living package (widget), frozen snapshots (widget100/200), and the logic packages.
 		String java = "src/main/java/com/acme/widget";
 		write(root.resolve(java + "/widget/Widget.java"), "package com.acme.widget.widget;\n");
@@ -108,6 +122,41 @@ class LegacySplitExtractEngineTest {
 		assertTrue(result.getMigrationPackages().contains("upgrade"), "upgrade classified migration");
 		assertTrue(Files.exists(source.resolve("src/main/java/com/acme/widget/widget200/Widget.java")),
 				"the source project is preserved (copy, not move)");
+	}
+
+	@Test
+	void splitsPluginXmlAcrossTheModulesByExtensionPoint(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+
+		LegacySplitExtractEngine.extract(source, spec(), target);
+
+		String living = readIfExists(target.resolve("model/src/main/resources/plugin.xml"));
+		String legacy = readIfExists(target.resolve("legacy/src/main/resources/plugin.xml"));
+		String migration = readIfExists(target.resolve("migration/src/main/resources/plugin.xml"));
+
+		// The terminal emodel_evolution wiring goes to the living module (and the .evolution it names).
+		assertTrue(living.contains("emodel_evolution") && living.contains("http://acme.com/Widget/3.0.0"),
+				"terminal emodel_evolution -> living plugin.xml");
+		assertFalse(living.contains("dynamic_package") || living.contains("emodel_migrator"),
+				"the living plugin.xml carries only the terminal evolution wiring");
+		assertTrue(Files.exists(target.resolve("model/src/main/resources/widget.evolution")),
+				"the .evolution the terminal wiring names ships from the living module");
+
+		// The frozen versions' package registrations go to the legacy module.
+		assertTrue(legacy.contains("dynamic_package") && legacy.contains("http://acme.com/Widget/1.0.0"),
+				"frozen dynamic_package -> legacy plugin.xml");
+		assertFalse(legacy.contains("emodel_evolution") || legacy.contains("emodel_migrator"),
+				"the legacy plugin.xml carries no evolution or migrator wiring");
+
+		// The migrator declarations go to the migration module (whose classes they name).
+		assertTrue(migration.contains("emodel_migrator")
+				&& migration.contains("com.acme.widget.migrator.WidgetMigratorV1_0_0"),
+				"emodel_migrator -> migration plugin.xml (its classes live there)");
+	}
+
+	private static String readIfExists(Path p) throws Exception {
+		return Files.isRegularFile(p) ? new String(Files.readAllBytes(p), StandardCharsets.UTF_8) : "";
 	}
 
 	@Test

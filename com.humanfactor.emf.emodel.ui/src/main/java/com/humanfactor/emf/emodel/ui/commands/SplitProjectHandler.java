@@ -11,7 +11,10 @@ import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IProjectDescription;
 import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.IWorkspace;
+import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.IStructuredSelection;
@@ -111,14 +114,48 @@ public class SplitProjectHandler extends AbstractHandler {
 			// best-effort refresh; the reactor is written outside the workspace project anyway
 		}
 		LegacySplitExtractEngine.Result r = result.get();
-		MessageDialog.openInformation(shell, "Cambium: Split",
-				"Wrote a living/legacy/migration reactor to:\n" + targetRoot + "\n\n"
-						+ "  living (model/): the tip + " + r.getLivingPackages() + "\n"
-						+ "  legacy (legacy/): " + r.getLegacyPackages() + " + the frozen corpus + plugin.xml\n"
-						+ "  migration (migration/): " + r.getMigrationPackages() + "\n\n"
-						+ r.getWritten().size() + " files written. '" + project.getName() + "' is preserved — import "
-						+ "the new modules (File > Import > Existing Projects), verify, then remove the old project.");
+		String summary = "Wrote a living/legacy/migration reactor to:\n" + targetRoot + "\n\n"
+				+ "  living (model/): the tip + " + r.getLivingPackages() + "\n"
+				+ "  legacy (legacy/): " + r.getLegacyPackages() + " + the frozen corpus + plugin.xml\n"
+				+ "  migration (migration/): " + r.getMigrationPackages() + "\n\n"
+				+ r.getWritten().size() + " files written. '" + project.getName() + "' is preserved.";
+		if (MessageDialog.openQuestion(shell, "Cambium: Split",
+				summary + "\n\nImport the three generated modules into the workspace now?")) {
+			Throwable importFailure = importModules(targetRoot);
+			if (importFailure != null) {
+				MessageDialog.openError(shell, "Cambium: Split", "The reactor was written, but importing the modules "
+						+ "failed: " + importFailure.getMessage() + "\nImport them manually via File > Import > "
+						+ "Existing Projects into Workspace.");
+			}
+		}
 		return null;
+	}
+
+	/**
+	 * Imports the {@code model}/{@code legacy}/{@code migration} modules of the freshly-written reactor as
+	 * projects (each keeps its external location under {@code targetRoot}). A module whose project name is
+	 * already in the workspace is left as-is. Runs in a workspace operation; returns the failure or null.
+	 */
+	private Throwable importModules(Path targetRoot) {
+		return EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), "Importing split modules...",
+				monitor -> {
+					IWorkspace ws = ResourcesPlugin.getWorkspace();
+					for (String module : new String[] { "model", "legacy", "migration" }) {
+						Path dir = targetRoot.resolve(module);
+						Path dotProject = dir.resolve(".project");
+						if (!Files.isRegularFile(dotProject)) {
+							continue;
+						}
+						IProjectDescription desc = ws.loadProjectDescription(
+								new org.eclipse.core.runtime.Path(dotProject.toString()));
+						desc.setLocationURI(dir.toUri());
+						IProject imported = ws.getRoot().getProject(desc.getName());
+						if (!imported.exists()) {
+							imported.create(desc, monitor);
+							imported.open(monitor);
+						}
+					}
+				});
 	}
 
 	/** Whether the settings already describe a split (a legacy/migration directory is recorded). */

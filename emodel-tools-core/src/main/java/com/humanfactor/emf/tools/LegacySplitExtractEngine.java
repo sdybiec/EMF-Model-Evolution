@@ -9,6 +9,17 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
 /**
  * Extracts an existing single-project (live-model) EModel project into the Option B
  * <b>living/legacy/migration</b> three-module reactor — the "move the legacy versions and their
@@ -32,10 +43,14 @@ import java.util.stream.Stream;
  * IDE files are produced by {@link ProjectScaffold}'s split renderers, so an extracted reactor and a
  * freshly-scaffolded one are identical in shape. JDK-only; no Maven or Eclipse dependency.
  *
+ * <p>The shared {@code plugin.xml} is split by extension point: the terminal {@code emodel_evolution}
+ * wiring (and any {@code .evolution} it names) goes to the living module, the {@code emodel_migrator}
+ * declarations to the migration module (their migrator classes live there, so they would not load from the
+ * legacy bundle), and the frozen versions' package registrations to the legacy module (the terminal
+ * version's package entry stays with the living module).
+ *
  * <p><b>Scope:</b> the live-model layout (a version-free tip Ecore at the corpus root) is required; a
- * versioned-corpus project (no distinct living tip) is refused with guidance. {@code plugin.xml} is copied
- * whole into the legacy module (it declares the now-legacy versions); wiring the living module's terminal
- * {@code emodel_evolution} is left to the first subsequent {@code freeze-and-bump}.
+ * versioned-corpus project (no distinct living tip) is refused with guidance.
  */
 public final class LegacySplitExtractEngine {
 
@@ -126,12 +141,13 @@ public final class LegacySplitExtractEngine {
 		}
 		copyTree(srcModelDir.resolve(host), legacyRoot.resolve(modelDir).resolve(host), written);
 
-		// 2. plugin.xml declares the now-legacy versions/packages, so it ships from the legacy module.
+		// 2. plugin.xml: split the shared file across the modules by extension point — the terminal
+		//    emodel_evolution wiring to the living module, the emodel_migrator declarations to the migration
+		//    module (whose classes they name — they would not load from the legacy bundle), and the frozen
+		//    versions' package registrations to the legacy module (the terminal version's stay with living).
 		String resourceDir = ProjectLayout.resolveResourceDirectory(modelDir);
-		Path srcPluginXml = resolveResource(sourceRoot, resourceDir, "plugin.xml");
-		if (Files.isRegularFile(srcPluginXml)) {
-			copyFile(srcPluginXml, resolveResource(legacyRoot, resourceDir, "plugin.xml"), written);
-		}
+		splitPluginXml(resolveResource(sourceRoot, resourceDir, "plugin.xml"), readNsUri(tip), resourceDir, sourceRoot,
+				modelRoot, legacyRoot, migrationRoot, written);
 
 		// 3. Generated code: classify each package directly under basePackage and copy it to its module.
 		if (Files.isDirectory(srcPkgDir)) {
@@ -211,6 +227,110 @@ public final class LegacySplitExtractEngine {
 
 	private static Path resolveResource(Path root, String resourceDir, String fileName) {
 		return resourceDir.isEmpty() ? root.resolve(fileName) : root.resolve(resourceDir).resolve(fileName);
+	}
+
+	/**
+	 * Splits the source {@code plugin.xml} across the three modules by extension point (see the class doc).
+	 * Each destination gets a {@code plugin.xml} with only its extensions (none is written when a module has
+	 * no matching extension). An unparseable file falls back to a whole-file copy into the legacy module.
+	 */
+	private static void splitPluginXml(Path srcPluginXml, String terminalNsUri, String resourceDir, Path sourceRoot,
+			Path livingRoot, Path legacyRoot, Path migrationRoot, List<Path> written) throws IOException {
+		if (!Files.isRegularFile(srcPluginXml)) {
+			return;
+		}
+		Document doc;
+		try {
+			doc = parseXml(srcPluginXml);
+		} catch (Exception unparseable) {
+			copyFile(srcPluginXml, resolveResource(legacyRoot, resourceDir, "plugin.xml"), written);
+			return;
+		}
+		List<Element> living = new ArrayList<Element>();
+		List<Element> legacy = new ArrayList<Element>();
+		List<Element> migration = new ArrayList<Element>();
+		String evolutionLocation = null;
+		NodeList extensions = doc.getElementsByTagName("extension");
+		for (int i = 0; i < extensions.getLength(); i++) {
+			Element ext = (Element) extensions.item(i);
+			String point = ext.getAttribute("point");
+			if (point.endsWith("emodel_evolution")) {
+				living.add(ext);
+				if (evolutionLocation == null) {
+					evolutionLocation = firstAttribute(ext, "location");
+				}
+			} else if (point.endsWith("emodel_migrator")) {
+				migration.add(ext);
+			} else {
+				String ns = firstAttribute(ext, "uri", "contentTypeIdentifier");
+				(terminalNsUri != null && !terminalNsUri.isEmpty() && terminalNsUri.equals(ns) ? living : legacy)
+						.add(ext);
+			}
+		}
+		writePluginXml(living, resolveResource(livingRoot, resourceDir, "plugin.xml"), written);
+		writePluginXml(legacy, resolveResource(legacyRoot, resourceDir, "plugin.xml"), written);
+		writePluginXml(migration, resolveResource(migrationRoot, resourceDir, "plugin.xml"), written);
+		if (evolutionLocation != null && !evolutionLocation.isEmpty()) {
+			Path srcEvo = resolveResource(sourceRoot, resourceDir, evolutionLocation);
+			if (Files.isRegularFile(srcEvo)) {
+				copyFile(srcEvo, resolveResource(livingRoot, resourceDir, evolutionLocation), written);
+			}
+		}
+	}
+
+	/** The first non-empty value of any of {@code attrs} on any descendant element of {@code ext}, or null. */
+	private static String firstAttribute(Element ext, String... attrs) {
+		NodeList all = ext.getElementsByTagName("*");
+		for (int i = 0; i < all.getLength(); i++) {
+			Element e = (Element) all.item(i);
+			for (String attr : attrs) {
+				String v = e.getAttribute(attr);
+				if (v != null && !v.isEmpty()) {
+					return v;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** Writes a {@code plugin.xml} carrying {@code extensions} (imported from their source doc), or nothing
+	 *  when the list is empty. */
+	private static void writePluginXml(List<Element> extensions, Path dest, List<Path> written) throws IOException {
+		if (extensions.isEmpty()) {
+			return;
+		}
+		try {
+			Document out = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+			out.appendChild(out.createProcessingInstruction("eclipse", "version=\"3.0\""));
+			Element plugin = out.createElement("plugin");
+			out.appendChild(plugin);
+			for (Element ext : extensions) {
+				plugin.appendChild(out.importNode(ext, true));
+			}
+			Files.createDirectories(dest.getParent());
+			Transformer transformer = TransformerFactory.newInstance().newTransformer();
+			transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+			transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
+			transformer.transform(new DOMSource(out), new StreamResult(dest.toFile()));
+			written.add(dest.toAbsolutePath());
+		} catch (Exception e) {
+			throw new IOException("could not write " + dest + ": " + e.getMessage(), e);
+		}
+	}
+
+	/** The root EPackage nsURI of an Ecore, or null when it cannot be read. */
+	private static String readNsUri(Path ecore) {
+		try {
+			return parseXml(ecore).getDocumentElement().getAttribute("nsURI");
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private static Document parseXml(Path file) throws Exception {
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setNamespaceAware(false);
+		return factory.newDocumentBuilder().parse(file.toFile());
 	}
 
 	private static void copyTree(Path src, Path dst, List<Path> written) throws IOException {

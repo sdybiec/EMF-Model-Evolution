@@ -314,9 +314,12 @@ The engine core is landed (`emodel-tools-core`, unit-tested):
   living/legacy/migration classification. Compile-verified against the SWT/JFace platform; its interactive
   runtime behavior is exercised in the IDE, not this headless build.
 
-The engine, Maven, archetype, and Eclipse surfaces of Option B are all in place; ongoing work is the usual
-IDE polish (e.g. offering to auto-import the generated modules) and, optionally, splitting the living
-module's terminal `emodel_evolution` wiring out of the shared `plugin.xml` during extract.
+The extract splits the shared `plugin.xml` by extension point — the terminal `emodel_evolution` wiring
+(and any `.evolution` it names) to the living module, the `emodel_migrator` declarations to the migration
+module (their classes live there), and the frozen versions' package registrations to the legacy module —
+and the Eclipse Split action offers to auto-import the three generated modules into the workspace.
+
+The engine, Maven, archetype, and Eclipse surfaces of Option B are all in place.
 
 ## 8. Recommendation
 
