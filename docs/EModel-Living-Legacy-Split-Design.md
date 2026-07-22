@@ -307,8 +307,16 @@ The engine core is landed (`emodel-tools-core`, unit-tested):
   `mvn archetype:generate -Dsplit=true` scaffolds the three-module reactor directly (the post-generate
   step drives `EModelProjectSpec.setSplit`). Covered by a `split` archetype integration-test.
 
-Remaining (needs Eclipse, not runtime-verifiable headless here): the Eclipse **wizard / handler** exposing
-the scaffold + extract + two-root freeze-and-bump in the IDE.
+- **Eclipse surface** — the New EModel Project wizard gained a *Split layout* checkbox
+  (`EModelProjectSpec.setSplit`), so a new project can be scaffolded as the three-module reactor from the
+  IDE; and a **Cambium: Split into Living/Legacy/Migration…** project action (`SplitProjectHandler`) runs
+  the extract on an existing project into a directory the developer picks (non-destructive), reporting the
+  living/legacy/migration classification. Compile-verified against the SWT/JFace platform; its interactive
+  runtime behavior is exercised in the IDE, not this headless build.
+
+The engine, Maven, archetype, and Eclipse surfaces of Option B are all in place; ongoing work is the usual
+IDE polish (e.g. offering to auto-import the generated modules) and, optionally, splitting the living
+module's terminal `emodel_evolution` wiring out of the shared `plugin.xml` during extract.
 
 ## 8. Recommendation
 

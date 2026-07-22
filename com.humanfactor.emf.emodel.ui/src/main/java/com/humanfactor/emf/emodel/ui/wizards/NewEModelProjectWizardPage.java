@@ -32,6 +32,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 	private Text modelFileBaseName;
 	private Button generated;
 	private Button example;
+	private Button split;
 
 	protected NewEModelProjectWizardPage() {
 		super("newEModelProject");
@@ -60,12 +61,26 @@ public class NewEModelProjectWizardPage extends WizardPage {
 		new Label(root, SWT.NONE).setText(Messages.newProject_field_example);
 		example = new Button(root, SWT.CHECK);
 		example.setText(Messages.newProject_check_example);
+		new Label(root, SWT.NONE).setText(Messages.newProject_field_split);
+		split = new Button(root, SWT.CHECK);
+		split.setText(Messages.newProject_check_split);
+
 		// The example is a dynamic model (compiles without codegen), so it and "generated" are exclusive.
+		// The split is the three-module living/legacy/migration reactor and has no worked example, so it and
+		// "example" are exclusive too; a split may still be generated (type-safe frozen versions).
 		example.addListener(SWT.Selection, e -> {
 			if (example.getSelection()) {
 				generated.setSelection(false);
+				split.setSelection(false);
 			}
 			generated.setEnabled(!example.getSelection());
+			split.setEnabled(!example.getSelection());
+		});
+		split.addListener(SWT.Selection, e -> {
+			if (split.getSelection()) {
+				example.setSelection(false);
+			}
+			example.setEnabled(!split.getSelection());
 		});
 
 		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
@@ -137,6 +152,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 				.setModelFileBaseName(modelFileBaseName.getText().trim())
 				.setGenerated(generated.getSelection())
 				.setExample(example.getSelection())
+				.setSplit(split.getSelection())
 				.setEmodelVersion(frameworkVersion());
 	}
 

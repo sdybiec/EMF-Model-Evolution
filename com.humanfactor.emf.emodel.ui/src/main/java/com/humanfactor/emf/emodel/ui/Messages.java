@@ -48,6 +48,7 @@ public final class Messages extends NLS {
 	public static String progress_migrator;
 	public static String progress_generateRuntimeAdapter;
 	public static String progress_generateMigrationTests;
+	public static String progress_split;
 	public static String progress_exportMermaid;
 	public static String progress_exportSvg;
 
@@ -96,6 +97,8 @@ public final class Messages extends NLS {
 	public static String newProject_check_genmodel;
 	public static String newProject_field_example;
 	public static String newProject_check_example;
+	public static String newProject_field_split;
+	public static String newProject_check_split;
 	public static String newProject_validate_projectNameRequired;
 	public static String newProject_validate_modelNameRequired;
 
