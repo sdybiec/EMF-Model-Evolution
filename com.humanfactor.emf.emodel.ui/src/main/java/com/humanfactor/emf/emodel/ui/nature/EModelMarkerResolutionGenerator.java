@@ -43,6 +43,9 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 		if (ProjectCheckEngine.CAT_MISSING_TEST.equals(category)) {
 			return new IMarkerResolution[] { new GenerateTestResolution(), new GenerateAllTestsResolution() };
 		}
+		if (ProjectCheckEngine.CAT_RUNTIME_ADAPTER.equals(category)) {
+			return new IMarkerResolution[] { new GenerateRuntimeAdapterResolution() };
+		}
 		if (ProjectCheckEngine.CAT_LINEAGE.equals(category)) {
 			return new IMarkerResolution[] { new ExplainResolution() };
 		}

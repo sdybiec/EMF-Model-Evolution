@@ -37,7 +37,8 @@ public class GenerateMigrationTestHandler extends AbstractHandler {
 					: NLS.bind(Messages.gen_info_testsGenerated, written.size());
 			MessageDialog.openInformation(shell(), Messages.dialogTitle, message);
 		} catch (Exception e) {
-			throw new ExecutionException("Generate migration tests failed: " + e.getMessage(), e);
+			com.humanfactor.emf.emodel.ui.EModelStatus.error(
+					"Generate Migration Tests failed: " + com.humanfactor.emf.emodel.ui.EModelStatus.describe(e), e);
 		}
 		return null;
 	}

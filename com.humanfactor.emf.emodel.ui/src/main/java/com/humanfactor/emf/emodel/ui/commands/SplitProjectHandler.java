@@ -56,7 +56,9 @@ public class SplitProjectHandler extends AbstractHandler {
 		try {
 			ctx = EModelProjectContext.of(project);
 		} catch (Exception e) {
-			throw new ExecutionException("Split failed reading the project: " + e.getMessage(), e);
+			MessageDialog.openError(shell, "Cambium: Split into Living/Legacy/Migration",
+					"Could not read '" + project.getName() + "': " + e.getMessage());
+			return null;
 		}
 		EModelSettings settings = ctx.settings();
 		String modelName = settings.get(EModelSettings.MODEL_NAME);

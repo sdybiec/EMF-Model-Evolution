@@ -5,8 +5,6 @@ import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
-import org.eclipse.jdt.core.IJavaProject;
-import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.swt.widgets.Shell;
@@ -48,7 +46,7 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 			// Preflight (the common, preventable failure): the CLI loads the generated <Model>Upgrade facade
 			// off the project's runtime classpath. If it hasn't been generated, catch it here — with a
 			// "Generate it now?" offer — instead of launching a JVM that fails with a console-only message.
-			if (facadeMissing(project, facadeFqn)) {
+			if (JdtTypeCheck.missing(project, facadeFqn)) {
 				if (MessageDialog.openQuestion(shell, "Cambium: Write Evolution",
 						"The runtime facade\n    " + facadeFqn + "\nhas not been generated, so Write Evolution "
 								+ "cannot run yet.\n\nGenerate the runtime adapter now? (You will then need to build "
@@ -74,23 +72,6 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 			EModelStatus.error("Write Evolution failed: " + EModelStatus.describe(e), e);
 		}
 		return null;
-	}
-
-	/**
-	 * Whether the runtime facade is definitely absent from the project (a Java project on which JDT cannot
-	 * resolve {@code facadeFqn}). Returns {@code false} — do not block — for a non-Java project or any
-	 * lookup error, so the launch still runs and {@link LaunchFeedback} surfaces whatever it finds.
-	 */
-	private static boolean facadeMissing(IProject project, String facadeFqn) {
-		try {
-			if (!project.isAccessible() || !project.hasNature(JavaCore.NATURE_ID)) {
-				return false;
-			}
-			IJavaProject javaProject = JavaCore.create(project);
-			return javaProject.findType(facadeFqn) == null;
-		} catch (Exception e) {
-			return false;
-		}
 	}
 
 	private IProject selectedProject(ExecutionEvent event) {

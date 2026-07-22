@@ -72,6 +72,7 @@ public final class Messages extends NLS {
 	public static String pref_check_evolutionResource;
 	public static String pref_check_missingTest;
 	public static String pref_check_terminalUri;
+	public static String pref_check_runtimeAdapter;
 
 	// Per-project properties page + the shared re-check job.
 	public static String projprop_description;
@@ -226,6 +227,9 @@ public final class Messages extends NLS {
 	public static String resolution_generateAllTests_label;
 	public static String resolution_generateAllTests_description;
 	public static String resolution_generateAllTests_error;
+	public static String resolution_generateRuntimeAdapter_label;
+	public static String resolution_generateRuntimeAdapter_description;
+	public static String resolution_generateRuntimeAdapter_error;
 	public static String resolution_explain_label;
 	public static String resolution_explain_description;
 	public static String resolution_explain_dialogTitle;

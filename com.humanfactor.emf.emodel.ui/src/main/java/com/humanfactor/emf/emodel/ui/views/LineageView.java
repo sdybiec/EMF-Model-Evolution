@@ -493,11 +493,47 @@ public class LineageView extends ViewPart {
 			String defaultExt = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
 			BatchUpgradeDialog dialog = new BatchUpgradeDialog(getSite().getShell(), defaultConfigurer, defaultExt);
 			if (dialog.open() == org.eclipse.jface.window.Window.OK) {
-				BatchUpgradeLauncher.launch(project, dialog.configurer(), dialog.input(), dialog.output(),
+				String configurer = dialog.configurer();
+				// Preflight the configurer the launched CLI will load, so a "not generated yet" case is caught
+				// with a fixable dialog instead of a console-only failure (mirrors Write Evolution).
+				if (com.humanfactor.emf.emodel.ui.commands.JdtTypeCheck.missing(project, configurer)) {
+					offerToGenerateConfigurer(project, configurer, defaultConfigurer);
+					return;
+				}
+				BatchUpgradeLauncher.launch(project, configurer, dialog.input(), dialog.output(),
 						dialog.ext(), dialog.strict());
 			}
 		} catch (Exception e) {
 			EModelStatus.error(NLS.bind(Messages.lineage_error_batchUpgrade, e.getMessage()), e);
+		}
+	}
+
+	/**
+	 * The configurer the Batch Upgrade would load is not on the classpath. If it is the default (generatable)
+	 * {@code <Model>BatchUpgradeConfigurer}, offer to generate the runtime adapter; otherwise (a custom class)
+	 * explain that it was not found. Either way the launch is not run — the developer fixes the cause first.
+	 */
+	private void offerToGenerateConfigurer(IProject project, String configurer, String defaultConfigurer) {
+		org.eclipse.swt.widgets.Shell shell = getSite().getShell();
+		if (!configurer.isEmpty() && configurer.equals(defaultConfigurer)) {
+			if (org.eclipse.jface.dialogs.MessageDialog.openQuestion(shell, "Cambium: Batch Upgrade",
+					"The batch-upgrade configurer\n    " + configurer + "\nhas not been generated, so Batch Upgrade "
+							+ "cannot run yet.\n\nGenerate the runtime adapter now? (You will then need to build the "
+							+ "project before running Batch Upgrade.)")) {
+				try {
+					com.humanfactor.emf.emodel.ui.commands.RuntimeAdapterGenerator.generate(project);
+					org.eclipse.jface.dialogs.MessageDialog.openInformation(shell, "Cambium: Batch Upgrade",
+							"Generated the runtime adapter (" + configurer + ").\n\nBuild the project, then run Batch "
+									+ "Upgrade again.");
+				} catch (Exception e) {
+					EModelStatus.error("Could not generate the runtime adapter: " + EModelStatus.describe(e), e);
+				}
+			}
+		} else {
+			org.eclipse.jface.dialogs.MessageDialog.openError(shell, "Cambium: Batch Upgrade",
+					"The configurer\n    " + configurer + "\nwas not found on the project's classpath. Generate the "
+							+ "runtime adapter (its default is " + defaultConfigurer + "), or correct the class name, "
+							+ "then run Batch Upgrade again.");
 		}
 	}
 

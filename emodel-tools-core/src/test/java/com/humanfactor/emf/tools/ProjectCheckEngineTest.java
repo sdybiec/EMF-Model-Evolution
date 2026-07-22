@@ -48,6 +48,39 @@ class ProjectCheckEngineTest {
 		return false;
 	}
 
+	/** Writes a bare {@code .java} under {@code src/<pkg>/<Class>.java} (the OUTPUT_DIRECTORY the test uses). */
+	private void javaFile(Path root, String pkg, String className) throws Exception {
+		Path file = root.resolve("src").resolve(pkg.replace('.', '/')).resolve(className + ".java");
+		Files.createDirectories(file.getParent());
+		Files.write(file, ("package " + pkg + ";\n").getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void flagsAMissingRuntimeAdapterWhenTheEvolutionBuilderExists(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		javaFile(root, "com.acme.widgets.builder", "WidgetEvolutionBuilder"); // set up for evolution
+
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_RUNTIME_ADAPTER, Severity.INFO),
+				"builder present but no runtime facade -> a runtime-adapter INFO");
+
+		// Generating the facade clears it — the builder re-runs the check each build, so it self-clears.
+		javaFile(root, "com.acme.widgets.runtime", "WidgetUpgrade");
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_RUNTIME_ADAPTER,
+				Severity.INFO), "facade present -> no finding (self-clearing, not action-scoped)");
+	}
+
+	@Test
+	void doesNotFlagARuntimeAdapterWhenTheProjectIsNotSetUpForEvolution(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		// No evolution builder -> the project is not yet set up for evolution -> not flagged.
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_RUNTIME_ADAPTER,
+				Severity.INFO), "no evolution builder -> no runtime-adapter finding");
+	}
+
 	@Test
 	void flagsMissingMigratorForAStepWithNoCopier(@TempDir Path root) throws Exception {
 		Path base = root.resolve("model/acme.com/Widget");

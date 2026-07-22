@@ -32,6 +32,7 @@ public final class ProjectCheckEngine {
 	public static final String CAT_EVOLUTION = "evolution-resource";
 	public static final String CAT_MISSING_TEST = "missing-test";
 	public static final String CAT_TERMINAL_URI = "terminal-uri";
+	public static final String CAT_RUNTIME_ADAPTER = "runtime-adapter";
 
 	/**
 	 * Every check category, in a stable display order. The {@code severity.<category>} setting (or the
@@ -40,7 +41,7 @@ public final class ProjectCheckEngine {
 	 */
 	public static final List<String> CATEGORIES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
 			CAT_LINEAGE, CAT_MISSING_MIGRATOR, CAT_COVERAGE, CAT_STUB, CAT_BASELINE, CAT_EVOLUTION, CAT_MISSING_TEST,
-			CAT_TERMINAL_URI));
+			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER));
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -183,7 +184,34 @@ public final class ProjectCheckEngine {
 		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
 		checkEvolutionResource(projectRoot, versions, ecores, raw, maven);
 		checkTerminalUri(projectRoot, ecores, raw, maven);
+		checkRuntimeAdapter(outputDir, basePackage, modelName, raw, maven);
 		return applyOverrides(raw, settings);
+	}
+
+	/**
+	 * Flags (INFO) a project that is set up for evolution — its {@code <basePackage>.builder.<Model>EvolutionBuilder}
+	 * has been generated — but has <b>not</b> generated the runtime adapter
+	 * ({@code <basePackage>.runtime.<Model>Upgrade}). The facade is what the runtime upgrade-on-load path
+	 * and the Write Evolution action load off the classpath, so its absence is the standing condition behind
+	 * <i>"Facade class not found on the runtime classpath"</i>. Because the builder re-runs this check on
+	 * every build, the marker <b>self-clears</b> once the adapter is generated — unlike an action-scoped
+	 * marker, which would go stale. A project without the evolution builder is not yet set up for evolution
+	 * and is not flagged. Non-fatal.
+	 */
+	private static void checkRuntimeAdapter(Path outputDir, String basePackage, String modelName, List<Finding> raw,
+			boolean maven) {
+		Path builder = outputDir.resolve((basePackage + ".builder").replace('.', '/'))
+				.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
+		Path facade = outputDir.resolve((basePackage + ".runtime").replace('.', '/'))
+				.resolve(RuntimeAdapterScaffold.facadeClassName(modelName) + ".java");
+		if (Files.isRegularFile(builder) && !Files.isRegularFile(facade)) {
+			raw.add(new Finding(CAT_RUNTIME_ADAPTER, Severity.INFO, null,
+					"No runtime adapter generated: " + basePackage + ".runtime."
+							+ RuntimeAdapterScaffold.facadeClassName(modelName) + " is absent. Generate it ("
+							+ (maven ? "emodel:generate-runtime"
+									: "the Generate Runtime Adapter action, or the quick-fix on this marker")
+							+ ") to enable runtime upgrade-on-load and Write Evolution."));
+		}
 	}
 
 	/**

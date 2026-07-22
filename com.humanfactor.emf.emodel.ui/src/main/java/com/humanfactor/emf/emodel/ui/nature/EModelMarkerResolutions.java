@@ -17,6 +17,7 @@ import org.eclipse.ui.ide.IDE;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.emodel.ui.commands.MigrationTestGeneratorUI;
+import com.humanfactor.emf.emodel.ui.commands.RuntimeAdapterGenerator;
 import com.humanfactor.emf.emodel.ui.wizards.AdoptWizard;
 import com.humanfactor.emf.emodel.ui.wizards.EModelWizardBase;
 import com.humanfactor.emf.emodel.ui.wizards.NewMigratorWizard;
@@ -181,6 +182,36 @@ class GenerateAllTestsResolution implements IMarkerResolution2 {
 			MigrationTestGeneratorUI.generateMissing(project);
 		} catch (Exception e) {
 			EModelStatus.error(NLS.bind(Messages.resolution_generateAllTests_error, e.getMessage()), e);
+		}
+	}
+}
+
+/**
+ * Generates the runtime adapter ({@code <Model>Upgrade} + {@code <Model>BatchUpgradeConfigurer}) for the
+ * marker's project — the fix for the {@code runtime-adapter} finding. Delegates to the same
+ * {@link RuntimeAdapterGenerator} the command handler uses; the builder re-runs its check on the resulting
+ * change and clears the marker.
+ */
+class GenerateRuntimeAdapterResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return Messages.resolution_generateRuntimeAdapter_label;
+	}
+
+	public String getDescription() {
+		return Messages.resolution_generateRuntimeAdapter_description;
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject project = marker.getResource().getProject();
+		try {
+			RuntimeAdapterGenerator.generate(project);
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.resolution_generateRuntimeAdapter_error, e.getMessage()), e);
 		}
 	}
 }

@@ -54,7 +54,7 @@ final class LaunchFeedback {
 						hook(process, captured); // a late-registered process — capture from its start
 					} else if (event.getKind() == DebugEvent.TERMINATE) {
 						DebugPlugin.getDefault().removeDebugEventListener(this);
-						reportIfFailed(process, title, captured);
+						report(process, title, captured);
 					}
 				}
 			}
@@ -84,21 +84,17 @@ final class LaunchFeedback {
 		});
 	}
 
-	private static void reportIfFailed(IProcess process, final String title, StringBuilder captured) {
-		int exit;
+	private static void report(IProcess process, final String title, StringBuilder captured) {
+		final int code;
 		try {
-			exit = process.getExitValue();
+			code = process.getExitValue();
 		} catch (DebugException notReady) {
 			return; // can't tell — do not raise a false alarm
-		}
-		if (exit == 0) {
-			return; // success; any output is already in the console
 		}
 		final String output;
 		synchronized (captured) {
 			output = captured.toString().trim();
 		}
-		final int code = exit;
 		final Display display = display();
 		if (display == null || display.isDisposed()) {
 			return;
@@ -107,10 +103,40 @@ final class LaunchFeedback {
 			if (display.isDisposed()) {
 				return;
 			}
-			String detail = output.isEmpty() ? "(no output — see the Console for details)" : tail(output, 2000);
-			MessageDialog.openError(activeShell(display), title,
-					title + " failed (exit code " + code + "):\n\n" + detail);
+			if (code == 0) {
+				// Success: a non-modal, non-focus-stealing confirmation on the status line (the console already
+				// carries any detail); a modal dialog would be overkill for the common, happy path.
+				statusLine(title + " completed.");
+			} else {
+				String detail = output.isEmpty() ? "(no output — see the Console for details)" : tail(output, 2000);
+				MessageDialog.openError(activeShell(display), title,
+						title + " failed (exit code " + code + "):\n\n" + detail);
+			}
 		});
+	}
+
+	/** Best-effort status-line message on the active view/editor; a no-op if there is no suitable part. */
+	private static void statusLine(String message) {
+		try {
+			if (!PlatformUI.isWorkbenchRunning()) {
+				return;
+			}
+			IWorkbenchWindow window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+			org.eclipse.ui.IWorkbenchPage page = window == null ? null : window.getActivePage();
+			org.eclipse.ui.IWorkbenchPart part = page == null ? null : page.getActivePart();
+			org.eclipse.ui.IWorkbenchPartSite site = part == null ? null : part.getSite();
+			org.eclipse.ui.IActionBars bars = null;
+			if (site instanceof org.eclipse.ui.IViewSite) {
+				bars = ((org.eclipse.ui.IViewSite) site).getActionBars();
+			} else if (site instanceof org.eclipse.ui.IEditorSite) {
+				bars = ((org.eclipse.ui.IEditorSite) site).getActionBars();
+			}
+			if (bars != null && bars.getStatusLineManager() != null) {
+				bars.getStatusLineManager().setMessage(message);
+			}
+		} catch (Exception ignored) {
+			// status-line feedback is a nicety; never let it matter
+		}
 	}
 
 	/** The last {@code max} characters of {@code text}, prefixed with an ellipsis when truncated. */

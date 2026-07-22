@@ -24,7 +24,9 @@ public class GenerateRuntimeAdapterHandler extends AbstractHandler {
 		try {
 			RuntimeAdapterGenerator.generate(project);
 		} catch (Exception e) {
-			throw new ExecutionException("Generate runtime adapter failed: " + e.getMessage(), e);
+			// Show it — an ExecutionException out of a handler is only logged.
+			com.humanfactor.emf.emodel.ui.EModelStatus.error(
+					"Generate Runtime Adapter failed: " + com.humanfactor.emf.emodel.ui.EModelStatus.describe(e), e);
 		}
 		return null;
 	}
