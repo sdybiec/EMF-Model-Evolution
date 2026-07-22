@@ -32,6 +32,9 @@ public final class BatchUpgradeLauncher {
 		wc.setAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, BatchUpgradeLaunchDelegate.MAIN_TYPE);
 		wc.setAttribute(IJavaLaunchConfigurationConstants.ATTR_PROGRAM_ARGUMENTS,
 				programArgs(project, configurer, inputRel, outputRel, ext, strict));
+		// BatchUpgradeCli is a framework class, not a project class — put the framework runtime on the
+		// classpath so it resolves even when the project doesn't depend on the framework.
+		LaunchClasspaths.addFrameworkRuntime(wc);
 		ILaunchConfiguration config = wc.doSave();
 		config.launch(ILaunchManager.RUN_MODE, null);
 	}

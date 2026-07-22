@@ -32,6 +32,9 @@ final class WriteEvolutionLauncher {
 		wc.setAttribute(IJavaLaunchConfigurationConstants.ATTR_MAIN_TYPE_NAME, WriteEvolutionLaunchDelegate.MAIN_TYPE);
 		wc.setAttribute(IJavaLaunchConfigurationConstants.ATTR_PROGRAM_ARGUMENTS,
 				programArgs(project, facadeFqn, outputRel));
+		// The main class (WriteEvolutionCli) lives in the framework, not the project — put the framework
+		// runtime on the classpath so it resolves even when the project doesn't depend on the framework.
+		LaunchClasspaths.addFrameworkRuntime(wc);
 		ILaunchConfiguration config = wc.doSave();
 		config.launch(ILaunchManager.RUN_MODE, null);
 	}
