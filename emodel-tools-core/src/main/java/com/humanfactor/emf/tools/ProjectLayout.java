@@ -80,6 +80,31 @@ public final class ProjectLayout {
 	}
 
 	/**
+	 * The project-relative resource root a portable {@code <model>.evolution} ships from — the bundle /
+	 * classpath root, which the model folder sits under. By convention the model folder is the corpus's
+	 * {@code model} directory, so this strips a trailing {@code model} segment: {@code
+	 * src/main/resources/model} → {@code src/main/resources} (Maven), {@code model} → {@code ""} (a PDE
+	 * plug-in's project root). A model folder that is not the conventional {@code model} is treated as the
+	 * resource root itself. The {@code ""} result means the project root.
+	 */
+	public static String resolveResourceDirectory(String modelDirectory) {
+		if (modelDirectory == null) {
+			return "";
+		}
+		String d = modelDirectory.trim().replace('\\', '/');
+		while (d.endsWith("/")) {
+			d = d.substring(0, d.length() - 1);
+		}
+		if (d.equals("model")) {
+			return "";
+		}
+		if (d.endsWith("/model")) {
+			return d.substring(0, d.length() - "/model".length());
+		}
+		return d;
+	}
+
+	/**
 	 * The project-relative source directory an EMF genmodel emits into — its {@code modelDirectory}
 	 * ({@code /MyModel/src}) with the leading {@code /<project>/} stripped — or {@code null} if the
 	 * genmodel is absent/unreadable or declares no usable {@code modelDirectory}.

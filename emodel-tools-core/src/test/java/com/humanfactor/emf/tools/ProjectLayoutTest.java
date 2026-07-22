@@ -88,6 +88,18 @@ class ProjectLayoutTest {
 	}
 
 	@Test
+	void resourceDirectoryIsTheModelFoldersBundleRoot() {
+		assertEquals("src/main/resources", ProjectLayout.resolveResourceDirectory("src/main/resources/model"),
+				"a Maven corpus ships the .evolution from src/main/resources");
+		assertEquals("", ProjectLayout.resolveResourceDirectory("model"),
+				"a PDE plug-in ships it from the project root");
+		assertEquals("src/main/resources", ProjectLayout.resolveResourceDirectory("src/main/resources/model/"),
+				"a trailing slash is ignored");
+		assertEquals("schemas", ProjectLayout.resolveResourceDirectory("schemas"),
+				"a non-conventional model folder is treated as the resource root itself");
+	}
+
+	@Test
 	void modelDirectoryIsTheEcoresModelAncestor(@TempDir Path root) throws Exception {
 		assertEquals("model", ProjectLayout.resolveModelDirectory(root, root.resolve("model/widget.ecore"),
 				"src/main/resources/model"), "a PDE project keeps its Ecores in model/");

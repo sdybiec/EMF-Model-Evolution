@@ -37,7 +37,11 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 			}
 			String facadeFqn = base + ".runtime." + model + "Upgrade";
 			String fileBase = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
-			String outputRel = "src/main/resources/" + fileBase + ".evolution";
+			// Write the .evolution at the project's own resource root (derived from the model folder), so
+			// a standard EMF/PDE plug-in gets it at its bundle root rather than a Maven src/main/resources.
+			String resourceDir = com.humanfactor.emf.tools.ProjectLayout.resolveResourceDirectory(
+					ctx.setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"));
+			String outputRel = (resourceDir.isEmpty() ? "" : resourceDir + "/") + fileBase + ".evolution";
 			WriteEvolutionLauncher.launch(project, facadeFqn, outputRel);
 		} catch (Exception e) {
 			throw new ExecutionException("Write evolution resource failed: " + e.getMessage(), e);
