@@ -1,24 +1,42 @@
 package com.humanfactor.emf.emodel.util;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.ContentHandler;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.resource.URIConverter;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.xmi.impl.RootXMLContentHandlerImpl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.humanfactor.emf.emodel.ContentHandlerDescriptor;
+import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.EModelPackage;
 import com.humanfactor.emf.emodel.FixedContentHandlerDescriptor;
+import com.humanfactor.emf.emodel.OptionKey;
 import com.humanfactor.emf.emodel.PatternContentHandlerDescriptor;
+import com.humanfactor.emf.emodel.ResourceDescriptor;
 import com.humanfactor.emf.emodel.ResourceType;
+import com.humanfactor.emf.emodel.SerializationOption;
+import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 
 public class EModelEvolutionUtil {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(EModelEvolutionUtil.class);
 
 	public static ContentHandler convertContentHandlerDescriptor(ContentHandlerDescriptor contentHandlerDescriptor) {
 		ContentHandler contentHandler;
@@ -104,6 +122,131 @@ public class EModelEvolutionUtil {
 		}
 		recordMigratorClassNames(portable);
 		saveEModelEvolution(portable, fileNameURI);
+	}
+
+	/**
+	 * Re-emits {@code built} (a freshly-scanned evolution) to {@code fileNameURI} <b>without losing the
+	 * developer's hand-authored persistence settings</b>. The scan owns the structure (packages, versions,
+	 * migrators); the developer owns each version's {@link ResourceDescriptor} serialization behavior —
+	 * {@code serializationOptions}, {@code factoryDescriptor}, {@code extension} — which the scan cannot
+	 * derive and a blind overwrite would discard. When {@code fileNameURI} already exists, this:
+	 * <ol>
+	 * <li>writes a byte-for-byte {@code <file>.bak} safety net;</li>
+	 * <li>reads the existing evolution and merges its hand-authored ResourceDescriptor fields onto
+	 * {@code built}, matched by each version's root nsURI (a new version keeps the scan defaults; a
+	 * removed version drops out — structure follows the scan);</li>
+	 * </ol>
+	 * then saves with portable URIs ({@link #savePortableEModelEvolution}). If the existing file cannot be
+	 * read, the {@code .bak} still preserves it and the re-emit proceeds from the scan.
+	 */
+	public static void reemitPortableEModelEvolution(EModelEvolution built, String fileNameURI) throws IOException {
+		URI target = URI.createURI(fileNameURI);
+		URIConverter uriConverter = createResourceSet().getURIConverter();
+		if (uriConverter.exists(target, null)) {
+			backupExisting(uriConverter, target);
+			try {
+				mergeResourceDescriptors(built, loadEModelEvolution(fileNameURI));
+			} catch (Exception e) {
+				LOGGER.warn("Could not read the existing evolution '{}' to preserve its ResourceDescriptors; "
+						+ "the .bak backup retains it. Re-emitting from the scan.", fileNameURI, e);
+			}
+		}
+		savePortableEModelEvolution(built, fileNameURI);
+	}
+
+	/** Copies {@code target} to {@code target + ".bak"} byte-for-byte, so a re-emit is always recoverable. */
+	private static void backupExisting(URIConverter uriConverter, URI target) throws IOException {
+		URI backup = URI.createURI(target.toString() + ".bak");
+		try (InputStream in = uriConverter.createInputStream(target, null);
+				OutputStream out = uriConverter.createOutputStream(backup, null)) {
+			byte[] buffer = new byte[8192];
+			int read;
+			while ((read = in.read(buffer)) != -1) {
+				out.write(buffer, 0, read);
+			}
+		}
+	}
+
+	/**
+	 * Merges the hand-authored {@link ResourceDescriptor} fields ({@code serializationOptions},
+	 * {@code factoryDescriptor}, {@code extension}) from {@code existing} onto {@code built}, matched by
+	 * each version's root nsURI. Serialization options are group-copied together with the
+	 * {@link OptionKey}s they reference — those keys are then re-homed into {@code built.getOptionKeys()}
+	 * — so the copied options never dangle into the discarded prior resource.
+	 */
+	public static void mergeResourceDescriptors(EModelEvolution built, EModelEvolution existing) {
+		Map<String, ResourceDescriptor> priorByNsUri = new HashMap<String, ResourceDescriptor>();
+		for (EModel model : existing.getModels()) {
+			String nsUri = rootNsUri(model);
+			if (nsUri != null && model.getResourceDescriptor() != null) {
+				priorByNsUri.put(nsUri, model.getResourceDescriptor());
+			}
+		}
+		if (priorByNsUri.isEmpty()) {
+			return;
+		}
+
+		// Group-copy every hand-authored option AND the keys it references in one pass, so each copied
+		// option points at a copied key rather than a key in the (about-to-be-discarded) prior resource.
+		EcoreUtil.Copier copier = new EcoreUtil.Copier();
+		Set<EObject> toCopy = new LinkedHashSet<EObject>();
+		for (EModel model : built.getModels()) {
+			ResourceDescriptor prior = priorByNsUri.get(rootNsUri(model));
+			if (prior == null) {
+				continue;
+			}
+			for (SerializationOption option : prior.getSerializationOptions()) {
+				toCopy.add(option);
+				if (option.getKey() != null) {
+					toCopy.add(option.getKey());
+				}
+			}
+		}
+		copier.copyAll(toCopy);
+		copier.copyReferences();
+
+		Set<OptionKey> keysToHome = new LinkedHashSet<OptionKey>();
+		for (EModel model : built.getModels()) {
+			ResourceDescriptor prior = priorByNsUri.get(rootNsUri(model));
+			ResourceDescriptor current = model.getResourceDescriptor();
+			if (prior == null || current == null) {
+				continue;
+			}
+			if (!prior.getSerializationOptions().isEmpty()) {
+				current.getSerializationOptions().clear();
+				for (SerializationOption option : prior.getSerializationOptions()) {
+					SerializationOption optionCopy = (SerializationOption) copier.get(option);
+					if (optionCopy != null) {
+						current.getSerializationOptions().add(optionCopy);
+						if (optionCopy.getKey() != null) {
+							keysToHome.add(optionCopy.getKey());
+						}
+					}
+				}
+			}
+			if (prior.isSetFactoryDescriptor() && prior.getFactoryDescriptor() != null) {
+				current.setFactoryDescriptor(prior.getFactoryDescriptor());
+			}
+			if (prior.getExtension() != null && !prior.getExtension().isEmpty()) {
+				current.setExtension(prior.getExtension());
+			}
+		}
+		for (OptionKey key : keysToHome) {
+			if (!built.getOptionKeys().contains(key)) {
+				built.getOptionKeys().add(key);
+			}
+		}
+	}
+
+	/** A version's identity: its root package nsURI, falling back to the resource descriptor's content
+	 *  type (which the scan sets to the same nsURI) when the root package is not resolvable. */
+	private static String rootNsUri(EModel model) {
+		VersionedEPackageDescriptor root = model.getRootEPackage();
+		if (root != null && root.getNsURI() != null && !root.getNsURI().isEmpty()) {
+			return root.getNsURI();
+		}
+		ResourceDescriptor descriptor = model.getResourceDescriptor();
+		return descriptor == null ? null : descriptor.getContentType();
 	}
 
 	/**

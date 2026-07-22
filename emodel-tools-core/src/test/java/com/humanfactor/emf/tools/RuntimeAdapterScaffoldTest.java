@@ -40,8 +40,8 @@ class RuntimeAdapterScaffoldTest {
 				"imports the evolution util");
 		assertTrue(src.contains("public static void writeEvolutionResource(String outputFile) throws Exception {"),
 				"the portable re-emit step");
-		assertTrue(src.contains("EModelEvolutionUtil.savePortableEModelEvolution(evolution(), outputFile);"),
-				"re-emits via the portable serializer");
+		assertTrue(src.contains("EModelEvolutionUtil.reemitPortableEModelEvolution(evolution(), outputFile);"),
+				"re-emits via the merge-preserving portable serializer (keeps hand-authored ResourceDescriptors)");
 
 		// Optional read-mode: -D<basePackage>.evolution.resource=… reads the lineage instead of scanning.
 		assertTrue(src.contains("public static final String EVOLUTION_RESOURCE_PROPERTY = \"com.acme.model.evolution.resource\";"),

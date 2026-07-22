@@ -175,9 +175,11 @@ public final class RuntimeAdapterScaffold {
 		sb.append("\t * {@code \"src/main/resources/").append(fileExtension).append(".evolution\"}) with portable\n");
 		sb.append("\t * platform:/plugin URIs. Run it after add-version / freeze-and-bump so a committed\n");
 		sb.append("\t * &lt;model&gt;.evolution resource stays valid on any machine as the lineage grows.\n");
+		sb.append("\t * Preserves any hand-authored ResourceDescriptor settings (serialization options,\n");
+		sb.append("\t * factory descriptor, extension) in an existing file, and writes a &lt;file&gt;.bak backup.\n");
 		sb.append("\t */\n");
 		sb.append("\tpublic static void writeEvolutionResource(String outputFile) throws Exception {\n");
-		sb.append("\t\tEModelEvolutionUtil.savePortableEModelEvolution(evolution(), outputFile);\n\t}\n\n");
+		sb.append("\t\tEModelEvolutionUtil.reemitPortableEModelEvolution(evolution(), outputFile);\n\t}\n\n");
 
 		sb.append("\t/** The upgrading converter — shared by install() and the BatchUpgradeConfigurer. */\n");
 		sb.append("\tpublic static UpgradingURIConverter converter(ResourceSet resourceSet, EModelEvolution evolution,\n");
