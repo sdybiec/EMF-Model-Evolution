@@ -223,6 +223,13 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		getLog().info("      <modelName>" + model + "</modelName>");
 		getLog().info("      <basePackage>" + base + "</basePackage>");
 		getLog().info("      <nsUriBase>" + facts.getNsUriBase() + "</nsUriBase>");
+		// Brown-field: when the nsURI segment (packageId) is not the model name, record it so new-migrator /
+		// freeze-and-bump reconstruct <base>/<segment>/<version> rather than assuming the model name.
+		String versionPrefix = isVersionFree(facts) ? stripTrailingSlash(facts.getNsURI()) : facts.getNsUriBase();
+		String nsUriSegment = AdoptionScaffold.lastSegment(versionPrefix);
+		if (!nsUriSegment.equals(model)) {
+			getLog().info("      <nsUriSegment>" + nsUriSegment + "</nsUriSegment>");
+		}
 		getLog().info("      <modelFileBaseName>" + facts.getModelFileBaseName() + "</modelFileBaseName>");
 		getLog().info("    </configuration>");
 		getLog().info("  </plugin>");

@@ -75,7 +75,10 @@ public class NewMigratorWizard extends EModelWizardBase {
 					.setSourceVersion(source)
 					.setTargetVersion(target)
 					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
-					.setNsUriBase(s.get(EModelSettings.NS_URI_BASE));
+					.setNsUriBase(s.get(EModelSettings.NS_URI_BASE))
+					// Brown-field: the nsURI segment (packageId) is not the model name; adopt recorded it so
+					// the migrator's source/target nsURIs match the corpus. Null (green-field) keeps the default.
+					.setNsUriSegment(s.get(EModelSettings.NS_URI_SEGMENT));
 			if (autoDetectRenames) {
 				applyDetectedRenames(spec, s, source, target, renameMatcher);
 			}
@@ -119,12 +122,12 @@ public class NewMigratorWizard extends EModelWizardBase {
 	 */
 	private void applyDetectedRenames(MigratorSpec spec, EModelSettings s, String source, String target,
 			String renameMatcher) throws Exception {
-		String model = s.get(EModelSettings.MODEL_NAME);
+		String segment = context().corpusSegment();
 		String base = s.get(EModelSettings.MODEL_FILE_BASE_NAME);
 		String host = context().host();
-		Path srcEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, model,
+		Path srcEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, segment,
 				source, base);
-		Path tgtEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, model,
+		Path tgtEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, segment,
 				target, base);
 		if (srcEcore == null || tgtEcore == null) {
 			return;
@@ -240,7 +243,7 @@ class MigratorPage extends WizardPage {
 	private String[] discoverVersions() {
 		try {
 			List<String> v = ModelDiscovery.findVersions(context.modelDir(), context.host(),
-					context.setting(EModelSettings.MODEL_NAME, ""));
+					context.corpusSegment());
 			return v.toArray(new String[0]);
 		} catch (Exception e) {
 			return new String[0];
@@ -267,10 +270,10 @@ class MigratorPage extends WizardPage {
 			return;
 		}
 		try {
-			String model = context.setting(EModelSettings.MODEL_NAME, "");
+			String segment = context.corpusSegment();
 			String base = context.setting(EModelSettings.MODEL_FILE_BASE_NAME, "");
-			Path se = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), model, src, base);
-			Path te = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), model, tgt, base);
+			Path se = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), segment, src, base);
+			Path te = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), segment, tgt, base);
 			if (se == null || te == null) {
 				preview.setText(Messages.migrator_preview_ecoreNotFound);
 				return;

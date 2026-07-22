@@ -108,6 +108,14 @@ public class AdoptWizard extends EModelWizardBase {
 					.set(EModelSettings.BASELINE_VERSION, baseline)
 					.set(EModelSettings.NS_URI_STRATEGY, reversion ? "reversion" : "keep")
 					.set(EModelSettings.PROJECT_NAME, project);
+			// A brown-field model whose nsURI segment (the packageId) is not the model name — e.g. the EMF
+			// sample's '.../extlibrary.ecore/<version>' vs model 'EXTLibrary' — records that segment so
+			// new-migrator / freeze-and-bump reconstruct <base>/<segment>/<version> instead of assuming the
+			// segment is the model name. Green-field projects (segment == model name) leave it unset.
+			String nsUriSegment = AdoptionScaffold.lastSegment(versionPrefix);
+			if (!nsUriSegment.equals(model)) {
+				s.set(EModelSettings.NS_URI_SEGMENT, nsUriSegment);
+			}
 			// Persist the resolved layout so freeze-and-bump / new-migrator / the builder all agree with it.
 			if (!outputFolder.isEmpty()) {
 				s.set(EModelSettings.OUTPUT_DIRECTORY, outputFolder);

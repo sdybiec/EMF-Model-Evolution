@@ -67,6 +67,13 @@ public class ReconcileMigratorMojo extends AbstractScaffoldMojo {
 	private File modelDirectory;
 	@Parameter(property = "emf.nsUriBase")
 	private String nsUriBase;
+	/**
+	 * The nsURI path segment (packageId) between the base and the version; defaults to {@code modelName}.
+	 * Set it for a brown-field model whose adopted nsURI keeps a segment that is not the model name (e.g.
+	 * {@code extlibrary.ecore} vs {@code EXTLibrary}).
+	 */
+	@Parameter(property = "emf.nsUriSegment")
+	private String nsUriSegment;
 	@Parameter(property = "emf.modelFileBaseName")
 	private String modelFileBaseName;
 
@@ -120,7 +127,7 @@ public class ReconcileMigratorMojo extends AbstractScaffoldMojo {
 
 			MigratorSpec spec = new MigratorSpec()
 					.setModelName(modelName).setSourceVersion(sourceVersion).setTargetVersion(targetVersion)
-					.setBasePackage(basePackage).setNsUriBase(nsUriBase)
+					.setBasePackage(basePackage).setNsUriBase(nsUriBase).setNsUriSegment(nsUriSegment)
 					.setGeneratedSource(generatedSource).setGeneratedTarget(generatedTarget)
 					.setGeneratedBasePackage(generatedBasePackage).setGeneratedClassName(generatedClassName)
 					.setSourceGeneratedPackage(sourceGeneratedPackage).setTargetGeneratedPackage(targetGeneratedPackage);
@@ -181,8 +188,8 @@ public class ReconcileMigratorMojo extends AbstractScaffoldMojo {
 
 	private Path resolveEcore(String version) {
 		VersionSpec spec = new VersionSpec().setModelName(modelName).setVersion(version).setNsUriBase(nsUriBase)
-				.setModelFileBaseName(modelFileBaseName);
-		return modelDirectory.toPath().resolve(spec.getHost()).resolve(modelName).resolve(version)
+				.setNsUriSegment(nsUriSegment).setModelFileBaseName(modelFileBaseName);
+		return modelDirectory.toPath().resolve(spec.getHost()).resolve(spec.getNsUriSegment()).resolve(version)
 				.resolve(spec.getModelFileBaseName() + ".ecore");
 	}
 }

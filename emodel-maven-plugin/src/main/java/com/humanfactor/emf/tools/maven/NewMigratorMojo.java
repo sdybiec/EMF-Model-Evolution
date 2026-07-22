@@ -73,6 +73,16 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.nsUriBase")
 	private String nsUriBase;
 
+	/**
+	 * The nsURI path segment (the framework's {@code packageId}) between the base and the version; defaults
+	 * to {@code modelName}. Set it for a brown-field model whose adopted nsURI keeps a segment that is not
+	 * the model name — e.g. {@code extlibrary.ecore} in
+	 * {@code http:///org/eclipse/emf/examples/library/extlibrary.ecore/<version>}, whose model is
+	 * {@code EXTLibrary}. adopt reports it as {@code <nsUriSegment>} in the recommended configuration.
+	 */
+	@Parameter(property = "emf.nsUriSegment")
+	private String nsUriSegment;
+
 	// --- optional convention overrides ---
 	@Parameter(property = "emf.copierPackage")
 	private String copierPackage;
@@ -215,6 +225,7 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				.setTargetVersion(targetVersion)
 				.setBasePackage(basePackage)
 				.setNsUriBase(nsUriBase)
+				.setNsUriSegment(nsUriSegment)
 				.setCopierPackage(copierPackage)
 				.setMigratorPackage(migratorPackage)
 				.setCopierClassPrefix(copierClassPrefix)
@@ -289,8 +300,8 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 
 	private Path resolveEcore(String version) {
 		VersionSpec spec = new VersionSpec().setModelName(modelName).setVersion(version).setNsUriBase(nsUriBase)
-				.setModelFileBaseName(modelFileBaseName);
-		return modelDirectory.toPath().resolve(spec.getHost()).resolve(modelName).resolve(version)
+				.setNsUriSegment(nsUriSegment).setModelFileBaseName(modelFileBaseName);
+		return modelDirectory.toPath().resolve(spec.getHost()).resolve(spec.getNsUriSegment()).resolve(version)
 				.resolve(spec.getModelFileBaseName() + ".ecore");
 	}
 

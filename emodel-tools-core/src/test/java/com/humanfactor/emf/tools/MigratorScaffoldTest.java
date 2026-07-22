@@ -98,6 +98,22 @@ class MigratorScaffoldTest {
 	}
 
 	@Test
+	void usesAnExplicitNsUriSegmentWhenItDiffersFromTheModelName(@TempDir Path root) throws Exception {
+		// Brown-field (the EMF sample): the nsURI segment 'extlibrary.ecore' is not the model name.
+		MigratorSpec spec = librarySpec("1.0.0", "1.0.1")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library")
+				.setNsUriSegment("extlibrary.ecore");
+		MigratorScaffold.generate(spec, root, false);
+
+		Path migrator = root.resolve(
+				"com/humanfactor/emf/emodel/manager/test/migrator/LibraryMigratorV1_0_0.java");
+		assertTrue(read(migrator).contains(
+				"super(\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\", "
+						+ "\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.1\")"),
+				"migrator nsURIs use the explicit segment, not the model name");
+	}
+
+	@Test
 	void generatesTypeSafeCopierForGeneratedToGeneratedStep(@TempDir Path root) throws Exception {
 		MigratorSpec spec = librarySpec("1.1.0", "2.0.0")
 				.setGeneratedSource(true)

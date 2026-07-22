@@ -21,6 +21,14 @@ public final class EModelSettings {
 	public static final String MODEL_NAME = "modelName";
 	public static final String BASE_PACKAGE = "basePackage";
 	public static final String NS_URI_BASE = "nsUriBase";
+	/**
+	 * The nsURI path segment (the framework's {@code packageId}) between {@link #NS_URI_BASE} and the
+	 * version — e.g. {@code extlibrary.ecore} in
+	 * {@code http:///org/eclipse/emf/examples/library/extlibrary.ecore/<version>}. Recorded only for a
+	 * brown-field model whose adopted nsURI keeps a segment that is not the model name; absent (defaulting
+	 * to {@link #MODEL_NAME}) for the green-field convention where the segment IS the model name.
+	 */
+	public static final String NS_URI_SEGMENT = "nsUriSegment";
 	public static final String HOST = "host";
 	public static final String MODEL_FILE_BASE_NAME = "modelFileBaseName";
 	public static final String MODEL_DIRECTORY = "modelDirectory";

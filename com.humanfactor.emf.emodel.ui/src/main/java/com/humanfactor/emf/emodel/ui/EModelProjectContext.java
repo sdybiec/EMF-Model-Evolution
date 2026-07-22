@@ -63,7 +63,18 @@ public final class EModelProjectContext {
 	 */
 	public Path modelDir() {
 		return root.resolve(ProjectLayout.detectModelDirectory(root, host(),
-				settings.get(EModelSettings.MODEL_NAME), settings.get(EModelSettings.MODEL_DIRECTORY)));
+				corpusSegment(), settings.get(EModelSettings.MODEL_DIRECTORY)));
+	}
+
+	/**
+	 * The corpus directory segment (the framework's {@code packageId}) that the versioned Ecores live
+	 * under — {@code <modelDir>/<host>/<segment>/<version>/}. It is the nsURI's path segment, which equals
+	 * the model name for a green-field project but is recorded separately for a brown-field adopt whose
+	 * nsURI keeps a segment that is not the model name (e.g. {@code extlibrary.ecore} vs {@code EXTLibrary}).
+	 */
+	public String corpusSegment() {
+		String segment = settings.get(EModelSettings.NS_URI_SEGMENT);
+		return (segment != null && !segment.isEmpty()) ? segment : settings.get(EModelSettings.MODEL_NAME);
 	}
 
 	/**

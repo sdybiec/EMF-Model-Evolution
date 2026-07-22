@@ -21,6 +21,7 @@ public final class VersionSpec {
 
 	// Optional overrides — null means "use the convention default".
 	private String nsUriBase;
+	private String nsUriSegment;
 	private String rootClassName;
 	private String packageName;
 	private String nsPrefix;
@@ -69,9 +70,23 @@ public final class VersionSpec {
 		return this;
 	}
 
-	/** {@code <nsUriBase>/<ModelName>/<version>}. */
+	/**
+	 * The nsURI path segment (the framework's {@code packageId}) between the base and the version;
+	 * defaults to {@link #getModelName()}. Set it for a brown-field model whose adopted nsURI keeps a
+	 * segment that is not the model name (e.g. the EMF sample's {@code .../extlibrary.ecore/<version>}).
+	 */
+	public String getNsUriSegment() {
+		return orElse(nsUriSegment, modelName);
+	}
+
+	public VersionSpec setNsUriSegment(String nsUriSegment) {
+		this.nsUriSegment = nsUriSegment;
+		return this;
+	}
+
+	/** {@code <nsUriBase>/<nsUriSegment>/<version>} (the segment defaults to the model name). */
 	public String getNsUri() {
-		return getNsUriBase() + "/" + modelName + "/" + version;
+		return getNsUriBase() + "/" + getNsUriSegment() + "/" + version;
 	}
 
 	/**
