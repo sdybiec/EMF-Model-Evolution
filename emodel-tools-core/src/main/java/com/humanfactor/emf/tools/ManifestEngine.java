@@ -1,0 +1,172 @@
+package com.humanfactor.emf.tools;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Keeps a PDE plug-in's {@code META-INF/MANIFEST.MF} {@code Require-Bundle} in step with the framework
+ * bundles the generated code needs. Cambium's generated copier and evolution builder import framework
+ * packages ({@code com.humanfactor.emf.emodel}, {@code …evolutionbuilder}, {@code …evolutionbuilder
+ * .projectmap}); in a PDE bundle those are resolved through {@code Require-Bundle}, so without them the
+ * generated classes do not compile.
+ *
+ * <p>No-op when there is no {@code MANIFEST.MF} (a Maven project declares dependencies in its pom). Edits
+ * are textual, idempotent (matched by bundle symbolic name, ignoring any version range / directives), and
+ * minimal — only the {@code Require-Bundle} header is rewritten, folded per the manifest continuation
+ * rules; the rest of the file is preserved. JDK-only, no OSGi/PDE dependency.
+ */
+public final class ManifestEngine {
+
+	private static final String HEADER = "Require-Bundle";
+
+	private ManifestEngine() {
+	}
+
+	/** What {@link #ensureRequireBundle} did — for reporting. */
+	public static final class Result {
+		private final boolean present;
+		private final List<String> added;
+
+		Result(boolean present, List<String> added) {
+			this.present = present;
+			this.added = added;
+		}
+
+		/** True when a {@code MANIFEST.MF} existed (i.e. a PDE project). */
+		public boolean isPresent() {
+			return present;
+		}
+
+		/** The bundle symbolic names newly added to {@code Require-Bundle}. */
+		public List<String> getAdded() {
+			return added;
+		}
+
+		public boolean isChanged() {
+			return !added.isEmpty();
+		}
+	}
+
+	/**
+	 * Ensures each of {@code bundleSymbolicNames} appears in the {@code Require-Bundle} of {@code manifest},
+	 * adding only the missing ones (idempotent — an existing entry with a version range or directives
+	 * still counts). Returns {@code present=false} without writing when {@code manifest} does not exist.
+	 */
+	public static Result ensureRequireBundle(Path manifest, List<String> bundleSymbolicNames) throws IOException {
+		if (manifest == null || !Files.isRegularFile(manifest)) {
+			return new Result(false, new ArrayList<String>());
+		}
+		String content = new String(Files.readAllBytes(manifest), StandardCharsets.UTF_8);
+		String nl = content.contains("\r\n") ? "\r\n" : "\n";
+
+		List<String> lines = new ArrayList<String>();
+		for (String line : content.split("\n", -1)) {
+			lines.add(line.endsWith("\r") ? line.substring(0, line.length() - 1) : line);
+		}
+
+		int start = -1;
+		for (int i = 0; i < lines.size(); i++) {
+			if (lines.get(i).regionMatches(true, 0, HEADER + ":", 0, HEADER.length() + 1)) {
+				start = i;
+				break;
+			}
+		}
+
+		List<String> entries = new ArrayList<String>();
+		int end = start; // exclusive upper bound of the header's physical lines, set below
+		if (start >= 0) {
+			StringBuilder value = new StringBuilder(lines.get(start).substring(lines.get(start).indexOf(':') + 1));
+			end = start + 1;
+			while (end < lines.size() && lines.get(end).startsWith(" ")) {
+				value.append(lines.get(end).substring(1));
+				end++;
+			}
+			entries.addAll(parseEntries(value.toString()));
+		}
+
+		Set<String> present = new LinkedHashSet<String>();
+		for (String entry : entries) {
+			present.add(symbolicName(entry));
+		}
+		List<String> added = new ArrayList<String>();
+		for (String bsn : bundleSymbolicNames) {
+			String name = bsn == null ? "" : bsn.trim();
+			if (!name.isEmpty() && present.add(name)) {
+				entries.add(name);
+				added.add(name);
+			}
+		}
+		if (added.isEmpty()) {
+			return new Result(true, added);
+		}
+
+		List<String> header = foldHeader(entries);
+		List<String> out = new ArrayList<String>();
+		if (start >= 0) {
+			out.addAll(lines.subList(0, start));
+			out.addAll(header);
+			out.addAll(lines.subList(end, lines.size()));
+		} else {
+			// Append into the main section: drop trailing blank lines, add the header, keep one final newline.
+			int last = lines.size();
+			while (last > 0 && lines.get(last - 1).isEmpty()) {
+				last--;
+			}
+			out.addAll(lines.subList(0, last));
+			out.addAll(header);
+			out.add("");
+		}
+		Files.write(manifest, String.join(nl, out).getBytes(StandardCharsets.UTF_8));
+		return new Result(true, added);
+	}
+
+	/** Splits a header value into entries on commas that are not inside a quoted version range. */
+	private static List<String> parseEntries(String value) {
+		List<String> entries = new ArrayList<String>();
+		StringBuilder current = new StringBuilder();
+		boolean inQuote = false;
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if (c == '"') {
+				inQuote = !inQuote;
+			}
+			if (c == ',' && !inQuote) {
+				addTrimmed(entries, current);
+			} else {
+				current.append(c);
+			}
+		}
+		addTrimmed(entries, current);
+		return entries;
+	}
+
+	private static void addTrimmed(List<String> entries, StringBuilder current) {
+		String entry = current.toString().trim();
+		if (!entry.isEmpty()) {
+			entries.add(entry);
+		}
+		current.setLength(0);
+	}
+
+	/** The bundle symbolic name of an entry — the text before the first {@code ;} directive/attribute. */
+	private static String symbolicName(String entry) {
+		int semi = entry.indexOf(';');
+		return (semi < 0 ? entry : entry.substring(0, semi)).trim();
+	}
+
+	/** Renders {@code Require-Bundle} one entry per line, per the manifest continuation convention. */
+	private static List<String> foldHeader(List<String> entries) {
+		List<String> lines = new ArrayList<String>();
+		for (int i = 0; i < entries.size(); i++) {
+			String comma = i < entries.size() - 1 ? "," : "";
+			lines.add((i == 0 ? HEADER + ": " : " ") + entries.get(i) + comma);
+		}
+		return lines;
+	}
+}
