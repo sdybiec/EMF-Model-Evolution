@@ -60,7 +60,13 @@ public class BatchUpgradeCli {
 	}
 
 	public static void main(String[] args) {
-		System.exit(execute(args, System.out));
+		System.exit(execute(args, System.out, System.err));
+	}
+
+	/** As {@link #execute(String[], PrintStream, PrintStream)} with a single stream for both output and
+	 *  errors (in-process callers that capture one stream, e.g. tests). */
+	public static int execute(String[] argv, PrintStream out) {
+		return execute(argv, out, out);
 	}
 
 	/**
@@ -71,17 +77,17 @@ public class BatchUpgradeCli {
 	 * JVM. Never throws for an expected error; the reason is printed to {@code out} and reflected in
 	 * the returned code ({@link #EXIT_OK}, {@link #EXIT_FAILURES}, or {@link #EXIT_USAGE}).
 	 */
-	public static int execute(String[] argv, PrintStream out) {
+	public static int execute(String[] argv, PrintStream out, PrintStream err) {
 		Args parsed;
 		try {
 			parsed = parse(argv);
 		} catch (IllegalArgumentException e) {
-			out.println("error: " + e.getMessage());
-			out.println();
-			printUsage(out);
+			err.println("error: " + e.getMessage());
+			err.println();
+			printUsage(err);
 			return EXIT_USAGE;
 		}
-		return run(parsed, out).exitCode;
+		return run(parsed, out, err).exitCode;
 	}
 
 	/**
@@ -89,12 +95,17 @@ public class BatchUpgradeCli {
 	 * Never throws for an expected error (bad configurer, unreadable directory, per-file failures) —
 	 * those are reported and reflected in {@link Result#exitCode}.
 	 */
+	/** As {@link #run(Args, PrintStream, PrintStream)} with a single stream for both the report and errors. */
 	public static Result run(Args args, PrintStream out) {
+		return run(args, out, out);
+	}
+
+	public static Result run(Args args, PrintStream out, PrintStream err) {
 		BatchUpgradeConfigurer configurer;
 		try {
 			configurer = loadConfigurer(args.configurerClassName);
 		} catch (Exception e) {
-			out.println("error: could not load configurer '" + args.configurerClassName + "': "
+			err.println("error: could not load configurer '" + args.configurerClassName + "': "
 					+ rootCauseMessage(e));
 			logger.error("Could not load configurer '" + args.configurerClassName + "'", e);
 			return new Result(null, EXIT_USAGE);
@@ -112,7 +123,7 @@ public class BatchUpgradeCli {
 		} catch (Exception e) {
 			// A whole-run failure (e.g. input is not a directory) — distinct from an isolated
 			// per-file failure, which BatchUpgrader records rather than throwing.
-			out.println("error: batch upgrade did not run: " + rootCauseMessage(e));
+			err.println("error: batch upgrade did not run: " + rootCauseMessage(e));
 			logger.error("Batch upgrade did not run", e);
 			return new Result(null, EXIT_USAGE);
 		}

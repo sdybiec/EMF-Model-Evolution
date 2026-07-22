@@ -31,11 +31,22 @@ public class WriteEvolutionCli {
 	public static final int EXIT_USAGE = 2;
 
 	public static void main(String[] args) {
-		System.exit(execute(args, System.out));
+		System.exit(execute(args, System.out, System.err));
 	}
 
-	/** Parses {@code argv}, re-emits the snapshot, and returns the exit code without calling exit. */
+	/** As {@link #execute(String[], PrintStream, PrintStream)} with a single stream for both output and
+	 *  errors (in-process callers that capture one stream, e.g. tests). */
 	public static int execute(String[] argv, PrintStream out) {
+		return execute(argv, out, out);
+	}
+
+	/**
+	 * Parses {@code argv}, re-emits the snapshot, and returns the exit code without calling exit. Success
+	 * goes to {@code out}; errors and usage go to {@code err} so that, launched from Eclipse, the failure
+	 * activates the Console view (Eclipse shows it on standard-error output by default) instead of being
+	 * missed on a hidden console.
+	 */
+	public static int execute(String[] argv, PrintStream out, PrintStream err) {
 		String facade = null;
 		String output = null;
 		for (int i = 0; i + 1 < argv.length; i += 2) {
@@ -46,7 +57,7 @@ public class WriteEvolutionCli {
 			}
 		}
 		if (facade == null || output == null) {
-			out.println("usage: WriteEvolutionCli --facade <Model>Upgrade-FQN --output <path.evolution>");
+			err.println("usage: WriteEvolutionCli --facade <Model>Upgrade-FQN --output <path.evolution>");
 			return EXIT_USAGE;
 		}
 		try {
@@ -56,15 +67,15 @@ public class WriteEvolutionCli {
 			out.println("Wrote portable evolution snapshot: " + output);
 			return EXIT_OK;
 		} catch (ClassNotFoundException e) {
-			out.println("Facade class not found on the runtime classpath: " + facade
+			err.println("Facade class not found on the runtime classpath: " + facade
 					+ " (generate it with emodel:generate-runtime).");
 			return EXIT_ERROR;
 		} catch (NoSuchMethodException e) {
-			out.println("Facade " + facade + " has no writeEvolutionResource(String); regenerate the runtime adapter.");
+			err.println("Facade " + facade + " has no writeEvolutionResource(String); regenerate the runtime adapter.");
 			return EXIT_ERROR;
 		} catch (Exception e) {
 			Throwable cause = e.getCause() != null ? e.getCause() : e;
-			out.println("Failed to write the evolution snapshot: " + cause);
+			err.println("Failed to write the evolution snapshot: " + cause);
 			return EXIT_ERROR;
 		}
 	}

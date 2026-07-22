@@ -36,7 +36,8 @@ final class WriteEvolutionLauncher {
 		// runtime on the classpath so it resolves even when the project doesn't depend on the framework.
 		LaunchClasspaths.addFrameworkRuntime(wc);
 		ILaunchConfiguration config = wc.doSave();
-		config.launch(ILaunchManager.RUN_MODE, null);
+		// Surface a non-zero exit as a dialog, so a failure isn't missed on a hidden Console.
+		LaunchFeedback.install(config.launch(ILaunchManager.RUN_MODE, null), "Cambium: Write Evolution");
 	}
 
 	private static String programArgs(IProject project, String facadeFqn, String outputRel) {
