@@ -88,6 +88,9 @@ public class NewMigratorWizard extends EModelWizardBase {
 				EvolutionWiringEngine.Result wiring = EvolutionWiringEngine.wire(pluginXml,
 						EvolutionWiringEngine.wiringSpecFor(spec));
 				wired = wiring.isChanged();
+				// PDE: ship the model folder + the wired plugin.xml in the bundle (no-op for Maven).
+				PdeBuildProperties.ensure(context().root(),
+						context().setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"), pluginXmlPath);
 			}
 			context().refresh();
 			nothingChanged[0] = written.isEmpty() && !wired;

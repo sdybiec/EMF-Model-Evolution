@@ -84,6 +84,11 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 				spec.setPluginXml(context().root().resolve(pluginXmlPath));
 			}
 			FreezeAndBumpEngine.run(spec);
+			if (wirePluginXml) {
+				// PDE: ship the model folder + the newly-wired plugin.xml in the bundle (no-op for Maven).
+				PdeBuildProperties.ensure(context().root(),
+						context().setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"), pluginXmlPath);
+			}
 			context().refresh();
 		});
 		if (t instanceof InterruptedException) {

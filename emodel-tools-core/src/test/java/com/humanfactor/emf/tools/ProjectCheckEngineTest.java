@@ -149,6 +149,26 @@ class ProjectCheckEngineTest {
 	}
 
 	@Test
+	void tailorsTheTerminalUriHintToTheProjectType(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		pluginXml(root, "http://acme.com/Widget/1.0.0"); // stale terminal -> flagged
+
+		// A PDE plug-in (no pom.xml): the hint points at the Eclipse wizard, not a Maven goal.
+		Finding pde = ProjectCheckEngine.check(root, settings()).stream()
+				.filter(f -> f.getCategory().equals(ProjectCheckEngine.CAT_TERMINAL_URI)).findFirst().orElseThrow();
+		assertFalse(pde.getMessage().contains("emodel:"), "no Maven goal in a PDE project's hint");
+		assertTrue(pde.getMessage().contains("wizard"), "the Eclipse wizard is suggested instead");
+
+		// A Maven project (pom.xml present): the Maven goal is offered.
+		Files.write(root.resolve("pom.xml"), "<project/>".getBytes(StandardCharsets.UTF_8));
+		Finding mvn = ProjectCheckEngine.check(root, settings()).stream()
+				.filter(f -> f.getCategory().equals(ProjectCheckEngine.CAT_TERMINAL_URI)).findFirst().orElseThrow();
+		assertTrue(mvn.getMessage().contains("emodel:"), "the Maven goal is offered for a Maven project");
+	}
+
+	@Test
 	void doesNotFlagAnUpToDateTerminalUri(@TempDir Path root) throws Exception {
 		Path base = root.resolve("model/acme.com/Widget");
 		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");

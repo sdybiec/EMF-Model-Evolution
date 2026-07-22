@@ -177,8 +177,11 @@ public final class ProjectCheckEngine {
 			raw.add(new Finding(CAT_LINEAGE, Severity.ERROR, null, "Check failed: " + e.getMessage()));
 		}
 
-		checkEvolutionResource(projectRoot, versions, ecores, raw);
-		checkTerminalUri(projectRoot, ecores, raw);
+		// A hint pointing at a Maven goal only helps a Maven project; a standard EMF/PDE plug-in has no
+		// pom.xml and drives Cambium from the Eclipse wizards, so tailor the "how to fix" text to match.
+		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
+		checkEvolutionResource(projectRoot, versions, ecores, raw, maven);
+		checkTerminalUri(projectRoot, ecores, raw, maven);
 		return applyOverrides(raw, settings);
 	}
 
@@ -188,7 +191,7 @@ public final class ProjectCheckEngine {
 	 * An absent snapshot is not flagged (read-mode is opt-in). Any error here is non-fatal.
 	 */
 	private static void checkEvolutionResource(Path projectRoot, List<Version> versions, List<Path> ecores,
-			List<Finding> raw) {
+			List<Finding> raw, boolean maven) {
 		try {
 			Map<String, String> versionToNsUri = new LinkedHashMap<String, String>();
 			for (int i = 0; i < versions.size(); i++) {
@@ -209,7 +212,8 @@ public final class ProjectCheckEngine {
 					for (String missing : report.getMissingVersions()) {
 						raw.add(new Finding(CAT_EVOLUTION, Severity.WARNING, rel,
 								"Evolution snapshot " + rel + " is stale: missing version " + missing
-										+ ". Regenerate it (writeEvolutionResource / emodel:write-evolution)."));
+										+ ". Regenerate it (" + (maven ? "emodel:write-evolution"
+												: "the Write Evolution action") + ")."));
 					}
 				}
 			}
@@ -250,7 +254,7 @@ public final class ProjectCheckEngine {
 	 * (e.g. the dynamic example, which registers migrators for the scan but ships no {@code .evolution}).
 	 * Projects that don't register migrators at all are not flagged. Any error here is non-fatal.
 	 */
-	private static void checkTerminalUri(Path projectRoot, List<Path> ecores, List<Finding> raw) {
+	private static void checkTerminalUri(Path projectRoot, List<Path> ecores, List<Finding> raw, boolean maven) {
 		if (ecores.isEmpty()) {
 			return;
 		}
@@ -273,13 +277,15 @@ public final class ProjectCheckEngine {
 					}
 					raw.add(new Finding(CAT_TERMINAL_URI, Severity.WARNING, rel,
 							rel + " registers migrators but declares no terminal version (emodel_evolution uri) — "
-									+ "add one for " + terminalNsUri
-									+ " (emodel:new-migrator -Demf.pluginXml, or the New Migrator wizard)."));
+									+ "add one for " + terminalNsUri + " ("
+									+ (maven ? "emodel:new-migrator -Demf.pluginXml, or the New Migrator wizard"
+											: "the New Migrator wizard") + ")."));
 				} else if (EvolutionWiringEngine.isNsUriNewer(terminalNsUri, current)) {
 					raw.add(new Finding(CAT_TERMINAL_URI, Severity.WARNING, rel,
 							"Terminal version in " + rel + " lags the lineage: uri " + current + " but the newest "
-									+ "version is " + terminalNsUri
-									+ " — bump it (emodel:new-migrator / freeze-and-bump -Demf.pluginXml, or the wizard)."));
+									+ "version is " + terminalNsUri + " — bump it ("
+									+ (maven ? "emodel:new-migrator / freeze-and-bump -Demf.pluginXml, or the wizard"
+											: "the New Migrator or Freeze-and-Bump wizard") + ")."));
 				}
 			}
 		} catch (IOException ignored) {

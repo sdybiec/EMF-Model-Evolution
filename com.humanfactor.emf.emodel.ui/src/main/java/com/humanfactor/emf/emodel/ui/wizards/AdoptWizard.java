@@ -119,6 +119,8 @@ public class AdoptWizard extends EModelWizardBase {
 			}
 			context().saveSettings();
 			addNature(context().project(), EModelNature.NATURE_ID);
+			// PDE: make sure the model folder ships in the bundle (no-op for a Maven project).
+			PdeBuildProperties.ensure(context().root(), modelFolder, null);
 			context().refresh();
 
 			if (legacyNsUri != null) {
