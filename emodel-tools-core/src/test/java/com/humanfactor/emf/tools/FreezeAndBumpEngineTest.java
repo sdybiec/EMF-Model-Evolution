@@ -219,9 +219,12 @@ class FreezeAndBumpEngineTest {
 		assertEquals("1.0.0", result.getOutgoingVersion());
 		assertTrue(result.isBumpApplied());
 
-		// Frozen snapshot lands under the actual segment dir, keeping the outgoing nsURI.
-		Path frozen = root.resolve("corpus/extlibrary.ecore/1.0.0/extlibrary.ecore");
-		assertTrue(Files.isRegularFile(frozen), "frozen ecore written under the nsURI segment dir");
+		// Frozen snapshot lands under <corpusHost>/<segment>/<version>/, keeping the outgoing nsURI. Because
+		// the nsURI has no authority (http:///...), the corpus groups under the base's last path segment
+		// ('library'), so the segment dir 'extlibrary.ecore' does not collide with a living extlibrary.ecore
+		// file directly under the model dir.
+		Path frozen = root.resolve("corpus/library/extlibrary.ecore/1.0.0/extlibrary.ecore");
+		assertTrue(Files.isRegularFile(frozen), "frozen ecore written under the corpus host + segment dir");
 		assertTrue(read(frozen).contains(
 				"nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\""),
 				"frozen snapshot keeps the outgoing nsURI (segment unchanged)");
@@ -241,6 +244,35 @@ class FreezeAndBumpEngineTest {
 				"super(\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\", "
 						+ "\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.1\")"),
 				"migrator carries the segment-based old->new nsURIs, not model-name-based ones");
+	}
+
+	@Test
+	void freezesWhenTheLivingEcoreSharesTheModelDirWithItsOwnSegmentName(@TempDir Path root) throws Exception {
+		// Reproduces the PDE layout that failed with a directory-creation collision: the living
+		// extlibrary.ecore sits directly in the model dir, and the nsURI's segment is also 'extlibrary.ecore'.
+		// Without the corpus-host fallback, freeze tried to createDirectories(model/extlibrary.ecore/1.0.0) —
+		// which fails because model/extlibrary.ecore already exists as the living FILE.
+		Path modelDir = root.resolve("model");
+		Path living = modelDir.resolve("extlibrary.ecore");
+		Files.createDirectories(modelDir);
+		Files.write(living, BROWNFIELD_ECORE.getBytes(StandardCharsets.UTF_8));
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
+				.setModelName("EXTLibrary")
+				.setNewVersion("1.0.1")
+				.setBasePackage("org.eclipse.emf.examples.extlibrary")
+				.setCopierStyle(CopierStyle.REFLECTIVE)
+				.setLivingEcore(living)
+				.setModelDirectory(modelDir)
+				.setOutputDirectory(root.resolve("java"));
+
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		// The frozen snapshot groups under 'library/', a sibling of the living file — no collision.
+		assertTrue(Files.isRegularFile(modelDir.resolve("library/extlibrary.ecore/1.0.0/extlibrary.ecore")),
+				"frozen snapshot written beside, not on top of, the living file");
+		assertTrue(Files.isRegularFile(living), "the living extlibrary.ecore file survives");
+		assertTrue(read(living).contains("extlibrary.ecore/1.0.1"), "living bumped to the new version");
+		assertEquals("1.0.0", result.getOutgoingVersion());
 	}
 
 	@Test

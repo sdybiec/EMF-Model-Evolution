@@ -90,15 +90,12 @@ public final class VersionSpec {
 	}
 
 	/**
-	 * The host segment of {@link #getNsUriBase()} (scheme and any path stripped),
-	 * e.g. {@code www.humanfactor.com} — the first directory under the corpus root.
+	 * The corpus grouping directory for {@link #getNsUriBase()} — its authority (e.g.
+	 * {@code www.humanfactor.com}), or the base's last path segment when the nsURI has no authority. See
+	 * {@link ProjectLayout#corpusHost(String)}.
 	 */
 	public String getHost() {
-		String base = getNsUriBase();
-		int scheme = base.indexOf("://");
-		String rest = scheme < 0 ? base : base.substring(scheme + 3);
-		int slash = rest.indexOf('/');
-		return slash < 0 ? rest : rest.substring(0, slash);
+		return ProjectLayout.corpusHost(getNsUriBase());
 	}
 
 	/** The root {@code EClass} in the skeleton; default {@code <ModelName>}. */

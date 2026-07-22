@@ -99,17 +99,19 @@ public final class EModelProjectContext {
 		return root.resolve(setting(EModelSettings.TEST_RESOURCE_DIRECTORY, "src/test/resources"));
 	}
 
-	/** The nsURI authority, from the {@code host} setting or derived from {@code nsUriBase}. */
+	/**
+	 * The corpus grouping directory: the {@code host} setting when set, otherwise derived from
+	 * {@code nsUriBase} (its authority, or — for an authority-less nsURI like the EMF sample's
+	 * {@code http:///org/.../library} — the base's last path segment). See
+	 * {@link ProjectLayout#corpusHost(String)}; this keeps the Lineage view and the authoring wizards
+	 * reading the same {@code <host>/<segment>/<version>/} corpus that freeze-and-bump writes.
+	 */
 	public String host() {
 		String h = settings.get(EModelSettings.HOST);
 		if (h != null && !h.isEmpty()) {
 			return h;
 		}
-		String ns = setting(EModelSettings.NS_URI_BASE, "");
-		int scheme = ns.indexOf("://");
-		String rest = scheme < 0 ? ns : ns.substring(scheme + 3);
-		int slash = rest.indexOf('/');
-		return slash < 0 ? rest : rest.substring(0, slash);
+		return ProjectLayout.corpusHost(setting(EModelSettings.NS_URI_BASE, ""));
 	}
 
 	public void refresh() throws Exception {

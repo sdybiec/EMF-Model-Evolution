@@ -431,12 +431,11 @@ public final class FreezeAndBumpEngine {
 			if (version.isEmpty() || segment.isEmpty()) {
 				throw new ScaffoldException("could not extract a segment/version from nsURI '" + nsUri + "'");
 			}
-			// host = the authority of the base URI (scheme and any path stripped).
-			String host = base.replaceFirst("^[a-zA-Z][a-zA-Z0-9+.-]*://", "");
-			int slash = host.indexOf('/');
-			if (slash >= 0) {
-				host = host.substring(0, slash);
-			}
+			// host = the corpus grouping dir for the base (its authority, or — for an authority-less nsURI
+			// like the EMF sample's http:///org/.../library — the base's last path segment, so the frozen
+			// <segment>/<version>/ dirs do not collapse onto the model dir and collide with a living
+			// <segment>.ecore file there).
+			String host = ProjectLayout.corpusHost(base);
 			return new NsUri(base, host, segment, version);
 		}
 	}

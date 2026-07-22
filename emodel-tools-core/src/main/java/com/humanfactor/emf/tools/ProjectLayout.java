@@ -105,6 +105,35 @@ public final class ProjectLayout {
 		return pref.isEmpty() ? "src/main/resources/model" : pref;
 	}
 
+	/**
+	 * The corpus grouping directory (the level under the model dir that a model's versioned
+	 * {@code <host>/<segment>/<version>/} corpus lives under) for a versioned nsURI's <b>base</b> (the
+	 * nsURI with the segment and version removed).
+	 *
+	 * <p>It is the URI authority when present — {@code http://acme.com/Foo} &rarr; {@code acme.com}. When
+	 * the nsURI has no authority (e.g. the EMF sample's {@code http:///org/eclipse/emf/examples/library}),
+	 * it falls back to the base's last path segment ({@code library}) rather than an empty string, so the
+	 * corpus does not collapse onto the model directory and collide with a living {@code <segment>.ecore}
+	 * file that already lives there (which would fail directory creation on any OS).
+	 */
+	public static String corpusHost(String nsUriBase) {
+		if (nsUriBase == null) {
+			return "";
+		}
+		String noScheme = nsUriBase.replaceFirst("^[a-zA-Z][a-zA-Z0-9+.-]*://", "");
+		int slash = noScheme.indexOf('/');
+		String authority = slash < 0 ? noScheme : noScheme.substring(0, slash);
+		if (!authority.isEmpty()) {
+			return authority;
+		}
+		String path = slash < 0 ? "" : noScheme.substring(slash + 1);
+		while (path.endsWith("/")) {
+			path = path.substring(0, path.length() - 1);
+		}
+		int last = path.lastIndexOf('/');
+		return last < 0 ? path : path.substring(last + 1);
+	}
+
 	/** Whether {@code <modelDir>/<host>/<modelName>} is a directory — the corpus root the scan reads under. */
 	private static boolean hasCorpus(Path modelDir, String host, String modelName) {
 		return host != null && !host.isEmpty() && modelName != null && !modelName.isEmpty()

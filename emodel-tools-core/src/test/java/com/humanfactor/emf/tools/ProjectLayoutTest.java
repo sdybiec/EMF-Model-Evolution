@@ -35,6 +35,19 @@ class ProjectLayoutTest {
 	}
 
 	@Test
+	void corpusHostIsTheAuthorityOrTheLastPathSegmentWhenThereIsNone() {
+		// Common case: the authority is the corpus grouping dir.
+		assertEquals("acme.com", ProjectLayout.corpusHost("http://acme.com/Foo"));
+		assertEquals("www.humanfactor.com", ProjectLayout.corpusHost("http://www.humanfactor.com"));
+		// Authority + path: still the authority.
+		assertEquals("acme.com", ProjectLayout.corpusHost("http://acme.com/models"));
+		// No authority (the EMF sample): fall back to the base's last path segment, never empty, so the
+		// corpus does not collapse onto the model dir.
+		assertEquals("library", ProjectLayout.corpusHost("http:///org/eclipse/emf/examples/library"));
+		assertEquals("", ProjectLayout.corpusHost(null));
+	}
+
+	@Test
 	void genmodelModelDirectoryDropsTheLeadingProjectSegment(@TempDir Path root) throws Exception {
 		assertEquals("src", ProjectLayout.genmodelSourceDirectory(write(root.resolve("m.genmodel"),
 				genmodel("/MyModel/src"))), "the PDE/EMF layout: project source folder is src");

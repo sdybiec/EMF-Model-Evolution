@@ -159,7 +159,8 @@ public final class ModelIntrospector {
 		}
 
 		return new ModelFacts(ecoreFileName, modelFileBaseName, nsURI, nsPrefix, packageName, modelName,
-				basePackage, generated, authority(nsURI), dropLastSegment(nsURI), rootClassName, referenced);
+				basePackage, generated, ProjectLayout.corpusHost(dropLastSegment(nsURI)), dropLastSegment(nsURI),
+				rootClassName, referenced);
 	}
 
 	private static String firstEClassName(Element pkg) {
@@ -195,14 +196,6 @@ public final class ModelIntrospector {
 			}
 		}
 		return null;
-	}
-
-	/** The nsURI authority (scheme and path stripped), e.g. {@code acme.com}. */
-	private static String authority(String nsUri) {
-		int scheme = nsUri.indexOf("://");
-		String rest = scheme < 0 ? nsUri : nsUri.substring(scheme + 3);
-		int slash = rest.indexOf('/');
-		return slash < 0 ? rest : rest.substring(0, slash);
 	}
 
 	/** The nsURI with its last path segment removed, e.g. {@code http://acme.com/foo} -> {@code http://acme.com}. */
