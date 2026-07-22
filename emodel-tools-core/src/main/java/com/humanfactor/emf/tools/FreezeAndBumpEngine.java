@@ -150,11 +150,12 @@ public final class FreezeAndBumpEngine {
 			throw new ScaffoldException("living Ecore root EPackage is missing nsURI/name: " + spec.getLivingEcore());
 		}
 
+		// The nsURI's second-to-last path part is the framework's packageId (segment). For a green-field
+		// model it equals the modelName; for a brown-field adopt it keeps the original nsURI segment (e.g.
+		// the EMF sample's 'extlibrary.ecore', not 'EXTLibrary'). Either way the freeze target dir, the
+		// bumped nsURI, and the scaffolded migrator all key off this actual segment — never the modelName —
+		// so they stay consistent with the model the runtime scan discovers.
 		NsUri parsed = NsUri.parse(oldNsUri);
-		if (!parsed.segment.equals(spec.getModelName())) {
-			throw new ScaffoldException("living nsURI segment '" + parsed.segment + "' does not match modelName '"
-					+ spec.getModelName() + "' (nsURI " + oldNsUri + ")");
-		}
 		Version oldVersion = Version.parse(parsed.version);
 		Version newVersion = null;
 		String newNsUri = null;
@@ -164,7 +165,7 @@ public final class FreezeAndBumpEngine {
 				throw new ScaffoldException("newVersion (" + newVersion + ") must exceed the living version ("
 						+ oldVersion + ") read from " + spec.getLivingEcore());
 			}
-			newNsUri = parsed.base + "/" + spec.getModelName() + "/" + newVersion;
+			newNsUri = parsed.base + "/" + parsed.segment + "/" + newVersion;
 		}
 
 		List<Path> frozenFiles = new ArrayList<Path>();
@@ -258,6 +259,7 @@ public final class FreezeAndBumpEngine {
 				.setTargetVersion(newVersion.toString())
 				.setBasePackage(spec.getBasePackage())
 				.setNsUriBase(parsed.base)
+				.setNsUriSegment(parsed.segment)
 				.setScenario(spec.getScenario());
 		if (!spec.getCopierStyle().isReflective()) {
 			migratorSpec.setGeneratedSource(true)
@@ -332,6 +334,7 @@ public final class FreezeAndBumpEngine {
 				.setTargetVersion(newVersion.toString())
 				.setBasePackage(spec.getBasePackage())
 				.setNsUriBase(parsed.base)
+				.setNsUriSegment(parsed.segment)
 				.setScenario(spec.getScenario());
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());

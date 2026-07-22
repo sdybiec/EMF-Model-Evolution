@@ -23,6 +23,7 @@ public final class MigratorSpec {
 
 	// Optional overrides — null means "use the convention default".
 	private String nsUriBase;
+	private String nsUriSegment;
 	private String copierPackage;
 	private String migratorPackage;
 	private String copierClassPrefix;
@@ -101,9 +102,25 @@ public final class MigratorSpec {
 		return this;
 	}
 
-	/** {@code <nsUriBase>/<ModelName>/<version>}. */
+	/**
+	 * The nsURI path segment (the framework's {@code packageId}) that sits between the base and the
+	 * version. Defaults to {@link #getModelName()} — the green-field convention where the segment is the
+	 * model name. Set it explicitly for a brown-field model whose adopted nsURI keeps a segment that is
+	 * not the model name (e.g. the EMF sample's {@code .../extlibrary.ecore/<version>}, whose segment
+	 * {@code extlibrary.ecore} differs from the model name {@code EXTLibrary}).
+	 */
+	public String getNsUriSegment() {
+		return orElse(nsUriSegment, modelName);
+	}
+
+	public MigratorSpec setNsUriSegment(String nsUriSegment) {
+		this.nsUriSegment = nsUriSegment;
+		return this;
+	}
+
+	/** {@code <nsUriBase>/<nsUriSegment>/<version>} (the segment defaults to the model name). */
 	public String nsUriFor(String version) {
-		return getNsUriBase() + "/" + modelName + "/" + version;
+		return getNsUriBase() + "/" + getNsUriSegment() + "/" + version;
 	}
 
 	/** Package for the generated copier; default {@code <basePackage>.upgrade}. */

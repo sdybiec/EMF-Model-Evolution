@@ -182,6 +182,67 @@ class FreezeAndBumpEngineTest {
 		assertNull(second.getRepointedCopier(), "a reflective previous copier has nothing to re-point");
 	}
 
+	/**
+	 * A brown-field adopt (the EMF sample EXTLibrary): the nsURI keeps its original last segment
+	 * {@code extlibrary.ecore} with the baseline version appended, so the segment (the framework's
+	 * packageId) is deliberately NOT the model name {@code EXTLibrary}.
+	 */
+	private static final String BROWNFIELD_ECORE =
+			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+			+ "<ecore:EPackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\""
+			+ " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\""
+			+ " xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\""
+			+ " name=\"extlibrary\""
+			+ " nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\""
+			+ " nsPrefix=\"extlib\">\n"
+			+ "  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\"/>\n"
+			+ "</ecore:EPackage>\n";
+
+	@Test
+	void freezesAndBumpsABrownfieldModelWhoseNsUriSegmentIsNotTheModelName(@TempDir Path root) throws Exception {
+		// Regression: the segment 'extlibrary.ecore' must not be required to equal the model name
+		// 'EXTLibrary', and the bump + migrator must key off the actual nsURI segment.
+		Path living = root.resolve("living/extlibrary.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, BROWNFIELD_ECORE.getBytes(StandardCharsets.UTF_8));
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
+				.setModelName("EXTLibrary")
+				.setNewVersion("1.0.1")
+				.setBasePackage("org.eclipse.emf.examples.extlibrary")
+				.setCopierStyle(CopierStyle.REFLECTIVE)
+				.setLivingEcore(living)
+				.setModelDirectory(root.resolve("corpus"))
+				.setOutputDirectory(root.resolve("java"));
+
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+
+		assertEquals("1.0.0", result.getOutgoingVersion());
+		assertTrue(result.isBumpApplied());
+
+		// Frozen snapshot lands under the actual segment dir, keeping the outgoing nsURI.
+		Path frozen = root.resolve("corpus/extlibrary.ecore/1.0.0/extlibrary.ecore");
+		assertTrue(Files.isRegularFile(frozen), "frozen ecore written under the nsURI segment dir");
+		assertTrue(read(frozen).contains(
+				"nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\""),
+				"frozen snapshot keeps the outgoing nsURI (segment unchanged)");
+
+		// Living model bumped in place: the segment stays 'extlibrary.ecore', only the version moves.
+		String livingXml = read(living);
+		assertTrue(livingXml.contains(
+				"nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.1\""),
+				"living nsURI bumped, segment preserved");
+		assertFalse(livingXml.contains("/EXTLibrary/"), "the bump never substitutes the model name for the segment");
+
+		// Migrator nsURIs use the actual segment, so they match the frozen + bumped models.
+		Path migrator = root.resolve(
+				"java/org/eclipse/emf/examples/extlibrary/migrator/EXTLibraryMigratorV1_0_0.java");
+		assertTrue(Files.isRegularFile(migrator), "migrator scaffolded");
+		assertTrue(read(migrator).contains(
+				"super(\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\", "
+						+ "\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.1\")"),
+				"migrator carries the segment-based old->new nsURIs, not model-name-based ones");
+	}
+
 	@Test
 	void repointCanBeDisabled(@TempDir Path root) throws Exception {
 		FreezeAndBumpSpec spec = spec(root);
