@@ -258,6 +258,26 @@ layout from the start, and fold the outcome into the [Live-Model Tutorial](EMode
 
 Each phase is shippable on its own; Phases 1–2 add value even if 3–5 never land.
 
+### Implementation status
+
+The engine core is landed (`emodel-tools-core`, unit-tested):
+
+- **Settings vocabulary** — `EModelSettings.LEGACY_PROJECT_NAME`, `LEGACY_MODEL_DIRECTORY`,
+  `MIGRATION_PROJECT_NAME`, `MIGRATION_OUTPUT_DIRECTORY` describe a split project's three roots.
+- **Two-root `freeze-and-bump`** — `FreezeAndBumpEngine` already writes the frozen snapshot under
+  `modelDirectory` and the copier/migrator under `outputDirectory` as independent roots, so a bump
+  freezes into the **legacy** project and scaffolds into the **migration** project while the living
+  tip is bumped in place in the **living** project.
+- **Per-freeze generated *or* dynamic** — `FreezeAndBumpSpec.frozenGenmodelModelDirectory` retargets the
+  frozen genmodel's codegen target to the legacy project, so a frozen version can **keep generated
+  code** (type-safe copiers) when a genmodel is supplied, or stay **dynamic** (reflective copiers) when
+  it is not — the developer's per-version choice.
+
+Remaining (larger, and not runtime-verifiable headless here): the reactor/`.project` **scaffold** that
+emits the three-module skeleton (`ProjectScaffold`), the Maven **mojo** / Eclipse **handler** that read
+the split settings and drive the two-root engine, and the **multi-root** Lineage view / project checks
+(Phase 2).
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider

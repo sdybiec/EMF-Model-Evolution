@@ -451,6 +451,96 @@ class FreezeAndBumpEngineTest {
 		assertEquals("// hand-edited", read(frozen));
 	}
 
+	// --- Option B: living/legacy/migration split routing ---
+
+	/** A living genmodel whose modelDirectory points at the LIVING project's source root. */
+	private static final String LIVING_GENMODEL =
+			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+			+ "<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\"\n"
+			+ "    modelDirectory=\"/widget-model/src/main/java\" modelName=\"Library\">\n"
+			+ "  <genPackages prefix=\"Library\" basePackage=\"com.acme.model\" ecorePackage=\"library.ecore#/\"/>\n"
+			+ "</genmodel:GenModel>\n";
+
+	@Test
+	void splitRoutesSnapshotToLegacyAndMigratorToMigrationLeavingTheLivingTipInPlace(@TempDir Path root)
+			throws Exception {
+		// Living tip in the living project; snapshot -> legacy project; copier/migrator -> migration project.
+		Path living = root.resolve("widget-model/src/main/resources/model/library.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
+		Path legacyModelDir = root.resolve("widget-legacy/src/main/resources/model");
+		Path migrationOutputDir = root.resolve("widget-migration/src/main/java");
+
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
+				.setModelName("Library").setNewVersion("2.4.0").setBasePackage("com.acme.model")
+				.setLivingEcore(living)
+				.setModelDirectory(legacyModelDir)
+				.setOutputDirectory(migrationOutputDir);
+
+		FreezeAndBumpEngine.run(spec);
+
+		assertTrue(Files.isRegularFile(legacyModelDir.resolve("www.humanfactor.com/Library/2.3.0/library.ecore")),
+				"frozen snapshot lands in the legacy project's corpus");
+		assertTrue(Files.isRegularFile(
+				migrationOutputDir.resolve("com/acme/model/migrator/LibraryMigratorV2_3_0.java")),
+				"migrator lands in the migration project's source root");
+		assertTrue(Files.isRegularFile(
+				migrationOutputDir.resolve("com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java")),
+				"copier lands in the migration project's source root");
+		assertTrue(read(living).contains("nsURI=\"http://www.humanfactor.com/Library/2.4.0\""),
+				"the living tip is bumped in place in the living project");
+		assertFalse(Files.exists(root.resolve("widget-model/src/main/resources/model/www.humanfactor.com")),
+				"nothing legacy is written into the living project");
+	}
+
+	@Test
+	void splitRetargetsAFrozenGenmodelSoCodegenLandsFrozenTypesInTheLegacyProject(@TempDir Path root)
+			throws Exception {
+		Path living = root.resolve("widget-model/src/main/resources/model/library.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
+		Path genmodel = living.getParent().resolve("library.genmodel");
+		Files.write(genmodel, LIVING_GENMODEL.getBytes(StandardCharsets.UTF_8));
+		Path legacyModelDir = root.resolve("widget-legacy/src/main/resources/model");
+
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
+				.setModelName("Library").setNewVersion("2.4.0").setBasePackage("com.acme.model")
+				.setLivingEcore(living).setLivingGenmodel(genmodel)
+				.setModelDirectory(legacyModelDir)
+				.setOutputDirectory(root.resolve("widget-migration/src/main/java"))
+				.setFrozenGenmodelModelDirectory("/widget-legacy/src/main/java"); // keep this frozen version GENERATED
+
+		FreezeAndBumpEngine.run(spec);
+
+		String frozenGenmodel = read(legacyModelDir.resolve("www.humanfactor.com/Library/2.3.0/library.genmodel"));
+		assertTrue(frozenGenmodel.contains("modelDirectory=\"/widget-legacy/src/main/java\""),
+				"the frozen genmodel's codegen target is retargeted to the legacy project");
+		assertFalse(frozenGenmodel.contains("/widget-model/src/main/java"),
+				"the living project's source root no longer appears in the frozen genmodel");
+	}
+
+	@Test
+	void splitKeepsAFrozenGenmodelUnretargetedWhenNoLegacyDirectoryIsGiven(@TempDir Path root) throws Exception {
+		// The single-project default: without frozenGenmodelModelDirectory the copied genmodel is untouched,
+		// so the frozen types generate beside the living ones (the pre-split behaviour).
+		Path living = root.resolve("living/library.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
+		Path genmodel = living.getParent().resolve("library.genmodel");
+		Files.write(genmodel, LIVING_GENMODEL.getBytes(StandardCharsets.UTF_8));
+
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
+				.setModelName("Library").setNewVersion("2.4.0").setBasePackage("com.acme.model")
+				.setLivingEcore(living).setLivingGenmodel(genmodel)
+				.setModelDirectory(root.resolve("corpus")).setOutputDirectory(root.resolve("java"));
+
+		FreezeAndBumpEngine.run(spec);
+
+		String frozenGenmodel = read(root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.genmodel"));
+		assertTrue(frozenGenmodel.contains("modelDirectory=\"/widget-model/src/main/java\""),
+				"with no legacy directory the frozen genmodel's modelDirectory is left as copied");
+	}
+
 	private static String read(Path p) throws IOException {
 		return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
 	}

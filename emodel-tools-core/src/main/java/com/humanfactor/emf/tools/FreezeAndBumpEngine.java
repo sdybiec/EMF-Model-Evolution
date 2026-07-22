@@ -54,6 +54,16 @@ import org.w3c.dom.Element;
  * scaffolding a <b>reflective</b> migrator (see {@link #bumpVersionedCorpus}). This is supported for the
  * single-package dynamic model; a generated model in that layout is refused with guidance.
  *
+ * <p><b>Living/legacy split (Option B).</b> The frozen snapshot is written under
+ * {@link FreezeAndBumpSpec#getModelDirectory() modelDirectory} and the copier/migrator pair under
+ * {@link FreezeAndBumpSpec#getOutputDirectory() outputDirectory} — two independent roots — so a bump
+ * can freeze into a separate <i>legacy</i> project and scaffold into a separate <i>migration</i>
+ * project while the living tip is bumped in place in its own project. For a <i>generated</i> frozen
+ * version, set {@link FreezeAndBumpSpec#getFrozenGenmodelModelDirectory() frozenGenmodelModelDirectory}
+ * so the frozen genmodel's codegen target points at the legacy project; leave it unset (or freeze
+ * without a genmodel) for a <i>dynamic</i> frozen version — the per-freeze "keep generated code or not"
+ * choice. See {@code docs/EModel-Living-Legacy-Split-Design.md}.
+ *
  * <p>UI-agnostic: JDK-only (DOM for the Ecore rewrites), no Maven or Eclipse dependency.
  */
 public final class FreezeAndBumpEngine {
@@ -198,6 +208,11 @@ public final class FreezeAndBumpEngine {
 			String genmodelXml = retargetRefs(
 					new String(Files.readAllBytes(spec.getLivingGenmodel()), StandardCharsets.UTF_8),
 					primary.fileName, all);
+			// Option B (living/legacy split): stamp the legacy project's modelDirectory into the frozen
+			// genmodel, so codegen on it emits the version-stamped types into the legacy project — not the
+			// living project the genmodel was copied from. No-op when unset (single-project: the frozen
+			// types land beside the living ones).
+			genmodelXml = retargetModelDirectory(genmodelXml, spec.getFrozenGenmodelModelDirectory());
 			frozenFiles.addAll(writeBytes(primary.dir, fileName(spec.getLivingGenmodel()),
 					genmodelXml.getBytes(StandardCharsets.UTF_8), spec.isOverwrite()));
 		}
@@ -487,6 +502,21 @@ public final class FreezeAndBumpEngine {
 			xml = xml.replace(other.fileName + "#", relative + other.fileName + "#");
 		}
 		return xml;
+	}
+
+	/**
+	 * Rewrites a frozen genmodel's {@code modelDirectory="..."} attribute to {@code newModelDirectory}
+	 * (the Option B legacy project's Eclipse source root, e.g. {@code /widget-legacy/src/main/java}), so
+	 * codegen emits the frozen types into the legacy project. Returns the XML unchanged when {@code
+	 * newModelDirectory} is null/blank or the genmodel declares no {@code modelDirectory} — so the
+	 * single-project path is untouched.
+	 */
+	private static String retargetModelDirectory(String genmodelXml, String newModelDirectory) {
+		if (newModelDirectory == null || newModelDirectory.trim().isEmpty()) {
+			return genmodelXml;
+		}
+		return genmodelXml.replaceFirst("modelDirectory=\"[^\"]*\"", java.util.regex.Matcher
+				.quoteReplacement("modelDirectory=\"" + newModelDirectory.trim() + "\""));
 	}
 
 	// --- XML helpers (JDK DOM) ---

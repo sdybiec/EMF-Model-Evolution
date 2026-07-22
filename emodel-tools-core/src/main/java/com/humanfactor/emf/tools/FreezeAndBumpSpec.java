@@ -28,6 +28,7 @@ public final class FreezeAndBumpSpec {
 	private final List<Path> additionalEcores = new ArrayList<Path>();
 	private Path modelDirectory;   // corpus root the frozen snapshot is written under
 	private Path outputDirectory;  // Java source root the migrator pair is written under
+	private String frozenGenmodelModelDirectory; // Eclipse modelDirectory to stamp into frozen genmodels
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
 	private boolean overwrite;
 	private boolean repointPrevious = true;
@@ -127,6 +128,26 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setOutputDirectory(Path outputDirectory) {
 		this.outputDirectory = outputDirectory;
+		return this;
+	}
+
+	/**
+	 * Option B (living/legacy split, {@code docs/EModel-Living-Legacy-Split-Design.md}): the Eclipse
+	 * {@code modelDirectory} to stamp into each frozen snapshot's {@code .genmodel} — e.g. {@code
+	 * /widget-legacy/src/main/java} — so running codegen on the frozen genmodel emits the version-stamped
+	 * generated types into the <b>legacy</b> project rather than the living project the genmodel was
+	 * copied from. Combine with a {@link #setModelDirectory(Path) modelDirectory} under the legacy
+	 * project and an {@link #setOutputDirectory(Path) outputDirectory} under the migration project to
+	 * route a freeze-and-bump across the three-project split. {@code null}/blank (default) keeps the
+	 * copied genmodel's {@code modelDirectory} — the single-project behaviour, where the frozen types
+	 * land beside the living ones. Ignored for a dynamic freeze (no genmodel supplied).
+	 */
+	public String getFrozenGenmodelModelDirectory() {
+		return frozenGenmodelModelDirectory;
+	}
+
+	public FreezeAndBumpSpec setFrozenGenmodelModelDirectory(String frozenGenmodelModelDirectory) {
+		this.frozenGenmodelModelDirectory = frozenGenmodelModelDirectory;
 		return this;
 	}
 

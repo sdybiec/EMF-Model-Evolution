@@ -32,6 +32,38 @@ public final class EModelSettings {
 	public static final String LEGACY_NS_URI = "legacyNsUri";
 	public static final String PROJECT_NAME = "projectName";
 
+	// --- Option B: living/legacy/migration split (docs/EModel-Living-Legacy-Split-Design.md) ---
+	// Present only on a split project; absent for the single-project layout, where the living project
+	// holds every version and its own MODEL_DIRECTORY/OUTPUT_DIRECTORY describe the whole corpus.
+
+	/**
+	 * The Eclipse project name of the <b>legacy</b> project — the module holding the frozen versions'
+	 * Ecores and (optionally) their generated code. The evolution builder lists it among its project
+	 * names so the runtime scan aggregates the legacy packages.
+	 */
+	public static final String LEGACY_PROJECT_NAME = "legacyProjectName";
+
+	/**
+	 * The legacy project's corpus (model) directory, relative to the legacy project root — the frozen
+	 * {@code <host>/<Model>/<version>/} snapshots live under it (e.g. {@code src/main/resources/model}
+	 * for a Maven module, {@code model} for a PDE plug-in).
+	 */
+	public static final String LEGACY_MODEL_DIRECTORY = "legacyModelDirectory";
+
+	/**
+	 * The Eclipse project name of the <b>migration</b> project — the module holding the copiers,
+	 * migrators, evolution builder and runtime adapter, which depends on both the living and legacy
+	 * projects (the one place the terminal type-safe copier's cross-version edge is allowed to live).
+	 */
+	public static final String MIGRATION_PROJECT_NAME = "migrationProjectName";
+
+	/**
+	 * The migration project's Java source root, relative to the migration project root — the copier /
+	 * migrator packages live under it. When absent on a split project, the copier/migrator scaffolding
+	 * falls back to the living project's {@link #OUTPUT_DIRECTORY}.
+	 */
+	public static final String MIGRATION_OUTPUT_DIRECTORY = "migrationOutputDirectory";
+
 	private final Map<String, String> values = new LinkedHashMap<String, String>();
 
 	public String get(String key) {
