@@ -12,7 +12,7 @@ import com.humanfactor.emf.tools.ManifestEngine;
  * project. A no-op for a Maven project (no {@code MANIFEST.MF}; it declares dependencies in its pom), and
  * best-effort: it never fails the generation over a manifest edit.
  */
-final class PdeManifest {
+public final class PdeManifest {
 
 	/** The framework bundles imported by the generated base copier and {@code <Model>EvolutionBuilder}. */
 	private static final List<String> FRAMEWORK_BUNDLES = Arrays.asList(
@@ -24,7 +24,7 @@ final class PdeManifest {
 	}
 
 	/** Add the framework bundles to {@code Require-Bundle} (idempotent) when the project is a PDE bundle. */
-	static void ensureFrameworkRequireBundle(Path projectRoot) {
+	public static void ensureFrameworkRequireBundle(Path projectRoot) {
 		if (projectRoot == null) {
 			return;
 		}

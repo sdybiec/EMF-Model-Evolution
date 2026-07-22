@@ -33,6 +33,10 @@ public final class RuntimeAdapterGenerator {
 		String builderFqn = base + ".builder." + model + "EvolutionBuilder";
 		RuntimeAdapterScaffold.generate(model, base, prefix, ext, builderFqn, ctx.outputDir(), false,
 				legacyAliases(s.get(EModelSettings.LEGACY_NS_URI)));
+		// PDE: the generated <Model>Upgrade facade imports the framework bundles (EModelUpgrades,
+		// EModelEvolutionUtil, the evolution builder) — ensure they are on Require-Bundle so it resolves
+		// even when generate-runtime is run without a prior adopt. No-op for a Maven project.
+		com.humanfactor.emf.emodel.ui.wizards.PdeManifest.ensureFrameworkRequireBundle(ctx.root());
 		ctx.refresh();
 	}
 
