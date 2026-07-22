@@ -280,9 +280,17 @@ The engine core is landed (`emodel-tools-core`, unit-tested):
   fills as the model evolves. The living module's settings carry the legacy/migration roots. A fresh
   split starts with only the tip; the legacy/migration modules are configured-but-empty.
 
-Remaining (larger, and not runtime-verifiable headless here): the Maven **mojo** / Eclipse **handler**
-that read the split settings and drive the two-root engine, the one-shot **extract** command that
-splits an *existing* single project, and the **multi-root** Lineage view / project checks (Phase 2).
+- **Extract-existing command** — `LegacySplitExtractEngine.extract(sourceRoot, spec, targetRoot)` copies an
+  existing single (live-model) project into a fresh Option B reactor, classifying each artifact: the
+  version-free tip + living generated package → `model/`; the frozen corpus subtree + version-stamped
+  generated packages + `plugin.xml` → `legacy/`; the copier/migrator/runtime packages → `migration/`, with
+  the evolution builder regenerated to name both the living and legacy projects. Non-destructive (the
+  source is copied, not moved, so it stays as a backup); a versioned-corpus project with no distinct tip is
+  refused with guidance.
+
+Remaining (needs Eclipse / Maven, not runtime-verifiable headless here): the Maven **mojo** / Eclipse
+**handler** that read the split settings and drive the two-root engine (and expose the scaffold + extract
+as a goal / wizard), and the **multi-root** Lineage view / project checks (Phase 2).
 
 ## 8. Recommendation
 
