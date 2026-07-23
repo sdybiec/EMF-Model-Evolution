@@ -114,8 +114,12 @@ public class StandaloneProjectScanner implements IProjectScanner {
 							if (projectDescriptor != null) {
 								File plugIn = new File(parentFile, "plugin.xml");
 								if (plugIn.exists()) {
-									LoggingUtils.logError(StandaloneProjectMapPlugin.getPlugin(),
-											"Found project with plugin.xml in folder '" + f.getCanonicalFile());
+									// A normal discovery, not a failure: this classpath entry is a PDE project's
+									// output folder (e.g. 'bin'), and its parent holds the .project and plugin.xml
+									// whose contributions we register below. Log at INFO like the other scan notes.
+									LoggingUtils.logInfo(StandaloneProjectMapPlugin.getPlugin(),
+											"Found project plugin.xml beside the output folder '" + f.getCanonicalPath()
+													+ "'; registering its contributions.");
 									PluginGeneratedPackageHandler pluginGenModelHandler = new PluginGeneratedPackageHandler(
 											projectDescriptor);
 									saxParser.parse(plugIn, pluginGenModelHandler);
