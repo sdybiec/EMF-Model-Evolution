@@ -40,6 +40,29 @@ final class LaunchClasspaths {
 			"com.humanfactor.emf.util.projectmap.standalone", // the standalone project map the scan uses
 	};
 
+	/**
+	 * The core Eclipse platform bundles the framework runtime (and EMF) link against — even standalone.
+	 * {@code org.eclipse.osgi} provides {@code org.osgi.framework.*} (e.g. {@code FrameworkUtil}) and
+	 * {@code org.eclipse.equinox.common} provides {@code org.eclipse.core.runtime.*} (e.g. {@code Platform}).
+	 * The framework and EMF only <i>call</i> these on the Eclipse code path — guarded by
+	 * {@code EMFPlugin.IS_ECLIPSE_RUNNING} — but their classes must still <i>resolve</i> when a referencing
+	 * class is loaded, and EMF's own running-in-Eclipse probe ({@code Platform.isRunning()}) touches
+	 * {@code FrameworkUtil}. When the target project does not itself carry the full platform stack, adding
+	 * the framework jars without these leaves {@code Platform} loadable but {@code FrameworkUtil} missing —
+	 * surfacing as {@code NoClassDefFoundError: org/osgi/framework/FrameworkUtil} on the launched CLI. These
+	 * are added when resolvable to a jar; on the plain launch JVM {@code Platform.isRunning()} still returns
+	 * false (no OSGi container is started), so the CLI stays on its standalone path.
+	 */
+	private static final String[] PLATFORM_BUNDLES = {
+			"org.eclipse.osgi", // org.osgi.framework.* (FrameworkUtil)
+			"org.eclipse.equinox.common", // org.eclipse.core.runtime.* (Platform, IStatus, ...)
+			"org.eclipse.core.runtime",
+			"org.eclipse.core.contenttype",
+			"org.eclipse.equinox.registry",
+			"org.eclipse.equinox.preferences",
+			"org.eclipse.core.jobs",
+	};
+
 	private LaunchClasspaths() {
 	}
 
@@ -73,6 +96,15 @@ final class LaunchClasspaths {
 		Set<Bundle> bundles = new LinkedHashSet<Bundle>();
 		for (String bsn : SEED_BUNDLES) {
 			collect(Platform.getBundle(bsn), bundles);
+		}
+		// The core platform bundles the framework/EMF classes bind to. Added directly (not walked), so we
+		// pull in exactly the org.osgi.framework / org.eclipse.core.runtime providers and not the whole
+		// platform. A bundle absent from this install is skipped.
+		for (String bsn : PLATFORM_BUNDLES) {
+			Bundle bundle = Platform.getBundle(bsn);
+			if (bundle != null) {
+				bundles.add(bundle);
+			}
 		}
 		List<String> jars = new ArrayList<String>();
 		for (Bundle bundle : bundles) {
