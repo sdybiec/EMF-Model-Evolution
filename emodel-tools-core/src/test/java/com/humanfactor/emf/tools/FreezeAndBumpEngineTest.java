@@ -225,9 +225,15 @@ class FreezeAndBumpEngineTest {
 		// file directly under the model dir.
 		Path frozen = root.resolve("corpus/library/extlibrary.ecore/1.0.0/extlibrary.ecore");
 		assertTrue(Files.isRegularFile(frozen), "frozen ecore written under the corpus host + segment dir");
-		assertTrue(read(frozen).contains(
+		String frozenXml = read(frozen);
+		assertTrue(frozenXml.contains(
 				"nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\""),
 				"frozen snapshot keeps the outgoing nsURI (segment unchanged)");
+		// The version-suffixed root package name is a valid identifier off the package name 'extlibrary',
+		// NOT the dotted nsURI segment 'extlibrary.ecore' (which would give an invalid 'extlibrary.ecore100').
+		assertTrue(frozenXml.contains("name=\"extlibrary100\""),
+				"frozen root package renamed to a valid version-suffixed identifier");
+		assertFalse(frozenXml.contains("extlibrary.ecore100"), "the dotted nsURI segment is not used as a package name");
 
 		// Living model bumped in place: the segment stays 'extlibrary.ecore', only the version moves.
 		String livingXml = read(living);

@@ -245,7 +245,9 @@ public final class FreezeAndBumpEngine {
 		Path repointedCopier = null;
 		if (spec.isRepointPrevious()) {
 			String livingJavaPkg = spec.getBasePackage() + "." + livingPackageName;
-			String frozenJavaPkg = spec.getBasePackage() + "." + parsed.segment.toLowerCase() + oldVersion.compact();
+			// The frozen snapshot's generated Java package mirrors its version-suffixed Ecore package name
+			// (derived from the living package name, not the nsURI segment — see versionedPackageName).
+			String frozenJavaPkg = spec.getBasePackage() + "." + versionedPackageName(livingPackageName, oldVersion.toString());
 			repointedCopier = repointPreviousCopier(spec.getOutputDirectory(), spec.getBasePackage(), oldNsUri,
 					livingJavaPkg, frozenJavaPkg);
 		}
@@ -483,9 +485,29 @@ public final class FreezeAndBumpEngine {
 		String xml = new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8);
 		xml = retargetRefs(xml, self.fileName, all);
 		Document doc = parse(xml);
-		doc.getDocumentElement().setAttribute("name", self.segment.toLowerCase() + Version.parse(self.version).compact());
+		// Version-suffix the root package name off the package's OWN name (a valid identifier), not the
+		// nsURI segment: for a brown-field model the segment is the nsURI packageId (e.g. 'extlibrary.ecore')
+		// whose dot would make an invalid package name 'extlibrary.ecore100' and break codegen and the
+		// genmodel editor's reconcile. The package name ('extlibrary') gives a clean 'extlibrary100'; for a
+		// green-field model, where the segment already equals the package name, the result is unchanged.
+		Element rootPackage = doc.getDocumentElement();
+		rootPackage.setAttribute("name", versionedPackageName(rootPackage.getAttribute("name"), self.version));
 		collected.addAll(writeXml(self.dir, self.fileName, doc, overwrite));
 		return self;
+	}
+
+	/**
+	 * The version-suffixed frozen package name: the root package name reduced to a valid Java identifier
+	 * (non-identifier characters dropped), lower-cased, with the compact version appended — e.g.
+	 * {@code extlibrary} + {@code 1.0.0} → {@code extlibrary100}, {@code library} + {@code 2.3.0} →
+	 * {@code library230}.
+	 */
+	static String versionedPackageName(String rootPackageName, String version) throws ScaffoldException {
+		String ident = rootPackageName == null ? "" : rootPackageName.replaceAll("[^A-Za-z0-9_]", "");
+		if (ident.isEmpty()) {
+			ident = "model";
+		}
+		return ident.toLowerCase() + Version.parse(version).compact();
 	}
 
 	/**
