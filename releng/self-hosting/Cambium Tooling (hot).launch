@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  "Hot" iteration variant of "Cambium Tooling.launch".
+
+  Same runtime workbench (platform + EMF SDK + the Cambium bundles from the active target), tuned for a
+  fast edit loop rather than a clean-room run:
+
+    * clearws=false        - the scratch workspace is KEPT between runs, so your test project, open
+                             editors, and perspective survive a relaunch (the base launch clears it).
+    * askclear=false       - never prompt about clearing.
+    * automaticValidate=true - validate the plug-in set before launching, so a broken/missing bundle
+                             surfaces immediately instead of at runtime.
+    * a dedicated location (runtime-Cambium-hot) so the clean "Cambium Tooling" launch, which wipes its
+                             own runtime-Cambium workspace, never resets this one.
+
+  Edit loop:
+    - method-body edits    -> run in DEBUG; the JVM hot-swaps them with no relaunch.
+    - structural Java / plugin.xml / manifest changes -> rebuild + reinstall the bundle, then relaunch:
+        mvn -Peclipse-ui -o -pl com.humanfactor.emf.emodel.ui -am -DskipTests install
+    - zero-rebuild source iteration -> point the target at each module's target/classes (Directory
+        location) instead of the Maven location; JDT's incremental output then loads on relaunch.
+    See docs/EModel-Contributor-Self-Hosting.md.
+-->
+<launchConfiguration type="org.eclipse.pde.ui.RuntimeWorkbench">
+    <booleanAttribute key="append.args" value="true"/>
+    <booleanAttribute key="askclear" value="false"/>
+    <booleanAttribute key="automaticAdd" value="true"/>
+    <booleanAttribute key="automaticValidate" value="true"/>
+    <stringAttribute key="bootstrap" value=""/>
+    <stringAttribute key="checked" value="[NONE]"/>
+    <booleanAttribute key="clearConfig" value="false"/>
+    <booleanAttribute key="clearws" value="false"/>
+    <booleanAttribute key="clearwslog" value="false"/>
+    <stringAttribute key="location" value="${workspace_loc}/../runtime-Cambium-hot"/>
+    <booleanAttribute key="default" value="true"/>
+    <booleanAttribute key="includeOptional" value="true"/>
+    <stringAttribute key="org.eclipse.debug.core.ATTR_REFRESH_SCOPE" value="${none}"/>
+    <booleanAttribute key="org.eclipse.debug.core.appendEnvironmentVariables" value="true"/>
+    <stringAttribute key="org.eclipse.jdt.launching.JRE_CONTAINER" value="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-17"/>
+    <stringAttribute key="org.eclipse.jdt.launching.SOURCE_PATH_PROVIDER" value="org.eclipse.pde.ui.workbenchClasspathProvider"/>
+    <stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="-Dosgi.requiredJavaVersion=17 -Xms256m -Xmx1024m"/>
+    <stringAttribute key="pde.version" value="3.3"/>
+    <stringAttribute key="product" value="org.eclipse.platform.ide"/>
+    <booleanAttribute key="show_selected_only" value="false"/>
+    <booleanAttribute key="tracing" value="false"/>
+    <booleanAttribute key="useCustomFeatures" value="false"/>
+    <booleanAttribute key="useDefaultConfig" value="true"/>
+    <booleanAttribute key="useDefaultConfigArea" value="true"/>
+    <booleanAttribute key="useProduct" value="true"/>
+    <stringAttribute key="application" value="org.eclipse.ui.ide.workbench"/>
+</launchConfiguration>

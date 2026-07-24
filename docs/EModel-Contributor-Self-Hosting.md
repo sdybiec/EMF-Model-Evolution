@@ -8,8 +8,10 @@ Two committed artifacts do the heavy lifting, both under [`releng/self-hosting/`
 
 | File | What it is |
 |------|-----------|
-| `cambium.target` | A **target-platform definition** pinning the Eclipse platform + EMF SDK to the **same 2024-06 release** the Tycho releng build resolves against (`releng/pom.xml` → `eclipse.p2.repo`), so a source launch behaves like the shipped feature. |
-| `Cambium Tooling.launch` | An **Eclipse Application** (runtime-workbench) launch configuration. It starts a second Eclipse containing the platform, the EMF SDK, and the Cambium tooling bundles. |
+| `cambium.target` | A **target-platform definition** pinning the Eclipse platform + EMF SDK to the **same 2024-06 release** the Tycho releng build resolves against (`releng/pom.xml` → `eclipse.p2.repo`), so a source launch behaves like the shipped feature. You then hand-add a Directory location per built module. |
+| `Cambium Tooling.launch` | An **Eclipse Application** (runtime-workbench) launch configuration. It starts a second Eclipse containing the platform, the EMF SDK, and the Cambium tooling bundles. Clears its workspace each run (a clean-room launch). |
+| `cambium-maven.target` | Same platform + EMF SDK, but pulls **every Cambium bundle (plus `org.slf4j`) into the target by Maven coordinate** from your local Maven repo via the m2e-PDE *Maven* location — no per-module Directory clicks. See *Faster iteration* below. |
+| `Cambium Tooling (hot).launch` | A **hot** variant of the launch that **keeps** its scratch workspace between runs (your test project + editors survive a relaunch) and validates the plug-in set before starting. See *Faster iteration* below. |
 
 ## Prerequisites
 
@@ -76,6 +78,56 @@ mvn -Peclipse-ui -o -pl com.humanfactor.emf.emodel.ui -am -DskipTests install
 Then relaunch **Cambium Tooling**. In **Debug** mode, pure-Java edits within a running session are
 hot-swapped by the JVM; changes to `plugin.xml`, `plugin.properties`, or `messages.properties` (the
 `META-INF`/extension wiring) always need the rebuild + relaunch above.
+
+## Faster iteration: the Maven-location target + hot launch
+
+Two extra committed artifacts remove the manual steps and keep more state between runs. They are
+alternatives to steps 3–4 above, not replacements for the one-time `mvn -Peclipse-ui install`.
+
+**`cambium-maven.target` — pull the bundles in by Maven coordinate.** Instead of *Add… ▸ Directory*
+once per module, this target uses the **m2e-PDE *Maven* location** (`org.eclipse.m2e.pde.target`) to
+resolve every Cambium bundle — the two tooling bundles, the five runtime framework bundles, and
+`org.slf4j` — straight from your **local Maven repo** by GAV. Open it and **Set as Active Target
+Platform**. Requirements:
+
+- the **m2e-PDE integration** (ships with the *Eclipse for RCP and RAP Developers* package; otherwise
+  install *"PDE Maven target"* / `org.eclipse.m2e.pde`), and
+- the bundles present in `~/.m2` — i.e. you have run `mvn -Peclipse-ui install` at least once.
+
+It includes the **runtime framework bundles + `org.slf4j`** on purpose: the `cambium.target` set runs
+the nature/builder/wizards/view, but **Write Evolution** and **Batch Upgrade** launch a JVM whose
+classpath is assembled from `Platform.getBundle("com.humanfactor.emf.emodel")` &c., so those bundles
+must be installed to exercise those features — and they import `org.slf4j`, which the platform and EMF
+SDK do not provide.
+
+> The `<version>`s in the file track the reactor's `${revision}` (`<release.version>-SNAPSHOT`,
+> currently `1.6.0`). Bump them together with `release.version` (the root `bump` profile).
+
+**`Cambium Tooling (hot).launch` — keep your scratch project between runs.** Same runtime workbench,
+but `clearws=false` (the base launch clears its workspace each run), its own
+`runtime-Cambium-hot` location (so the clean launch never wipes it), and `automaticValidate=true`
+(a missing/broken bundle is reported before launch, not at runtime). Import it the same way as the
+base launch and run it in **Debug**.
+
+### The edit loops, fastest first
+
+| You changed… | Do this |
+|---|---|
+| a **method body** | nothing — run in **Debug**, the JVM hot-swaps it live |
+| **Java structure** (new class/method/field), `plugin.xml`, `*.properties`, icons | `mvn -Peclipse-ui -o -pl com.humanfactor.emf.emodel.ui -am -DskipTests install`, then **relaunch** |
+
+The middle rebuild is needed because the Maven location loads the **built jar** from `~/.m2`.
+
+### Optional: zero-rebuild source iteration
+
+To drop even the `install` for structural edits, load the UI bundle from **JDT's incremental output**
+instead of a jar. After one `mvn -Peclipse-ui -o process-classes`, `com.humanfactor.emf.emodel.ui/target/classes/`
+is a valid bundle root (generated `META-INF/MANIFEST.MF` + `plugin.xml` + resources). In the target
+editor, replace the UI entry of the **Maven** location with a **Directory** location pointing at the
+parent of that `target/classes` (repeat for `emodel-tools-core`). m2e/JDT then compiles edits straight
+into `target/classes`, and a **relaunch** (no Maven) picks them up; in **Debug**, method-body edits
+still hot-swap with no relaunch at all. This is the finickier end of the spectrum (it mixes a Directory
+bundle root with the Maven-resolved rest) — most contributions are fine with the `-o … install` loop.
 
 ## Why a build first? (the layout note)
 
