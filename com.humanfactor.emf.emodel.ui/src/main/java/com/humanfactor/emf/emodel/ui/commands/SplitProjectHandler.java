@@ -80,13 +80,17 @@ public class SplitProjectHandler extends AbstractHandler {
 		// for a target directory (the engine enforces the same precondition, so a pass here means it will run).
 		String baseName = firstNonBlank(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
 		if (!LegacySplitExtractEngine.isSplittable(ctx.root(), ctx.host(), modelName, baseName)) {
-			String modelDir = ProjectLayout.detectModelDirectory(ctx.root(), ctx.host(), modelName, null);
+			String modelDir = ProjectLayout.detectModelDirectoryForTip(ctx.root(), baseName, null);
+			boolean hasTip = ctx.root().resolve(modelDir).resolve(baseName + ".ecore").toFile().isFile();
+			String why = hasTip
+					? "Its tip Ecore (" + modelDir + "/" + baseName + ".ecore) was found, but there are no frozen "
+							+ "<host>/<segment>/<version>/ snapshots beside it — nothing to move out yet."
+					: "No version-free tip Ecore was found (looked for " + modelDir + "/" + baseName + ".ecore).";
 			MessageDialog.openError(shell, "Cambium: Split into Living/Legacy/Migration",
-					"'" + project.getName() + "' cannot be split — it is not a live-model project.\n\n"
-							+ "Split moves the legacy versions and their generated code out of an evolved "
-							+ "live-model project: a version-free tip Ecore at the corpus root (looked for "
-							+ modelDir + "/" + baseName + ".ecore) plus frozen <host>/<Model>/<version>/ snapshots. "
-							+ "No such tip was found here.\n\n"
+					"'" + project.getName() + "' cannot be split — it is not an evolved live-model project.\n\n"
+							+ "Split moves the legacy versions and their generated code out of an evolved live-model "
+							+ "project: a version-free tip Ecore at the corpus root plus frozen "
+							+ "<host>/<segment>/<version>/ snapshots.\n\n" + why + "\n\n"
 							+ "If this is a single-version EMF model, evolve it with Freeze-and-Bump first (each "
 							+ "bump freezes the outgoing version); the split becomes meaningful once the project "
 							+ "has frozen versions to move out. If the tip is named differently, check the "

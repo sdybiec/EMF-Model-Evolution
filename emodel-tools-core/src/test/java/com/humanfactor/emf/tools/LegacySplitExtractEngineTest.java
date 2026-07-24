@@ -124,6 +124,51 @@ class LegacySplitExtractEngineTest {
 				"the source project is preserved (copy, not move)");
 	}
 
+	/**
+	 * A brown-field PDE layout (the EMF sample): the model dir is {@code model/}, the tip is
+	 * {@code extlibrary.ecore}, and the frozen corpus lives under {@code library/extlibrary.ecore/<v>/} —
+	 * so the corpus host ({@code library}) and segment ({@code extlibrary.ecore}) are NEITHER the model
+	 * name ({@code EXTLibrary}) nor derivable from a spec whose host is blank (adopted before that setting).
+	 */
+	@Test
+	void isSplittableAndExtractsABrownfieldCorpusWhoseHostAndSegmentAreNotTheModelName(@TempDir Path root)
+			throws Exception {
+		Path source = root.resolve("source");
+		String m = "model";
+		write(source.resolve(m + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n");
+		write(source.resolve(m + "/extlibrary.genmodel"), "<genmodel/>\n");
+		write(source.resolve(m + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
+		write(source.resolve("plugin.xml"), "<?xml version=\"1.0\"?>\n<plugin/>\n");
+		String java = "src/main/java/org/eclipse/emf/examples";
+		write(source.resolve(java + "/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
+		write(source.resolve(java + "/extlibrary100/Book.java"), "package org.eclipse.emf.examples.extlibrary100;\n");
+		write(source.resolve(java + "/upgrade/BaseEXTLibraryVersionCopier.java"),
+				"package org.eclipse.emf.examples.upgrade;\n");
+		write(source.resolve(java + "/builder/EXTLibraryEvolutionBuilder.java"),
+				"package org.eclipse.emf.examples.builder;\n");
+
+		// Spec as the handler would build it from a pre-fix adopt: host blank, segment not carried.
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId("org.eclipse.emf.examples")
+				.setArtifactId("org.eclipse.emf.examples.library").setBasePackage("org.eclipse.emf.examples")
+				.setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library").setHost("").setModelFileBaseName("extlibrary");
+
+		assertTrue(LegacySplitExtractEngine.isSplittable(source, "", "EXTLibrary", "extlibrary"),
+				"the brown-field corpus is recognized without host/segment from settings");
+
+		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"));
+
+		// Tip -> living (under the detected PDE 'model' dir); frozen version -> legacy under its real host/segment.
+		assertTrue(Files.exists(root.resolve("target/model/model/extlibrary.ecore")), "tip ecore -> living");
+		assertTrue(Files.exists(
+				root.resolve("target/legacy/model/library/extlibrary.ecore/1.0.0/extlibrary.ecore")),
+				"frozen 1.0.0 corpus -> legacy under host 'library' + segment 'extlibrary.ecore'");
+		assertFalse(Files.exists(root.resolve("target/model/model/library")),
+				"the frozen corpus is NOT left in the living module");
+	}
+
 	@Test
 	void splitsPluginXmlAcrossTheModulesByExtensionPoint(@TempDir Path root) throws Exception {
 		Path source = singleProject(root.resolve("source"));

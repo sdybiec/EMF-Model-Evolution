@@ -134,6 +134,31 @@ public final class ProjectLayout {
 		return last < 0 ? path : path.substring(last + 1);
 	}
 
+	/**
+	 * The project-relative model directory that directly holds the version-free tip Ecore
+	 * ({@code <modelDir>/<modelFileBaseName>.ecore}) — the PDE {@code model} or the Maven
+	 * {@code src/main/resources/model}, whichever actually contains the tip. Unlike
+	 * {@link #detectModelDirectory}, this keys off the tip <b>file</b> rather than a
+	 * {@code <host>/<segment>} corpus, so it does not need to know the corpus segment (which a brown-field
+	 * project may not carry in its settings). Falls back to {@code preferred} (or the Maven default) when
+	 * no candidate holds the tip.
+	 */
+	public static String detectModelDirectoryForTip(Path projectRoot, String modelFileBaseName, String preferred) {
+		String pref = preferred == null ? "" : preferred.trim();
+		String base = modelFileBaseName == null ? "" : modelFileBaseName.trim();
+		if (!base.isEmpty()) {
+			if (!pref.isEmpty() && Files.isRegularFile(projectRoot.resolve(pref).resolve(base + ".ecore"))) {
+				return pref;
+			}
+			for (String candidate : new String[] { "src/main/resources/model", "model" }) {
+				if (Files.isRegularFile(projectRoot.resolve(candidate).resolve(base + ".ecore"))) {
+					return candidate;
+				}
+			}
+		}
+		return pref.isEmpty() ? "src/main/resources/model" : pref;
+	}
+
 	/** Whether {@code <modelDir>/<host>/<modelName>} is a directory — the corpus root the scan reads under. */
 	private static boolean hasCorpus(Path modelDir, String host, String modelName) {
 		return host != null && !host.isEmpty() && modelName != null && !modelName.isEmpty()

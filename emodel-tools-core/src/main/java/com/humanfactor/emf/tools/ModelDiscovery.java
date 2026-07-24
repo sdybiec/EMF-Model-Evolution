@@ -92,22 +92,37 @@ public final class ModelDiscovery {
 
 	/** Whether any {@code <host>/<Model>/<version>/} versioned directory exists under {@code modelDir}. */
 	private static boolean hasVersionedLayout(Path modelDir) throws IOException {
+		return corpusCoordinates(modelDir) != null;
+	}
+
+	/**
+	 * The {@code [host, segment]} of the first versioned corpus found under {@code modelDir} — i.e. a
+	 * {@code <host>/<segment>/<version>/} where {@code <version>} parses as a {@link Version} — or
+	 * {@code null} if none. Derives the corpus grouping directory (host) and packageId (segment) from the
+	 * on-disk layout itself, so a caller need not know them from project settings (which a brown-field
+	 * project adopted before those settings existed may lack).
+	 */
+	public static String[] corpusCoordinates(Path modelDir) throws IOException {
+		if (!Files.isDirectory(modelDir)) {
+			return null;
+		}
 		try (DirectoryStream<Path> hosts = Files.newDirectoryStream(modelDir)) {
 			for (Path host : hosts) {
 				if (!Files.isDirectory(host)) {
 					continue;
 				}
-				try (DirectoryStream<Path> models = Files.newDirectoryStream(host)) {
-					for (Path model : models) {
-						if (!Files.isDirectory(model)) {
+				try (DirectoryStream<Path> segments = Files.newDirectoryStream(host)) {
+					for (Path segment : segments) {
+						if (!Files.isDirectory(segment)) {
 							continue;
 						}
-						try (DirectoryStream<Path> versions = Files.newDirectoryStream(model)) {
+						try (DirectoryStream<Path> versions = Files.newDirectoryStream(segment)) {
 							for (Path version : versions) {
 								if (Files.isDirectory(version)) {
 									try {
 										Version.parse(version.getFileName().toString());
-										return true;
+										return new String[] { host.getFileName().toString(),
+												segment.getFileName().toString() };
 									} catch (ScaffoldException notAVersion) {
 										// keep looking
 									}
@@ -118,7 +133,7 @@ public final class ModelDiscovery {
 				}
 			}
 		}
-		return false;
+		return null;
 	}
 
 	private static boolean isEcore(Path p) {

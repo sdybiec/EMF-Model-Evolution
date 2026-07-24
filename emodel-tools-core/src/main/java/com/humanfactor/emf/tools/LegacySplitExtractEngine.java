@@ -104,13 +104,27 @@ public final class LegacySplitExtractEngine {
 	 * the user before doing any work; {@link #extract} enforces the same precondition and throws otherwise.
 	 */
 	public static boolean isSplittable(Path sourceRoot, String host, String modelName, String modelFileBaseName) {
-		if (sourceRoot == null || modelName == null || modelName.isEmpty()) {
+		if (sourceRoot == null) {
 			return false;
 		}
 		String baseName = modelFileBaseName == null || modelFileBaseName.trim().isEmpty()
-				? modelName.toLowerCase() : modelFileBaseName.trim();
-		String modelDir = ProjectLayout.detectModelDirectory(sourceRoot, host, modelName, null);
-		return Files.isRegularFile(sourceRoot.resolve(modelDir).resolve(baseName + ".ecore"));
+				? (modelName == null ? "" : modelName.toLowerCase()) : modelFileBaseName.trim();
+		if (baseName.isEmpty()) {
+			return false;
+		}
+		// Detect the model dir by the tip FILE (segment-independent), then require an actual frozen
+		// <host>/<segment>/<version>/ corpus beside it — so a flat single-version model (a tip with no
+		// frozen versions) is correctly not splittable, and a brown-field corpus (whose host/segment are
+		// not the model name) is recognized without needing them from settings.
+		Path modelDir = sourceRoot.resolve(ProjectLayout.detectModelDirectoryForTip(sourceRoot, baseName, null));
+		if (!Files.isRegularFile(modelDir.resolve(baseName + ".ecore"))) {
+			return false;
+		}
+		try {
+			return ModelDiscovery.corpusCoordinates(modelDir) != null;
+		} catch (IOException e) {
+			return false;
+		}
 	}
 
 	/**
@@ -122,12 +136,14 @@ public final class LegacySplitExtractEngine {
 	 */
 	public static Result extract(Path sourceRoot, EModelProjectSpec spec, Path targetRoot) throws IOException {
 		spec.setSplit(true); // drive the split naming (-model/-legacy/-migration) and the split renderers
-		String host = spec.getHost();
 		String modelName = spec.getModelName();
 		String basePackage = spec.getBasePackage();
 		String pkgPath = basePackage.replace('.', '/');
 
-		String modelDir = ProjectLayout.detectModelDirectory(sourceRoot, host, modelName, null);
+		// Find the model dir by the tip FILE, then read the frozen corpus's own host/segment off disk (not
+		// from the spec, which a brown-field project may not carry) so the legacy subtree copy and the
+		// version scan use the same coordinates the freeze wrote.
+		String modelDir = ProjectLayout.detectModelDirectoryForTip(sourceRoot, spec.getModelFileBaseName(), null);
 		String outputDir = ProjectLayout.detectOutputDirectory(sourceRoot, basePackage, null);
 		Path srcModelDir = sourceRoot.resolve(modelDir);
 		Path tip = srcModelDir.resolve(spec.getModelFileBaseName() + ".ecore");
@@ -136,6 +152,9 @@ public final class LegacySplitExtractEngine {
 					+ tip + ". A versioned-corpus project has no distinct living tip to separate from its legacy "
 					+ "versions.");
 		}
+		String[] corpus = ModelDiscovery.corpusCoordinates(srcModelDir);
+		String host = corpus != null ? corpus[0] : spec.getHost();
+		String segment = corpus != null ? corpus[1] : modelName;
 		Path srcPkgDir = sourceRoot.resolve(outputDir).resolve(pkgPath);
 
 		Path modelRoot = targetRoot.resolve("model");
@@ -193,7 +212,7 @@ public final class LegacySplitExtractEngine {
 
 		// 4. Regenerate the evolution builder in the migration module, naming BOTH the living and legacy
 		//    projects so the runtime scan aggregates the packages across both bundles.
-		List<String> versions = ModelDiscovery.findVersions(srcModelDir, host, modelName);
+		List<String> versions = ModelDiscovery.findVersions(srcModelDir, host, segment);
 		String initialVersion = versions.isEmpty() ? spec.getInitialVersion() : versions.get(0);
 		Path builderFile = migrationRoot.resolve(outputDir).resolve((basePackage + ".builder").replace('.', '/'))
 				.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
