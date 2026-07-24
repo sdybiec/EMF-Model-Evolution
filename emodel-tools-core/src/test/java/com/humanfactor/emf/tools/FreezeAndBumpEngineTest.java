@@ -253,6 +253,37 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void typeSafeCopierCastsToARealClassWhenTheModelNameIsNotAClass(@TempDir Path root) throws Exception {
+		// The EMF sample's model is named 'EXTLibrary' but has no class of that name (its classes are Book,
+		// Library, …). A default (type-safe) freeze must cast to a real class, not the model name, or the
+		// generated copier fails to compile with "EXTLibrary cannot be resolved to a type".
+		Path living = root.resolve("living/extlibrary.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, BROWNFIELD_ECORE.getBytes(StandardCharsets.UTF_8)); // one concrete class: Book
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
+				.setModelName("EXTLibrary")
+				.setNewVersion("1.0.1")
+				.setBasePackage("org.eclipse.emf.examples")
+				.setLivingEcore(living)
+				.setModelDirectory(root.resolve("corpus"))
+				.setOutputDirectory(root.resolve("java")); // CopierStyle defaults to TYPESAFE
+
+		FreezeAndBumpEngine.run(spec);
+
+		Path copier = root.resolve(
+				"java/org/eclipse/emf/examples/upgrade/EXTLibraryUpgradeNameMatchingCopierV1_0_0.java");
+		assertTrue(Files.isRegularFile(copier), "type-safe copier scaffolded");
+		String src = read(copier);
+		assertTrue(src.contains("import org.eclipse.emf.examples.extlibrary100.Book;"),
+				"imports a real class from the frozen generated package");
+		assertTrue(src.contains("org.eclipse.emf.examples.extlibrary.Book"),
+				"casts the target to a real class in the living generated package");
+		assertFalse(src.contains("EXTLibrary source") || src.contains(".EXTLibrary;")
+				|| src.contains("extlibrary.EXTLibrary") || src.contains("extlibrary100.EXTLibrary"),
+				"never references the model name as if it were a class");
+	}
+
+	@Test
 	void freezesWhenTheLivingEcoreSharesTheModelDirWithItsOwnSegmentName(@TempDir Path root) throws Exception {
 		// Reproduces the PDE layout that failed with a directory-creation collision: the living
 		// extlibrary.ecore sits directly in the model dir, and the nsURI's segment is also 'extlibrary.ecore'.

@@ -175,6 +175,31 @@ public final class ModelIntrospector {
 		return null;
 	}
 
+	/**
+	 * The names of the model's concrete (non-abstract) {@code EClass}es, in declaration order. Empty if the
+	 * Ecore is unreadable or declares none — callers that want a concrete generated class to reference fall
+	 * back accordingly.
+	 */
+	public static List<String> concreteEClassNames(Path ecore) throws ScaffoldException, IOException {
+		List<String> names = new ArrayList<String>();
+		if (ecore == null || !Files.isRegularFile(ecore)) {
+			return names;
+		}
+		Element pkg = parse(new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8));
+		NodeList classifiers = pkg.getElementsByTagName("eClassifiers");
+		for (int i = 0; i < classifiers.getLength(); i++) {
+			Element classifier = (Element) classifiers.item(i);
+			if ("ecore:EClass".equals(classifier.getAttribute("xsi:type"))
+					&& !"true".equals(classifier.getAttribute("abstract"))) {
+				String name = classifier.getAttribute("name");
+				if (!name.isEmpty()) {
+					names.add(name);
+				}
+			}
+		}
+		return names;
+	}
+
 	private static List<String> referencedEcores(String ecoreXml, String selfFileName) {
 		Set<String> refs = new LinkedHashSet<String>();
 		Matcher m = ECORE_REF.matcher(ecoreXml);

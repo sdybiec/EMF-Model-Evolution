@@ -273,9 +273,19 @@ public final class FreezeAndBumpEngine {
 				.setNsUriSegment(parsed.segment)
 				.setScenario(spec.getScenario());
 		if (!spec.getCopierStyle().isReflective()) {
+			// Type-safe copier: cast the hook's objects to a concrete generated class. The class is a real
+			// EClass from the model (the model name is not necessarily a class — the EMF sample's model is
+			// 'EXTLibrary' but its root class is 'Library'), and the source package is the frozen version's
+			// generated package (which mirrors its version-suffixed Ecore package name), so both the import
+			// and the casts resolve. The target is the living (version-free) generated package.
+			String rootClass = rootEClassName(spec.getLivingEcore(), spec.getModelName());
+			String frozenGeneratedPackage = spec.getBasePackage() + "."
+					+ versionedPackageName(livingPackageName, oldVersion.toString());
 			migratorSpec.setGeneratedSource(true)
 					.setGeneratedTarget(true)
 					.setGeneratedBasePackage(spec.getBasePackage())
+					.setGeneratedClassName(rootClass)
+					.setSourceGeneratedPackage(frozenGeneratedPackage)
 					.setTargetGeneratedPackage(spec.getBasePackage() + "." + livingPackageName);
 		}
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
@@ -535,6 +545,30 @@ public final class FreezeAndBumpEngine {
 	 * {@code extlibrary} + {@code 1.0.0} → {@code extlibrary100}, {@code library} + {@code 2.3.0} →
 	 * {@code library230}.
 	 */
+	/**
+	 * The name of a concrete generated class in {@code livingEcore} to cast to in a type-safe copier stub.
+	 * Prefers the {@code modelName} when it is itself a concrete {@code EClass} — the green-field convention,
+	 * where the model is named after its root class (e.g. {@code Library}) — and otherwise falls back to the
+	 * model's first concrete {@code EClass}. This keeps the copier compiling for a brown-field model whose
+	 * name is not a class (the EMF sample's model is {@code EXTLibrary} but its classes are {@code Book},
+	 * {@code Library}, …). Falls back to {@code modelName} only if introspection fails or the model has no
+	 * concrete class.
+	 */
+	private static String rootEClassName(Path livingEcore, String modelName) {
+		try {
+			List<String> classes = ModelIntrospector.concreteEClassNames(livingEcore);
+			if (classes.contains(modelName)) {
+				return modelName;
+			}
+			if (!classes.isEmpty()) {
+				return classes.get(0);
+			}
+		} catch (Exception e) {
+			// fall through to the model name
+		}
+		return modelName;
+	}
+
 	static String versionedPackageName(String rootPackageName, String version) throws ScaffoldException {
 		String ident = rootPackageName == null ? "" : rootPackageName.replaceAll("[^A-Za-z0-9_]", "");
 		if (ident.isEmpty()) {
