@@ -512,6 +512,34 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void repointsGenmodelPackageQualifiedRefsToTheRenamedFrozenPackage(@TempDir Path root) throws Exception {
+		// A genmodel names an intra-model GenFeature by a fragment that paths through the gen-package name
+		// (which mirrors the Ecore package name) — e.g. labelFeature="#//library/Book/title". After the frozen
+		// Ecore's root package is renamed (library -> library230), these must be re-pointed or they dangle,
+		// while a <file>.ecore#//Class ref (a class-name fragment) must be left alone.
+		FreezeAndBumpSpec spec = spec(root);
+		Path genmodel = spec.getLivingEcore().getParent().resolve("library.genmodel");
+		String genmodelXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\" modelName=\"Library\">\n"
+				+ "  <genPackages prefix=\"Library\" ecorePackage=\"library.ecore#/\">\n"
+				+ "    <genClasses ecoreClass=\"library.ecore#//Book\" labelFeature=\"#//library/Book/title\">\n"
+				+ "      <genFeatures ecoreFeature=\"ecore:EAttribute library.ecore#//Book/title\"/>\n"
+				+ "    </genClasses>\n"
+				+ "  </genPackages>\n</genmodel:GenModel>\n";
+		Files.write(genmodel, genmodelXml.getBytes(StandardCharsets.UTF_8));
+		spec.setLivingGenmodel(genmodel);
+
+		FreezeAndBumpEngine.run(spec);
+
+		String frozen = read(root.resolve("corpus/www.humanfactor.com/Library/2.3.0/library.genmodel"));
+		assertTrue(frozen.contains("labelFeature=\"#//library230/Book/title\""),
+				"the package-qualified labelFeature is re-pointed to the renamed frozen package");
+		assertFalse(frozen.contains("\"#//library/"), "no stale reference to the pre-rename package name remains");
+		assertTrue(frozen.contains("ecoreClass=\"library.ecore#//Book\""),
+				"a class-name Ecore fragment is left untouched (it is package-name-independent)");
+	}
+
+	@Test
 	void bumpIsIdempotentWhenAlreadyAtTheNewVersion(@TempDir Path root) throws Exception {
 		FreezeAndBumpSpec spec = spec(root);
 		FreezeAndBumpEngine.run(spec); // living now at 2.4.0

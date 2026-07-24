@@ -5,7 +5,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -196,8 +198,11 @@ public final class FreezeAndBumpEngine {
 			return bumpVersionedCorpus(spec, livingXml, oldNsUri, parsed, oldVersion, newVersion, newNsUri, primary);
 		}
 
+		// Each freeze renames its Ecore's root package to a version-suffixed name; record old->new so the
+		// shared genmodel's package-qualified intra-references can be re-pointed to match.
+		Map<String, String> packageRenames = new LinkedHashMap<String, String>();
 		for (int i = 0; i < allEcorePaths.size(); i++) {
-			freeze(all.get(i), allEcorePaths.get(i), all, spec.isOverwrite(), frozenFiles);
+			freeze(all.get(i), allEcorePaths.get(i), all, spec.isOverwrite(), frozenFiles, packageRenames);
 		}
 
 		// Freeze the shared genmodel beside the primary snapshot, retargeting its references to
@@ -209,6 +214,10 @@ public final class FreezeAndBumpEngine {
 			String genmodelXml = retargetRefs(
 					new String(Files.readAllBytes(spec.getLivingGenmodel()), StandardCharsets.UTF_8),
 					primary.fileName, all);
+			// The frozen Ecores' root packages were renamed (extlibrary -> extlibrary210); a genmodel's
+			// intra-references that path through the gen-package name — labelFeature="#//extlibrary/Book/title"
+			// and the like — still name the old package and would not resolve. Re-point them to the new names.
+			genmodelXml = retargetGenPackageRefs(genmodelXml, packageRenames);
 			// Option B (living/legacy split): stamp the legacy project's modelDirectory into the frozen
 			// genmodel, so codegen on it emits the version-stamped types into the legacy project — not the
 			// living project the genmodel was copied from. No-op when unset (single-project: the frozen
@@ -480,8 +489,8 @@ public final class FreezeAndBumpEngine {
 	 * {@code person.ecore#//Person} → {@code ../../Person/1.1.1/person.ecore#//Person}), and
 	 * writes it under {@code <modelDir>/<host>/<Segment>/<version>/}.
 	 */
-	private static Frozen freeze(Frozen self, Path ecore, List<Frozen> all, boolean overwrite, List<Path> collected)
-			throws ScaffoldException, IOException {
+	private static Frozen freeze(Frozen self, Path ecore, List<Frozen> all, boolean overwrite, List<Path> collected,
+			Map<String, String> packageRenames) throws ScaffoldException, IOException {
 		String xml = new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8);
 		xml = retargetRefs(xml, self.fileName, all);
 		Document doc = parse(xml);
@@ -491,9 +500,33 @@ public final class FreezeAndBumpEngine {
 		// genmodel editor's reconcile. The package name ('extlibrary') gives a clean 'extlibrary100'; for a
 		// green-field model, where the segment already equals the package name, the result is unchanged.
 		Element rootPackage = doc.getDocumentElement();
-		rootPackage.setAttribute("name", versionedPackageName(rootPackage.getAttribute("name"), self.version));
+		String oldName = rootPackage.getAttribute("name");
+		String newName = versionedPackageName(oldName, self.version);
+		rootPackage.setAttribute("name", newName);
+		if (!oldName.isEmpty() && !oldName.equals(newName)) {
+			packageRenames.put(oldName, newName);
+		}
 		collected.addAll(writeXml(self.dir, self.fileName, doc, overwrite));
 		return self;
+	}
+
+	/**
+	 * Re-points a genmodel's package-qualified intra-references to the frozen packages' new names. A
+	 * genmodel names a {@code GenFeature}/{@code GenClass} inside itself by a fragment that paths through
+	 * the <em>gen-package</em> name (which mirrors the Ecore package name) — e.g.
+	 * {@code labelFeature="#//extlibrary/Book/title"}. After the frozen Ecore's root package is renamed
+	 * ({@code extlibrary} → {@code extlibrary210}), those references still name the old package and would
+	 * not resolve. This rewrites each bare {@code #//<oldName>} fragment (anchored on the opening quote, so
+	 * a {@code <file>.ecore#//Class} reference — whose fragment is a class name, not a package name — is
+	 * left untouched) to {@code #//<newName>}.
+	 */
+	private static String retargetGenPackageRefs(String genmodelXml, Map<String, String> packageRenames) {
+		String xml = genmodelXml;
+		for (Map.Entry<String, String> rename : packageRenames.entrySet()) {
+			xml = xml.replace("\"#//" + rename.getKey() + "/", "\"#//" + rename.getValue() + "/");
+			xml = xml.replace("\"#//" + rename.getKey() + "\"", "\"#//" + rename.getValue() + "\"");
+		}
+		return xml;
 	}
 
 	/**
