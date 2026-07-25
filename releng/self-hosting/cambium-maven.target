@@ -26,7 +26,8 @@
 
   ============================ VERSION-PINNING GOTCHA (READ THIS) ============================
   A Maven location pins EXACT versions - it CANNOT interpolate ${revision}. The com.humanfactor.emf
-  <version>s below are hand-pinned (currently 3.8.0). If they drift below the version you actually
+  <version>s below are pinned, and the root `bump` profile rewrites them in lockstep with
+  release.version (do not hand-edit a version number into this prose). If they drift below the version you actually
   built and installed, this target keeps resolving the OLD bundles - so Eclipse silently runs STALE
   tooling no matter how often you `mvn install`, and a project it scaffolds references the pinned old
   version ("Could not find artifact ...:jar:<old>"). Two ways to stay in lockstep:
@@ -63,43 +64,43 @@
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
-				   <version>3.11.0</version>
+				   <version>3.12.0</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
-				   <version>3.11.0</version>
+				   <version>3.12.0</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
-				   <version>3.11.0</version>
+				   <version>3.12.0</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
-				   <version>3.11.0</version>
+				   <version>3.12.0</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
-				   <version>3.11.0</version>
+				   <version>3.12.0</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>emodel-tools-core</artifactId>
-				   <version>3.11.0</version>
+				   <version>3.12.0</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>emodel</artifactId>
-				   <version>3.11.0</version>
+				   <version>3.12.0</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>

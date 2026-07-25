@@ -35,7 +35,7 @@
          are ${release.version}-SNAPSHOT; the `release` profile drops the -SNAPSHOT so `mvn -Prelease`
          publishes ${release.version}. Every pom is <version>${revision}</version>; flatten-maven-plugin
          resolves it in the installed/deployed poms so consumers never see the property. -->
-    <release.version>3.11.0</release.version>
+    <release.version>3.12.0</release.version>
     <revision>${release.version}-SNAPSHOT</revision>
     <!-- OSGi source-bundle production (for the p2 source feature). Off by default; each OSGi bundle
          module turns it on and sets its symbolic name, so maven-source-plugin stamps the sources jar
@@ -379,9 +379,14 @@
                     <replace file="${project.basedir}/pom.xml"
                              token="&lt;release.version&gt;${release.version}&lt;/release.version&gt;"
                              value="&lt;release.version&gt;${newversion}&lt;/release.version&gt;"/>
-                    <replace file="${project.basedir}/releng/pom.xml"
-                             token="&lt;release.version&gt;${release.version}&lt;/release.version&gt;"
-                             value="&lt;release.version&gt;${newversion}&lt;/release.version&gt;"/>
+                    <!-- releng is a SEPARATE reactor (not in the default modules), so its
+                         release.version can drift if a bump is ever hand-applied to this pom only.
+                         Match any semver rather than a token keyed on ${release.version} (which
+                         silently no-ops once releng has drifted out of lockstep, as the feature.xml /
+                         target replaces below already guard against): this both bumps and heals drift. -->
+                    <replaceregexp file="${project.basedir}/releng/pom.xml"
+                                   match="&lt;release.version&gt;\d+\.\d+\.\d+&lt;/release.version&gt;"
+                                   replace="&lt;release.version&gt;${newversion}&lt;/release.version&gt;"/>
                     <!-- The feature's OWN version (not the <plugin version="0.0.0"/> refs, which stay
                          0.0.0). Match any non-0.0.0 semver rather than the current ${release.version}:
                          a token keyed on release.version silently no-ops if the feature.xml has drifted
