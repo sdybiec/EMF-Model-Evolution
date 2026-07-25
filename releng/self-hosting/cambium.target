@@ -17,14 +17,14 @@
 
   To target a different Eclipse, change the release in the repository location below AND
   releng/pom.xml's `eclipse.p2.repo` together.
--->
-<target name="Cambium Tooling - Eclipse 2024-06" sequenceNumber="1">
+--><target name="Cambium Tooling - Eclipse 2025-09" sequenceNumber="1">
    <locations>
-      <location includeAllPlatforms="false" includeConfigurePhase="true" includeMode="planner" includeSource="true" type="InstallableUnit">
-         <repository location="https://download.eclipse.org/releases/2024-06/"/>
-         <unit id="org.eclipse.sdk.feature.group" version="0.0.0"/>
-         <unit id="org.eclipse.pde.feature.group" version="0.0.0"/>
-         <unit id="org.eclipse.emf.sdk.feature.group" version="0.0.0"/>
-      </location>
+	   <location path="C:\Users\Scott Dybiec\git\EMF-Model-Evolution\releng\com.humanfactor.emf.emodel.repository\target\repository" type="Directory"/>
+	   <location includeAllPlatforms="false" includeConfigurePhase="true" includeMode="planner" includeSource="true" type="InstallableUnit">
+		   <repository location="https://download.eclipse.org/releases/2025-09/"/>
+		   <unit id="org.eclipse.emf.sdk.feature.group" version="2.43.0.v20250825-1255"/>
+		   <unit id="org.eclipse.pde.feature.group" version="3.16.400.v20250905-0730"/>
+		   <unit id="org.eclipse.sdk.feature.group" version="4.37.0.v20250905-1111"/>
+	   </location>
    </locations>
 </target>
