@@ -93,12 +93,25 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 	}
 
 	public void buildContentHandler() throws EPackageEvolutionFactoryException {
-		PatternContentHandlerDescriptor handlerDescriptor = EModelFactory.eINSTANCE.createPatternContentHandlerDescriptor();
-		handlerDescriptor.setId("");
-		Pattern regExPattern = Pattern.compile(getNSURIRegExPattern());
-		handlerDescriptor.setNsURIPattern(regExPattern);
-		handlerDescriptor.setXmlResourceType(ResourceType.XMI);
-		eModelEvolution.getContentHandlers().add(handlerDescriptor);
+		for (ContentHandlerDefinition def : getContentHandlerDefinitions()) {
+			PatternContentHandlerDescriptor handlerDescriptor = EModelFactory.eINSTANCE
+					.createPatternContentHandlerDescriptor();
+			handlerDescriptor.setId(def.getId());
+			handlerDescriptor.setNsURIPattern(Pattern.compile(def.getRegEx()));
+			handlerDescriptor.setXmlResourceType(def.getXmlResourceType());
+			eModelEvolution.getContentHandlers().add(handlerDescriptor);
+		}
+	}
+
+	/**
+	 * The pattern content handlers merged into the evolution by {@link #buildContentHandler()} — the
+	 * content-handler facet of the layered authority model, held as data (see
+	 * {@code docs/EModel-Evolution-Authority-Design.md}). Defaults to a single handler derived from the
+	 * model-specific {@link #getNSURIRegExPattern()} (id {@code ""}, {@link ResourceType#XMI}), exactly
+	 * as the former hardcoded construction did; a builder needing several handlers overrides this.
+	 */
+	protected List<ContentHandlerDefinition> getContentHandlerDefinitions() {
+		return Collections.singletonList(new ContentHandlerDefinition("", getNSURIRegExPattern(), ResourceType.XMI));
 	}
 
 	public abstract String getNSURIRegExPattern();

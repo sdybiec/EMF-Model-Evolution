@@ -157,13 +157,16 @@ the check gates**. Proposed:
 
 ## 8. Phasing
 
-1. **Extract, don't invert** — move `AbstractEvolutionBuilder`'s hardcoded option keys (and the
-   content-handler pattern) into an overlay the builder *merges*, defaulting to today's values. No
-   behavior change; the specs now have a home. Lock with a round-trip test.
-   **(Done for the option keys:** `EvolutionOptionOverlay` / `OptionKeyDefinition` /
-   `DefaultEvolutionOptionOverlay`, applied via `AbstractEvolutionBuilder.getOptionOverlay()`; the
-   merged 26-key set is byte-identical to the former hardcoded methods, locked by
-   `EvolutionOptionOverlayTest`. The content-handler pattern is the remaining extraction.)
+1. **Extract, don't invert** — move `AbstractEvolutionBuilder`'s hardcoded option keys and
+   content-handler construction into data the builder *merges*, defaulting to today's values. No
+   behavior change; the specs now have a home. Lock with round-trip tests. **(Done.)**
+   - *Option keys:* `EvolutionOptionOverlay` / `OptionKeyDefinition` / `DefaultEvolutionOptionOverlay`,
+     applied via `AbstractEvolutionBuilder.getOptionOverlay()`; the merged 26-key set is byte-identical
+     to the former hardcoded methods (`EvolutionOptionOverlayTest`).
+   - *Content handlers:* `ContentHandlerDefinition`, applied via
+     `AbstractEvolutionBuilder.getContentHandlerDefinitions()` and merged in `buildContentHandler()`;
+     the default is the same single handler derived from the model-specific `getNSURIRegExPattern()`
+     (id `""`, XMI), and a builder may now declare several (`EvolutionContentHandlerOverlayTest`).
 2. **Overlay authoring** — `adopt` / `add-version` write/refresh the overlay; document the schema.
 3. **Two-way `check-evolution`** — add overlay-drift detection and the `failOnOverlayDrift` gate.
 4. **(Optional) Full inversion** — only if desired: make the snapshot the read path by default and
