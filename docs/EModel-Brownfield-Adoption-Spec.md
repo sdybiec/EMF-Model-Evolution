@@ -103,7 +103,7 @@ Default: **off** (leave the first snapshot to the first bump) unless the develop
 
 ## 7. Framework changes required — implemented (P0)
 
-Small, additive, and independently useful. All four are in place:
+Small, additive, and independently useful. All five are in place:
 1. **Decoupled-nsURI baseline descriptor** — confirmed: `VersionedEPackageDescriptor` already keeps
    `nsURI` independent of `versionId` (locked by `BaselineDescriptorTest`).
 2. **Evolution-backed version extractor** — `EvolutionVersionExtractorContentHandler` maps a
@@ -113,6 +113,12 @@ Small, additive, and independently useful. All four are in place:
    the nsURI/version-suffix rule for the declared baseline; uniqueness and the graph rules still apply.
 4. **Freeze-only mode** — `FreezeAndBumpSpec.freezeOnly` makes `FreezeAndBumpEngine` snapshot the
    current version without bumping/scaffolding/re-pointing (idempotent with a later `freeze-and-bump`).
+5. **Baseline declaration in the generated builder** — for a version-free tip, `emodel:adopt` scaffolds
+   the `<Model>EvolutionBuilder` to wrap the segment extractor in a `BaselineMetadataExtractor`, so the
+   build-side scan declares the tip's version-free nsURI at the collected baseline (default `1.0.0`).
+   The tip therefore becomes a real versioned `EModel` in the evolution — every EModel carries a
+   version even when its nsURI does not encode one — and the runtime `nsURI -> version` map (#2) is
+   populated from it automatically. Locked by `BaselineMetadataExtractorTest` + `AdoptionScaffoldTest`.
 
 ## 8. Considerations / risks
 - **Data migration is a decision, not just config** — the A/B choice affects existing instances;

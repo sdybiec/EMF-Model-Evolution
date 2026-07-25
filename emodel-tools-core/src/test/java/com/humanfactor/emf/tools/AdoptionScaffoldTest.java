@@ -86,6 +86,30 @@ class AdoptionScaffoldTest {
 	}
 
 	@Test
+	void rendersAVersionFreeBaselineBuilderThatDeclaresTheTipVersion() {
+		// Strategy A: the tip keeps its version-free nsURI but is declared at the baseline version.
+		String src = AdoptionScaffold.renderEvolutionBuilder("Foo", "com.acme.model", "http://acme.com/foo", "foo",
+				"1.0.0", java.util.Collections.singletonList("com.acme.foo"), true);
+		assertTrue(src.contains("import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor."
+				+ "BaselineMetadataExtractor;"), "imports the baseline extractor");
+		assertTrue(src.contains("private static final String BASELINE_VERSION = \"1.0.0\";"), "declares the baseline");
+		assertTrue(src.contains("new BaselineMetadataExtractor(segments, NS_URI_VERSION_PREFIX, BASELINE_VERSION)"),
+				"wraps the segment extractor so the version-free tip is scanned as the baseline");
+		// The content-handler pattern admits the bare tip nsURI as well as any versioned corpus entry.
+		assertTrue(src.contains("java.util.regex.Pattern.quote(NS_URI_VERSION_PREFIX)")
+				&& src.contains("(?:/\\\\d+\\\\.\\\\d+\\\\.\\\\d+)?)$"), "widened nsURI pattern");
+	}
+
+	@Test
+	void versionedBuilderOmitsTheBaselineDeclaration() {
+		// The default (versioned) rendering is unchanged: no baseline wiring leaks in.
+		String src = AdoptionScaffold.renderEvolutionBuilder("Foo", "com.acme.model", "http://acme.com/foo", "foo",
+				"1.0.0", "com.acme.foo");
+		assertFalse(src.contains("BaselineMetadataExtractor"), "no baseline extractor");
+		assertFalse(src.contains("BASELINE_VERSION"), "no baseline constant");
+	}
+
+	@Test
 	void derivesSegmentOffsetsFromTheNsUriDepth() {
 		// http://host/segment/version -> packageId at 0, version at 1.
 		assertArrayEquals(new int[] { 0, 1 }, AdoptionScaffold.segmentOffsets("http://acme.com/foo"));

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -106,7 +107,7 @@ public final class AdoptionScaffold {
 	public static String renderEvolutionBuilder(String modelName, String basePackage, String nsUriVersionPrefix,
 			String modelFileExtension, String initialVersion, String projectName) {
 		return renderEvolutionBuilder(modelName, basePackage, nsUriVersionPrefix, modelFileExtension, initialVersion,
-				Collections.singletonList(projectName));
+				Collections.singletonList(projectName), false);
 	}
 
 	/**
@@ -118,6 +119,23 @@ public final class AdoptionScaffold {
 	 */
 	public static String renderEvolutionBuilder(String modelName, String basePackage, String nsUriVersionPrefix,
 			String modelFileExtension, String initialVersion, List<String> projectNames) {
+		return renderEvolutionBuilder(modelName, basePackage, nsUriVersionPrefix, modelFileExtension, initialVersion,
+				projectNames, false);
+	}
+
+	/**
+	 * As {@link #renderEvolutionBuilder(String, String, String, String, String, java.util.List)}, but
+	 * when {@code versionFreeBaseline} is {@code true} the generated builder declares the living tip's
+	 * <em>version-free</em> nsURI ({@code nsUriVersionPrefix} itself) at the baseline {@code
+	 * initialVersion} — the brown-field <b>Strategy A</b> case. It wraps the segment extractor in a
+	 * {@link com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.BaselineMetadataExtractor}
+	 * (so the version-free tip is scanned as the baseline version rather than mis-read from a namespace
+	 * with no version segment) and widens the content-handler nsURI pattern to admit the bare tip nsURI
+	 * alongside the versioned corpus {@code freeze-and-bump} adds later. Every EModel then carries a
+	 * version even though the tip's nsURI does not encode one.
+	 */
+	public static String renderEvolutionBuilder(String modelName, String basePackage, String nsUriVersionPrefix,
+			String modelFileExtension, String initialVersion, List<String> projectNames, boolean versionFreeBaseline) {
 		String cls = evolutionBuilderClassName(modelName);
 		String packageId = lastSegment(nsUriVersionPrefix);
 		int[] offsets = segmentOffsets(nsUriVersionPrefix);
@@ -125,7 +143,7 @@ public final class AdoptionScaffold {
 		int versionOffset = offsets[1];
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".builder;\n\n");
-		for (String imp : new String[] {
+		List<String> imports = new ArrayList<String>(java.util.Arrays.asList(
 				"java.util.ArrayList", "java.util.Collections", "java.util.List",
 				"com.humanfactor.emf.emodel.VersionedEPackageDescriptor",
 				"com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException",
@@ -138,7 +156,13 @@ public final class AdoptionScaffold {
 				"com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginEPackageEvolutionBuilder",
 				"com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginXMLScanningEPackageEvolutionBuilderFactory",
 				"com.humanfactor.emf.upgrade.VersionException",
-				"com.humanfactor.emf.upgrade.VersionIdentifier" }) {
+				"com.humanfactor.emf.upgrade.VersionIdentifier"));
+		if (versionFreeBaseline) {
+			// Strategy A declares the version-free tip at the baseline via a BaselineMetadataExtractor.
+			imports.add("com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.BaselineMetadataExtractor");
+			Collections.sort(imports);
+		}
+		for (String imp : imports) {
 			sb.append("import ").append(imp).append(";\n");
 		}
 		sb.append("\n/**\n");
@@ -153,7 +177,12 @@ public final class AdoptionScaffold {
 		sb.append("\tprivate static final String NS_URI_VERSION_PREFIX = \"").append(nsUriVersionPrefix)
 				.append("\";\n");
 		sb.append("\tprivate static final String MODEL_FILE_EXTENSION = \"").append(modelFileExtension)
-				.append("\";\n\n");
+				.append("\";\n");
+		if (versionFreeBaseline) {
+			sb.append("\t/** Strategy A: the version-free living nsURI (NS_URI_VERSION_PREFIX) is declared as this version. */\n");
+			sb.append("\tprivate static final String BASELINE_VERSION = \"").append(initialVersion).append("\";\n");
+		}
+		sb.append("\n");
 		sb.append("\tpublic VersionIdentifier initialVersion;\n\n");
 		sb.append("\tpublic ").append(cls).append("() {\n");
 		sb.append("\t\ttry {\n");
@@ -179,8 +208,20 @@ public final class AdoptionScaffold {
 		sb.append("\t\t\treturn projectNames;\n\t\t}\n\n");
 		sb.append("\t\t@Override\n");
 		sb.append("\t\tprotected MetadataExtractor getMetadataExtractor(String packageId) {\n");
-		sb.append("\t\t\treturn new URISegmentMetadataExtractor(0, ").append(packageIdOffset).append(", ")
-				.append(versionOffset).append(", \"http\");\n\t\t}\n");
+		if (versionFreeBaseline) {
+			// Declare the version-free tip at BASELINE_VERSION; the segment extractor handles every
+			// versioned corpus nsURI freeze-and-bump adds later.
+			sb.append("\t\t\tMetadataExtractor segments = new URISegmentMetadataExtractor(0, ")
+					.append(packageIdOffset).append(", ").append(versionOffset).append(", \"http\");\n");
+			sb.append("\t\t\ttry {\n");
+			sb.append("\t\t\t\treturn new BaselineMetadataExtractor(segments, NS_URI_VERSION_PREFIX, BASELINE_VERSION);\n");
+			sb.append("\t\t\t} catch (VersionException e) {\n");
+			sb.append("\t\t\t\tthrow new IllegalStateException(\"Bad baseline version literal\", e);\n");
+			sb.append("\t\t\t}\n\t\t}\n");
+		} else {
+			sb.append("\t\t\treturn new URISegmentMetadataExtractor(0, ").append(packageIdOffset).append(", ")
+					.append(versionOffset).append(", \"http\");\n\t\t}\n");
+		}
 		sb.append("\t};\n\n");
 		sb.append("\t@Override\n");
 		sb.append("\tpublic EPackageEvolutionBuilderFactory getPackageEvolutionBuilderFactory() {\n");
@@ -190,7 +231,13 @@ public final class AdoptionScaffold {
 		sb.append("\t\treturn new String[] { PACKAGE_ID };\n\t}\n\n");
 		sb.append("\t@Override\n");
 		sb.append("\tpublic String getNSURIRegExPattern() {\n");
-		sb.append("\t\treturn NS_URI_VERSION_PREFIX + \"/\\\\d+\\\\.\\\\d+\\\\.\\\\d+$\";\n\t}\n\n");
+		if (versionFreeBaseline) {
+			// Admit the bare (version-free) tip nsURI as well as any versioned corpus entry.
+			sb.append("\t\treturn \"(?:\" + java.util.regex.Pattern.quote(NS_URI_VERSION_PREFIX) "
+					+ "+ \"(?:/\\\\d+\\\\.\\\\d+\\\\.\\\\d+)?)$\";\n\t}\n\n");
+		} else {
+			sb.append("\t\treturn NS_URI_VERSION_PREFIX + \"/\\\\d+\\\\.\\\\d+\\\\.\\\\d+$\";\n\t}\n\n");
+		}
 		sb.append("\t@Override\n");
 		sb.append("\tpublic void buildEModels() throws VersionedEPackageException {\n");
 		sb.append("\t\tbuildEModelsFromScan(PACKAGE_ID, MIGRATOR_PACKAGE);\n\t}\n\n");
@@ -208,6 +255,19 @@ public final class AdoptionScaffold {
 	public static Path generateEvolutionBuilder(String modelName, String basePackage, String nsUriVersionPrefix,
 			String modelFileExtension, String initialVersion, String projectName, Path outputDirectory,
 			boolean overwrite) throws IOException {
+		return generateEvolutionBuilder(modelName, basePackage, nsUriVersionPrefix, modelFileExtension, initialVersion,
+				projectName, outputDirectory, overwrite, false);
+	}
+
+	/**
+	 * As {@link #generateEvolutionBuilder(String, String, String, String, String, String, Path,
+	 * boolean)}, but declares the version-free living tip at {@code initialVersion} (Strategy A) when
+	 * {@code versionFreeBaseline} is {@code true}. See
+	 * {@link #renderEvolutionBuilder(String, String, String, String, String, java.util.List, boolean)}.
+	 */
+	public static Path generateEvolutionBuilder(String modelName, String basePackage, String nsUriVersionPrefix,
+			String modelFileExtension, String initialVersion, String projectName, Path outputDirectory,
+			boolean overwrite, boolean versionFreeBaseline) throws IOException {
 		Path file = outputDirectory.resolve((basePackage + ".builder").replace('.', '/'))
 				.resolve(evolutionBuilderClassName(modelName) + ".java");
 		if (Files.exists(file) && !overwrite) {
@@ -215,7 +275,8 @@ public final class AdoptionScaffold {
 		}
 		Files.createDirectories(file.getParent());
 		Files.write(file, renderEvolutionBuilder(modelName, basePackage, nsUriVersionPrefix, modelFileExtension,
-				initialVersion, projectName).getBytes(StandardCharsets.UTF_8));
+				initialVersion, Collections.singletonList(projectName), versionFreeBaseline)
+						.getBytes(StandardCharsets.UTF_8));
 		return file.toAbsolutePath();
 	}
 

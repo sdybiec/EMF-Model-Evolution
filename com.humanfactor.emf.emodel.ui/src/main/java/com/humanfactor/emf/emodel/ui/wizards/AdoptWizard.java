@@ -86,7 +86,8 @@ public class AdoptWizard extends EModelWizardBase {
 				}
 			}
 
-			String versionPrefix = isVersionFree(facts.getNsURI())
+			boolean versionFreeBaseline = isVersionFree(facts.getNsURI());
+			String versionPrefix = versionFreeBaseline
 					? stripSlash(facts.getNsURI()) : facts.getNsUriBase();
 			String model = facts.getModelName();
 			String base = facts.getBasePackage();
@@ -94,11 +95,12 @@ public class AdoptWizard extends EModelWizardBase {
 					: enteredProject;
 
 			// Generate into the project's own Java source folder (detected/entered), not the Maven default,
-			// so the copier/builder land on the build path of a standard EMF/PDE project too.
+			// so the copier/builder land on the build path of a standard EMF/PDE project too. A version-free
+			// tip (Strategy A) is declared at the baseline so it is still a versioned EModel in the evolution.
 			Path outDir = outputFolder.isEmpty() ? context().outputDir() : context().root().resolve(outputFolder);
 			AdoptionScaffold.generateBaseCopier(model, base, versionPrefix, outDir, false);
 			AdoptionScaffold.generateEvolutionBuilder(model, base, versionPrefix, facts.getModelFileBaseName(),
-					baseline, project, outDir, false);
+					baseline, project, outDir, false, versionFreeBaseline);
 
 			EModelSettings s = context().settings();
 			s.set(EModelSettings.MODEL_NAME, model).set(EModelSettings.BASE_PACKAGE, base)

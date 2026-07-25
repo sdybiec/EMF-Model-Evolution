@@ -145,7 +145,10 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 				+ (reversion ? "reversion (Strategy B)" : "keep (Strategy A)"));
 
 		// Generate the missing authoring artifacts: the base copier and the evolution builder.
-		String versionPrefix = isVersionFree(facts) ? stripTrailingSlash(facts.getNsURI()) : facts.getNsUriBase();
+		// A version-free tip (Strategy A keeps the original nsURI) is declared at the baseline version so
+		// it is still a versioned EModel in the evolution; a versioned nsURI is scanned as usual.
+		boolean versionFreeBaseline = isVersionFree(facts);
+		String versionPrefix = versionFreeBaseline ? stripTrailingSlash(facts.getNsURI()) : facts.getNsUriBase();
 		String resolvedProject = (projectName != null && !projectName.trim().isEmpty()) ? projectName.trim()
 				: AdoptionScaffold.lastSegment(versionPrefix);
 		try {
@@ -158,7 +161,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 			}
 			Path builder = AdoptionScaffold.generateEvolutionBuilder(resolvedModel, resolvedBase, versionPrefix,
 					facts.getModelFileBaseName(), baseline.toString(), resolvedProject, outputDirectory.toPath(),
-					overwrite);
+					overwrite, versionFreeBaseline);
 			if (builder != null) {
 				getLog().info("  created evolution builder: " + builder);
 			} else {
