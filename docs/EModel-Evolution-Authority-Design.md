@@ -132,12 +132,17 @@ file-based (no runtime), reporting three kinds of drift:
   Ecore): the snapshot references a removed version. **Metadata wins** — regenerate. (The prefix is
   derived from an authored nsURI, so referenced packages and a version-free tip are never mistaken
   for orphans.)
+- **Structural — migrator** (given a Java source root): a concrete migrator on disk the snapshot does
+  not wire (**missing** — the snapshot predates a `new-migrator`), or a wired `migratorClassName` whose
+  source is gone (**orphan**). Skipped when the source root does not locate the wired migrator
+  package(s), so it never false-positives.
 - **Overlay — dangling handler** (an authored content-handler nsURI pattern matching none of the
   snapshot's declared nsURIs): the **overlay is intent, but a dangling reference is an error** — the
   authored fact points at nsURIs the lineage no longer contains.
-- **CI posture**: advisory by default; `emf.failOnStale` gates **structural** drift (missing *or*
-  orphan), `emf.failOnOverlayDrift` gates **overlay** drift, `emf.requireEvolution` still fails when
-  the snapshot is absent for a read-mode project. Locked by `EvolutionResourceCheckEngineTest`.
+- **CI posture**: advisory by default; `emf.failOnStale` gates **structural** drift (missing/orphan
+  versions *and* migrators), `emf.failOnOverlayDrift` gates **overlay** drift, `emf.requireEvolution`
+  still fails when the snapshot is absent for a read-mode project. Locked by
+  `EvolutionResourceCheckEngineTest`.
 
 > Net: the snapshot is *authoritative for the authored layer* and a *verified cache of the derived
 > layer*. That is the pragmatic reading of "the `.evolution` is the system of record" that does not
@@ -187,7 +192,11 @@ file-based (no runtime), reporting three kinds of drift:
    *and* orphan versions) and overlay drift (dangling content handlers), with `CheckEvolutionMojo`
    gating structural drift on `emf.failOnStale` and overlay drift on `emf.failOnOverlayDrift`. See §6;
    validated against the real multi-package `library.evolution` (no false positives from the referenced
-   `Person` package or the content handler). *Remaining:* migrator-graph drift (a migrator on disk not
-   wired in the snapshot, or vice-versa) — the current structural check is version-scoped.
+   `Person` package or the content handler). Structural drift also covers **migrator-graph** drift: the
+   snapshot carries each edge's `migratorClassName`, so — given a Java source root
+   (`emf.migratorSourceRoot`) — a concrete migrator on disk the snapshot does not wire is a *missing*
+   migrator and a wired migrator whose source is gone is an *orphan*. The comparison self-disables when
+   the source root does not locate the wired migrator package(s), so a wrong/default root never
+   false-positives (validated against the real corpus + its migrator sources).
 4. **(Optional) Full inversion** — only if desired: make the snapshot the read path by default and
    the scan a bootstrap/verification tool, once §7's round-trip audit is green.

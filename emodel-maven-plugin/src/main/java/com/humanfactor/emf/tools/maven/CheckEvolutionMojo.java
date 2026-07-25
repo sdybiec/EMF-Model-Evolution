@@ -21,12 +21,12 @@ import com.humanfactor.emf.tools.VersionSpec;
  * Checks that a committed {@code <model>.evolution} snapshot agrees with the model's authored reality,
  * in <b>both</b> directions — read-mode upgrades against whatever the snapshot declares, so any
  * disagreement silently upgrades against the wrong lineage. File-based (no runtime): it reads the
- * versioned Ecores' nsURIs and the snapshot XMI ({@link EvolutionResourceCheckEngine}) and reports
- * <em>structural drift</em> (a version on disk missing from the snapshot, or an orphan the snapshot
- * declares with no Ecore) and <em>overlay drift</em> (an authored content handler matching no declared
- * nsURI). Advisory by default; {@code emf.failOnStale} fails on structural drift,
- * {@code emf.failOnOverlayDrift} on overlay drift, {@code emf.requireEvolution} when the snapshot is
- * absent.
+ * versioned Ecores' nsURIs, the migrator sources, and the snapshot XMI
+ * ({@link EvolutionResourceCheckEngine}) and reports <em>structural drift</em> (a version or migrator
+ * on disk missing from the snapshot, or an orphan the snapshot declares whose Ecore/migrator source is
+ * gone) and <em>overlay drift</em> (an authored content handler matching no declared nsURI). Advisory
+ * by default; {@code emf.failOnStale} fails on structural drift, {@code emf.failOnOverlayDrift} on
+ * overlay drift, {@code emf.requireEvolution} when the snapshot is absent.
  *
  * <pre>{@code
  * mvn com.humanfactor.emf:emodel-maven-plugin:check-evolution \
@@ -45,6 +45,9 @@ public class CheckEvolutionMojo extends AbstractScaffoldMojo {
 	private String modelName;
 	@Parameter(property = "emf.modelDirectory", defaultValue = "src/main/resources/model")
 	private File modelDirectory;
+	/** Java source root the migrators live under; used to detect migrator-graph drift (structural). */
+	@Parameter(property = "emf.migratorSourceRoot", defaultValue = "src/main/java")
+	private File migratorSourceRoot;
 	@Parameter(property = "emf.nsUriBase")
 	private String nsUriBase;
 	@Parameter(property = "emf.modelFileBaseName")
@@ -65,7 +68,8 @@ public class CheckEvolutionMojo extends AbstractScaffoldMojo {
 	public void execute() throws MojoFailureException {
 		modelName = require(modelName, "modelName", "Model name (e.g. Library)");
 		try {
-			Report report = EvolutionResourceCheckEngine.check(evolution.toPath(), authoredVersionNsUris());
+			Path migratorRoot = (migratorSourceRoot != null) ? migratorSourceRoot.toPath() : null;
+			Report report = EvolutionResourceCheckEngine.check(evolution.toPath(), authoredVersionNsUris(), migratorRoot);
 			for (String line : report.render().split("\n", -1)) {
 				String trimmed = line.trim();
 				if (trimmed.startsWith("STALE:") || trimmed.startsWith("ORPHAN:") || trimmed.startsWith("DANGLING:")) {
@@ -76,8 +80,10 @@ public class CheckEvolutionMojo extends AbstractScaffoldMojo {
 			}
 			if (report.hasStructuralDrift() && failOnStale) {
 				throw new MojoFailureException("Evolution snapshot has structural drift: "
-						+ report.getMissingVersions().size() + " missing, " + report.getOrphanVersions().size()
-						+ " orphan version(s) (see above); regenerate with emodel:write-evolution.");
+						+ report.getMissingVersions().size() + " missing / " + report.getOrphanVersions().size()
+						+ " orphan version(s), " + report.getMissingMigrators().size() + " missing / "
+						+ report.getOrphanMigrators().size() + " orphan migrator(s) (see above); regenerate with "
+						+ "emodel:write-evolution.");
 			}
 			if (report.hasOverlayDrift() && failOnOverlayDrift) {
 				throw new MojoFailureException("Evolution snapshot has overlay drift: "
