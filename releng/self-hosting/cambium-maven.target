@@ -24,8 +24,18 @@
   iteration, swap the Maven location below for Directory locations at each module's target/classes
   (a valid bundle root after `mvn -o process-classes`) - see docs/EModel-Contributor-Self-Hosting.md.
 
-  VERSION: the Maven <version>s below track the reactor's ${revision} (= <release.version>-SNAPSHOT in
-  the root pom.xml, currently 1.6.0). Bump them together with release.version (the root `bump` profile).
+  ============================ VERSION-PINNING GOTCHA (READ THIS) ============================
+  A Maven location pins EXACT versions - it CANNOT interpolate ${revision}. The com.humanfactor.emf
+  <version>s below are hand-pinned (currently 3.8.0). If they drift below the version you actually
+  built and installed, this target keeps resolving the OLD bundles - so Eclipse silently runs STALE
+  tooling no matter how often you `mvn install`, and a project it scaffolds references the pinned old
+  version ("Could not find artifact ...:jar:<old>"). Two ways to stay in lockstep:
+    - BUMPING: run `mvn -N -Pbump -Dnewversion=X.Y.Z validate` - the root `bump` profile now rewrites
+      every com.humanfactor.emf <version> in THIS file too (slf4j is left alone). Don't hand-edit.
+    - ACTIVELY ITERATING pre-release: prefer `cambium.target` instead - its Directory locations point
+      at each module's target/ and are version-agnostic, so they always load whatever you just built.
+  Reserve this Maven target for pinning a fixed, installed release.
+  ===========================================================================================
 --><target name="Cambium (Maven) - Eclipse 2024-06" sequenceNumber="1">
    <locations>
       <!-- The platform SDK + PDE + EMF SDK the tooling runs against (identical to cambium.target). -->

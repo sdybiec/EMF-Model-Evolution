@@ -339,12 +339,14 @@
 
     <!-- Bump the version everywhere the number lives, in one cross-platform command (Windows too):
              mvn -N -Pbump -Dnewversion=1.2.0 validate
-         Updates the release.version single source of truth (root + releng poms) and the two Tycho
-         feature.xml versions (literal OSGi versions that can't reference a Maven property). The
-         feature versions are matched by pattern (any non-0.0.0 semver), NOT by the current
-         ${release.version}, so a feature.xml that has drifted out of lockstep is still bumped (and
-         healed) rather than silently skipped; the <plugin version="0.0.0"> references are never
-         touched. inherited=false so it runs once (on the root), not per module. -->
+         Updates the release.version single source of truth (root + releng poms), the two Tycho
+         feature.xml versions (literal OSGi versions that can't reference a Maven property), and the
+         hand-pinned com.humanfactor.emf coordinates in the m2e-PDE self-hosting target
+         (cambium-maven.target — a Maven location can't interpolate ${revision}). All literal versions
+         are matched by pattern (any non-0.0.0 semver), NOT by the current ${release.version}, so a
+         file that has drifted out of lockstep is still bumped (and healed) rather than silently
+         skipped; the <plugin version="0.0.0"> feature refs and the slf4j coordinate are never touched.
+         inherited=false so it runs once (on the root), not per module. -->
     <profile>
       <id>bump</id>
       <build>
@@ -391,6 +393,18 @@
                     <replaceregexp file="${project.basedir}/releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml"
                                    match="version=&quot;(?!0\.0\.0&quot;)\d+\.\d+\.\d+&quot;"
                                    replace="version=&quot;${newversion}&quot;"/>
+                    <!-- The m2e-PDE self-hosting target pins each Cambium bundle by exact Maven
+                         coordinate (a Maven location can't interpolate ${revision}), so it drifts out of
+                         lockstep unless bumped here. Match only the <version> that FOLLOWS a
+                         com.humanfactor.emf groupId in the same <dependency> (the flags="s" dotall lets
+                         the group span the intervening artifactId lines), so slf4j and any other
+                         coordinate keep their versions. Matches any semver (optionally -SNAPSHOT) and
+                         rewrites to the clean ${newversion}, healing drift rather than keying on the old
+                         number. -->
+                    <replaceregexp file="${project.basedir}/releng/self-hosting/cambium-maven.target"
+                                   flags="gs"
+                                   match="(&lt;groupId&gt;com\.humanfactor\.emf&lt;/groupId&gt;\s*&lt;artifactId&gt;[^&lt;]*&lt;/artifactId&gt;\s*&lt;version&gt;)[^&lt;]*(&lt;/version&gt;)"
+                                   replace="\1${newversion}\2"/>
                     <echo message="Done. Review 'git diff', then commit + tag v${newversion} and build with -Prelease."/>
                   </target>
                 </configuration>
