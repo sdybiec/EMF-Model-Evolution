@@ -256,7 +256,13 @@ public final class LegacySplitExtractEngine {
 				written);
 
 		writeString(targetRoot.resolve("pom.xml"), ProjectScaffold.renderSplitParentPom(spec), written);
-		writeString(targetRoot.resolve(".project"), ProjectScaffold.renderDotProject(spec.getArtifactId(), false, false),
+		// Name the reactor's Eclipse project after the TARGET DIRECTORY, not the artifactId: the artifactId
+		// is typically the source project's own name, so a .project by that name collides with the still-open
+		// source project in the workspace and silently fails to import. The directory is what the developer
+		// named and expects to see.
+		String reactorProjectName = targetRoot.getFileName() != null ? targetRoot.getFileName().toString()
+				: spec.getArtifactId();
+		writeString(targetRoot.resolve(".project"), ProjectScaffold.renderDotProject(reactorProjectName, false, false),
 				written);
 		writeString(targetRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
 				written);

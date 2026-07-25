@@ -100,8 +100,17 @@ classpath is assembled from `Platform.getBundle("com.humanfactor.emf.emodel")` &
 must be installed to exercise those features — and they import `org.slf4j`, which the platform and EMF
 SDK do not provide.
 
-> The `<version>`s in the file track the reactor's `${revision}` (`<release.version>-SNAPSHOT`,
-> currently `1.6.0`). Bump them together with `release.version` (the root `bump` profile).
+> ⚠️ **Version-pinning gotcha — don't use this target while bumping the version.** A Maven location
+> pins **exact** versions; it cannot interpolate `${revision}`. The `<version>`s in the file are frozen
+> at `1.6.0-SNAPSHOT`. If you bump `release.version` (say to `3.8.0`) and forget to hand-edit every
+> `<version>` here, the target keeps resolving the **old `1.6.0-SNAPSHOT`** bundles — so Eclipse runs
+> **stale tooling no matter how often you `mvn install`**, and any project it scaffolds references the
+> pinned `1.6.0-SNAPSHOT` (symptom: *"Could not find artifact …:jar:1.6.0-SNAPSHOT"* in the generated
+> reactor). **If you are actively bumping the version, use `cambium.target` instead** — its Directory
+> locations point at each module's `target/` and are version-agnostic, so they always load whatever you
+> just built. Reserve `cambium-maven.target` for pinning a fixed release. When you do bump, keep every
+> `<version>` in this file in lockstep with `release.version` **by hand** (the `bump` profile edits the
+> poms, not this target).
 
 **`Cambium Tooling (hot).launch` — keep your scratch project between runs.** Same runtime workbench,
 but `clearws=false` (the base launch clears its workspace each run), its own

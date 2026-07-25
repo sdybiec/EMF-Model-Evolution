@@ -124,7 +124,7 @@ public class SplitProjectHandler extends AbstractHandler {
 				.setHost(ctx.host())
 				.setModelFileBaseName(firstNonBlank(settings.get(EModelSettings.MODEL_FILE_BASE_NAME),
 						modelName.toLowerCase()))
-				.setEmodelVersion(firstNonBlank(coords[2], new EModelProjectSpec().getEmodelVersion()));
+				.setEmodelVersion(firstNonBlank(coords[2], toolingFrameworkVersion()));
 
 		final AtomicReference<LegacySplitExtractEngine.Result> result =
 				new AtomicReference<LegacySplitExtractEngine.Result>();
@@ -151,12 +151,12 @@ public class SplitProjectHandler extends AbstractHandler {
 				+ "  migration (migration/): " + r.getMigrationPackages() + "\n\n"
 				+ r.getWritten().size() + " files written. '" + project.getName() + "' is preserved.";
 		if (MessageDialog.openQuestion(shell, "Cambium: Split",
-				summary + "\n\nImport the three generated modules into the workspace now?")) {
+				summary + "\n\nImport the reactor (the parent project + its three modules) into the workspace now?")) {
 			Throwable importFailure = importModules(targetRoot);
 			if (importFailure != null) {
-				MessageDialog.openError(shell, "Cambium: Split", "The reactor was written, but importing the modules "
+				MessageDialog.openError(shell, "Cambium: Split", "The reactor was written, but importing the projects "
 						+ "failed: " + importFailure.getMessage() + "\nImport them manually via File > Import > "
-						+ "Existing Projects into Workspace.");
+						+ "Existing Projects into Workspace (tick 'Search for nested projects').");
 			}
 		}
 		return null;
@@ -164,9 +164,9 @@ public class SplitProjectHandler extends AbstractHandler {
 
 	/**
 	 * Imports the freshly-written reactor as projects: the parent aggregator at {@code targetRoot} (named
-	 * after the artifactId) <b>and</b> its {@code model}/{@code legacy}/{@code migration} modules, each
-	 * keeping its external location. A project whose name is already in the workspace is left as-is. Runs in
-	 * a workspace operation; returns the failure or null.
+	 * after the reactor directory the user chose) <b>and</b> its {@code model}/{@code legacy}/{@code
+	 * migration} modules, each keeping its external location. A project whose name is already in the
+	 * workspace is left as-is. Runs in a workspace operation; returns the failure or null.
 	 */
 	private Throwable importModules(Path targetRoot) {
 		return EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), "Importing split modules...",
@@ -195,6 +195,31 @@ public class SplitProjectHandler extends AbstractHandler {
 			imported.create(desc, monitor);
 			imported.open(monitor);
 		}
+	}
+
+	/**
+	 * The framework version the generated modules should depend on: the version of the <b>running</b>
+	 * tooling, so a scaffolded project resolves against the same framework build that produced it. Read
+	 * authoritatively from the tools bundle's OSGi version (which cannot go stale like a packaged
+	 * resource), keeping the resource-derived Maven version only when it agrees with that bundle (so a dev
+	 * {@code -SNAPSHOT} suffix is preserved). Falls back to the resource version outside OSGi.
+	 */
+	private static String toolingFrameworkVersion() {
+		String maven = new EModelProjectSpec().getEmodelVersion();
+		try {
+			org.osgi.framework.Bundle bundle = org.osgi.framework.FrameworkUtil.getBundle(EModelProjectSpec.class);
+			if (bundle != null && bundle.getVersion() != null) {
+				org.osgi.framework.Version v = bundle.getVersion();
+				String numeric = v.getMajor() + "." + v.getMinor() + "." + v.getMicro();
+				if (maven != null && maven.replace("-SNAPSHOT", "").equals(numeric)) {
+					return maven; // the resource matches the running bundle — trust its exact (maybe -SNAPSHOT) form
+				}
+				return numeric; // the resource is stale/missing — the bundle's own version is authoritative
+			}
+		} catch (Throwable notOsgi) {
+			// not in an OSGi runtime — use the resource-based version
+		}
+		return maven;
 	}
 
 	/** Whether the settings already describe a split (a legacy/migration directory is recorded). */
