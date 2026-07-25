@@ -107,6 +107,71 @@ class EvolutionResourceCheckEngineTest {
 		assertTrue(report.render().contains("current"));
 	}
 
+	private static final String PKG = "com.acme.model.migrator";
+
+	/** A snapshot wiring the given migrator simple names (as {@code PKG.<name>} FQNs). */
+	private static Path snapshotWithMigrators(Path dir, String... migratorSimpleNames) throws IOException {
+		StringBuilder sb = new StringBuilder("<emodel:EModelEvolution xmlns:emodel=\"http://x/\">\n");
+		sb.append("  <descriptor nsURI=\"").append(NS).append("1.0.0\"/>\n");
+		sb.append("  <descriptor nsURI=\"").append(NS).append("2.0.0\"/>\n");
+		for (String name : migratorSimpleNames) {
+			sb.append("  <models><migrator migratorClassName=\"").append(PKG).append('.').append(name)
+					.append("\"/></models>\n");
+		}
+		sb.append("</emodel:EModelEvolution>\n");
+		Path file = dir.resolve("library.evolution");
+		Files.write(file, sb.toString().getBytes(StandardCharsets.UTF_8));
+		return file;
+	}
+
+	/** Writes a concrete migrator source (with the {@code super("src","tgt")} edge) under the package. */
+	private static void writeMigrator(Path sourceRoot, String simpleName) throws IOException {
+		Path dir = sourceRoot.resolve(PKG.replace('.', '/'));
+		Files.createDirectories(dir);
+		String src = "package " + PKG + ";\n"
+				+ "public class " + simpleName + " {\n"
+				+ "  public " + simpleName + "() { super(\"" + NS + "1.0.0\", \"" + NS + "2.0.0\"); }\n"
+				+ "}\n";
+		Files.write(dir.resolve(simpleName + ".java"), src.getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void aMigratorOnDiskNotWiredIsStructuralDrift(@TempDir Path dir) throws Exception {
+		Path src = dir.resolve("src");
+		writeMigrator(src, "LibraryMigratorV1_0_0"); // wired
+		writeMigrator(src, "LibraryMigratorV1_1_0"); // NOT wired -> missing
+		Path snap = snapshotWithMigrators(dir, "LibraryMigratorV1_0_0");
+		Report report = EvolutionResourceCheckEngine.check(snap, versions("1.0.0", "2.0.0"), src);
+		assertTrue(report.hasStructuralDrift());
+		assertEquals(1, report.getMissingMigrators().size());
+		assertEquals("LibraryMigratorV1_1_0", report.getMissingMigrators().get(0));
+		assertTrue(report.render().contains("STALE: migrator LibraryMigratorV1_1_0"));
+	}
+
+	@Test
+	void aWiredMigratorWithNoSourceIsAnOrphan(@TempDir Path dir) throws Exception {
+		Path src = dir.resolve("src");
+		writeMigrator(src, "LibraryMigratorV1_0_0"); // exists
+		Path snap = snapshotWithMigrators(dir, "LibraryMigratorV1_0_0", "LibraryMigratorGone");
+		Report report = EvolutionResourceCheckEngine.check(snap, versions("1.0.0", "2.0.0"), src);
+		assertTrue(report.hasStructuralDrift());
+		assertEquals(1, report.getOrphanMigrators().size());
+		assertTrue(report.getOrphanMigrators().get(0).endsWith("LibraryMigratorGone"));
+		assertTrue(report.render().contains("ORPHAN: snapshot wires migrator"));
+	}
+
+	@Test
+	void migratorDriftIsSkippedWhenTheSourceRootDoesNotLocateThePackage(@TempDir Path dir) throws Exception {
+		// A source root that does not contain the migrator package must not flag every wired migrator.
+		Path emptyRoot = dir.resolve("elsewhere");
+		Files.createDirectories(emptyRoot);
+		Path snap = snapshotWithMigrators(dir, "LibraryMigratorV1_0_0", "LibraryMigratorV1_1_0");
+		Report report = EvolutionResourceCheckEngine.check(snap, versions("1.0.0", "2.0.0"), emptyRoot);
+		assertFalse(report.hasStructuralDrift(), "no false positives when the root doesn't locate migrators");
+		assertTrue(report.getOrphanMigrators().isEmpty());
+		assertTrue(report.getMissingMigrators().isEmpty());
+	}
+
 	@Test
 	void absentSnapshotIsNotStale(@TempDir Path dir) throws Exception {
 		Report report = EvolutionResourceCheckEngine.check(dir.resolve("none.evolution"), versions("1.0.0"));

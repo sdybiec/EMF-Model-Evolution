@@ -3,6 +3,7 @@ package com.humanfactor.emf.tools;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -53,14 +54,18 @@ public final class EvolutionResourceCheckEngine {
 		private final List<String> missingVersions;
 		private final List<String> orphanVersions;
 		private final List<String> danglingHandlers;
+		private final List<String> missingMigrators;
+		private final List<String> orphanMigrators;
 
 		Report(Path evolutionFile, boolean present, List<String> missingVersions, List<String> orphanVersions,
-				List<String> danglingHandlers) {
+				List<String> danglingHandlers, List<String> missingMigrators, List<String> orphanMigrators) {
 			this.evolutionFile = evolutionFile;
 			this.present = present;
 			this.missingVersions = missingVersions;
 			this.orphanVersions = orphanVersions;
 			this.danglingHandlers = danglingHandlers;
+			this.missingMigrators = missingMigrators;
+			this.orphanMigrators = orphanMigrators;
 		}
 
 		/** Whether the {@code .evolution} file exists. */
@@ -73,9 +78,10 @@ public final class EvolutionResourceCheckEngine {
 			return present && !missingVersions.isEmpty();
 		}
 
-		/** Whether the snapshot disagrees structurally with the on-disk lineage (missing or orphan). */
+		/** Whether the snapshot disagrees structurally with the on-disk lineage (versions or migrators). */
 		public boolean hasStructuralDrift() {
-			return present && (!missingVersions.isEmpty() || !orphanVersions.isEmpty());
+			return present && (!missingVersions.isEmpty() || !orphanVersions.isEmpty()
+					|| !missingMigrators.isEmpty() || !orphanMigrators.isEmpty());
 		}
 
 		/** Whether an authored overlay fact references nonexistent reality (a dangling content handler). */
@@ -98,6 +104,16 @@ public final class EvolutionResourceCheckEngine {
 			return danglingHandlers;
 		}
 
+		/** Concrete migrators on disk (in a wired migrator package) that the snapshot does not wire. */
+		public List<String> getMissingMigrators() {
+			return missingMigrators;
+		}
+
+		/** Migrators the snapshot wires whose source class is absent under the given source root. */
+		public List<String> getOrphanMigrators() {
+			return orphanMigrators;
+		}
+
 		public String render() {
 			StringBuilder sb = new StringBuilder();
 			sb.append("Evolution resource: ").append(evolutionFile).append('\n');
@@ -116,6 +132,14 @@ public final class EvolutionResourceCheckEngine {
 				sb.append("  ORPHAN: snapshot declares version ").append(orphan)
 						.append(" but no Ecore exists on disk\n");
 			}
+			for (String migrator : missingMigrators) {
+				sb.append("  STALE: migrator ").append(migrator)
+						.append(" on disk is not wired in the snapshot\n");
+			}
+			for (String migrator : orphanMigrators) {
+				sb.append("  ORPHAN: snapshot wires migrator ").append(migrator)
+						.append(" but no source exists on disk\n");
+			}
 			for (String handler : danglingHandlers) {
 				sb.append("  DANGLING: content handler pattern ").append(handler)
 						.append(" matches no nsURI in the snapshot\n");
@@ -133,15 +157,28 @@ public final class EvolutionResourceCheckEngine {
 		}
 	}
 
+	/** As {@link #check(Path, Map, Path)} without the migrator-source-root, so migrator drift is skipped. */
+	public static Report check(Path evolutionFile, Map<String, String> versionToNsUri) throws IOException {
+		return check(evolutionFile, versionToNsUri, null);
+	}
+
 	/**
 	 * Checks {@code evolutionFile} against {@code versionToNsUri} (an authored version → its package
-	 * nsURI, iteration order preserved for stable output). Reports missing versions (authored nsURI not
-	 * in the snapshot), orphan versions (a versioned nsURI the snapshot declares for this model with no
-	 * authored entry), and dangling content handlers (a pattern matching none of the snapshot's nsURIs).
+	 * nsURI, iteration order preserved for stable output) and, when {@code migratorSourceRoot} is given,
+	 * the migrators on disk. Reports missing versions (authored nsURI not in the snapshot), orphan
+	 * versions (a versioned nsURI the snapshot declares for this model with no authored entry), dangling
+	 * content handlers (a pattern matching none of the snapshot's nsURIs), and — if the migrator source
+	 * root locates the wired migrator package(s) — missing migrators (a concrete migrator on disk the
+	 * snapshot does not wire) and orphan migrators (a wired migrator whose source is gone).
+	 *
+	 * @param migratorSourceRoot the Java source root the migrators live under (e.g. {@code src/main/java}),
+	 *        or {@code null} to skip migrator drift. Migrator drift is also skipped when none of the wired
+	 *        migrator package directories exist under it, so a wrong/default root never false-positives.
 	 */
-	public static Report check(Path evolutionFile, Map<String, String> versionToNsUri) throws IOException {
+	public static Report check(Path evolutionFile, Map<String, String> versionToNsUri, Path migratorSourceRoot)
+			throws IOException {
 		if (evolutionFile == null || !Files.isRegularFile(evolutionFile)) {
-			return new Report(evolutionFile, false, empty(), empty(), empty());
+			return new Report(evolutionFile, false, empty(), empty(), empty(), empty(), empty());
 		}
 		byte[] bytes = Files.readAllBytes(evolutionFile);
 		String text = new String(bytes, StandardCharsets.UTF_8);
@@ -156,16 +193,22 @@ public final class EvolutionResourceCheckEngine {
 
 		Set<String> snapshotNsUris = new LinkedHashSet<String>();
 		Set<String> handlerPatterns = new LinkedHashSet<String>();
-		collectFromSnapshot(bytes, snapshotNsUris, handlerPatterns);
+		Set<String> wiredMigrators = new LinkedHashSet<String>();
+		collectFromSnapshot(bytes, snapshotNsUris, handlerPatterns, wiredMigrators);
 
 		List<String> orphans = findOrphans(versionToNsUri, snapshotNsUris);
 		List<String> dangling = findDanglingHandlers(handlerPatterns, snapshotNsUris);
 
-		return new Report(evolutionFile, true, missing, orphans, dangling);
+		List<String> missingMigrators = new ArrayList<String>();
+		List<String> orphanMigrators = new ArrayList<String>();
+		findMigratorDrift(migratorSourceRoot, wiredMigrators, missingMigrators, orphanMigrators);
+
+		return new Report(evolutionFile, true, missing, orphans, dangling, missingMigrators, orphanMigrators);
 	}
 
-	/** Every {@code nsURI} and {@code nsURIPattern} attribute in the serialized snapshot. */
-	private static void collectFromSnapshot(byte[] bytes, Set<String> nsUris, Set<String> patterns) {
+	/** Every {@code nsURI}, {@code nsURIPattern}, and {@code migratorClassName} attribute in the snapshot. */
+	private static void collectFromSnapshot(byte[] bytes, Set<String> nsUris, Set<String> patterns,
+			Set<String> migratorClassNames) {
 		try {
 			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
 			factory.setNamespaceAware(true);
@@ -185,10 +228,70 @@ public final class EvolutionResourceCheckEngine {
 				if (pattern != null && !pattern.isEmpty()) {
 					patterns.add(pattern);
 				}
+				String migrator = el.getAttribute("migratorClassName");
+				if (migrator != null && !migrator.isEmpty()) {
+					migratorClassNames.add(migrator);
+				}
 			}
 		} catch (Exception e) {
-			// A snapshot we cannot parse yields no orphan/dangling findings; the text-based missing
+			// A snapshot we cannot parse yields no orphan/dangling/migrator findings; the text-based missing
 			// check above still runs. (Structural staleness is the higher-signal, always-available check.)
+		}
+	}
+
+	/**
+	 * Compares the migrators the snapshot wires (fully-qualified {@code migratorClassName}s) against the
+	 * concrete migrator sources on disk. Runs only when {@code sourceRoot} is given and at least one wired
+	 * migrator package resolves under it — otherwise every wired migrator would look orphaned, so it skips.
+	 */
+	private static void findMigratorDrift(Path sourceRoot, Set<String> wiredFqns, List<String> missingOut,
+			List<String> orphanOut) throws IOException {
+		if (sourceRoot == null || wiredFqns.isEmpty()) {
+			return;
+		}
+		Set<String> packages = new LinkedHashSet<String>();
+		Set<String> wiredSimpleNames = new LinkedHashSet<String>();
+		for (String fqn : wiredFqns) {
+			int dot = fqn.lastIndexOf('.');
+			packages.add(dot < 0 ? "" : fqn.substring(0, dot));
+			wiredSimpleNames.add(dot < 0 ? fqn : fqn.substring(dot + 1));
+		}
+		boolean anyPackageResolves = false;
+		for (String pkg : packages) {
+			if (Files.isDirectory(sourceRoot.resolve(pkg.replace('.', '/')))) {
+				anyPackageResolves = true;
+				break;
+			}
+		}
+		if (!anyPackageResolves) {
+			return; // the source root does not point at the migrators — skip rather than false-positive.
+		}
+		// Orphan: a wired migrator whose source file is gone.
+		for (String fqn : wiredFqns) {
+			if (!Files.isRegularFile(sourceRoot.resolve(fqn.replace('.', '/') + ".java"))) {
+				orphanOut.add(fqn);
+			}
+		}
+		// Missing: a concrete migrator on disk (in a wired package) the snapshot does not wire.
+		Set<String> seen = new LinkedHashSet<String>();
+		for (String pkg : packages) {
+			Path dir = sourceRoot.resolve(pkg.replace('.', '/'));
+			if (!Files.isDirectory(dir)) {
+				continue;
+			}
+			try (DirectoryStream<Path> javaFiles = Files.newDirectoryStream(dir, "*.java")) {
+				for (Path javaFile : javaFiles) {
+					String src = new String(Files.readAllBytes(javaFile), StandardCharsets.UTF_8);
+					if (MigratorFileRefs.sourceNsUri(src) == null || MigratorFileRefs.targetNsUri(src) == null) {
+						continue; // not a concrete migrator (no super("src","tgt")) — e.g. an abstract base.
+					}
+					String fileName = javaFile.getFileName().toString();
+					String simpleName = fileName.substring(0, fileName.length() - ".java".length());
+					if (!wiredSimpleNames.contains(simpleName) && seen.add(simpleName)) {
+						missingOut.add(simpleName);
+					}
+				}
+			}
 		}
 	}
 
