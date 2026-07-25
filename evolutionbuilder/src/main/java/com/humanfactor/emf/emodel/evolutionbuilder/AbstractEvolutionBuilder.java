@@ -109,51 +109,30 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 
 	public abstract void buildEModels() throws VersionedEPackageException;
 
+	/**
+	 * The {@link EvolutionOptionOverlay} supplying the load/save options merged by
+	 * {@link #buildOptionKeys()}. Defaults to {@link DefaultEvolutionOptionOverlay} (the framework's
+	 * baseline set); a subclass overrides this to author model-specific options. This is the "authored"
+	 * layer of the layered authority model — options an EMF project's metadata cannot express, held as
+	 * data rather than hardcoded here (see {@code docs/EModel-Evolution-Authority-Design.md}).
+	 */
+	protected EvolutionOptionOverlay getOptionOverlay() {
+		return DefaultEvolutionOptionOverlay.INSTANCE;
+	}
+
 	public List<OptionKey> createLoadOptionKeys() {
 		List<OptionKey> optionKeys = new ArrayList<OptionKey>();
-
-		optionKeys.add(
-				createLoadOptionKey(LoadOptionKeyType.OPTION_DOM_USE_NAMESPACES_IN_SCOPE, OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_LAX_FEATURE_PROCESSING, OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_RECORD_ANY_TYPE_NAMESPACE_DECLARATIONS,
-				OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_RECORD_UNKNOWN_FEATURE, OptionDataType.BOOLEAN));
-		optionKeys.add(
-				createLoadOptionKey(LoadOptionKeyType.OPTION_USE_ENCODED_ATTRIBUTE_STYLE, OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_USE_LEXICAL_HANDLER, OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_DEFER_ATTACHMENT, OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_DEFER_IDREF_RESOLUTION, OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_USE_DEPRECATED_METHODS, OptionDataType.BOOLEAN));
-		optionKeys.add(createLoadOptionKey(LoadOptionKeyType.OPTION_DISABLE_NOTIFY, OptionDataType.BOOLEAN));
-
+		for (OptionKeyDefinition def : getOptionOverlay().loadOptionKeys()) {
+			optionKeys.add(createLoadOptionKey(def.getName(), def.getLiteral(), def.getDataType()));
+		}
 		return optionKeys;
 	}
 
 	public List<OptionKey> createSaveOptionKeys() {
 		List<OptionKey> optionKeys = new ArrayList<OptionKey>();
-
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_ENCODING, OptionDataType.STRING));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_XML_VERSION, OptionDataType.STRING));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_PROCESS_DANGLING_HREF, OptionDataType.STRING));
-
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_KEEP_DEFAULT_CONTENT, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SAVE_TYPE_INFORMATION, OptionDataType.BOOLEAN));
-		optionKeys.add(
-				createSaveOptionKey(SaveOptionKeyType.OPTION_USE_ENCODED_ATTRIBUTE_STYLE, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_DECLARE_XML, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_FORMATTED, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SAVE_DOCTYPE, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SCHEMA_LOCATION, OptionDataType.BOOLEAN));
-		optionKeys.add(
-				createSaveOptionKey(SaveOptionKeyType.OPTION_SCHEMA_LOCATION_IMPLEMENTATION, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SKIP_ESCAPE, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_SKIP_ESCAPE_URI, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_CONFIGURATION_CACHE, OptionDataType.BOOLEAN));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_USE_FILE_BUFFER, OptionDataType.BOOLEAN));
-
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_LINE_WIDTH, OptionDataType.INTEGER));
-		optionKeys.add(createSaveOptionKey(SaveOptionKeyType.OPTION_FLUSH_THRESHOLD, OptionDataType.INTEGER));
-
+		for (OptionKeyDefinition def : getOptionOverlay().saveOptionKeys()) {
+			optionKeys.add(createSaveOptionKey(def.getName(), def.getLiteral(), def.getDataType()));
+		}
 		return optionKeys;
 	}
 
