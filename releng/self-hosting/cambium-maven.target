@@ -42,7 +42,6 @@
   ===========================================================================================
 -->
 <target name="Cambium (Maven) - Eclipse 2024-06" sequenceNumber="1">
->>>>>>> refs/remotes/origin/claude/emodel-framework-spec-qvjvsp
    <locations>
       <!-- The platform SDK + PDE + EMF SDK the tooling runs against (identical to cambium.target). -->
       <location includeAllPlatforms="false" includeConfigurePhase="true" includeMode="planner" includeSource="true" type="InstallableUnit">
@@ -64,60 +63,6 @@
         jars already carry their maven-bundle-plugin manifest, so it is only a fallback (e.g. for slf4j
         on an older release). includeSource pulls the matching -sources jars as source bundles.
       -->
-<<<<<<< HEAD
-	   <location includeDependencyDepth="none" includeDependencyScopes="compile" includeSource="true" label="Cambium bundles (local Maven repo)" missingManifest="generate" type="Maven">
-		   <dependencies>
-			   <dependency>
-				   <groupId>com.humanfactor.emf</groupId>
-				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
-				   <version>3.8.0</version>
-				   <type>jar</type>
-			   </dependency>
-			   <dependency>
-				   <groupId>com.humanfactor.emf</groupId>
-				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
-				   <version>3.8.0</version>
-				   <type>jar</type>
-			   </dependency>
-			   <dependency>
-				   <groupId>com.humanfactor.emf</groupId>
-				   <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
-				   <version>3.8.0</version>
-				   <type>jar</type>
-			   </dependency>
-			   <dependency>
-				   <groupId>com.humanfactor.emf</groupId>
-				   <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
-				   <version>3.8.0</version>
-				   <type>jar</type>
-			   </dependency>
-			   <dependency>
-				   <groupId>com.humanfactor.emf</groupId>
-				   <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
-				   <version>3.8.0</version>
-				   <type>jar</type>
-			   </dependency>
-			   <dependency>
-				   <groupId>com.humanfactor.emf</groupId>
-				   <artifactId>emodel-tools-core</artifactId>
-				   <version>3.8.0</version>
-				   <type>jar</type>
-			   </dependency>
-			   <dependency>
-				   <groupId>com.humanfactor.emf</groupId>
-				   <artifactId>emodel</artifactId>
-				   <version>3.8.0</version>
-				   <type>jar</type>
-			   </dependency>
-			   <dependency>
-				   <groupId>org.slf4j</groupId>
-				   <artifactId>slf4j-api</artifactId>
-				   <version>2.0.16</version>
-				   <type>jar</type>
-			   </dependency>
-		   </dependencies>
-	   </location>
-=======
       <!-- EVERY <version> below is frozen at 1.6.0-SNAPSHOT. Bumping release.version does NOT touch
            this file - if you bump, either hand-edit all of these to match or switch to cambium.target
            (version-agnostic Directory locations). See the VERSION-PINNING GOTCHA above. -->
@@ -177,6 +122,5 @@
             </dependency>
          </dependencies>
       </location>
->>>>>>> refs/remotes/origin/claude/emodel-framework-spec-qvjvsp
    </locations>
 </target>
