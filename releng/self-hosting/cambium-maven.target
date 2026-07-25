@@ -24,24 +24,9 @@
   iteration, swap the Maven location below for Directory locations at each module's target/classes
   (a valid bundle root after `mvn -o process-classes`) - see docs/EModel-Contributor-Self-Hosting.md.
 
-<<<<<<< HEAD
   VERSION: the Maven <version>s below track the reactor's ${revision} (= <release.version>-SNAPSHOT in
   the root pom.xml, currently 1.6.0). Bump them together with release.version (the root `bump` profile).
 --><target name="Cambium (Maven) - Eclipse 2024-06" sequenceNumber="1">
-=======
-  ============================ VERSION-PINNING GOTCHA (READ THIS) ============================
-  A Maven location pins EXACT versions - it CANNOT interpolate ${revision}. The <version>s below are
-  frozen at 1.6.0-SNAPSHOT. If you bump release.version in the root pom (e.g. to 3.8.0) and DON'T also
-  edit every <version> here, this target keeps resolving the OLD 1.6.0-SNAPSHOT bundles - so Eclipse
-  silently runs STALE tooling no matter how many times you `mvn install`, and a project it scaffolds
-  will reference the pinned 1.6.0-SNAPSHOT ("Could not find artifact ...:jar:1.6.0-SNAPSHOT"). If you
-  are actively bumping the version, DO NOT USE THIS TARGET - use `cambium.target` (Directory locations
-  at each module target/, which are version-agnostic) instead. Only pin this Maven target to a fixed
-  release you are not changing. When you do bump, keep every <version> below in lockstep with
-  release.version (the root `bump` profile edits the pom, NOT this file - update it by hand).
-  ===========================================================================================
--->
-<target name="Cambium (Maven) - Eclipse 2024-06" sequenceNumber="1">
    <locations>
       <!-- The platform SDK + PDE + EMF SDK the tooling runs against (identical to cambium.target). -->
       <location includeAllPlatforms="false" includeConfigurePhase="true" includeMode="planner" includeSource="true" type="InstallableUnit">
@@ -63,64 +48,57 @@
         jars already carry their maven-bundle-plugin manifest, so it is only a fallback (e.g. for slf4j
         on an older release). includeSource pulls the matching -sources jars as source bundles.
       -->
-      <!-- EVERY <version> below is frozen at 1.6.0-SNAPSHOT. Bumping release.version does NOT touch
-           this file - if you bump, either hand-edit all of these to match or switch to cambium.target
-           (version-agnostic Directory locations). See the VERSION-PINNING GOTCHA above. -->
-      <location includeDependencyDepth="none" includeDependencyScopes="compile" includeSource="true" label="Cambium bundles (local Maven repo)" missingManifest="generate" type="Maven">
-         <dependencies>
-            <!-- IDE tooling: the dependency-free engine + the UI plug-in (nature, builder, wizards, view). -->
-            <dependency>
-               <groupId>com.humanfactor.emf</groupId>
-               <artifactId>emodel-tools-core</artifactId>
-               <version>1.6.0-SNAPSHOT</version>
-               <type>jar</type>
-            </dependency>
-            <dependency>
-               <groupId>com.humanfactor.emf</groupId>
-               <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
-               <version>1.6.0-SNAPSHOT</version>
-               <type>jar</type>
-            </dependency>
-            <!-- Runtime framework bundles: only needed to exercise Write Evolution / Batch Upgrade, which
-                 locate them at runtime via Platform.getBundle(...). Harmless to include otherwise. -->
-            <dependency>
-               <groupId>com.humanfactor.emf</groupId>
-               <artifactId>emodel</artifactId>
-               <version>1.6.0-SNAPSHOT</version>
-               <type>jar</type>
-            </dependency>
-            <dependency>
-               <groupId>com.humanfactor.emf</groupId>
-               <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
-               <version>1.6.0-SNAPSHOT</version>
-               <type>jar</type>
-            </dependency>
-            <dependency>
-               <groupId>com.humanfactor.emf</groupId>
-               <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
-               <version>1.6.0-SNAPSHOT</version>
-               <type>jar</type>
-            </dependency>
-            <dependency>
-               <groupId>com.humanfactor.emf</groupId>
-               <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
-               <version>1.6.0-SNAPSHOT</version>
-               <type>jar</type>
-            </dependency>
-            <dependency>
-               <groupId>com.humanfactor.emf</groupId>
-               <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
-               <version>1.6.0-SNAPSHOT</version>
-               <type>jar</type>
-            </dependency>
-            <!-- The runtime bundles' mandatory org.slf4j import (the platform + EMF SDK don't provide it). -->
-            <dependency>
-               <groupId>org.slf4j</groupId>
-               <artifactId>slf4j-api</artifactId>
-               <version>2.0.16</version>
-               <type>jar</type>
-            </dependency>
-         </dependencies>
-      </location>
+	   <location includeDependencyDepth="none" includeDependencyScopes="compile" includeSource="true" label="Cambium bundles (local Maven repo)" missingManifest="generate" type="Maven">
+		   <dependencies>
+			   <dependency>
+				   <groupId>com.humanfactor.emf</groupId>
+				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
+				   <version>3.8.0</version>
+				   <type>jar</type>
+			   </dependency>
+			   <dependency>
+				   <groupId>com.humanfactor.emf</groupId>
+				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+				   <version>3.8.0</version>
+				   <type>jar</type>
+			   </dependency>
+			   <dependency>
+				   <groupId>com.humanfactor.emf</groupId>
+				   <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
+				   <version>3.8.0</version>
+				   <type>jar</type>
+			   </dependency>
+			   <dependency>
+				   <groupId>com.humanfactor.emf</groupId>
+				   <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+				   <version>3.8.0</version>
+				   <type>jar</type>
+			   </dependency>
+			   <dependency>
+				   <groupId>com.humanfactor.emf</groupId>
+				   <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
+				   <version>3.8.0</version>
+				   <type>jar</type>
+			   </dependency>
+			   <dependency>
+				   <groupId>com.humanfactor.emf</groupId>
+				   <artifactId>emodel-tools-core</artifactId>
+				   <version>3.8.0</version>
+				   <type>jar</type>
+			   </dependency>
+			   <dependency>
+				   <groupId>com.humanfactor.emf</groupId>
+				   <artifactId>emodel</artifactId>
+				   <version>3.8.0</version>
+				   <type>jar</type>
+			   </dependency>
+			   <dependency>
+				   <groupId>org.slf4j</groupId>
+				   <artifactId>slf4j-api</artifactId>
+				   <version>2.0.16</version>
+				   <type>jar</type>
+			   </dependency>
+		   </dependencies>
+	   </location>
    </locations>
 </target>
