@@ -19,7 +19,7 @@ public final class EModelProjectSpec {
 	private boolean generated = false;
 	private boolean example = false;
 	private boolean split = false;
-	private String emodelVersion = "1.0.0-SNAPSHOT";
+	private String emodelVersion; // null => the tooling's own framework version (see getEmodelVersion)
 
 	public String getGroupId() {
 		return groupId;
@@ -136,13 +136,42 @@ public final class EModelProjectSpec {
 		return this;
 	}
 
+	/**
+	 * The framework version a scaffolded project depends on ({@code emodel}, the evolution builders, …).
+	 * Defaults to <b>this tooling's own version</b> — so a generated project depends on the same framework
+	 * release that produced it, rather than a stale hard-coded number. The version is read from the
+	 * {@code emodel-tools-core} jar's Maven descriptor ({@code META-INF/maven/…/pom.properties}), which
+	 * carries the real coordinate version ({@code 1.6.0-SNAPSHOT} in a dev build, {@code 1.6.0} released).
+	 */
 	public String getEmodelVersion() {
-		return emodelVersion;
+		return emodelVersion != null ? emodelVersion : TOOLING_VERSION;
 	}
 
 	public EModelProjectSpec setEmodelVersion(String emodelVersion) {
 		this.emodelVersion = emodelVersion;
 		return this;
+	}
+
+	/** This tooling's framework version, resolved once from the jar's Maven descriptor (fallback constant otherwise). */
+	private static final String TOOLING_VERSION = detectToolingVersion();
+
+	private static String detectToolingVersion() {
+		try (java.io.InputStream in = EModelProjectSpec.class.getResourceAsStream(
+				"/META-INF/maven/com.humanfactor.emf/emodel-tools-core/pom.properties")) {
+			if (in != null) {
+				java.util.Properties props = new java.util.Properties();
+				props.load(in);
+				String version = props.getProperty("version");
+				if (version != null && !version.trim().isEmpty()) {
+					return version.trim();
+				}
+			}
+		} catch (java.io.IOException ignored) {
+			// fall through to the constant
+		}
+		// Only reached when the Maven descriptor is absent (e.g. running straight from classes in a test);
+		// keep it in step with the reactor's release.version so a from-source run still resolves.
+		return "1.6.0-SNAPSHOT";
 	}
 
 	/** The nsURI shared by every version, minus the version segment: {@code <nsUriBase>/<modelName>}. */

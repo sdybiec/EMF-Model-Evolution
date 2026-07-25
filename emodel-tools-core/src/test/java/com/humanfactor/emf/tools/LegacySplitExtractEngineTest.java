@@ -183,6 +183,19 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void theSpecDefaultsToTheToolingsOwnFrameworkVersionNotAStalePlaceholder() {
+		// A generated project must depend on the framework version that produced it, so the compiled
+		// classes (EModelUpgrades, EModelEvolutionUtil.reemitPortableEModelEvolution, …) actually exist —
+		// not the old hard-coded 1.0.0-SNAPSHOT, which resolved to a framework that predates them.
+		String v = new EModelProjectSpec().getEmodelVersion();
+		assertTrue(v != null && !v.trim().isEmpty(), "emodelVersion resolves to a real version");
+		assertFalse("1.0.0-SNAPSHOT".equals(v), "emodelVersion is not the stale placeholder");
+		// An explicit version (e.g. from a Maven source project's pom) still wins.
+		assertTrue("9.9.9".equals(new EModelProjectSpec().setEmodelVersion("9.9.9").getEmodelVersion()),
+				"an explicit emodelVersion overrides the default");
+	}
+
+	@Test
 	void splitsPluginXmlAcrossTheModulesByExtensionPoint(@TempDir Path root) throws Exception {
 		Path source = singleProject(root.resolve("source"));
 		Path target = root.resolve("target");
