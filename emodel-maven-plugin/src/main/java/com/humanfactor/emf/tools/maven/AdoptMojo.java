@@ -159,6 +159,13 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 			} else {
 				getLog().info("  base copier already exists (skipped; -Demf.overwrite=true to replace)");
 			}
+			Path overlay = AdoptionScaffold.generateEvolutionOverlay(resolvedModel, resolvedBase,
+					outputDirectory.toPath(), overwrite);
+			if (overlay != null) {
+				getLog().info("  created evolution overlay: " + overlay);
+			} else {
+				getLog().info("  evolution overlay already exists (skipped; -Demf.overwrite=true to replace)");
+			}
 			Path builder = AdoptionScaffold.generateEvolutionBuilder(resolvedModel, resolvedBase, versionPrefix,
 					facts.getModelFileBaseName(), baseline.toString(), resolvedProject, outputDirectory.toPath(),
 					overwrite, versionFreeBaseline);

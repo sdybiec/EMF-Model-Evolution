@@ -57,9 +57,11 @@ Add the framework runtime to your build (alongside the EMF runtime you already h
 <dependency><groupId>com.humanfactor.emf</groupId><artifactId>projectmap.standalone</artifactId></dependency>
 ```
 
-That's the only manual preflight. `adopt` (§4/§5) generates the two artifacts a brown-field model
-lacks — the `Base<Model>VersionCopier` **and** the scan-derived `<Model>EvolutionBuilder` (the class
-that declares the lineage) — so you don't hand-write either. The builder is **fully scan-derived**:
+That's the only manual preflight. `adopt` (§4/§5) generates the artifacts a brown-field model
+lacks — the `Base<Model>VersionCopier`, the authored `<Model>EvolutionOverlay` (the editable home for
+ResourceFactory load/save options and content handlers, seeded with the framework defaults), **and**
+the scan-derived `<Model>EvolutionBuilder` (the class that declares the lineage) — so you don't
+hand-write any of them. The builder is **fully scan-derived**:
 once generated, adding a version needs no edit to it — it discovers every version from the model
 directory and every migrator from `<basePackage>.migrator`. It scans the artifact named by
 `-Demf.projectName` (default: the current project's artifactId) for the model resources at runtime, so
@@ -76,10 +78,13 @@ mvn emodel:adopt \
 ```
 
 `nsUriStrategy=keep` is the default. Adopt detects the model, reports the recommended pom
-`<configuration>`, and **additively** generates the two artifacts you're missing — the
-`BaseFooVersionCopier` (in `<basePackage>.upgrade`) that per-step copiers extend, and the
-`FooEvolutionBuilder` (in `<basePackage>.builder`) that declares the lineage. It never rewrites your
-`.ecore` or generated code. Nothing else changes: your model still says `http://acme.com/foo`.
+`<configuration>`, and **additively** generates the artifacts you're missing — the
+`BaseFooVersionCopier` (in `<basePackage>.upgrade`) that per-step copiers extend, the
+`FooEvolutionOverlay` (in `<basePackage>.builder`) holding the ResourceFactory options/content
+handlers as editable data, and the `FooEvolutionBuilder` (same package) that declares the lineage and
+consumes the overlay. It never rewrites your `.ecore` or generated code. Nothing else changes: your
+model still says `http://acme.com/foo`, and the overlay starts at the framework defaults so nothing
+behaves differently until you edit it.
 
 ### 4.2 You're done — for now
 
@@ -116,8 +121,9 @@ mvn emodel:adopt \
 ```
 
 This rewrites the `.ecore` nsURI in place — `http://acme.com/foo` → `http://acme.com/foo/1.0.0` —
-records the old nsURI as a **legacy alias**, generates the base copier and the `FooEvolutionBuilder`
-(now with the versioned prefix), and warns loudly. Its output tells you exactly what to do next:
+records the old nsURI as a **legacy alias**, generates the base copier, the `FooEvolutionOverlay`, and
+the `FooEvolutionBuilder` (now with the versioned prefix), and warns loudly. Its output tells you
+exactly what to do next:
 
 ```
 [WARNING] adopt: RE-VERSIONED the nsURI: http://acme.com/foo  ->  http://acme.com/foo/1.0.0

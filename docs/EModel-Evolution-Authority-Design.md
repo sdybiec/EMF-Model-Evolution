@@ -168,6 +168,16 @@ the check gates**. Proposed:
      the default is the same single handler derived from the model-specific `getNSURIRegExPattern()`
      (id `""`, XMI), and a builder may now declare several (`EvolutionContentHandlerOverlayTest`).
 2. **Overlay authoring** — `adopt` / `add-version` write/refresh the overlay; document the schema.
+   **(Done for `adopt`.)** `emodel:adopt` (and the Adopt wizard) generate an editable
+   `<Model>EvolutionOverlay implements EvolutionOverlay` in `<basePackage>.builder`, seeded from the
+   framework defaults (`DefaultEvolutionOptionOverlay.INSTANCE` for options, no extra content
+   handlers). The generated `<Model>EvolutionBuilder` holds it and wires `getOptionOverlay()` +
+   `getContentHandlerDefinitions()` to it, so the merged evolution is unchanged until the owner edits
+   the overlay. Non-destructive/idempotent (skipped if present unless `-Demf.overwrite`); the generated
+   overlay+builder pair is compile-verified against the framework jars (`AdoptionScaffoldTest`).
+   *Remaining:* `add-version` refresh (the overlay is a durable, non-per-version artifact, so a new
+   version does not need to touch it — refresh is only relevant once the overlay carries per-version
+   facts) and a data-file overlay form (this ships the overlay as editable Java).
 3. **Two-way `check-evolution`** — add overlay-drift detection and the `failOnOverlayDrift` gate.
 4. **(Optional) Full inversion** — only if desired: make the snapshot the read path by default and
    the scan a bootstrap/verification tool, once §7's round-trip audit is green.

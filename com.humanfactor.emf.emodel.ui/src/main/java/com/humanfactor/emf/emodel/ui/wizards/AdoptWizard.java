@@ -99,6 +99,7 @@ public class AdoptWizard extends EModelWizardBase {
 			// tip (Strategy A) is declared at the baseline so it is still a versioned EModel in the evolution.
 			Path outDir = outputFolder.isEmpty() ? context().outputDir() : context().root().resolve(outputFolder);
 			AdoptionScaffold.generateBaseCopier(model, base, versionPrefix, outDir, false);
+			AdoptionScaffold.generateEvolutionOverlay(model, base, outDir, false);
 			AdoptionScaffold.generateEvolutionBuilder(model, base, versionPrefix, facts.getModelFileBaseName(),
 					baseline, project, outDir, false, versionFreeBaseline);
 

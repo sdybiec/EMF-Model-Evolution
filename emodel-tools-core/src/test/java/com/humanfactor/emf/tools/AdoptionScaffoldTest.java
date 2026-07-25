@@ -83,6 +83,38 @@ class AdoptionScaffoldTest {
 				"the version regex");
 		assertTrue(src.contains("buildEModelsFromScan(PACKAGE_ID, MIGRATOR_PACKAGE);"), "scan-derived buildEModels");
 		assertTrue(src.contains("projectNames.add(\"com.acme.foo\");"), "the runtime project to scan");
+		// The builder consumes the authored overlay for options + extra content handlers.
+		assertTrue(src.contains("private final FooEvolutionOverlay overlay = new FooEvolutionOverlay();"),
+				"holds the authored overlay");
+		assertTrue(src.contains("protected EvolutionOptionOverlay getOptionOverlay() {")
+				&& src.contains("return overlay;"), "options come from the overlay");
+		assertTrue(src.contains("protected List<ContentHandlerDefinition> getContentHandlerDefinitions() {")
+				&& src.contains("super.getContentHandlerDefinitions()") && src.contains("overlay.contentHandlers()"),
+				"the overlay's content handlers are appended to the derived default");
+	}
+
+	@Test
+	void rendersAnEvolutionOverlaySeededWithTheFrameworkDefaults() {
+		String src = AdoptionScaffold.renderEvolutionOverlay("Foo", "com.acme.model");
+		assertTrue(src.contains("package com.acme.model.builder;"), "in the <basePackage>.builder package");
+		assertTrue(src.contains("public class FooEvolutionOverlay implements EvolutionOverlay"), "the overlay class");
+		// Options seed from the framework defaults, so behavior is unchanged until the owner edits.
+		assertTrue(src.contains("DefaultEvolutionOptionOverlay.INSTANCE.loadOptionKeys()"), "seeds load defaults");
+		assertTrue(src.contains("DefaultEvolutionOptionOverlay.INSTANCE.saveOptionKeys()"), "seeds save defaults");
+		// Extra content handlers default to none (the builder still derives the primary one).
+		assertTrue(src.contains("public List<ContentHandlerDefinition> contentHandlers() {")
+				&& src.contains("return Collections.emptyList();"), "no extra content handlers by default");
+	}
+
+	@Test
+	void writesTheEvolutionOverlayIdempotently(@TempDir Path root) throws Exception {
+		Path out = root.resolve("java");
+		Path written = AdoptionScaffold.generateEvolutionOverlay("Foo", "com.acme.model", out, false);
+		assertTrue(written != null && Files.isRegularFile(written), "overlay written");
+		assertTrue(written.endsWith(Paths.get("com", "acme", "model", "builder", "FooEvolutionOverlay.java")),
+				"conventional path");
+		assertNull(AdoptionScaffold.generateEvolutionOverlay("Foo", "com.acme.model", out, false),
+				"existing file is skipped");
 	}
 
 	@Test

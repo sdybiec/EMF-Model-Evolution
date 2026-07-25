@@ -27,7 +27,8 @@ Everything hard concentrates in the baseline decision (§3); the rest is additiv
 | Needed | Existing project has | Adoption supplies |
 |---|---|---|
 | Baseline version identity (version ↔ nsURI) | version-free / ad-hoc nsURI + persisted data | §3 |
-| `Base<Model>VersionCopier`, `<Model>EvolutionBuilder` | — | generated additively |
+| `Base<Model>VersionCopier`, `<Model>EvolutionOverlay`, `<Model>EvolutionBuilder` | — | generated additively |
+| ResourceFactory load/save options + content handlers | not in EMF project metadata | authored `<Model>EvolutionOverlay` (seeded with framework defaults) |
 | Runtime facade + registration | plain `ResourceSet` (SE) / `plugin.xml` (OSGi) | generated facade; `EvolutionWiringEngine` for OSGi |
 | Tooling config (`modelDirectory`→existing dir, `basePackage`, `nsUriBase`, ext) | flat `model/foo.ecore` + genmodel | `.settings` / pom `<configuration>` pointed at the existing layout |
 | Framework runtime deps | EMF only | added to pom / `MANIFEST.MF` |
@@ -67,7 +68,7 @@ nature). It mostly *composes existing engines*.
 flowchart TB
   D["Detect: read .ecore + .genmodel →<br/>nsURI, package, basePackage, ext, referenced ecores"]
   B["Decide baseline: version number + Strategy A;<br/>optional immediate freeze (§5)"]
-  G["Generate additively: base copier, evolution builder,<br/>runtime facade + BatchUpgradeConfigurer, deps, .settings/pom"]
+  G["Generate additively: base copier, evolution overlay, evolution builder,<br/>runtime facade + BatchUpgradeConfigurer, deps, .settings/pom"]
   W["Wire registration: none (SE scan) / plugin.xml (OSGi, EvolutionWiringEngine)"]
   V["Verify: status + check-lineage → clean 1-version baseline, 0 migrators"]
   D --> B --> G --> W --> V
@@ -103,7 +104,7 @@ Default: **off** (leave the first snapshot to the first bump) unless the develop
 
 ## 7. Framework changes required — implemented (P0)
 
-Small, additive, and independently useful. All five are in place:
+Small, additive, and independently useful. All six are in place:
 1. **Decoupled-nsURI baseline descriptor** — confirmed: `VersionedEPackageDescriptor` already keeps
    `nsURI` independent of `versionId` (locked by `BaselineDescriptorTest`).
 2. **Evolution-backed version extractor** — `EvolutionVersionExtractorContentHandler` maps a
@@ -119,6 +120,13 @@ Small, additive, and independently useful. All five are in place:
    The tip therefore becomes a real versioned `EModel` in the evolution — every EModel carries a
    version even when its nsURI does not encode one — and the runtime `nsURI -> version` map (#2) is
    populated from it automatically. Locked by `BaselineMetadataExtractorTest` + `AdoptionScaffoldTest`.
+6. **Authored overlay for the framework specs** — the `ResourceFactory` load/save options and content
+   handlers that project metadata cannot express are held as data in a generated, editable
+   `<Model>EvolutionOverlay` (`EvolutionOverlay` / `OptionKeyDefinition` / `ContentHandlerDefinition`),
+   which the generated builder consumes (`getOptionOverlay()`; its `contentHandlers()` are appended to
+   the nsURI-derived primary handler). Seeded with the framework defaults, so behavior is unchanged
+   until edited — phase 1–2 of [the authority design](EModel-Evolution-Authority-Design.md). Locked by
+   `EvolutionOptionOverlayTest`, `EvolutionContentHandlerOverlayTest`, `AdoptionScaffoldTest`.
 
 ## 8. Considerations / risks
 - **Data migration is a decision, not just config** — the A/B choice affects existing instances;
@@ -150,7 +158,8 @@ flowchart LR
    generated flag, host/nsURI-base, root class, referenced ecores). Pure, tested.
 3. **P2 — `adopt` goal (Strategy A). ✅ Done.** `emodel:adopt` detects the model (P1), establishes
    the baseline under Strategy A (keep the nsURI), and additively generates the authoring artifacts the
-   model lacks — the `Base<Model>VersionCopier` **and** the scan-derived `<Model>EvolutionBuilder`
+   model lacks — the `Base<Model>VersionCopier`, the authored `<Model>EvolutionOverlay`, **and** the
+   scan-derived `<Model>EvolutionBuilder`
    (`AdoptionScaffold`; packageId = the nsURI segment, regex from the version prefix, extractor offsets
    from the nsURI depth, migrator package `<basePackage>.migrator`, scanned project via
    `-Demf.projectName`) — so `freeze-and-bump`/`new-migrator` and the runtime facade work against it; it
