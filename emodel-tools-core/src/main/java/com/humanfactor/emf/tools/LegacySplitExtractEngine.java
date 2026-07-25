@@ -156,6 +156,16 @@ public final class LegacySplitExtractEngine {
 		String host = corpus != null ? corpus[0] : spec.getHost();
 		String segment = corpus != null ? corpus[1] : modelName;
 		Path srcPkgDir = sourceRoot.resolve(outputDir).resolve(pkgPath);
+		String srcResourceDir = ProjectLayout.resolveResourceDirectory(modelDir);
+
+		// The generated reactor is a MAVEN project, so its modules always use the Maven layout the module
+		// scaffolds (pom, .classpath, settings) declare — regardless of the SOURCE project's layout, which
+		// for a PDE plug-in is src/ + model/ (detected above only for READING). Writing the content to the
+		// detected source dirs instead would leave the scaffolded src/main/java + src/main/resources source
+		// folders empty, which JDT flags as "missing required source folder".
+		final String moduleJavaDir = "src/main/java";
+		final String moduleModelDir = "src/main/resources/model";
+		final String moduleResourceDir = "src/main/resources";
 
 		Path modelRoot = targetRoot.resolve("model");
 		Path legacyRoot = targetRoot.resolve("legacy");
@@ -171,19 +181,18 @@ public final class LegacySplitExtractEngine {
 		try (Stream<Path> entries = Files.list(srcModelDir)) {
 			for (Path entry : (Iterable<Path>) entries::iterator) {
 				if (Files.isRegularFile(entry)) {
-					copyFile(entry, modelRoot.resolve(modelDir).resolve(entry.getFileName().toString()), written);
+					copyFile(entry, modelRoot.resolve(moduleModelDir).resolve(entry.getFileName().toString()), written);
 				}
 			}
 		}
-		copyTree(srcModelDir.resolve(host), legacyRoot.resolve(modelDir).resolve(host), written);
+		copyTree(srcModelDir.resolve(host), legacyRoot.resolve(moduleModelDir).resolve(host), written);
 
 		// 2. plugin.xml: split the shared file across the modules by extension point — the terminal
 		//    emodel_evolution wiring to the living module, the emodel_migrator declarations to the migration
 		//    module (whose classes they name — they would not load from the legacy bundle), and the frozen
 		//    versions' package registrations to the legacy module (the terminal version's stay with living).
-		String resourceDir = ProjectLayout.resolveResourceDirectory(modelDir);
-		splitPluginXml(resolveResource(sourceRoot, resourceDir, "plugin.xml"), readNsUri(tip), resourceDir, sourceRoot,
-				modelRoot, legacyRoot, migrationRoot, written);
+		splitPluginXml(resolveResource(sourceRoot, srcResourceDir, "plugin.xml"), readNsUri(tip), srcResourceDir,
+				moduleResourceDir, sourceRoot, modelRoot, legacyRoot, migrationRoot, written);
 
 		// 3. Generated code: classify each package directly under basePackage and copy it to its module.
 		if (Files.isDirectory(srcPkgDir)) {
@@ -202,9 +211,9 @@ public final class LegacySplitExtractEngine {
 							destRoot = modelRoot; // the living package (and any hand-written package) stays with the tip
 							livingPkgs.add(name);
 						}
-						copyTree(pkg, destRoot.resolve(outputDir).resolve(pkgPath).resolve(name), written);
+						copyTree(pkg, destRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
 					} else if (Files.isRegularFile(pkg)) {
-						copyFile(pkg, modelRoot.resolve(outputDir).resolve(pkgPath).resolve(name), written);
+						copyFile(pkg, modelRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
 					}
 				}
 			}
@@ -214,7 +223,7 @@ public final class LegacySplitExtractEngine {
 		//    projects so the runtime scan aggregates the packages across both bundles.
 		List<String> versions = ModelDiscovery.findVersions(srcModelDir, host, segment);
 		String initialVersion = versions.isEmpty() ? spec.getInitialVersion() : versions.get(0);
-		Path builderFile = migrationRoot.resolve(outputDir).resolve((basePackage + ".builder").replace('.', '/'))
+		Path builderFile = migrationRoot.resolve(moduleJavaDir).resolve((basePackage + ".builder").replace('.', '/'))
 				.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
 		writeString(builderFile, AdoptionScaffold.renderEvolutionBuilder(modelName, basePackage,
 				spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), initialVersion,
@@ -253,6 +262,14 @@ public final class LegacySplitExtractEngine {
 				written);
 		writeString(targetRoot.resolve("README.md"), ProjectScaffold.renderSplitReadme(spec), written);
 
+		// Guarantee the two source folders each module's .classpath declares exist, even for a module that
+		// received no content of one kind (e.g. a migration module with no split-out plugin.xml) — an absent
+		// source folder is a JDT build-path error ("missing required source folder").
+		for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
+			Files.createDirectories(module.resolve(moduleJavaDir));
+			Files.createDirectories(module.resolve(moduleResourceDir));
+		}
+
 		return new Result(written, livingPkgs, legacyPkgs, migrationPkgs);
 	}
 
@@ -270,8 +287,9 @@ public final class LegacySplitExtractEngine {
 	 * Each destination gets a {@code plugin.xml} with only its extensions (none is written when a module has
 	 * no matching extension). An unparseable file falls back to a whole-file copy into the legacy module.
 	 */
-	private static void splitPluginXml(Path srcPluginXml, String terminalNsUri, String resourceDir, Path sourceRoot,
-			Path livingRoot, Path legacyRoot, Path migrationRoot, List<Path> written) throws IOException {
+	private static void splitPluginXml(Path srcPluginXml, String terminalNsUri, String srcResourceDir,
+			String moduleResourceDir, Path sourceRoot, Path livingRoot, Path legacyRoot, Path migrationRoot,
+			List<Path> written) throws IOException {
 		if (!Files.isRegularFile(srcPluginXml)) {
 			return;
 		}
@@ -279,7 +297,7 @@ public final class LegacySplitExtractEngine {
 		try {
 			doc = parseXml(srcPluginXml);
 		} catch (Exception unparseable) {
-			copyFile(srcPluginXml, resolveResource(legacyRoot, resourceDir, "plugin.xml"), written);
+			copyFile(srcPluginXml, resolveResource(legacyRoot, moduleResourceDir, "plugin.xml"), written);
 			return;
 		}
 		List<Element> living = new ArrayList<Element>();
@@ -303,13 +321,13 @@ public final class LegacySplitExtractEngine {
 						.add(ext);
 			}
 		}
-		writePluginXml(living, resolveResource(livingRoot, resourceDir, "plugin.xml"), written);
-		writePluginXml(legacy, resolveResource(legacyRoot, resourceDir, "plugin.xml"), written);
-		writePluginXml(migration, resolveResource(migrationRoot, resourceDir, "plugin.xml"), written);
+		writePluginXml(living, resolveResource(livingRoot, moduleResourceDir, "plugin.xml"), written);
+		writePluginXml(legacy, resolveResource(legacyRoot, moduleResourceDir, "plugin.xml"), written);
+		writePluginXml(migration, resolveResource(migrationRoot, moduleResourceDir, "plugin.xml"), written);
 		if (evolutionLocation != null && !evolutionLocation.isEmpty()) {
-			Path srcEvo = resolveResource(sourceRoot, resourceDir, evolutionLocation);
+			Path srcEvo = resolveResource(sourceRoot, srcResourceDir, evolutionLocation);
 			if (Files.isRegularFile(srcEvo)) {
-				copyFile(srcEvo, resolveResource(livingRoot, resourceDir, evolutionLocation), written);
+				copyFile(srcEvo, resolveResource(livingRoot, moduleResourceDir, evolutionLocation), written);
 			}
 		}
 	}

@@ -163,30 +163,38 @@ public class SplitProjectHandler extends AbstractHandler {
 	}
 
 	/**
-	 * Imports the {@code model}/{@code legacy}/{@code migration} modules of the freshly-written reactor as
-	 * projects (each keeps its external location under {@code targetRoot}). A module whose project name is
-	 * already in the workspace is left as-is. Runs in a workspace operation; returns the failure or null.
+	 * Imports the freshly-written reactor as projects: the parent aggregator at {@code targetRoot} (named
+	 * after the artifactId) <b>and</b> its {@code model}/{@code legacy}/{@code migration} modules, each
+	 * keeping its external location. A project whose name is already in the workspace is left as-is. Runs in
+	 * a workspace operation; returns the failure or null.
 	 */
 	private Throwable importModules(Path targetRoot) {
 		return EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), "Importing split modules...",
 				monitor -> {
 					IWorkspace ws = ResourcesPlugin.getWorkspace();
+					// The parent reactor first (its .project sits at targetRoot), then the three modules — so the
+					// developer gets the whole aggregator project they named, not just the three children.
+					importProjectAt(ws, targetRoot, monitor);
 					for (String module : new String[] { "model", "legacy", "migration" }) {
-						Path dir = targetRoot.resolve(module);
-						Path dotProject = dir.resolve(".project");
-						if (!Files.isRegularFile(dotProject)) {
-							continue;
-						}
-						IProjectDescription desc = ws.loadProjectDescription(
-								new org.eclipse.core.runtime.Path(dotProject.toString()));
-						desc.setLocationURI(dir.toUri());
-						IProject imported = ws.getRoot().getProject(desc.getName());
-						if (!imported.exists()) {
-							imported.create(desc, monitor);
-							imported.open(monitor);
-						}
+						importProjectAt(ws, targetRoot.resolve(module), monitor);
 					}
 				});
+	}
+
+	/** Imports the project whose {@code .project} sits in {@code dir}, in place; a no-op if it is absent or already in. */
+	private static void importProjectAt(IWorkspace ws, Path dir, org.eclipse.core.runtime.IProgressMonitor monitor)
+			throws Exception {
+		Path dotProject = dir.resolve(".project");
+		if (!Files.isRegularFile(dotProject)) {
+			return;
+		}
+		IProjectDescription desc = ws.loadProjectDescription(new org.eclipse.core.runtime.Path(dotProject.toString()));
+		desc.setLocationURI(dir.toUri());
+		IProject imported = ws.getRoot().getProject(desc.getName());
+		if (!imported.exists()) {
+			imported.create(desc, monitor);
+			imported.open(monitor);
+		}
 	}
 
 	/** Whether the settings already describe a split (a legacy/migration directory is recorded). */

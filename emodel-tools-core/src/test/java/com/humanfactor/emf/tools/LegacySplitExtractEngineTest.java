@@ -141,7 +141,8 @@ class LegacySplitExtractEngineTest {
 		write(source.resolve(m + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
 				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
 		write(source.resolve("plugin.xml"), "<?xml version=\"1.0\"?>\n<plugin/>\n");
-		String java = "src/main/java/org/eclipse/emf/examples";
+		// PDE source layout: code under src/ (not src/main/java), model under model/ (not src/main/resources).
+		String java = "src/org/eclipse/emf/examples";
 		write(source.resolve(java + "/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
 		write(source.resolve(java + "/extlibrary100/Book.java"), "package org.eclipse.emf.examples.extlibrary100;\n");
 		write(source.resolve(java + "/upgrade/BaseEXTLibraryVersionCopier.java"),
@@ -160,13 +161,25 @@ class LegacySplitExtractEngineTest {
 
 		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"));
 
-		// Tip -> living (under the detected PDE 'model' dir); frozen version -> legacy under its real host/segment.
-		assertTrue(Files.exists(root.resolve("target/model/model/extlibrary.ecore")), "tip ecore -> living");
-		assertTrue(Files.exists(
-				root.resolve("target/legacy/model/library/extlibrary.ecore/1.0.0/extlibrary.ecore")),
+		// Regardless of the PDE source layout, the reactor modules use the Maven layout their scaffolds declare.
+		assertTrue(Files.exists(root.resolve("target/model/src/main/resources/model/extlibrary.ecore")),
+				"tip ecore -> living, under the Maven src/main/resources/model");
+		assertTrue(Files.exists(root.resolve(
+				"target/legacy/src/main/resources/model/library/extlibrary.ecore/1.0.0/extlibrary.ecore")),
 				"frozen 1.0.0 corpus -> legacy under host 'library' + segment 'extlibrary.ecore'");
-		assertFalse(Files.exists(root.resolve("target/model/model/library")),
-				"the frozen corpus is NOT left in the living module");
+		assertTrue(Files.exists(root.resolve("target/model/src/main/java/org/eclipse/emf/examples/extlibrary/Book.java")),
+				"living generated package -> living module's Maven src/main/java");
+		assertTrue(Files.exists(
+				root.resolve("target/legacy/src/main/java/org/eclipse/emf/examples/extlibrary100/Book.java")),
+				"version-stamped package -> legacy module's Maven src/main/java");
+
+		// Every module has the two source folders its .classpath declares (no "missing required source folder").
+		for (String module : new String[] { "model", "legacy", "migration" }) {
+			assertTrue(Files.isDirectory(root.resolve("target/" + module + "/src/main/java")),
+					module + " has src/main/java");
+			assertTrue(Files.isDirectory(root.resolve("target/" + module + "/src/main/resources")),
+					module + " has src/main/resources");
+		}
 	}
 
 	@Test
