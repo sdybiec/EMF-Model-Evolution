@@ -167,6 +167,61 @@ public interface EModelEvolution extends EObject {
 		 */
 		EModelEvolution getEModelEvolution(String nsURI);
 
+		/**
+		 * The single evolution registered here, for the common case of exactly one model lineage — so a
+		 * consumer can resolve "the" evolution without naming a version nsURI it may not know (backing
+		 * {@code UpgradingResourceSet}'s no-arg form). A lineage is registered under each of its version
+		 * nsURIs — and, standalone, each key may resolve to a <em>distinct load</em> of the same evolution
+		 * — so entries are de-duplicated by lineage: the terminal version's nsURI, falling back to the
+		 * evolution name, then object identity. Returns {@code null} when nothing is registered; throws
+		 * {@link IllegalStateException} when two or more <em>distinct</em> lineages are registered, since a
+		 * default is then ambiguous — resolve one by its nsURI with {@link #getEModelEvolution(String)}.
+		 */
+		default EModelEvolution getEModelEvolution() {
+			EModelEvolution sole = null;
+			// Snapshot the keys: resolving a Descriptor caches the loaded evolution back under its key
+			// (a put), which would otherwise mutate the map mid-iteration.
+			for (String nsURI : new java.util.ArrayList<String>(keySet())) {
+				EModelEvolution candidate = getEModelEvolution(nsURI);
+				if (candidate == null || sameLineage(sole, candidate)) {
+					continue;
+				}
+				if (sole != null) {
+					throw new IllegalStateException("The EModelEvolution.Registry holds more than one "
+							+ "distinct model evolution, so a default evolution is ambiguous. Resolve one by its "
+							+ "version nsURI instead (e.g. UpgradingResourceSet.fromRegistry(nsURI)), or construct "
+							+ "the UpgradingResourceSet with a caller-supplied evolution.");
+				}
+				sole = candidate;
+			}
+			return sole;
+		}
+
+		/** Whether {@code b} belongs to the same lineage as the already-selected {@code a}. */
+		private static boolean sameLineage(EModelEvolution a, EModelEvolution b) {
+			if (a == null || b == null) {
+				return false;
+			}
+			if (a == b) {
+				return true;
+			}
+			String at = terminalNsURI(a);
+			String bt = terminalNsURI(b);
+			if (at != null && at.equals(bt)) {
+				return true;
+			}
+			return a.getName() != null && a.getName().equals(b.getName());
+		}
+
+		/** The terminal (most-recent) version's root nsURI — a stable lineage key across separate loads. */
+		private static String terminalNsURI(EModelEvolution evolution) {
+			EModel terminal = evolution.getMostRecentEModelVersion();
+			if (terminal != null && terminal.getRootEPackage() != null) {
+				return terminal.getRootEPackage().getNsURI();
+			}
+			return null;
+		}
+
 		Registry INSTANCE = com.humanfactor.emf.emodel.registry.EModelEvolutionRegistry.createGlobalRegistry();
 	}
 

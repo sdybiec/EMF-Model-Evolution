@@ -120,6 +120,11 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testResourceModeEvolutionUpgradesLikeScan"));
 		ts.addTest(new ModelVersionUpgradeTest("testMigrationPerformanceProfile"));
 		ts.addTest(new ModelVersionUpgradeTest("testMigrationMemoryProfile"));
+		// The all-in-one UpgradingResourceSet, one per evolution source: caller-supplied, resolved from
+		// the registry by nsURI, and (no-arg) the sole registered lineage.
+		ts.addTest(new ModelVersionUpgradeTest("testUpgradingResourceSetUpgradesToMostRecent"));
+		ts.addTest(new ModelVersionUpgradeTest("testUpgradingResourceSetResolvesEvolutionFromRegistry"));
+		ts.addTest(new ModelVersionUpgradeTest("testUpgradingResourceSetDefaultsToSoleRegisteredEvolution"));
 		return ts;
 	}
 
@@ -642,6 +647,41 @@ public class ModelVersionUpgradeTest extends TestCase {
 			} else {
 				EModelEvolution.Registry.INSTANCE.put(baseNsURI, previous);
 			}
+		}
+	}
+
+	/**
+	 * The zero-configuration form: when exactly one model lineage is registered, {@code new
+	 * UpgradingResourceSet()} (no arg) resolves it from the global {@link EModelEvolution.Registry}
+	 * without the consumer naming any version nsURI — the upgrade is identical to the other constructors.
+	 * The whole registry is snapshotted and reduced to this one lineage for the test (the standalone
+	 * classpath scan in {@code setUp} may have registered several), then restored.
+	 */
+	public void testUpgradingResourceSetDefaultsToSoleRegisteredEvolution() throws Exception {
+		URI source = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", VERSION_0_5_0);
+		String baseNsURI = eModelEvolution.findEModel(VERSION_0_5_0).getRootEPackage().getNsURI();
+
+		Map<String, Object> snapshot = new HashMap<String, Object>(EModelEvolution.Registry.INSTANCE);
+		EModelEvolution.Registry.INSTANCE.clear();
+		try {
+			// Exactly one distinct lineage registered — so the no-arg default is unambiguous.
+			EModelEvolution.Registry.INSTANCE.put(baseNsURI, eModelEvolution);
+			assertSame("the registry now resolves a single default evolution", eModelEvolution,
+					EModelEvolution.Registry.INSTANCE.getEModelEvolution());
+
+			UpgradingResourceSet defaultResourceSet = new UpgradingResourceSet();
+			defaultResourceSet.init();
+
+			Resource loaded = defaultResourceSet.getResource(source, true);
+			EcoreUtil.resolveAll(loaded);
+			assertFalse("default-resolved load produced a root object", loaded.getContents().isEmpty());
+
+			String mostRecentNsURI = eModelEvolution.getMostRecentEModelVersion().getRootEPackage().getNsURI();
+			assertEquals("no-arg resource set upgrades to the most recent version, like the constructors",
+					mostRecentNsURI, loaded.getContents().get(0).eClass().getEPackage().getNsURI());
+		} finally {
+			EModelEvolution.Registry.INSTANCE.clear();
+			EModelEvolution.Registry.INSTANCE.putAll(snapshot);
 		}
 	}
 

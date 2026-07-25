@@ -3,7 +3,9 @@ package com.humanfactor.emf.emodel.registry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.eclipse.emf.common.util.BasicMonitor;
@@ -75,6 +77,54 @@ class MigratorRegistryTest {
 		assertSame(evolution, registry.getEModelEvolution(SRC));
 		assertTrue(registry.get(SRC) instanceof EModelEvolution);
 		assertSame(evolution, registry.getEModelEvolution(SRC));
+	}
+
+	@Test
+	void noArgEvolutionLookupReturnsNullWhenEmpty() {
+		assertNull(new EModelEvolutionRegistry().getEModelEvolution());
+	}
+
+	@Test
+	void noArgEvolutionLookupReturnsTheSoleLineage() {
+		EModelEvolutionRegistry registry = new EModelEvolutionRegistry();
+		EModelEvolution evolution = EModelFactory.eINSTANCE.createEModelEvolution();
+		evolution.setName("RML");
+
+		// One lineage is registered under each of its version nsURIs — the same instance under many keys.
+		registry.put(SRC, evolution);
+		registry.put(TGT, evolution);
+
+		assertSame(evolution, registry.getEModelEvolution());
+	}
+
+	@Test
+	void noArgEvolutionLookupTreatsSeparateLoadsOfOneLineageAsOne() {
+		EModelEvolutionRegistry registry = new EModelEvolutionRegistry();
+
+		// Standalone registers a distinct Descriptor per version nsURI, so each key can resolve to a
+		// separate load (distinct instance) of the SAME lineage. De-dup is by name here (no models set).
+		EModelEvolution loadA = EModelFactory.eINSTANCE.createEModelEvolution();
+		loadA.setName("RML");
+		EModelEvolution loadB = EModelFactory.eINSTANCE.createEModelEvolution();
+		loadB.setName("RML");
+		registry.put(SRC, (EModelEvolution.Descriptor) () -> loadA);
+		registry.put(TGT, (EModelEvolution.Descriptor) () -> loadB);
+
+		// Not ambiguous: both keys are the "RML" lineage, so the first resolved load is returned.
+		assertSame(loadA, registry.getEModelEvolution());
+	}
+
+	@Test
+	void noArgEvolutionLookupThrowsWhenLineagesAmbiguous() {
+		EModelEvolutionRegistry registry = new EModelEvolutionRegistry();
+		EModelEvolution rml = EModelFactory.eINSTANCE.createEModelEvolution();
+		rml.setName("RML");
+		EModelEvolution library = EModelFactory.eINSTANCE.createEModelEvolution();
+		library.setName("Library");
+		registry.put(SRC, rml);
+		registry.put(TGT, library);
+
+		assertThrows(IllegalStateException.class, registry::getEModelEvolution);
 	}
 
 	@Test

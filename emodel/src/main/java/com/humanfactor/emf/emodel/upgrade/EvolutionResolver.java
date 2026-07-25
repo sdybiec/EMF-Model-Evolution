@@ -54,6 +54,23 @@ public interface EvolutionResolver {
 	}
 
 	/**
+	 * A resolver that supplies the single evolution registered in the global
+	 * {@link EModelEvolution.Registry} — the common "exactly one model lineage" case, where the consumer
+	 * needn't name any version nsURI (the zero-configuration default). Returns {@code null} when the
+	 * registry is empty (so it can sit in a fallback chain); throws {@link IllegalStateException} when the
+	 * registry holds more than one distinct lineage, since a default is then ambiguous — name one with
+	 * {@link #fromRegistry(String)} instead. See {@link EModelEvolution.Registry#getEModelEvolution()}.
+	 */
+	static EvolutionResolver fromRegistry() {
+		return new EvolutionResolver() {
+			@Override
+			public EModelEvolution resolve() {
+				return EModelEvolution.Registry.INSTANCE.getEModelEvolution();
+			}
+		};
+	}
+
+	/**
 	 * A resolver that returns the first non-{@code null} resolution among the given resolvers, in order
 	 * — a priority chain. Returns {@code null} only if every delegate does.
 	 */

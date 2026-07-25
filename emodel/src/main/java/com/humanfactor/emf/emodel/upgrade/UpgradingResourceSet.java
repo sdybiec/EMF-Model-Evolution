@@ -43,9 +43,10 @@ import com.humanfactor.emf.util.TempURIHandler;
  * {@code EModelEvolutionModelUpgrader} → {@code UpgradingURIConverter} → {@code setURIConverter}).
  * <p>
  * Where the evolution comes from is configurable via an {@link EvolutionResolver}, resolved at
- * {@link #init()}: pass a caller-built {@link EModelEvolution} (the classic constructor), resolve it
- * from the global {@link EModelEvolution.Registry} by a version nsURI ({@link #fromRegistry(String)}),
- * or chain these with {@link EvolutionResolver#firstAvailable(EvolutionResolver...)}.
+ * {@link #init()}: pass a caller-built {@link EModelEvolution} (the classic constructor), take the sole
+ * registered evolution from the global {@link EModelEvolution.Registry} (the no-arg constructor), resolve
+ * it from that registry by a version nsURI ({@link #fromRegistry(String)}), or chain these with
+ * {@link EvolutionResolver#firstAvailable(EvolutionResolver...)}.
  */
 public class UpgradingResourceSet extends BaseResourceSet {
 
@@ -54,6 +55,18 @@ public class UpgradingResourceSet extends BaseResourceSet {
 	private final EvolutionResolver evolutionResolver;
 	EModelEvolution eModelEvolution;
 	Map<Object, Object> options;
+
+	/**
+	 * Upgrade against the single evolution registered in the global {@link EModelEvolution.Registry} —
+	 * the zero-configuration form for the common case of one registered model lineage. The consumer
+	 * supplies nothing and assumes the registries were populated (by Eclipse, {@code StandaloneProjectMap},
+	 * or {@code EModelUpgrades.registerScannedEvolutions}); resolution is deferred to {@link #init()}. If
+	 * more than one distinct lineage is registered the default is ambiguous — use
+	 * {@link #fromRegistry(String)} with a version nsURI instead.
+	 */
+	public UpgradingResourceSet() {
+		this(EvolutionResolver.fromRegistry());
+	}
 
 	/**
 	 * Upgrade against the given, already-built evolution (the classic, caller-supplied mode). The
