@@ -13,9 +13,20 @@
   <description>Builds the p2 feature + update site for the EModel Eclipse tooling. Separate from the
     main (maven-bundle) reactor: it consumes the already-installed OSGi bundles (emodel-tools-core,
     com.humanfactor.emf.emodel.ui) via Tycho's pomDependencies=consider, wraps them in a feature, and
-    publishes a p2 repository. Run in a Tycho-capable, networked environment (see README.md):
-      1) from the repo root:  mvn -Peclipse-ui install     (build + install the bundles)
-      2) from releng:          mvn -f releng/pom.xml clean verify
+    publishes a p2 repository. Run in a Tycho-capable, networked environment (see README.md).
+
+    IMPORTANT — the qualifier must MATCH across both reactors. releng's dependencies are
+    ${project.version}, which is X.Y.Z-SNAPSHOT by default and X.Y.Z under -Prelease. Because releng is
+    a SEPARATE reactor, it resolves whatever the framework bundles were INSTALLED as, so -Prelease (or
+    its absence) must be the SAME on the install and the releng build — otherwise releng looks for, e.g.,
+    3.12.0-SNAPSHOT bundles a release install (3.12.0) never produced.
+
+    Dev p2 site (SNAPSHOT bundles):
+      1) repo root:  mvn -Peclipse-ui install
+      2) releng:     mvn -f releng/pom.xml clean verify
+    Release p2 site (release bundles) — add -Prelease to BOTH:
+      1) repo root:  mvn -Prelease -Peclipse-ui install
+      2) releng:     mvn -Prelease -f releng/pom.xml clean verify
     The p2 site lands in com.humanfactor.emf.emodel.repository/target/repository.</description>
 
   <properties>
