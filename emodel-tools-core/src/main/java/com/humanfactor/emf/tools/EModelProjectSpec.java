@@ -152,26 +152,42 @@ public final class EModelProjectSpec {
 		return this;
 	}
 
-	/** This tooling's framework version, resolved once from the jar's Maven descriptor (fallback constant otherwise). */
+	/** This tooling's framework version, resolved once (see {@link #getEmodelVersion()}). */
 	private static final String TOOLING_VERSION = detectToolingVersion();
 
 	private static String detectToolingVersion() {
-		try (java.io.InputStream in = EModelProjectSpec.class.getResourceAsStream(
-				"/META-INF/maven/com.humanfactor.emf/emodel-tools-core/pom.properties")) {
+		// The Maven-filtered resource is present in BOTH the jar and target/classes, so it resolves whether
+		// the bundle is loaded from its jar or from a workspace project's output folder (m2e self-hosting).
+		String version = readVersionResource("/com/humanfactor/emf/tools/emodel-tooling.properties", "emodelVersion");
+		if (isConcreteVersion(version)) {
+			return version;
+		}
+		// The Maven coordinate descriptor — present only in the jar, but a reliable second source there.
+		version = readVersionResource("/META-INF/maven/com.humanfactor.emf/emodel-tools-core/pom.properties", "version");
+		if (isConcreteVersion(version)) {
+			return version;
+		}
+		// Only reached when neither resource is present or filtered (e.g. running straight from raw .class
+		// files with no resources); keep it in step with the reactor's release.version.
+		return "1.6.0-SNAPSHOT";
+	}
+
+	private static String readVersionResource(String path, String key) {
+		try (java.io.InputStream in = EModelProjectSpec.class.getResourceAsStream(path)) {
 			if (in != null) {
 				java.util.Properties props = new java.util.Properties();
 				props.load(in);
-				String version = props.getProperty("version");
-				if (version != null && !version.trim().isEmpty()) {
-					return version.trim();
-				}
+				return props.getProperty(key);
 			}
 		} catch (java.io.IOException ignored) {
-			// fall through to the constant
+			// treated as absent
 		}
-		// Only reached when the Maven descriptor is absent (e.g. running straight from classes in a test);
-		// keep it in step with the reactor's release.version so a from-source run still resolves.
-		return "1.6.0-SNAPSHOT";
+		return null;
+	}
+
+	/** A resolved version — non-blank and not a still-unfiltered {@code ${...}} placeholder. */
+	private static boolean isConcreteVersion(String version) {
+		return version != null && !version.trim().isEmpty() && !version.contains("${");
 	}
 
 	/** The nsURI shared by every version, minus the version segment: {@code <nsUriBase>/<modelName>}. */

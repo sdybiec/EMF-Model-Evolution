@@ -35,6 +35,24 @@
   </dependencies>
 
   <build>
+    <resources>
+      <!-- Stamp the tooling's own version into emodel-tooling.properties (read by
+           EModelProjectSpec.getEmodelVersion), but leave every other resource unfiltered. -->
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>com/humanfactor/emf/tools/emodel-tooling.properties</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+        <excludes>
+          <exclude>com/humanfactor/emf/tools/emodel-tooling.properties</exclude>
+        </excludes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
