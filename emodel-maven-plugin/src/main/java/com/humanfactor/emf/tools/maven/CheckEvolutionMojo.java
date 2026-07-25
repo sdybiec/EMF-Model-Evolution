@@ -18,12 +18,15 @@ import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.VersionSpec;
 
 /**
- * Checks that a committed {@code <model>.evolution} snapshot is <b>current</b> with the authored
- * lineage — read-mode upgrades against whatever the snapshot declares, so a stale one silently
- * upgrades against an old lineage. File-based (no runtime): it reads the versioned Ecores' nsURIs and
- * confirms each appears in the snapshot ({@link EvolutionResourceCheckEngine}). Advisory by default;
- * {@code emf.failOnStale} fails the build on a stale snapshot, {@code emf.requireEvolution} also
- * fails when the snapshot is absent.
+ * Checks that a committed {@code <model>.evolution} snapshot agrees with the model's authored reality,
+ * in <b>both</b> directions — read-mode upgrades against whatever the snapshot declares, so any
+ * disagreement silently upgrades against the wrong lineage. File-based (no runtime): it reads the
+ * versioned Ecores' nsURIs and the snapshot XMI ({@link EvolutionResourceCheckEngine}) and reports
+ * <em>structural drift</em> (a version on disk missing from the snapshot, or an orphan the snapshot
+ * declares with no Ecore) and <em>overlay drift</em> (an authored content handler matching no declared
+ * nsURI). Advisory by default; {@code emf.failOnStale} fails on structural drift,
+ * {@code emf.failOnOverlayDrift} on overlay drift, {@code emf.requireEvolution} when the snapshot is
+ * absent.
  *
  * <pre>{@code
  * mvn com.humanfactor.emf:emodel-maven-plugin:check-evolution \
@@ -49,9 +52,12 @@ public class CheckEvolutionMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.host")
 	private String host;
 
-	/** Fail the build when the snapshot is stale (missing an authored version). */
+	/** Fail the build on structural drift — a missing authored version or an orphan the snapshot declares. */
 	@Parameter(property = "emf.failOnStale", defaultValue = "false")
 	private boolean failOnStale;
+	/** Fail the build on overlay drift — an authored content handler that matches no declared nsURI. */
+	@Parameter(property = "emf.failOnOverlayDrift", defaultValue = "false")
+	private boolean failOnOverlayDrift;
 	/** Also fail when the snapshot is absent (read-mode is required for this project). */
 	@Parameter(property = "emf.requireEvolution", defaultValue = "false")
 	private boolean requireEvolution;
@@ -61,15 +67,22 @@ public class CheckEvolutionMojo extends AbstractScaffoldMojo {
 		try {
 			Report report = EvolutionResourceCheckEngine.check(evolution.toPath(), authoredVersionNsUris());
 			for (String line : report.render().split("\n", -1)) {
-				if (line.trim().startsWith("STALE:")) {
-					getLog().warn(line.trim());
+				String trimmed = line.trim();
+				if (trimmed.startsWith("STALE:") || trimmed.startsWith("ORPHAN:") || trimmed.startsWith("DANGLING:")) {
+					getLog().warn(trimmed);
 				} else if (!line.isEmpty()) {
 					getLog().info(line);
 				}
 			}
-			if (report.isStale() && failOnStale) {
-				throw new MojoFailureException("Evolution snapshot is stale: missing "
-						+ report.getMissingVersions().size() + " authored version(s) (see above).");
+			if (report.hasStructuralDrift() && failOnStale) {
+				throw new MojoFailureException("Evolution snapshot has structural drift: "
+						+ report.getMissingVersions().size() + " missing, " + report.getOrphanVersions().size()
+						+ " orphan version(s) (see above); regenerate with emodel:write-evolution.");
+			}
+			if (report.hasOverlayDrift() && failOnOverlayDrift) {
+				throw new MojoFailureException("Evolution snapshot has overlay drift: "
+						+ report.getDanglingHandlers().size()
+						+ " content handler(s) match no declared nsURI (see above).");
 			}
 			if (!report.isPresent() && requireEvolution) {
 				throw new MojoFailureException("Evolution snapshot not found: " + evolution

@@ -173,14 +173,20 @@ mvn com.humanfactor.emf:emodel-maven-plugin:write-evolution \
 ```
 
 Guard it in CI with `emodel:check-evolution` (or the Eclipse builder's `evolution-resource` marker),
-which fails when the committed snapshot has fallen behind the lineage — so read-mode never upgrades
-against a stale snapshot:
+which compares the committed snapshot against the on-disk lineage **both ways** — so read-mode never
+upgrades against a snapshot that has fallen behind (a **missing** version) or run ahead (an **orphan**
+version whose Ecore is gone), and never trusts an authored content handler that matches nothing (a
+**dangling** overlay handler):
 
 ```
 mvn com.humanfactor.emf:emodel-maven-plugin:check-evolution \
     -Demf.modelName=Library -Demf.evolution=src/main/resources/library.evolution \
-    -Demf.modelDirectory=src/main/resources/model -Demf.failOnStale=true
+    -Demf.modelDirectory=src/main/resources/model \
+    -Demf.failOnStale=true -Demf.failOnOverlayDrift=true
 ```
+
+`emf.failOnStale` gates structural drift (missing or orphan versions); `emf.failOnOverlayDrift` gates
+overlay drift (a dangling content handler).
 
 ### Optional: read the `.evolution` file instead of scanning the classpath
 

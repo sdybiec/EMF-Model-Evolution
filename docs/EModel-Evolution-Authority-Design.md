@@ -116,24 +116,28 @@ The trajectory is already pointed here; the design makes it authoritative rather
 |---|---|---|
 | Read a `.evolution` at runtime | `ResourceEvolutionSource` | the runtime read path for the snapshot |
 | Emit the snapshot from the build | `write-evolution` (`WriteEvolutionMojo` → `WriteEvolutionCli`) | produce the committed snapshot |
-| Drift check (one direction) | `check-evolution` (`EvolutionResourceCheckEngine`) | extended to two-way (§6) |
+| Drift check (two-way) | `check-evolution` (`EvolutionResourceCheckEngine`) | structural (missing + orphan) and overlay (dangling handler) drift — §6 |
 | Aggregate across projects | `StandaloneProjectMap` | derive the structural layer (incl. living/legacy split) |
 | Option keys (today hardcoded) | `AbstractEvolutionBuilder.create{Load,Save}OptionKeys()` | source values move into the overlay |
 
-## 6. Drift semantics (the real "system of record" decision)
+## 6. Drift semantics (the real "system of record" decision) — implemented
 
 Placing facts in a file is layout; the authority decision is **what wins on conflict** and **whether
-the check gates**. Proposed:
+the check gates**. `check-evolution` (`EvolutionResourceCheckEngine`) now reasons both directions,
+file-based (no runtime), reporting three kinds of drift:
 
-- **Structural drift** (a version/migrator on disk not in the snapshot, or vice-versa): the **on-disk
-  metadata wins** — regenerate the snapshot (`write-evolution`). The snapshot is a cache of the
-  derived layer.
-- **Overlay drift** (an authored option/handler/terminal/baseline that no longer references a real
-  version/nsURI): the **overlay wins as intent**, but a dangling reference is an **error** — the
-  authored fact points at something the lineage no longer contains.
-- **CI posture**: `check-evolution` is advisory by default; `emf.failOnStale` gates structural drift,
-  a new `emf.failOnOverlayDrift` gates dangling authored references. `emf.requireEvolution` still
-  fails when the snapshot is absent for a read-mode project.
+- **Structural — missing** (an on-disk authored version absent from the snapshot): the snapshot is
+  stale. **On-disk metadata wins** — regenerate (`write-evolution`).
+- **Structural — orphan** (a versioned nsURI the snapshot declares *for this model* with no on-disk
+  Ecore): the snapshot references a removed version. **Metadata wins** — regenerate. (The prefix is
+  derived from an authored nsURI, so referenced packages and a version-free tip are never mistaken
+  for orphans.)
+- **Overlay — dangling handler** (an authored content-handler nsURI pattern matching none of the
+  snapshot's declared nsURIs): the **overlay is intent, but a dangling reference is an error** — the
+  authored fact points at nsURIs the lineage no longer contains.
+- **CI posture**: advisory by default; `emf.failOnStale` gates **structural** drift (missing *or*
+  orphan), `emf.failOnOverlayDrift` gates **overlay** drift, `emf.requireEvolution` still fails when
+  the snapshot is absent for a read-mode project. Locked by `EvolutionResourceCheckEngineTest`.
 
 > Net: the snapshot is *authoritative for the authored layer* and a *verified cache of the derived
 > layer*. That is the pragmatic reading of "the `.evolution` is the system of record" that does not
@@ -179,5 +183,11 @@ the check gates**. Proposed:
    version does not need to touch it — refresh is only relevant once the overlay carries per-version
    facts) and a data-file overlay form (this ships the overlay as editable Java).
 3. **Two-way `check-evolution`** — add overlay-drift detection and the `failOnOverlayDrift` gate.
+   **(Done.)** `EvolutionResourceCheckEngine` now reports structural drift in both directions (missing
+   *and* orphan versions) and overlay drift (dangling content handlers), with `CheckEvolutionMojo`
+   gating structural drift on `emf.failOnStale` and overlay drift on `emf.failOnOverlayDrift`. See §6;
+   validated against the real multi-package `library.evolution` (no false positives from the referenced
+   `Person` package or the content handler). *Remaining:* migrator-graph drift (a migrator on disk not
+   wired in the snapshot, or vice-versa) — the current structural check is version-scoped.
 4. **(Optional) Full inversion** — only if desired: make the snapshot the read path by default and
    the scan a bootstrap/verification tool, once §7's round-trip audit is green.
