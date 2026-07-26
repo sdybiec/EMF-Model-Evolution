@@ -200,3 +200,98 @@ file-based (no runtime), reporting three kinds of drift:
    false-positives (validated against the real corpus + its migrator sources).
 4. **(Optional) Full inversion** — only if desired: make the snapshot the read path by default and
    the scan a bootstrap/verification tool, once §7's round-trip audit is green.
+
+## 9. Phase 4 — full inversion (snapshot as the default read path): audit plan
+
+Phase 4 makes the committed `.evolution` the runtime's **default** source of the lineage, with the
+classpath scan demoted to a fallback and verification tool. It is gated on §7's round-trip audit.
+
+### 9.1 What already exists (so Phase 4 is a default flip, not a new read path)
+
+The scan-free read path is built and shipping, opt-in:
+
+- **`ResourceEvolutionSource`** deserializes a `.evolution`, re-resolves each descriptor's ecore/genmodel
+  URI through the `ClassLoader` (portable `platform:/plugin` → `archive:file:…!/…` or an exploded dir),
+  and wires each migrator by `Class.forName(migratorClassName)`. `needsMigratorScan(...)` reports a
+  pre-stage-2 file whose migrators still need a narrow package scan.
+- The generated **`<Model>Upgrade` facade** already branches on a system property: set it to a resource
+  and `evolution()`/`install()` read the snapshot (no scan); absent, they build from the scan-derived
+  `<Model>EvolutionBuilder`.
+
+So Phase 4's code change is small and localized — the facade's *default* branch becomes "snapshot at a
+conventional classpath path present → read it, else scan" — but the semantics are large: the runtime
+now trusts the file.
+
+### 9.2 The gate: behavioral equivalence, not object identity
+
+The audit objective is `scan-derived evolution ≡ read(write(scan-derived))`, compared on the lineage
+the runtime **acts on**, not the serialized bytes (the read path deliberately rewrites descriptor
+URIs). `EvolutionSourceEquivalenceTest` (test corpus) is the started gate; it asserts, for the Library
+corpus, that both sources agree on: models (`versionId` + root nsURI), descriptor identities and types
+(GENERATED vs DYNAMIC), the migrator **graph**, content handlers, and option keys — and that the
+snapshot records every migrator class (`needsMigratorScan == false`).
+
+> **Finding from building the gate.** The two evolutions are **behaviorally equivalent but not
+> object-identical**: scan mode wires migrators through `IMigrator.Registry` by class *discovery* and
+> leaves `Migrator.migratorClassName` **null** on the in-memory model, whereas that field is populated
+> at *serialization* time so read mode can wire by `Class.forName`. Naive object equality is therefore
+> the wrong gate — the audit compares the migrator graph plus the wiring *outcome*, and the writer is
+> understood to *enrich* the model. Any future "just assert the two are equal" would spuriously fail.
+
+### 9.3 The corpus matrix (each row is a distinct round-trip risk)
+
+Equivalence must hold across the shapes that stress different serialization/resolution paths. Add a
+fixture + a sibling equivalence case per row before flipping the default:
+
+| Case | What it stresses | Status |
+|---|---|---|
+| Single-package | baseline | ✅ (Library) |
+| Multi-package (referenced pkg) | cross-package descriptor refs, `Person` nsURIs | ✅ (Library refs Person) |
+| Nested packages | fragment URIs (`library.ecore#//person105`) re-resolution | ✅ (Library) |
+| Generated **and** dynamic | the write-time descriptor-type choice (§9.4) | ✅ (Library mixes both) |
+| Living/legacy split | multi-project resolution, two bundles | ⬜ needs fixture |
+| Version-free Strategy A baseline | the nsURI→version map rebuilt at `converter()` time | ⬜ needs fixture |
+| Strategy B legacy aliases | `LEGACY_NS_URIS` bridging on read | ⬜ needs fixture |
+| End-to-end **instance upgrade** | load an old instance, upgrade via *both* sources, assert identical result | ⬜ the decisive case |
+
+The last row is the one that matters most: structural equivalence is necessary but not sufficient —
+the gate should ultimately load a real old instance and assert the **upgraded object graph** is
+identical whether the lineage came from the scan or the snapshot.
+
+### 9.4 Considerations that make inversion non-trivial
+
+- **The classpath-dependence paradox.** The snapshot removes *discovery*, not the classpath dependency:
+  migrators still `Class.forName`, dynamic ecores still resolve through the `ClassLoader`. The snapshot
+  is **not self-contained** — the jars still ship. The benefit is purely O(1) startup vs O(bundles).
+- **Blind to the unlisted / silent on the unresolvable.** Read mode acts only on what the snapshot
+  lists, so a migrator or ecore present on the classpath but absent from the snapshot is silently
+  ignored (there is no scan to catch it) — which is exactly what the Phase 3 two-way + migrator-graph
+  `check-evolution` gates *at build time*, so flipping the default **raises the stakes on that gate
+  running in CI**. And `wireMigratorsByClassName` currently logs-and-continues on a `Class.forName`
+  failure, so a declared-but-missing migrator silently drops a step. **Decision needed:** fail hard on a
+  declared-but-unresolvable migrator in the default path (recommended).
+- **Write-time vs read-time skew.** The descriptor-type (GENERATED vs DYNAMIC) is baked at write time;
+  if generated classes are present at build but absent/relocated at runtime (shaded jars), the snapshot
+  lies. URIs re-resolve portably; the type choice does not. Audit jar-vs-exploded, uber/shaded jars,
+  differing project names.
+- **Two runtimes, two defaults.** The scan default differs by environment (`StandaloneProjectMap` in SE
+  vs the OSGi `ProjectMap`); `platform:/plugin` URIs resolve natively under OSGi. The flip must be
+  defined and audited per runtime.
+- **Freshness becomes a correctness invariant.** Opt-in makes an absent/stale snapshot benign; as the
+  default it silently upgrades against a missing/old lineage. Requires `write-evolution` in the build
+  lifecycle, the snapshot packaged at a conventional path, and `check-evolution` gating CI. Consider a
+  build stamp/hash so the runtime can detect "older than the ecores" and warn.
+
+### 9.5 Rollout
+
+Staged, non-breaking, and the scan is never removed (it is also the drift oracle §6 depends on):
+
+1. **opt-in** (today) → 2. **default = prefer-snapshot-at-conventional-path, fall back to scan if
+absent** (no behavior change when the file is missing) → 3. only much later, **strict** "snapshot
+required." Add a force-scan override alongside the existing force-resource one, per runtime.
+
+> **Honest naming.** Because of the classpath dependence, the end-state is not "the snapshot is the
+> system of record and the scan is gone" — it is *the snapshot is the default discovery **cache**; the
+> scan is the fallback and the drift oracle.* The payoff is startup discovery cost, which mainly matters
+> at scale (large classpaths / OSGi) — so "opt-in but recommended at scale" is a legitimate end-state,
+> and flipping the universal default is a decision to make deliberately, not by default.
