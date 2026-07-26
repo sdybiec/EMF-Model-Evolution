@@ -118,6 +118,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testGeneratedInstancesRoundTripThrough2_4_0"));
 		ts.addTest(new ModelVersionUpgradeTest("testBatchUpgradeIsolatesFailures"));
 		ts.addTest(new ModelVersionUpgradeTest("testResourceModeEvolutionUpgradesLikeScan"));
+		ts.addTest(new ModelVersionUpgradeTest("testResourceModeUpgradesToTheSameGraphAsScan"));
 		ts.addTest(new ModelVersionUpgradeTest("testMigrationPerformanceProfile"));
 		ts.addTest(new ModelVersionUpgradeTest("testMigrationMemoryProfile"));
 		// The all-in-one UpgradingResourceSet, one per evolution source: caller-supplied, resolved from
@@ -762,6 +763,33 @@ public class ModelVersionUpgradeTest extends TestCase {
 		EPackage targetVersionEPackage = resourceSet.getPackageRegistry().getEPackage(nsURI);
 		EObject expected = loadReferenceInstance(target, targetVersionEPackage);
 		assertModelsEqual(source, target, expected, upgraded);
+	}
+
+	/**
+	 * §9.3 decisive equivalence gate for Phase 4 (see {@code docs/EModel-Evolution-Authority-Design.md}):
+	 * the same instance upgraded through the scan-derived evolution and through the read-back {@code
+	 * .evolution} snapshot must yield the <b>same object graph</b>. Structural equivalence
+	 * ({@code EvolutionSourceEquivalenceTest}) is necessary but not sufficient — this is the sufficient
+	 * check. Upgrades {@code gutenberg.library} across the full {@code 0.5.0 -> 2.4.0} lineage via each
+	 * source and asserts the results are structurally identical, exercising the whole read path end to
+	 * end: descriptor URI re-resolution, {@code Class.forName} migrator wiring, and every migrator step
+	 * (dynamic and generated, including the nested Person packages).
+	 */
+	public void testResourceModeUpgradesToTheSameGraphAsScan() throws Exception {
+		File evolutionFile = new File("library.evolution");
+		assertTrue("setUp should have written library.evolution", evolutionFile.isFile());
+		EModelEvolution resourceEvolution = ResourceEvolutionSource.load(
+				URI.createFileURI(evolutionFile.getAbsolutePath()).toString(), getClass().getClassLoader());
+
+		URI sourceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", VERSION_0_5_0);
+
+		EObject viaScan = runUpgradePipeline(eModelEvolution, sourceURI, VERSION_2_4_0);
+		EObject viaRead = runUpgradePipeline(resourceEvolution, sourceURI, VERSION_2_4_0);
+
+		assertEquals("both sources upgrade to the same terminal nsURI",
+				viaScan.eClass().getEPackage().getNsURI(), viaRead.eClass().getEPackage().getNsURI());
+		assertTrue("the upgraded object graph is identical whether the lineage came from the scan or the snapshot",
+				EcoreUtil.equals(viaScan, viaRead));
 	}
 
 	/**

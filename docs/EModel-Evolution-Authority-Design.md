@@ -252,11 +252,21 @@ fixture + a sibling equivalence case per row before flipping the default:
 | Living/legacy split | multi-project resolution, two bundles | ⬜ needs fixture |
 | Version-free Strategy A baseline | the nsURI→version map rebuilt at `converter()` time | ⬜ needs fixture |
 | Strategy B legacy aliases | `LEGACY_NS_URIS` bridging on read | ⬜ needs fixture |
-| End-to-end **instance upgrade** | load an old instance, upgrade via *both* sources, assert identical result | ⬜ the decisive case |
+| End-to-end **instance upgrade** | load an old instance, upgrade via *both* sources, assert identical result | ✅ full `0.5.0→2.4.0` |
 
-The last row is the one that matters most: structural equivalence is necessary but not sufficient —
-the gate should ultimately load a real old instance and assert the **upgraded object graph** is
-identical whether the lineage came from the scan or the snapshot.
+The last row is the one that matters most — structural equivalence is necessary but not sufficient —
+and it is **green**: `ModelVersionUpgradeTest.testResourceModeUpgradesToTheSameGraphAsScan` upgrades
+`gutenberg.library` across the full `0.5.0 → 2.4.0` lineage through *both* the scan-derived evolution
+and the read-back snapshot and asserts the upgraded object graphs are structurally identical
+(`EcoreUtil.equals`) — exercising descriptor URI re-resolution, `Class.forName` migrator wiring, and
+every migrator step (dynamic, generated, and the nested Person packages). Building it also confirmed
+that the end-to-end upgrade needs the full corpus bootstrap (global generated-package registration for
+the nested copiers), which is why it lives beside the shared `runUpgradePipeline` harness rather than
+in the lighter-weight `EvolutionSourceEquivalenceTest`.
+
+> So for the Library corpus, read-mode is proven behaviorally equivalent to the scan end to end. The
+> remaining ⬜ rows are *coverage* (other model shapes), not known gaps — each needs a fixture plus a
+> sibling equivalence case. Flip the default only once they are green too.
 
 ### 9.4 Considerations that make inversion non-trivial
 

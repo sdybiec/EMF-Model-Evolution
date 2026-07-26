@@ -102,6 +102,11 @@ public class EvolutionSourceEquivalenceTest extends TestCase {
 		assertEquals("option keys (name|literal|type|L|S)", optionKeys(scanned), optionKeys(read));
 	}
 
+	// The decisive end-to-end case — an actual instance upgraded through both sources yields the same
+	// object graph — needs the full corpus bootstrap (global generated-package registration for the
+	// nested Person copiers) and lives in ModelVersionUpgradeTest as
+	// testResourceModeUpgradesToTheSameGraphAsScan, next to the shared runUpgradePipeline harness.
+
 	// --- canonical, order-stable projections of each evolution facet -------------------------------
 
 	private static List<String> modelKeys(EModelEvolution evolution) {
