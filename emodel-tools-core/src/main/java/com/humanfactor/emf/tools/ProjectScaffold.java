@@ -62,6 +62,10 @@ public final class ProjectScaffold {
 				AdoptionScaffold.renderBaseCopier(spec.getModelName(), spec.getBasePackage(), spec.nsUriVersionPrefix()),
 				written);
 		write(modelRoot.resolve("src/main/java/" + pkgPath + "/builder/"
+				+ AdoptionScaffold.evolutionOverlayClassName(spec.getModelName()) + ".java"),
+				AdoptionScaffold.renderEvolutionOverlay(spec.getModelName(), spec.getBasePackage()),
+				written);
+		write(modelRoot.resolve("src/main/java/" + pkgPath + "/builder/"
 				+ AdoptionScaffold.evolutionBuilderClassName(spec.getModelName()) + ".java"),
 				AdoptionScaffold.renderEvolutionBuilder(spec.getModelName(), spec.getBasePackage(),
 						spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), spec.getInitialVersion(),
@@ -939,6 +943,10 @@ public final class ProjectScaffold {
 				+ AdoptionScaffold.baseCopierClassName(spec.getModelName()) + ".java"),
 				AdoptionScaffold.renderBaseCopier(spec.getModelName(), spec.getBasePackage(),
 						spec.nsUriVersionPrefix()),
+				written);
+		write(migrationRoot.resolve("src/main/java/" + pkgPath + "/builder/"
+				+ AdoptionScaffold.evolutionOverlayClassName(spec.getModelName()) + ".java"),
+				AdoptionScaffold.renderEvolutionOverlay(spec.getModelName(), spec.getBasePackage()),
 				written);
 		write(migrationRoot.resolve("src/main/java/" + pkgPath + "/builder/"
 				+ AdoptionScaffold.evolutionBuilderClassName(spec.getModelName()) + ".java"),

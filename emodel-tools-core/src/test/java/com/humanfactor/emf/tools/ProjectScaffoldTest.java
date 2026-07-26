@@ -35,6 +35,8 @@ class ProjectScaffoldTest {
 
 		// The authoring artifacts (shared with adopt), with the prefix-derived builder.
 		assertTrue(Files.exists(root.resolve("src/main/java/com/acme/widgets/upgrade/BaseWidgetVersionCopier.java")));
+		assertTrue(Files.exists(root.resolve("src/main/java/com/acme/widgets/builder/WidgetEvolutionOverlay.java")),
+				"the builder references the overlay, so it is generated alongside");
 		String builder = read(root, "src/main/java/com/acme/widgets/builder/WidgetEvolutionBuilder.java");
 		assertTrue(builder.contains("private static final String PACKAGE_ID = \"Widget\";"), "packageId = nsURI segment");
 		assertTrue(builder.contains("NS_URI_VERSION_PREFIX = \"http://acme.com/Widget\""), "version prefix");
@@ -243,6 +245,8 @@ class ProjectScaffoldTest {
 				"base copier lives in the migration module");
 		assertFalse(Files.exists(model.resolve("src/main/java/com/acme/widgets/upgrade/BaseWidgetVersionCopier.java")),
 				"the base copier is NOT in the living module");
+		assertTrue(Files.exists(migration.resolve("src/main/java/com/acme/widgets/builder/WidgetEvolutionOverlay.java")),
+				"the evolution overlay lives beside the builder in the migration module");
 		String builder = read(migration, "src/main/java/com/acme/widgets/builder/WidgetEvolutionBuilder.java");
 		assertTrue(builder.contains("projectNames.add(\"widgets-model\")")
 				&& builder.contains("projectNames.add(\"widgets-legacy\")"),

@@ -223,8 +223,11 @@ public final class LegacySplitExtractEngine {
 		//    projects so the runtime scan aggregates the packages across both bundles.
 		List<String> versions = ModelDiscovery.findVersions(srcModelDir, host, segment);
 		String initialVersion = versions.isEmpty() ? spec.getInitialVersion() : versions.get(0);
-		Path builderFile = migrationRoot.resolve(moduleJavaDir).resolve((basePackage + ".builder").replace('.', '/'))
-				.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
+		Path builderDir = migrationRoot.resolve(moduleJavaDir).resolve((basePackage + ".builder").replace('.', '/'));
+		// The builder references <Model>EvolutionOverlay, so regenerate the overlay alongside it.
+		writeString(builderDir.resolve(AdoptionScaffold.evolutionOverlayClassName(modelName) + ".java"),
+				AdoptionScaffold.renderEvolutionOverlay(modelName, basePackage), written);
+		Path builderFile = builderDir.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
 		writeString(builderFile, AdoptionScaffold.renderEvolutionBuilder(modelName, basePackage,
 				spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), initialVersion,
 				Arrays.asList(ProjectScaffold.modelArtifactId(spec), ProjectScaffold.legacyArtifactId(spec))), written);

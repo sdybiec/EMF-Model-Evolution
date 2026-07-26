@@ -105,6 +105,10 @@ class LegacySplitExtractEngineTest {
 				&& builder.contains("projectNames.add(\"widgets-legacy\")"),
 				"the builder is regenerated to name both the living and legacy projects");
 		assertFalse(builder.contains("// projectNames.add(\"widgets\")"), "the old single-project builder is replaced");
+		// The builder references <Model>EvolutionOverlay, so the split must regenerate the overlay too.
+		assertTrue(Files.exists(
+				target.resolve("migration/src/main/java/com/acme/widget/builder/WidgetEvolutionOverlay.java")),
+				"the evolution overlay is regenerated alongside the builder");
 
 		// The reactor is complete: parent aggregates three modules; the living settings carry the split roots.
 		String parent = new String(Files.readAllBytes(target.resolve("pom.xml")), StandardCharsets.UTF_8);
