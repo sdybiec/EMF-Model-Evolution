@@ -251,7 +251,7 @@ fixture + a sibling equivalence case per row before flipping the default:
 | Generated **and** dynamic | the write-time descriptor-type choice (§9.4) | ✅ (Library mixes both) |
 | Living/legacy split | multi-project resolution, two bundles | ✅ Library corpus IS a split (`test.model` legacy + `test.model.library` living) |
 | Version-free Strategy A baseline | the nsURI→version map rebuilt at `converter()` time | ✅ focused round-trip (`VersionFreeBaselineRoundTripTest`) |
-| Strategy B legacy aliases | `LEGACY_NS_URIS` bridging on read | ⬜ needs fixture |
+| Strategy B legacy aliases | `LEGACY_NS_URIS` bridging on read | ✅ focused round-trip (`LegacyAliasRoundTripTest`) |
 | End-to-end **instance upgrade** | load an old instance, upgrade via *both* sources, assert identical result | ✅ full `0.5.0→2.4.0` |
 
 The last row is the one that matters most — structural equivalence is necessary but not sufficient —
@@ -264,18 +264,22 @@ that the end-to-end upgrade needs the full corpus bootstrap (global generated-pa
 the nested copiers), which is why it lives beside the shared `runUpgradePipeline` harness rather than
 in the lighter-weight `EvolutionSourceEquivalenceTest`.
 
-> So for the Library corpus, read-mode is proven behaviorally equivalent to the scan end to end. The
-> remaining ⬜ row is *coverage* (another model shape), not a known gap — it needs a fixture plus a
-> sibling equivalence case. Flip the default only once it is green too.
+> **The matrix is green.** For the Library corpus read-mode is proven behaviorally equivalent to the
+> scan end to end, and the three shapes the corpus can't express (version-free Strategy A, legacy
+> Strategy B, and the living/legacy split) are covered by focused round-trips. So the §7 audit gate is
+> met; what remains before flipping the default is the non-test decisions in §9.4–9.5.
 
-Two scope notes on the ✅ rows above. **Strategy A**: the Library corpus is fully versioned, so rather
-than stand up a whole scanned version-free corpus, `VersionFreeBaselineRoundTripTest` pins the part
-unique to read-mode — a version-free tip model survives the snapshot round-trip so the `converter()`
-`nsURI→version` map still resolves a version-free instance to its baseline. A full
+Scope notes on the ✅ rows. **Strategy A / B**: the Library corpus is fully versioned and carries no
+legacy aliases, so rather than stand up whole new scanned corpora, `VersionFreeBaselineRoundTripTest`
+and `LegacyAliasRoundTripTest` pin the part unique to read-mode — the `converter()` `nsURI→version`
+map. A version-free tip model survives the snapshot round-trip so a version-free instance still
+resolves to its baseline (A); and after read-back `modelForVersion` still finds the re-versioned model,
+so the legacy map bridges an old-nsURI instance to it (B). The legacy alias map itself is a *facade*
+constant, not part of the `.evolution`, so it is source-independent by construction. A full
 version-free-*instance*-through-migrators upgrade would still want a version-free corpus, but the
-upgrade *step* itself is generic and already covered by the end-to-end Library case. **Living/legacy
-split**: covered by asserting descriptors from both bundles re-resolve, not by a second end-to-end
-upgrade, because the `0.5.0→2.4.0` chain lives entirely in the legacy project.
+upgrade *step* is generic and already covered by the end-to-end Library case. **Living/legacy split**:
+covered by asserting descriptors from both bundles re-resolve, not by a second end-to-end upgrade,
+because the `0.5.0→2.4.0` chain lives entirely in the legacy project.
 
 ### 9.4 Considerations that make inversion non-trivial
 
