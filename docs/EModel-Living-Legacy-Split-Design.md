@@ -386,6 +386,13 @@ to the target platform (e.g. a `<location type="Directory">` of the built origin
 `.target` carries a comment showing exactly that. A standard (non-preserve) split builds its living module
 in-reactor and needs nothing added.
 
+This preserve+Tycho build is captured by an opt-in integration test, `PreserveTychoBuildIntegrationTest`
+(in `emodel-tools-core`): it generates the reactor, builds a minimal living bundle, wires it into the
+`.target` as a `Directory` location, and runs a real `mvn clean verify`, asserting `BUILD SUCCESS` and that
+the migration bundle contains its evolution builder compiled against the framework from p2. It is
+`@EnabledIfSystemProperty`-gated (skipped by default; a Tycho build needs the network, Tycho, `mvn`, and a
+built framework p2 site), run with `-Demf.tychoIt=true -Demf.frameworkP2Repo=file:…/releng/…/target/repository`.
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider
