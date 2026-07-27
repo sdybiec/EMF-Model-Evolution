@@ -168,6 +168,15 @@ public final class TychoScaffold {
 		sb.append("      <repository location=\"").append(spec.getFrameworkP2Repo()).append("\"/>\n");
 		sb.append("      <unit id=\"").append(RUNTIME_FEATURE_IU).append("\" version=\"0.0.0\"/>\n");
 		sb.append("    </location>\n");
+		// Emit (as an XML comment in the .target) guidance for the preserve-original case, whose living
+		// bundle is the untouched original outside the reactor: the PDE resolves it from the open workspace
+		// project, but a headless Tycho build must add it to the target here. (Inert for a standard split,
+		// whose living module builds in-reactor.) No "--" in the text: XML comments forbid it.
+		sb.append("    <!-- Preserve-original split: the living bundle is the untouched original OUTSIDE this\n");
+		sb.append("         reactor. The PDE resolves it from the open workspace project; a headless build must\n");
+		sb.append("         add it to the target here, e.g. a directory of bundles:\n");
+		sb.append("           <location path=\"/path/to/living/bundle/dir\" type=\"Directory\"/>\n");
+		sb.append("         A standard split builds its living module in-reactor and needs nothing added. -->\n");
 		sb.append("  </locations>\n");
 		sb.append("</target>\n");
 		return sb.toString();

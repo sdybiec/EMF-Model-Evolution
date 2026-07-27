@@ -377,6 +377,15 @@ properties`/`.classpath` declare (an empty legacy or a dynamic model has neither
 `includeSource` to be identical across every `.target` location; (4) `bin.includes` must not list
 `src/main/resources/` (the resources step already outputs it, so listing it double-packages a stray copy).
 
+The **preserve-original + Tycho** path was verified the same way and also reaches `BUILD SUCCESS` (a
+two-module `legacy`/`migration` reactor; the migration bundle compiles against the framework from p2). It
+differs in one inherent, by-design respect: the living bundle is the **untouched original outside the
+reactor**, so the migration bundle's `Require-Bundle` on it is not self-contained. In an Eclipse workspace
+the PDE resolves it from the open original project; a **headless** Tycho build must add the living bundle
+to the target platform (e.g. a `<location type="Directory">` of the built original bundle) — the generated
+`.target` carries a comment showing exactly that. A standard (non-preserve) split builds its living module
+in-reactor and needs nothing added.
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider
