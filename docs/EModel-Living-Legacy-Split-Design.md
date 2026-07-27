@@ -419,11 +419,22 @@ Threaded through the same surface as Tycho: `EModelProjectSpec.setPackaging(PDE)
 -Demf.packaging=pde`, the archetype `packaging=pde` property, and the New Project wizard's packaging
 dropdown (Maven / Tycho / Native PDE). Covered by `ProjectScaffoldTest` and `LegacySplitExtractEngineTest`
 (pom-less, PDE layout, PDE natures without m2e, `build.properties` shipping `model/`, the self-contained
-target, and the genmodel/`.settings` PDE dirs). **Stage-1 scope** is the envelope + layout + target; the
-one true capability gap — **codegen without Maven** (today `emf-codegen-maven-plugin`, i.e. `mvn
-emodel:generate-all`) — is deferred to stage 2 (rely on the EMF genmodel editor's *Generate Model Code*, or
-add a one-click UI action via the EMF Generator API); reproducible headless CI still favors Tycho, so the
-Tycho style remains the escape hatch.
+target, and the genmodel/`.settings` PDE dirs). **Stage 1** is the envelope + layout + target; reproducible
+headless CI still favors Tycho, so the Tycho style remains the escape hatch.
+
+**Stage 2 — codegen without Maven (done).** A pom-less project can't run `mvn emodel:generate-all`, so the
+one Maven-coupled capability (`emf-codegen-maven-plugin`) is now also reachable from the IDE: a **Cambium:
+Generate Model Code** project action (the native-PDE / IDE equivalent of `generate-all`). It finds the
+project's genmodels — the living tip plus, for a split, the sibling legacy project's frozen versions — via
+the JDK-only `GenmodelDiscovery` (unit-tested in `emodel-tools-core`), and runs EMF's model-code generator
+on each (`ModelCodeGenerator` in the UI bundle, using the same `org.eclipse.emf.codegen.ecore` generator
+the Maven side does). The key simplification over the headless Maven engine: running **in the workbench**,
+each genmodel's own `modelDirectory` (`platform:/resource/<bundle>/src`) resolves against the open
+workspace, so no URI-map output routing is needed — it is exactly what the EMF genmodel editor's *Generate
+Model Code* does, and JMerge preserves `@generated NOT` hand edits. The action is available on any EModel
+project (Maven/Tycho IDE users benefit too), not only native PDE. (Runtime generation is exercised in a
+real Eclipse, as with the other UI actions; the discovery logic + the generator-API compile are covered by
+the build.)
 
 ## 8. Recommendation
 

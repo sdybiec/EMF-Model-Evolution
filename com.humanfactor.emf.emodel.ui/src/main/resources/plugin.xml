@@ -306,6 +306,32 @@
       </menuContribution>
    </extension>
 
+   <!-- Generate model code from the project's genmodels (the in-IDE / native-PDE equivalent of
+        mvn emodel:generate-all). -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="com.humanfactor.emf.emodel.ui.generateModelCode"
+            name="%command.generateModelCode.name"
+            categoryId="org.eclipse.ui.category.project"/>
+   </extension>
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.generateModelCode"
+            class="com.humanfactor.emf.emodel.ui.commands.GenerateModelCodeHandler"/>
+   </extension>
+   <extension point="org.eclipse.ui.menus">
+      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
+         <command
+               commandId="com.humanfactor.emf.emodel.ui.generateModelCode"
+               label="%command.generateModelCode.label"
+               style="push">
+            <visibleWhen checkEnabled="false">
+               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+            </visibleWhen>
+         </command>
+      </menuContribution>
+   </extension>
+
    <!-- Split an existing single project into the Option B living/legacy/migration reactor. -->
    <extension point="org.eclipse.ui.commands">
       <command

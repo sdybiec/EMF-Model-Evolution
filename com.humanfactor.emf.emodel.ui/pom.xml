@@ -34,6 +34,39 @@
       <groupId>com.humanfactor.emf</groupId>
       <artifactId>emodel-tools-core</artifactId>
     </dependency>
+    <!-- EMF + its code generator, for the "Generate Model Code" action (the in-IDE / native-PDE
+         equivalent of mvn emodel:generate-all). Provided by the EMF SDK on the target platform at runtime;
+         needed here only to compile against the generator API. -->
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.common</artifactId>
+      <version>${emf.common.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore</artifactId>
+      <version>${emf.ecore.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+      <version>${emf.xmi.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.codegen</artifactId>
+      <version>${emf.codegen.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
+      <version>${emf.codegen.ecore.version}</version>
+      <scope>provided</scope>
+    </dependency>
     <!-- Platform APIs are provided by the Eclipse runtime at execution time. -->
     <dependency>
       <groupId>org.eclipse.platform</groupId>
