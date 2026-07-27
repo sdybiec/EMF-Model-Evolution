@@ -31,6 +31,7 @@ import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.LegacySplitExtractEngine;
 import com.humanfactor.emf.tools.ProjectLayout;
+import com.humanfactor.emf.tools.SplitLayout;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
@@ -68,9 +69,13 @@ public class SplitProjectHandler extends AbstractHandler {
 					+ "(no model settings). Adopt or create it first.");
 			return null;
 		}
-		if (alreadySplit(settings)) {
+		// Block only if the split modules the settings name still EXIST — a preserve-original split records
+		// the legacy/migration dirs in the untouched original, so a settings-only check would keep blocking
+		// re-splitting forever, even after the developer deletes the generated modules to regenerate them.
+		if (SplitLayout.isSplitPresent(ctx.root(), settings)) {
 			MessageDialog.openInformation(shell, "Cambium: Split", "'" + project.getName() + "' is already a "
-					+ "living/legacy/migration split project.");
+					+ "living/legacy/migration split project (its legacy/migration modules exist). Delete them "
+					+ "first to re-split.");
 			return null;
 		}
 
@@ -256,12 +261,6 @@ public class SplitProjectHandler extends AbstractHandler {
 			// not in an OSGi runtime — use the resource-based version
 		}
 		return maven;
-	}
-
-	/** Whether the settings already describe a split (a legacy/migration directory is recorded). */
-	private static boolean alreadySplit(EModelSettings settings) {
-		return isSet(settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY))
-				|| isSet(settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY));
 	}
 
 	/** Reads {@code [groupId, artifactId, emodelVersion]} from the project's pom.xml, any element null if absent. */

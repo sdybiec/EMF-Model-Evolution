@@ -1,5 +1,6 @@
 package com.humanfactor.emf.tools;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
@@ -28,6 +29,30 @@ public final class SplitLayout {
 	public static boolean isSplit(EModelSettings settings) {
 		return notBlank(settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY))
 				|| notBlank(settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY));
+	}
+
+	/**
+	 * Whether the split a project's settings describe is still <b>present on disk</b> — the recorded legacy
+	 * or migration directory (relative to {@code projectRoot}) resolves to an existing directory. This
+	 * distinguishes a live split from <em>stale</em> settings left behind after the generated legacy/migration
+	 * modules were deleted: a preserve-original split records those directories in the untouched original, so
+	 * a settings-only {@link #isSplit(EModelSettings)} would keep reporting "already split" forever and block
+	 * re-splitting even once the modules are gone. Callers gating a re-split should use this.
+	 */
+	public static boolean isSplitPresent(Path projectRoot, EModelSettings settings) {
+		return existingDir(projectRoot, settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY))
+				|| existingDir(projectRoot, settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY));
+	}
+
+	private static boolean existingDir(Path projectRoot, String relative) {
+		if (projectRoot == null || !notBlank(relative)) {
+			return false;
+		}
+		try {
+			return Files.isDirectory(projectRoot.resolve(relative.trim()).normalize());
+		} catch (RuntimeException invalidPath) {
+			return false;
+		}
 	}
 
 	/**
