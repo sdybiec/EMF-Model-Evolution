@@ -436,6 +436,18 @@ project (Maven/Tycho IDE users benefit too), not only native PDE. (Runtime gener
 real Eclipse, as with the other UI actions; the discovery logic + the generator-API compile are covered by
 the build.)
 
+**Stage 3 — feature + category for release (done).** A native PDE split has no reactor pom, so the release
+container is a **PDE feature**: `PdeScaffold` now also emits an `<artifactId>.feature/` project (a
+`feature.xml` aggregating the living + legacy + migration plug-ins, `build.properties`, and a `.project`
+with the PDE `FeatureNature`) plus a `category.xml` at the reactor root. Together they make the split
+**release-ready** — *Export &gt; Deployable features* builds a categorized p2 update site from them (or a
+PDE headless feature build does), the same feature/category shape `releng/` uses for the framework's own
+tooling. Generated for the `PDE` packaging on both the fresh scaffold and the extract; covered by the PDE
+scaffold/extract tests (feature nature, the three aggregated plug-in ids, and the categorized site). This
+completes the native-PDE staging: **envelope + layout + target** (1), **codegen without Maven** (2), and
+**feature + category release** (3) — an IDE-first mode end to end, with Tycho remaining the escape hatch
+for reproducible headless CI.
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider

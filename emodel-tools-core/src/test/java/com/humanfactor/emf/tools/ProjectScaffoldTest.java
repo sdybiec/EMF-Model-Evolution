@@ -385,6 +385,16 @@ class ProjectScaffoldTest {
 		String migrationManifest = read(root, "migration/META-INF/MANIFEST.MF");
 		assertTrue(migrationManifest.contains("widgets-model") && migrationManifest.contains("widgets-legacy"),
 				"migration Require-Bundle names the living + legacy bundles");
+
+		// A deployable feature (+ category) over the three plug-ins, for the Export-wizard p2 release.
+		assertTrue(read(root, "widgets.feature/.project").contains("org.eclipse.pde.FeatureNature"),
+				"the feature project has the PDE feature nature");
+		String feature = read(root, "widgets.feature/feature.xml");
+		assertTrue(feature.contains("id=\"widgets-model\"") && feature.contains("id=\"widgets-legacy\"")
+				&& feature.contains("id=\"widgets-migration\""), "the feature aggregates the three plug-ins");
+		String category = read(root, "category.xml");
+		assertTrue(category.contains("<feature id=\"widgets.feature\"") && category.contains("category-def"),
+				"category.xml files the feature under a category for the Export wizard");
 	}
 
 	@Test

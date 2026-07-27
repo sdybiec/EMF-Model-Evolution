@@ -395,6 +395,9 @@ class LegacySplitExtractEngineTest {
 		assertTrue(targetFile.contains("slf4j.api")
 				&& targetFile.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
 				"the native PDE target is self-contained");
+		// A deployable feature + category over the three plug-ins, for the Export-wizard p2 release.
+		assertTrue(Files.exists(target.resolve("widgets.feature/feature.xml"))
+				&& Files.exists(target.resolve("category.xml")), "feature + category generated for the Export wizard");
 	}
 
 	@Test

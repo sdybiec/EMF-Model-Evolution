@@ -978,6 +978,8 @@ public final class ProjectScaffold {
 		List<String> modules = java.util.Arrays.asList("model", "legacy", "migration");
 		if (spec.isPde()) {
 			write(projectRoot.resolve(spec.getArtifactId() + ".target"), PdeScaffold.targetPlatform(spec), written);
+			// A deployable feature + category over the three plug-ins, for the Export-wizard p2 release.
+			writePdeFeatureAndCategory(projectRoot, spec, modelArtifactId(spec), written);
 		} else if (spec.isTycho()) {
 			String targetFile = spec.getArtifactId() + ".target";
 			write(projectRoot.resolve("pom.xml"), TychoScaffold.reactorParentPom(spec, modules, targetFile), written);
@@ -1048,6 +1050,23 @@ public final class ProjectScaffold {
 		}
 		write(moduleRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 		write(moduleRoot.resolve("README.md"), renderSplitModuleReadme(spec, role), written);
+	}
+
+	/**
+	 * Writes the native-PDE feature project ({@code <artifactId>.feature/}: feature.xml + build.properties +
+	 * .project with the PDE feature nature) and a {@code category.xml} at the reactor root, so the split's
+	 * three plug-ins can be exported as one deployable feature / categorized p2 site via the Export wizard.
+	 * {@code livingBundle} is the living module's bundle name (the generated {@code -model} module, or the
+	 * preserved original). Uses the non-destructive {@link #write} so an extract-side caller must delegate
+	 * (see {@code LegacySplitExtractEngine}, which overwrites).
+	 */
+	static void writePdeFeatureAndCategory(Path projectRoot, EModelProjectSpec spec, String livingBundle,
+			List<Path> written) throws IOException {
+		String featureDir = PdeScaffold.featureProjectName(spec);
+		write(projectRoot.resolve(featureDir + "/feature.xml"), PdeScaffold.featureXml(spec, livingBundle), written);
+		write(projectRoot.resolve(featureDir + "/build.properties"), PdeScaffold.featureBuildProperties(), written);
+		write(projectRoot.resolve(featureDir + "/.project"), PdeScaffold.featureDotProject(featureDir), written);
+		write(projectRoot.resolve("category.xml"), PdeScaffold.categoryXml(spec, featureDir), written);
 	}
 
 	/** The living module's settings: the model identity plus the legacy/migration roots freeze-and-bump routes to. */

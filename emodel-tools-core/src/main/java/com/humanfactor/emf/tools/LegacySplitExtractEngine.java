@@ -336,6 +336,9 @@ public final class LegacySplitExtractEngine {
 				: spec.getArtifactId();
 		if (spec.isPde()) {
 			writeString(targetRoot.resolve(spec.getArtifactId() + ".target"), PdeScaffold.targetPlatform(spec), written);
+			// A deployable feature + category over the three plug-ins (living + legacy + migration), for the
+			// Export-wizard p2 release. The living bundle is the -model module or the preserved original.
+			ProjectScaffold.writePdeFeatureAndCategory(targetRoot, spec, livingBundle, written);
 		} else {
 			if (tycho) {
 				String targetFile = spec.getArtifactId() + ".target";

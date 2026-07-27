@@ -151,4 +151,90 @@ public final class PdeScaffold {
 		sb.append("</target>\n");
 		return sb.toString();
 	}
+
+	// ===================== feature + category (Export-wizard release) =====================
+
+	/** The feature project / feature id — {@code <artifactId>.feature}. */
+	static String featureProjectName(EModelProjectSpec spec) {
+		return spec.getArtifactId() + ".feature";
+	}
+
+	/**
+	 * A PDE {@code feature.xml} aggregating the split's three plug-ins ({@code livingBundle} + legacy +
+	 * migration), so the whole model can be exported as one deployable feature / p2 site via the Export
+	 * wizard (or a PDE headless feature build). {@code version} is {@code 1.0.0.qualifier} to match the
+	 * bundles; the Export wizard stamps the qualifier.
+	 */
+	static String featureXml(EModelProjectSpec spec, String livingBundle) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<feature\n");
+		sb.append("      id=\"").append(featureProjectName(spec)).append("\"\n");
+		sb.append("      label=\"").append(spec.getModelName()).append(" EModel (living/legacy/migration)\"\n");
+		sb.append("      version=\"1.0.0.qualifier\"\n");
+		sb.append("      provider-name=\"Cambium (EModel)\">\n\n");
+		sb.append("   <description>\n");
+		sb.append("      The ").append(spec.getModelName()).append(" evolvable model as a deployable feature: the "
+				+ "living tip, the frozen legacy versions, and the migration (copiers/migrators/evolution "
+				+ "builder). Export it (Export &gt; Deployable features) to a p2 site, or install it into a "
+				+ "target platform. Requires the EModel Runtime feature + the EMF runtime on the target.\n");
+		sb.append("   </description>\n\n");
+		for (String plugin : new String[] { livingBundle, ProjectScaffold.legacyArtifactId(spec),
+				ProjectScaffold.migrationArtifactId(spec) }) {
+			sb.append("   <plugin\n");
+			sb.append("         id=\"").append(plugin).append("\"\n");
+			sb.append("         download-size=\"0\"\n");
+			sb.append("         install-size=\"0\"\n");
+			sb.append("         version=\"0.0.0\"\n");
+			sb.append("         unpack=\"false\"/>\n\n");
+		}
+		sb.append("</feature>\n");
+		return sb.toString();
+	}
+
+	/** The feature project's {@code build.properties} (ships {@code feature.xml}). */
+	static String featureBuildProperties() {
+		return "bin.includes = feature.xml\n";
+	}
+
+	/** The feature project's {@code .project}: the PDE feature nature + builder. */
+	static String featureDotProject(String featureId) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<projectDescription>\n");
+		sb.append("\t<name>").append(featureId).append("</name>\n");
+		sb.append("\t<comment></comment>\n");
+		sb.append("\t<projects></projects>\n");
+		sb.append("\t<buildSpec>\n");
+		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.FeatureBuilder</name>\n"
+				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		sb.append("\t</buildSpec>\n");
+		sb.append("\t<natures>\n");
+		sb.append("\t\t<nature>org.eclipse.pde.FeatureNature</nature>\n");
+		sb.append("\t</natures>\n");
+		sb.append("</projectDescription>\n");
+		return sb.toString();
+	}
+
+	/**
+	 * A p2 {@code category.xml} (site definition) that files the feature under one category — what the Export
+	 * wizard's <i>Deployable features</i> reads to build a <b>categorized</b> p2 update site. Lives at the
+	 * reactor root beside the {@code .target}.
+	 */
+	static String categoryXml(EModelProjectSpec spec, String featureId) {
+		String categoryId = spec.getBasePackage();
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<site>\n");
+		sb.append("   <feature id=\"").append(featureId).append("\" version=\"0.0.0\">\n");
+		sb.append("      <category name=\"").append(categoryId).append("\"/>\n");
+		sb.append("   </feature>\n");
+		sb.append("   <category-def name=\"").append(categoryId).append("\" label=\"").append(spec.getModelName())
+				.append(" EModel\">\n");
+		sb.append("      <description>The ").append(spec.getModelName())
+				.append(" evolvable model (living/legacy/migration).</description>\n");
+		sb.append("   </category-def>\n");
+		sb.append("</site>\n");
+		return sb.toString();
+	}
 }
