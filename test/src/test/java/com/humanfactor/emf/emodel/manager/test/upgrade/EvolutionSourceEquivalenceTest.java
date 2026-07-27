@@ -3,7 +3,9 @@ package com.humanfactor.emf.emodel.manager.test.upgrade;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
@@ -17,6 +19,7 @@ import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
 import com.humanfactor.emf.emodel.Migrator;
 import com.humanfactor.emf.emodel.OptionKey;
 import com.humanfactor.emf.emodel.PatternContentHandlerDescriptor;
+import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.util.ResourceEvolutionSource;
 import com.humanfactor.emf.emodel.manager.test.util.TestModelUtil;
 import com.humanfactor.emf.util.projectmap.standalone.EModelRegistrySetup;
@@ -106,6 +109,33 @@ public class EvolutionSourceEquivalenceTest extends TestCase {
 	// object graph — needs the full corpus bootstrap (global generated-package registration for the
 	// nested Person copiers) and lives in ModelVersionUpgradeTest as
 	// testResourceModeUpgradesToTheSameGraphAsScan, next to the shared runUpgradePipeline harness.
+
+	/**
+	 * Living/legacy split (§9.3 matrix): the Library corpus ships across <b>two</b> project bundles —
+	 * the living tip project ({@code …test.model.library}) and the legacy frozen-versions project
+	 * ({@code …test.model}) — so read mode must re-resolve each descriptor's URI across both, stripping
+	 * {@code platform:/plugin/<project>/} per descriptor (`ResourceEvolutionSource.resolvePackageUris`).
+	 * This pins that the read-back evolution spans both projects and that a descriptor from <b>each</b>
+	 * resolves its {@code EPackage} scan-free — coverage the end-to-end upgrade misses, since the
+	 * {@code 0.5.0→2.4.0} chain lives entirely in the legacy project and never touches the living tip.
+	 */
+	public void testSplitCorpusResolvesDescriptorsFromBothProjects() {
+		Map<String, VersionedEPackageDescriptor> oneDynamicPerProject = new LinkedHashMap<String, VersionedEPackageDescriptor>();
+		for (EPackageEvolution pkg : read.getPackageEvolutions()) {
+			for (DynamicEPackageDescriptor descriptor : pkg.getDynamicEPackageDescriptors()) {
+				if (descriptor.getProjectName() != null && !oneDynamicPerProject.containsKey(descriptor.getProjectName())) {
+					oneDynamicPerProject.put(descriptor.getProjectName(), descriptor);
+				}
+			}
+		}
+		assertTrue("the Library corpus is a living/legacy split — dynamic descriptors span >= 2 projects: "
+				+ oneDynamicPerProject.keySet(), oneDynamicPerProject.size() >= 2);
+		for (Map.Entry<String, VersionedEPackageDescriptor> entry : oneDynamicPerProject.entrySet()) {
+			assertNotNull("a dynamic descriptor from project '" + entry.getKey()
+					+ "' resolves its EPackage scan-free (read mode re-resolved its URI across the split)",
+					entry.getValue().getEPackage());
+		}
+	}
 
 	// --- canonical, order-stable projections of each evolution facet -------------------------------
 

@@ -249,7 +249,7 @@ fixture + a sibling equivalence case per row before flipping the default:
 | Multi-package (referenced pkg) | cross-package descriptor refs, `Person` nsURIs | ✅ (Library refs Person) |
 | Nested packages | fragment URIs (`library.ecore#//person105`) re-resolution | ✅ (Library) |
 | Generated **and** dynamic | the write-time descriptor-type choice (§9.4) | ✅ (Library mixes both) |
-| Living/legacy split | multi-project resolution, two bundles | ⬜ needs fixture |
+| Living/legacy split | multi-project resolution, two bundles | ✅ Library corpus IS a split (`test.model` legacy + `test.model.library` living) |
 | Version-free Strategy A baseline | the nsURI→version map rebuilt at `converter()` time | ⬜ needs fixture |
 | Strategy B legacy aliases | `LEGACY_NS_URIS` bridging on read | ⬜ needs fixture |
 | End-to-end **instance upgrade** | load an old instance, upgrade via *both* sources, assert identical result | ✅ full `0.5.0→2.4.0` |
