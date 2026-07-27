@@ -1,8 +1,12 @@
 package com.humanfactor.emf.tools;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Comparator;
+import java.util.stream.Stream;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -296,6 +300,56 @@ class LegacySplitExtractEngineTest {
 		String legacyDir = settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY);
 		assertTrue(legacyDir != null && legacyDir.contains("reactor/legacy") && legacyDir.startsWith(".."),
 				"the legacy dir is a relative route from the original to the sibling: " + legacyDir);
+	}
+
+	@Test
+	void preserveSplitCanBeReInvokedAfterTheGeneratedModulesAreDeleted(@TempDir Path root) throws Exception {
+		// The reported flow: preserve-split, delete the generated reactor, re-split the SAME original.
+		Path source = singleProject(root.resolve("source"));
+		Path reactor = root.resolve("reactor");
+
+		// 1. First preserve split: the reactor is generated and the original's .settings route to it, so the
+		//    split reports as present (what the Split action's guard checks before blocking a re-split).
+		LegacySplitExtractEngine.extract(source, spec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+		assertTrue(Files.exists(reactor.resolve("migration/pom.xml"))
+				&& Files.exists(reactor.resolve("legacy/pom.xml")), "the reactor was generated");
+		EModelSettings afterFirst = EModelSettings.parse(new String(
+				Files.readAllBytes(source.resolve(EModelSettings.SETTINGS_PATH)), StandardCharsets.UTF_8));
+		assertTrue(SplitLayout.isSplitPresent(source, afterFirst), "the split modules are present after the split");
+
+		// 2. The developer deletes the generated reactor to regenerate it.
+		deleteRecursively(reactor);
+		assertFalse(SplitLayout.isSplitPresent(source, afterFirst),
+				"with the modules deleted, the (stale) settings no longer report a live split -> re-split allowed");
+
+		// 3. Re-invoke preserve split on the SAME original — it regenerates the reactor (was blocked before the
+		//    fix), and the original's settings stay consistent.
+		LegacySplitExtractEngine.extract(source, spec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+		assertTrue(Files.exists(
+				reactor.resolve("migration/src/main/java/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
+				"the reactor is regenerated on the re-split");
+		EModelSettings afterSecond = EModelSettings.parse(new String(
+				Files.readAllBytes(source.resolve(EModelSettings.SETTINGS_PATH)), StandardCharsets.UTF_8));
+		assertTrue(SplitLayout.isSplitPresent(source, afterSecond), "the re-split is present again");
+		assertEquals("widgets-legacy", afterSecond.get(EModelSettings.LEGACY_PROJECT_NAME),
+				"the living settings still name the legacy sibling after the re-split");
+	}
+
+	private static void deleteRecursively(Path dir) throws Exception {
+		if (!Files.exists(dir)) {
+			return;
+		}
+		try (Stream<Path> walk = Files.walk(dir)) {
+			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+				try {
+					Files.delete(p);
+				} catch (Exception e) {
+					throw new RuntimeException(e);
+				}
+			});
+		}
 	}
 
 	@Test
