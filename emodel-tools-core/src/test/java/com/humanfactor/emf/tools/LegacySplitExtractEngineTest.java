@@ -371,6 +371,33 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void pdePackagingExtractsPomLessNativePluginsInThePdeLayout(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+
+		LegacySplitExtractEngine.extract(source, spec(), target,
+				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+
+		// Pom-less, native PDE layout: the frozen corpus lands under legacy/model (not src/main/resources),
+		// generated code under the PDE src/ folder, and no reactor pom / module poms are written.
+		assertFalse(Files.exists(target.resolve("pom.xml")), "no reactor pom for a native PDE extract");
+		assertFalse(Files.exists(target.resolve("legacy/pom.xml")), "no module pom (native PDE)");
+		assertTrue(Files.exists(target.resolve("legacy/model/acme.com/Widget/1.0.0/widget.ecore")),
+				"frozen corpus -> legacy/model (PDE layout)");
+		assertTrue(Files.exists(target.resolve("legacy/src/com/acme/widget/widget100/Widget.java")),
+				"version-stamped package -> legacy/src (PDE layout)");
+		assertTrue(Files.exists(target.resolve("migration/src/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
+				"the builder -> migration/src");
+		assertTrue(Files.exists(target.resolve("legacy/META-INF/MANIFEST.MF"))
+				&& Files.exists(target.resolve("legacy/build.properties")), "PDE bundle envelope written");
+		// A shared, self-contained .target at the root; the framework resolves from p2, SLF4J is listed.
+		String targetFile = new String(Files.readAllBytes(target.resolve("widgets.target")), StandardCharsets.UTF_8);
+		assertTrue(targetFile.contains("slf4j.api")
+				&& targetFile.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
+				"the native PDE target is self-contained");
+	}
+
+	@Test
 	void tychoFrameworkP2RepoIsConfigurable(@TempDir Path root) throws Exception {
 		Path source = singleProject(root.resolve("source"));
 		Path target = root.resolve("target");

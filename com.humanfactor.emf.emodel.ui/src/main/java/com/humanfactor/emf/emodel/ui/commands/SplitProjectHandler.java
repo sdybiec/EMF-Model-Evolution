@@ -85,13 +85,20 @@ public class SplitProjectHandler extends AbstractHandler {
 						+ "to them. A single-version model is accepted (the siblings start empty).\n\n"
 						+ "No — write a fresh three-module reactor (this project is left as-is but replaced by the "
 						+ "reactor's model module).");
-		final boolean tycho = MessageDialog.openQuestion(shell, "Cambium: Split into Living/Legacy/Migration",
-				"Generate Tycho (Eclipse PDE) projects for the legacy + migration modules?\n\n"
-						+ "Yes — eclipse-plugin projects with a static MANIFEST.MF + build.properties, built by a "
-						+ "Tycho reactor against a generated .target (tighter Eclipse/PDE integration).\n\n"
-						+ "No — plain Java-SE Maven modules.");
-		EModelProjectSpec.PackagingStyle style = tycho ? EModelProjectSpec.PackagingStyle.TYCHO
-				: EModelProjectSpec.PackagingStyle.MAVEN;
+		// Packaging: Maven, Tycho (Maven-built eclipse-plugin), or native (pom-less) Eclipse PDE plug-ins.
+		MessageDialog packagingDialog = new MessageDialog(shell, "Cambium: Split into Living/Legacy/Migration", null,
+				"How should the generated modules be packaged?\n\n"
+						+ "Maven — plain Java-SE Maven modules.\n"
+						+ "Tycho — eclipse-plugin projects built by a Tycho reactor against a generated .target.\n"
+						+ "Native PDE — pom-less Eclipse PDE plug-ins (src/ + model/) built by PDE, no Maven.",
+				MessageDialog.QUESTION, new String[] { "Maven", "Tycho", "Native PDE" }, 0);
+		int packagingChoice = packagingDialog.open();
+		if (packagingChoice < 0) {
+			return null; // dialog dismissed
+		}
+		EModelProjectSpec.PackagingStyle style = packagingChoice == 1 ? EModelProjectSpec.PackagingStyle.TYCHO
+				: packagingChoice == 2 ? EModelProjectSpec.PackagingStyle.PDE
+						: EModelProjectSpec.PackagingStyle.MAVEN;
 
 		// Preflight: a fresh-reactor Split separates an evolved LIVE-MODEL project (a version-free tip Ecore at
 		// the corpus root plus frozen <host>/<Model>/<version>/ snapshots). A plain single-version model has
@@ -168,7 +175,9 @@ public class SplitProjectHandler extends AbstractHandler {
 			// best-effort refresh; the reactor is written outside the workspace project anyway
 		}
 		LegacySplitExtractEngine.Result r = result.get();
-		String flavor = (tycho ? "Tycho (PDE) " : "") + "living/legacy/migration";
+		String flavorPrefix = style == EModelProjectSpec.PackagingStyle.TYCHO ? "Tycho (PDE) "
+				: style == EModelProjectSpec.PackagingStyle.PDE ? "native PDE " : "";
+		String flavor = flavorPrefix + "living/legacy/migration";
 		String living = preserveOriginal
 				? "  living: '" + project.getName() + "' (preserved in place; .settings route freeze-and-bump here)\n"
 				: "  living (model/): the tip + " + r.getLivingPackages() + "\n";

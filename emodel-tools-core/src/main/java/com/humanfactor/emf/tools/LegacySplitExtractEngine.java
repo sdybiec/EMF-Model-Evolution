@@ -228,14 +228,13 @@ public final class LegacySplitExtractEngine {
 		Path srcPkgDir = sourceRoot.resolve(outputDir).resolve(pkgPath);
 		String srcResourceDir = ProjectLayout.resolveResourceDirectory(modelDir);
 
-		// The generated reactor is a MAVEN project, so its modules always use the Maven layout the module
-		// scaffolds (pom, .classpath, settings) declare — regardless of the SOURCE project's layout, which
-		// for a PDE plug-in is src/ + model/ (detected above only for READING). Writing the content to the
-		// detected source dirs instead would leave the scaffolded src/main/java + src/main/resources source
-		// folders empty, which JDT flags as "missing required source folder".
-		final String moduleJavaDir = "src/main/java";
-		final String moduleModelDir = "src/main/resources/model";
-		final String moduleResourceDir = "src/main/resources";
+		// The generated modules use the layout their scaffolds (pom/manifest, .classpath, build.properties,
+		// settings) declare — Maven/Tycho's src/main/java + src/main/resources, or native PDE's canonical
+		// src/ + model/ — regardless of the SOURCE project's layout (detected above only for READING).
+		final String moduleJavaDir = ProjectScaffold.moduleJavaDir(spec);
+		final String moduleModelDir = ProjectScaffold.moduleModelDir(spec);
+		// The bundle-root resource dir for split-out plugin.xml: Maven/Tycho src/main/resources, native PDE root.
+		final String moduleResourceDir = ProjectScaffold.moduleResourceDir(spec);
 
 		Path modelRoot = targetRoot.resolve("model");
 		Path legacyRoot = targetRoot.resolve("legacy");
@@ -327,25 +326,31 @@ public final class LegacySplitExtractEngine {
 		writeModuleEnvelope(legacyRoot, "legacy", spec, tycho, livingBundle, written);
 		writeModuleEnvelope(migrationRoot, "migration", spec, tycho, livingBundle, written);
 
-		// The reactor parent + its IDE files (+ the Tycho .target). A standard reactor aggregates all three
-		// modules; a preserve-original split aggregates only the two generated siblings.
+		// The reactor root. Maven/Tycho: a parent pom (aggregating all three, or just the two siblings when
+		// preserving) + a reactor .project. Native PDE: NO pom/reactor — the plug-ins are standalone
+		// projects, so only a shared self-contained .target is written. A standard reactor aggregates all
+		// three modules; a preserve-original split aggregates only the two generated siblings.
 		List<String> modules = preserve ? Arrays.asList("legacy", "migration")
 				: Arrays.asList("model", "legacy", "migration");
 		String reactorProjectName = targetRoot.getFileName() != null ? targetRoot.getFileName().toString()
 				: spec.getArtifactId();
-		if (tycho) {
-			String targetFile = spec.getArtifactId() + ".target";
-			writeString(targetRoot.resolve("pom.xml"), TychoScaffold.reactorParentPom(spec, modules, targetFile),
-					written);
-			writeString(targetRoot.resolve(targetFile), TychoScaffold.targetPlatform(spec), written);
+		if (spec.isPde()) {
+			writeString(targetRoot.resolve(spec.getArtifactId() + ".target"), PdeScaffold.targetPlatform(spec), written);
 		} else {
-			writeString(targetRoot.resolve("pom.xml"), ProjectScaffold.renderSplitParentPom(spec, modules), written);
+			if (tycho) {
+				String targetFile = spec.getArtifactId() + ".target";
+				writeString(targetRoot.resolve("pom.xml"), TychoScaffold.reactorParentPom(spec, modules, targetFile),
+						written);
+				writeString(targetRoot.resolve(targetFile), TychoScaffold.targetPlatform(spec), written);
+			} else {
+				writeString(targetRoot.resolve("pom.xml"), ProjectScaffold.renderSplitParentPom(spec, modules), written);
+			}
+			// Name the reactor's Eclipse project after the TARGET DIRECTORY, not the artifactId: the artifactId
+			// is typically the source project's own name, so a .project by that name collides with the still-open
+			// source project in the workspace and silently fails to import.
+			writeString(targetRoot.resolve(".project"),
+					ProjectScaffold.renderDotProject(reactorProjectName, false, false), written);
 		}
-		// Name the reactor's Eclipse project after the TARGET DIRECTORY, not the artifactId: the artifactId is
-		// typically the source project's own name, so a .project by that name collides with the still-open
-		// source project in the workspace and silently fails to import.
-		writeString(targetRoot.resolve(".project"), ProjectScaffold.renderDotProject(reactorProjectName, false, false),
-				written);
 		writeString(targetRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
 				written);
 		writeString(targetRoot.resolve("README.md"), ProjectScaffold.renderSplitReadme(spec), written);
@@ -357,15 +362,17 @@ public final class LegacySplitExtractEngine {
 					written);
 		}
 
-		// Guarantee the two source folders each module's .classpath declares exist, even for a module that
-		// received no content of one kind — an absent source folder is a JDT "missing required source folder".
+		// Guarantee the source folders each module declares exist, even for a module that received no content
+		// of one kind — an absent source folder is a JDT "missing required source folder", and a native-PDE
+		// build.properties source../bin.includes that references a missing src/ or model/ fails the build.
 		List<Path> writtenModules = new ArrayList<Path>(Arrays.asList(legacyRoot, migrationRoot));
 		if (!preserve) {
 			writtenModules.add(modelRoot);
 		}
+		String secondDir = spec.isPde() ? moduleModelDir : moduleResourceDir;
 		for (Path module : writtenModules) {
 			Files.createDirectories(module.resolve(moduleJavaDir));
-			Files.createDirectories(module.resolve(moduleResourceDir));
+			Files.createDirectories(module.resolve(secondDir));
 		}
 
 		return new Result(written, livingPkgs, legacyPkgs, migrationPkgs);
@@ -381,7 +388,15 @@ public final class LegacySplitExtractEngine {
 			String livingBundle, List<Path> written) throws IOException {
 		boolean model = "model".equals(role);
 		boolean legacy = "legacy".equals(role);
-		if (tycho) {
+		if (spec.isPde()) {
+			// Native PDE: no pom. A static MANIFEST + PDE build.properties/.project/.classpath, built by PDE.
+			String manifest = model ? PdeScaffold.modelManifest(spec)
+					: legacy ? PdeScaffold.legacyManifest(spec) : PdeScaffold.migrationManifest(spec, livingBundle);
+			writeString(moduleRoot.resolve("META-INF/MANIFEST.MF"), manifest, written);
+			writeString(moduleRoot.resolve("build.properties"), PdeScaffold.buildProperties(), written);
+			writeString(moduleRoot.resolve(".project"), PdeScaffold.dotProject(role, model), written);
+			writeString(moduleRoot.resolve(".classpath"), PdeScaffold.dotClasspath(), written);
+		} else if (tycho) {
 			String pom = model ? TychoScaffold.modelPom(spec)
 					: legacy ? TychoScaffold.legacyPom(spec) : TychoScaffold.migrationPom(spec);
 			writeString(moduleRoot.resolve("pom.xml"), pom, written);
@@ -433,10 +448,10 @@ public final class LegacySplitExtractEngine {
 				.set(EModelSettings.PROJECT_NAME, livingBundle)
 				.set(EModelSettings.LEGACY_PROJECT_NAME, ProjectScaffold.legacyArtifactId(spec))
 				.set(EModelSettings.LEGACY_MODEL_DIRECTORY,
-						relativePosix(sourceRoot, legacyRoot.resolve("src/main/resources/model")))
+						relativePosix(sourceRoot, legacyRoot.resolve(ProjectScaffold.moduleModelDir(spec))))
 				.set(EModelSettings.MIGRATION_PROJECT_NAME, ProjectScaffold.migrationArtifactId(spec))
 				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY,
-						relativePosix(sourceRoot, migrationRoot.resolve("src/main/java")));
+						relativePosix(sourceRoot, migrationRoot.resolve(ProjectScaffold.moduleJavaDir(spec))));
 		writeString(prefs, settings.render(), written);
 	}
 

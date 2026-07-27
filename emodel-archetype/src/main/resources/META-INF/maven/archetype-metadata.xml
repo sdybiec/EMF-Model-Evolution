@@ -50,9 +50,10 @@
     <requiredProperty key="generated">
       <defaultValue>false</defaultValue>
     </requiredProperty>
-    <!-- Packaging of a split reactor's generated modules: 'tycho' emits eclipse-plugin PDE projects
-         (static MANIFEST.MF + build.properties, a Tycho reactor + .target) for tighter Eclipse/PDE
-         integration; 'maven' (default) emits plain Java-SE Maven modules. Only affects split projects. -->
+    <!-- Packaging of a split reactor's generated modules: 'tycho' emits eclipse-plugin PDE projects built by
+         Maven/Tycho (static MANIFEST.MF + build.properties, a Tycho reactor + .target); 'pde' emits NATIVE,
+         pom-less Eclipse PDE plug-ins (canonical src/ + model/ layout, self-contained .target) built by PDE
+         with no Maven; 'maven' (default) emits plain Java-SE Maven modules. Only affects split projects. -->
     <requiredProperty key="packaging">
       <defaultValue>maven</defaultValue>
     </requiredProperty>

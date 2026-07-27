@@ -78,7 +78,10 @@ public class SplitMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.preserveOriginal", defaultValue = "false")
 	private boolean preserveOriginal;
 
-	/** Packaging of the generated modules: {@code maven} (default) or {@code tycho} ({@code eclipse-plugin} PDE). */
+	/**
+	 * Packaging of the generated modules: {@code maven} (default), {@code tycho} ({@code eclipse-plugin} PDE
+	 * built by Maven/Tycho), or {@code pde} (<b>native</b>, pom-less Eclipse PDE plug-ins built by PDE).
+	 */
 	@Parameter(property = "emf.packaging", defaultValue = "maven")
 	private String packaging;
 
@@ -111,8 +114,10 @@ public class SplitMojo extends AbstractScaffoldMojo {
 				"Where to write the split reactor (e.g. ../" + artifactId + "-split)");
 		targetDirectory = new File(target);
 
-		EModelProjectSpec.PackagingStyle style = "tycho".equalsIgnoreCase(packaging == null ? "" : packaging.trim())
-				? EModelProjectSpec.PackagingStyle.TYCHO : EModelProjectSpec.PackagingStyle.MAVEN;
+		String pkg = packaging == null ? "" : packaging.trim();
+		EModelProjectSpec.PackagingStyle style = "tycho".equalsIgnoreCase(pkg) ? EModelProjectSpec.PackagingStyle.TYCHO
+				: "pde".equalsIgnoreCase(pkg) ? EModelProjectSpec.PackagingStyle.PDE
+						: EModelProjectSpec.PackagingStyle.MAVEN;
 		EModelProjectSpec spec = new EModelProjectSpec()
 				.setGroupId(groupId).setArtifactId(artifactId)
 				.setBasePackage(basePackage).setModelName(modelName)

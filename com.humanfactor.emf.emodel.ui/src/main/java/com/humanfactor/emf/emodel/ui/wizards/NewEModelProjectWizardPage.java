@@ -4,6 +4,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
@@ -33,7 +34,14 @@ public class NewEModelProjectWizardPage extends WizardPage {
 	private Button generated;
 	private Button example;
 	private Button split;
-	private Button tycho;
+	private Combo packaging;
+
+	/** The packaging dropdown items, index-aligned with {@link #PACKAGING_STYLES}. */
+	private static final String[] PACKAGING_LABELS = {
+			"Maven", "Tycho (Maven-built PDE)", "Native PDE (pom-less)" };
+	private static final EModelProjectSpec.PackagingStyle[] PACKAGING_STYLES = {
+			EModelProjectSpec.PackagingStyle.MAVEN, EModelProjectSpec.PackagingStyle.TYCHO,
+			EModelProjectSpec.PackagingStyle.PDE };
 
 	protected NewEModelProjectWizardPage() {
 		super("newEModelProject");
@@ -66,12 +74,14 @@ public class NewEModelProjectWizardPage extends WizardPage {
 		split = new Button(root, SWT.CHECK);
 		split.setText(Messages.newProject_check_split);
 
-		// Tycho (Eclipse PDE) packaging for a split reactor's modules — eclipse-plugin projects with static
-		// manifests + a Tycho reactor/.target, vs plain Maven modules. Only meaningful for a split.
+		// Packaging of a split reactor's modules: Maven, Tycho (Maven-built eclipse-plugin), or native
+		// (pom-less) Eclipse PDE plug-ins. Only meaningful for a split, so it is enabled only when Split is on.
 		new Label(root, SWT.NONE).setText("Packaging");
-		tycho = new Button(root, SWT.CHECK);
-		tycho.setText("Tycho (Eclipse PDE) modules — for a split reactor");
-		tycho.setEnabled(false);
+		packaging = new Combo(root, SWT.READ_ONLY);
+		packaging.setItems(PACKAGING_LABELS);
+		packaging.select(0);
+		packaging.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		packaging.setEnabled(false);
 
 		// The example is a dynamic model (compiles without codegen), so it and "generated" are exclusive.
 		// The split is the three-module living/legacy/migration reactor and has no worked example, so it and
@@ -80,20 +90,20 @@ public class NewEModelProjectWizardPage extends WizardPage {
 			if (example.getSelection()) {
 				generated.setSelection(false);
 				split.setSelection(false);
-				tycho.setSelection(false);
+				packaging.select(0);
 			}
 			generated.setEnabled(!example.getSelection());
 			split.setEnabled(!example.getSelection());
-			tycho.setEnabled(split.getSelection());
+			packaging.setEnabled(split.getSelection());
 		});
 		split.addListener(SWT.Selection, e -> {
 			if (split.getSelection()) {
 				example.setSelection(false);
 			} else {
-				tycho.setSelection(false);
+				packaging.select(0);
 			}
 			example.setEnabled(!split.getSelection());
-			tycho.setEnabled(split.getSelection()); // Tycho packaging only applies to a split reactor
+			packaging.setEnabled(split.getSelection()); // packaging choice only applies to a split reactor
 		});
 
 		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
@@ -166,8 +176,8 @@ public class NewEModelProjectWizardPage extends WizardPage {
 				.setGenerated(generated.getSelection())
 				.setExample(example.getSelection())
 				.setSplit(split.getSelection())
-				.setPackaging(split.getSelection() && tycho.getSelection()
-						? EModelProjectSpec.PackagingStyle.TYCHO : EModelProjectSpec.PackagingStyle.MAVEN)
+				.setPackaging(split.getSelection() ? PACKAGING_STYLES[packaging.getSelectionIndex()]
+						: EModelProjectSpec.PackagingStyle.MAVEN)
 				.setEmodelVersion(frameworkVersion());
 	}
 

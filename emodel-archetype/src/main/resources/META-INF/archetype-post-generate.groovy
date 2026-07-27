@@ -34,11 +34,13 @@ spec.setExample(Boolean.parseBoolean(props['example'] ?: 'true'))
 spec.setGenerated(Boolean.parseBoolean(props['generated'] ?: 'false'))
 // Option B split takes precedence over 'example' (ProjectScaffold dispatches on isSplit first).
 spec.setSplit(Boolean.parseBoolean(props['split'] ?: 'false'))
-// Packaging of a split reactor's generated modules: 'tycho' for eclipse-plugin PDE projects, else Maven.
-if ('tycho'.equalsIgnoreCase((props['packaging'] ?: 'maven').trim())) {
+// Packaging of a split reactor's generated modules: 'tycho' (eclipse-plugin, Maven/Tycho-built), 'pde'
+// (native pom-less Eclipse PDE plug-ins), else Maven.
+def pkg = (props['packaging'] ?: 'maven').trim().toLowerCase()
+if (pkg == 'tycho' || pkg == 'pde') {
 	def styleClass = Class.forName('com.humanfactor.emf.tools.EModelProjectSpec$PackagingStyle')
-	spec.setPackaging(Enum.valueOf(styleClass, 'TYCHO'))
-	// The framework runtime p2 site a Tycho split's .target resolves the framework bundles from.
+	spec.setPackaging(Enum.valueOf(styleClass, pkg.toUpperCase()))
+	// The framework runtime p2 site a Tycho/PDE split's .target resolves the framework bundles from.
 	if (props['frameworkP2Repo']) {
 		spec.setFrameworkP2Repo(props['frameworkP2Repo'])
 	}

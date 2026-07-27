@@ -25,14 +25,21 @@ public final class EModelProjectSpec {
 	private String emodelVersion; // null => the tooling's own framework version (see getEmodelVersion)
 
 	/**
-	 * How the generated modules are packaged and built. {@link #MAVEN} (default) emits plain Java-SE Maven
-	 * modules ({@code jar}/{@code bundle} via {@code maven-bundle-plugin}), resolving EMF from Maven Central.
-	 * {@link #TYCHO} emits PDE plug-in projects ({@code eclipse-plugin} packaging with a static
-	 * {@code META-INF/MANIFEST.MF} + {@code build.properties}) built by a Tycho reactor against a
-	 * {@code .target} platform — for tighter Eclipse/PDE integration. See {@code TychoScaffold}.
+	 * How the generated modules are packaged and built.
+	 * <ul>
+	 * <li>{@link #MAVEN} (default) — plain Java-SE Maven modules ({@code jar}/{@code bundle} via {@code
+	 * maven-bundle-plugin}), resolving EMF from Maven Central.</li>
+	 * <li>{@link #TYCHO} — PDE plug-in projects ({@code eclipse-plugin} packaging + a static {@code
+	 * META-INF/MANIFEST.MF} + {@code build.properties}) built by a Tycho <em>Maven</em> reactor against a
+	 * {@code .target} platform. See {@code TychoScaffold}.</li>
+	 * <li>{@link #PDE} — <b>native</b> Eclipse PDE plug-in projects with <b>no {@code pom.xml}</b>: the
+	 * canonical PDE layout ({@code src/} + {@code model/}), built by PDE's incremental builder in the IDE
+	 * (or the Export wizard) against a self-contained {@code .target}. No Maven/Tycho. See {@code
+	 * PdeScaffold}.</li>
+	 * </ul>
 	 */
 	public enum PackagingStyle {
-		MAVEN, TYCHO
+		MAVEN, TYCHO, PDE
 	}
 
 	public String getGroupId() {
@@ -163,6 +170,11 @@ public final class EModelProjectSpec {
 	/** Whether the generated modules are Tycho {@code eclipse-plugin} PDE projects (vs plain Maven). */
 	public boolean isTycho() {
 		return packaging == PackagingStyle.TYCHO;
+	}
+
+	/** Whether the generated modules are <b>native</b> (pom-less) Eclipse PDE plug-in projects. */
+	public boolean isPde() {
+		return packaging == PackagingStyle.PDE;
 	}
 
 	/**

@@ -274,8 +274,8 @@ public final class ProjectScaffold {
 		sb.append("<genmodel:GenModel xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\"\n");
 		sb.append("    xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\" "
 				+ "xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\"\n");
-		sb.append("    modelDirectory=\"/").append(modelArtifactId(spec)).append("/src/main/java\" modelPluginID=\"")
-				.append(spec.getBasePackage()).append("\"\n");
+		sb.append("    modelDirectory=\"/").append(modelArtifactId(spec)).append("/").append(moduleJavaDir(spec))
+				.append("\" modelPluginID=\"").append(spec.getBasePackage()).append("\"\n");
 		sb.append("    modelName=\"").append(spec.getModelName())
 				.append("\" complianceLevel=\"17.0\" copyrightFields=\"false\">\n");
 		sb.append("  <foreignModel>").append(base).append(".ecore</foreignModel>\n");
@@ -519,6 +519,23 @@ public final class ProjectScaffold {
 	 */
 	static String modelArtifactId(EModelProjectSpec spec) {
 		return spec.isExample() || spec.isSplit() ? spec.getArtifactId() + "-model" : spec.getArtifactId();
+	}
+
+	// --- module layout: native PDE uses the canonical src/ + model/ layout; Maven/Tycho use the Maven one. ---
+
+	/** The module-relative Java source folder ({@code src} for native PDE, else {@code src/main/java}). */
+	static String moduleJavaDir(EModelProjectSpec spec) {
+		return spec.isPde() ? "src" : "src/main/java";
+	}
+
+	/** The module-relative corpus (Ecore) folder ({@code model} for native PDE, else {@code src/main/resources/model}). */
+	static String moduleModelDir(EModelProjectSpec spec) {
+		return spec.isPde() ? "model" : "src/main/resources/model";
+	}
+
+	/** The module-relative resource root — the bundle root ({@code ""}) for native PDE, else {@code src/main/resources}. */
+	static String moduleResourceDir(EModelProjectSpec spec) {
+		return spec.isPde() ? "" : "src/main/resources";
 	}
 
 	/** Option B: the legacy module's artifactId (and OSGi Bundle-SymbolicName) — {@code <project>-legacy}. */
@@ -917,6 +934,8 @@ public final class ProjectScaffold {
 	private static List<Path> generateSplit(EModelProjectSpec spec, Path projectRoot) throws IOException {
 		List<Path> written = new ArrayList<Path>();
 		String pkgPath = spec.getBasePackage().replace('.', '/');
+		String javaDir = moduleJavaDir(spec);   // src/main/java (Maven/Tycho) or src (native PDE)
+		String modelDir = moduleModelDir(spec);  // src/main/resources/model or model
 		Path modelRoot = projectRoot.resolve("model");
 		Path legacyRoot = projectRoot.resolve("legacy");
 		Path migrationRoot = projectRoot.resolve("migration");
@@ -924,26 +943,25 @@ public final class ProjectScaffold {
 		// --- living module (the tip): a version-free live-model tip at the corpus root (its nsURI carries
 		//     the version, which freeze-and-bump advances). Version-free is required by the two-root
 		//     freeze-and-bump's main path; a versioned tip would be rewritten in place at the wrong path. ---
-		String corpusRoot = "src/main/resources/model";
-		write(modelRoot.resolve(corpusRoot + "/" + spec.getModelFileBaseName() + ".ecore"), renderEcore(spec), written);
+		write(modelRoot.resolve(modelDir + "/" + spec.getModelFileBaseName() + ".ecore"), renderEcore(spec), written);
 		if (spec.isGenerated()) {
-			write(modelRoot.resolve(corpusRoot + "/" + spec.getModelFileBaseName() + ".genmodel"),
+			write(modelRoot.resolve(modelDir + "/" + spec.getModelFileBaseName() + ".genmodel"),
 					renderGenmodel(spec), written);
 		}
 		writeSplitModuleEnvelope(modelRoot, "model", spec, written);
 
 		// --- migration module: the base copier + evolution builder (which names living + legacy). The
 		//     per-step copiers/migrators/runtime land here as freeze-and-bump adds them. ---
-		write(migrationRoot.resolve("src/main/java/" + pkgPath + "/upgrade/"
+		write(migrationRoot.resolve(javaDir + "/" + pkgPath + "/upgrade/"
 				+ AdoptionScaffold.baseCopierClassName(spec.getModelName()) + ".java"),
 				AdoptionScaffold.renderBaseCopier(spec.getModelName(), spec.getBasePackage(),
 						spec.nsUriVersionPrefix()),
 				written);
-		write(migrationRoot.resolve("src/main/java/" + pkgPath + "/builder/"
+		write(migrationRoot.resolve(javaDir + "/" + pkgPath + "/builder/"
 				+ AdoptionScaffold.evolutionOverlayClassName(spec.getModelName()) + ".java"),
 				AdoptionScaffold.renderEvolutionOverlay(spec.getModelName(), spec.getBasePackage()),
 				written);
-		write(migrationRoot.resolve("src/main/java/" + pkgPath + "/builder/"
+		write(migrationRoot.resolve(javaDir + "/" + pkgPath + "/builder/"
 				+ AdoptionScaffold.evolutionBuilderClassName(spec.getModelName()) + ".java"),
 				AdoptionScaffold.renderEvolutionBuilder(spec.getModelName(), spec.getBasePackage(),
 						spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), spec.getInitialVersion(),
@@ -954,26 +972,33 @@ public final class ProjectScaffold {
 		// --- legacy module: frozen versions + their generated code (empty until the first freeze-and-bump). ---
 		writeSplitModuleEnvelope(legacyRoot, "legacy", spec, written);
 
-		// --- reactor parent + its IDE files (a Tycho reactor + .target when tycho, else a plain pom reactor). ---
+		// --- the "reactor" root: a Tycho reactor + .target (tycho), a plain pom reactor (maven), or — for a
+		//     native PDE split — NO pom/reactor at all: the three plug-ins are standalone workspace projects,
+		//     so only a shared self-contained .target + README are written at the root. ---
 		List<String> modules = java.util.Arrays.asList("model", "legacy", "migration");
-		if (spec.isTycho()) {
+		if (spec.isPde()) {
+			write(projectRoot.resolve(spec.getArtifactId() + ".target"), PdeScaffold.targetPlatform(spec), written);
+		} else if (spec.isTycho()) {
 			String targetFile = spec.getArtifactId() + ".target";
 			write(projectRoot.resolve("pom.xml"), TychoScaffold.reactorParentPom(spec, modules, targetFile), written);
 			write(projectRoot.resolve(targetFile), TychoScaffold.targetPlatform(spec), written);
+			write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
 		} else {
 			write(projectRoot.resolve("pom.xml"), renderSplitParentPom(spec, modules), written);
+			write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
 		}
-		write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
 		write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 		write(projectRoot.resolve("README.md"), renderSplitReadme(spec), written);
 
-		// Guarantee the two source folders each module's .classpath / build.properties declares exist, even
-		// for a module with no content of one kind yet (an empty legacy, a dynamic model with no Java) — an
-		// absent source folder is a JDT "missing required source folder" and, under Tycho, a build.properties
-		// source.. that does not exist fails the plugin build.
+		// Guarantee the source folders each module's .classpath / build.properties declares exist, even for a
+		// module with no content of one kind yet (an empty legacy, a dynamic model with no Java) — an absent
+		// source folder is a JDT "missing required source folder", and a build.properties source.. that does
+		// not exist fails a PDE/Tycho plug-in build. Native PDE also needs an (empty) model/ so bin.includes
+		// resolves.
+		String resourceOrModelDir = spec.isPde() ? "model" : "src/main/resources";
 		for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
-			Files.createDirectories(module.resolve("src/main/java"));
-			Files.createDirectories(module.resolve("src/main/resources"));
+			Files.createDirectories(module.resolve(javaDir));
+			Files.createDirectories(module.resolve(resourceOrModelDir));
 		}
 		return written;
 	}
@@ -989,7 +1014,16 @@ public final class ProjectScaffold {
 			List<Path> written) throws IOException {
 		boolean model = "model".equals(role);
 		boolean legacy = "legacy".equals(role);
-		if (spec.isTycho()) {
+		if (spec.isPde()) {
+			// Native PDE: no pom. A static MANIFEST + PDE build.properties/.project/.classpath, built by PDE.
+			String manifest = model ? PdeScaffold.modelManifest(spec)
+					: legacy ? PdeScaffold.legacyManifest(spec)
+							: PdeScaffold.migrationManifest(spec, modelArtifactId(spec));
+			write(moduleRoot.resolve("META-INF/MANIFEST.MF"), manifest, written);
+			write(moduleRoot.resolve("build.properties"), PdeScaffold.buildProperties(), written);
+			write(moduleRoot.resolve(".project"), PdeScaffold.dotProject(role, model), written);
+			write(moduleRoot.resolve(".classpath"), PdeScaffold.dotClasspath(), written);
+		} else if (spec.isTycho()) {
 			String pom = model ? TychoScaffold.modelPom(spec)
 					: legacy ? TychoScaffold.legacyPom(spec) : TychoScaffold.migrationPom(spec);
 			write(moduleRoot.resolve("pom.xml"), pom, written);
@@ -1018,22 +1052,24 @@ public final class ProjectScaffold {
 
 	/** The living module's settings: the model identity plus the legacy/migration roots freeze-and-bump routes to. */
 	static String renderSplitLivingSettings(EModelProjectSpec spec) {
+		String legacyModelDir = "../legacy/" + moduleModelDir(spec);
+		String migrationOutputDir = "../migration/" + moduleJavaDir(spec);
 		return new EModelSettings()
 				.set(EModelSettings.MODEL_NAME, spec.getModelName())
 				.set(EModelSettings.BASE_PACKAGE, spec.getBasePackage())
 				.set(EModelSettings.NS_URI_BASE, spec.getNsUriBase())
 				.set(EModelSettings.HOST, spec.getHost())
 				.set(EModelSettings.MODEL_FILE_BASE_NAME, spec.getModelFileBaseName())
-				.set(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model")
-				.set(EModelSettings.OUTPUT_DIRECTORY, "src/main/java")
+				.set(EModelSettings.MODEL_DIRECTORY, moduleModelDir(spec))
+				.set(EModelSettings.OUTPUT_DIRECTORY, moduleJavaDir(spec))
 				.set(EModelSettings.PROJECT_NAME, modelArtifactId(spec))
 				// Option B: the sibling projects. The dirs are relative to THIS (the living) project's root
 				// (../legacy, ../migration in the reactor), so the Lineage view / checks and the
 				// freeze-and-bump driver resolve the legacy corpus and migration output directly from here.
 				.set(EModelSettings.LEGACY_PROJECT_NAME, legacyArtifactId(spec))
-				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, "../legacy/src/main/resources/model")
+				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, legacyModelDir)
 				.set(EModelSettings.MIGRATION_PROJECT_NAME, migrationArtifactId(spec))
-				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, "../migration/src/main/java")
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, migrationOutputDir)
 				.render();
 	}
 

@@ -393,6 +393,38 @@ the migration bundle contains its evolution builder compiled against the framewo
 `@EnabledIfSystemProperty`-gated (skipped by default; a Tycho build needs the network, Tycho, `mvn`, and a
 built framework p2 site), run with `-Demf.tychoIt=true -Demf.frameworkP2Repo=file:…/releng/…/target/repository`.
 
+### Native PDE packaging (`PackagingStyle.PDE`)
+
+A third packaging style emits **native, pom-less Eclipse PDE plug-ins** — no `pom.xml`, no Tycho reactor
+(`PdeScaffold`). Where the Tycho style is a PDE plug-in *built by Maven*, native PDE is built by **PDE's
+incremental builder in the IDE** (or the Export wizard) and resolves through the target platform. The good
+news is how much already carried over: `FreezeAndBumpEngine` writes to the `.settings` dirs, and
+`BuildPropertiesEngine`/`ManifestEngine`/`EvolutionWiringEngine` are already PDE-first, so this is mostly a
+scaffold-envelope + layout change, not an engine rewrite. What differs:
+
+- **Canonical PDE layout** — `src/` (Java) + `model/` (Ecores/genmodels) + `META-INF/MANIFEST.MF` + `build.
+  properties` (`source.. = src/`, `output.. = bin/`, `bin.includes` ships `model/` — there is no Maven
+  resources step) + PDE `.project`/`.classpath` (PDE nature + `requiredPlugins` container, **no m2e**). The
+  genmodel's `modelDirectory` targets `/<bundle>/src`; the living `.settings` use `model`/`src` and route
+  `freeze-and-bump` to `../legacy/model` + `../migration/src`.
+- **No reactor** — the three plug-ins are standalone workspace projects (no parent pom, no parent
+  `.project`); only a shared **self-contained `.target`** is written at the root.
+- **Self-contained target** — the Eclipse release (platform + EMF SDK), the framework runtime feature (from
+  its p2 site), **and SLF4J** (the framework bundles `Import-Package org.slf4j`; under Maven/Tycho it was
+  folded via `pomDependencies`, but a native target must list it — as an editable prerequisite, exactly as
+  the framework's own self-hosting targets treat it; the emitted id is `slf4j.api`, adjustable to
+  `org.slf4j.api` per platform).
+
+Threaded through the same surface as Tycho: `EModelProjectSpec.setPackaging(PDE)`, `emodel:split
+-Demf.packaging=pde`, the archetype `packaging=pde` property, and the New Project wizard's packaging
+dropdown (Maven / Tycho / Native PDE). Covered by `ProjectScaffoldTest` and `LegacySplitExtractEngineTest`
+(pom-less, PDE layout, PDE natures without m2e, `build.properties` shipping `model/`, the self-contained
+target, and the genmodel/`.settings` PDE dirs). **Stage-1 scope** is the envelope + layout + target; the
+one true capability gap — **codegen without Maven** (today `emf-codegen-maven-plugin`, i.e. `mvn
+emodel:generate-all`) — is deferred to stage 2 (rely on the EMF genmodel editor's *Generate Model Code*, or
+add a one-click UI action via the EMF Generator API); reproducible headless CI still favors Tycho, so the
+Tycho style remains the escape hatch.
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider

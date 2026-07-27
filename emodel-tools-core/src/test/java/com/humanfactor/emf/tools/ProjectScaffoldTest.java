@@ -334,6 +334,60 @@ class ProjectScaffoldTest {
 	}
 
 	@Test
+	void pdeSplitScaffoldsPomLessNativePdePluginsInTheCanonicalLayout(@TempDir Path root) throws Exception {
+		ProjectScaffold.generate(spec().setSplit(true).setGenerated(true)
+				.setPackaging(EModelProjectSpec.PackagingStyle.PDE), root);
+
+		// Native PDE is pom-less end to end: no reactor pom, no module poms, no parent .project.
+		assertFalse(Files.exists(root.resolve("pom.xml")), "no reactor pom for a native PDE split");
+		assertFalse(Files.exists(root.resolve(".project")), "no parent .project (the plug-ins are standalone)");
+		for (String module : new String[] { "model", "legacy", "migration" }) {
+			assertFalse(Files.exists(root.resolve(module + "/pom.xml")), module + " has no pom (native PDE)");
+			assertTrue(Files.exists(root.resolve(module + "/META-INF/MANIFEST.MF")), module + " has a MANIFEST.MF");
+			// PDE .project (PDE nature, NO m2e); PDE .classpath (requiredPlugins, NO m2e container).
+			String project = read(root, module + "/.project");
+			assertTrue(project.contains("org.eclipse.pde.PluginNature"), module + " has the PDE nature");
+			assertFalse(project.contains("m2e"), module + " has no m2e nature");
+			String classpath = read(root, module + "/.classpath");
+			assertTrue(classpath.contains("org.eclipse.pde.core.requiredPlugins"), module + " uses requiredPlugins");
+			assertFalse(classpath.contains("m2e"), module + " has no m2e classpath container");
+			// Native PDE build.properties: compile src/, ship model/ (no Maven resources step).
+			String buildProps = read(root, module + "/build.properties");
+			assertTrue(buildProps.contains("source.. = src/") && buildProps.contains("model/"),
+					module + " build.properties compiles src/ and ships model/");
+		}
+
+		// Canonical PDE layout: model/ + src/ (not src/main/resources/model + src/main/java).
+		assertTrue(Files.exists(root.resolve("model/model/widget.ecore")), "tip ecore under model/");
+		assertTrue(Files.exists(root.resolve("model/model/widget.genmodel")), "genmodel under model/");
+		assertTrue(Files.exists(root.resolve("migration/src/com/acme/widgets/builder/WidgetEvolutionBuilder.java")),
+				"builder under the PDE src/ folder");
+		assertTrue(read(root, "model/model/widget.genmodel").contains("modelDirectory=\"/widgets-model/src\""),
+				"genmodel codegen targets the PDE src/ folder");
+		// The living module is EModel-managed; its settings use the PDE layout dirs.
+		assertTrue(read(root, "model/.project").contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"),
+				"the living module keeps the EModel nature");
+		EModelSettings settings = EModelSettings.parse(read(root, "model/" + EModelSettings.SETTINGS_PATH));
+		assertTrue("model".equals(settings.get(EModelSettings.MODEL_DIRECTORY))
+				&& "src".equals(settings.get(EModelSettings.OUTPUT_DIRECTORY)),
+				"the living settings use the PDE layout (model/, src/)");
+		assertTrue("../migration/src".equals(settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY))
+				&& "../legacy/model".equals(settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY)),
+				"freeze-and-bump routes to the PDE-layout sibling dirs");
+
+		// A shared, self-contained .target at the root: Eclipse release + SLF4J + the framework runtime feature.
+		String target = read(root, "widgets.target");
+		assertTrue(target.contains("org.eclipse.emf.sdk.feature.group") && target.contains("slf4j.api")
+				&& target.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
+				"the native PDE target is self-contained (EMF SDK + SLF4J + framework feature)");
+
+		// The migration bundle requires both the living and legacy bundles for the cross-version copier.
+		String migrationManifest = read(root, "migration/META-INF/MANIFEST.MF");
+		assertTrue(migrationManifest.contains("widgets-model") && migrationManifest.contains("widgets-legacy"),
+				"migration Require-Bundle names the living + legacy bundles");
+	}
+
+	@Test
 	void isNonDestructive(@TempDir Path root) throws Exception {
 		Path pom = root.resolve("pom.xml");
 		Files.createDirectories(root);
