@@ -85,4 +85,37 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Opt in to the preserve-original + Tycho build integration test (PreserveTychoBuildIntegrationTest),
+         which spawns a real `mvn clean verify` on a generated Tycho split reactor. Skipped by default (that
+         build needs the network + Tycho + mvn + a built framework p2 site). Run it — after building the
+         framework p2 site (`mvn -Peclipse-ui install` then `mvn -f releng/pom.xml verify`) — with:
+           mvn -Ptycho-it -pl emodel-tools-core -Dtycho.skip=true -Dtest=PreserveTychoBuildIntegrationTest test
+         The framework p2 site defaults to this repo's releng output; override it (a published site, or a
+         different local build) with -Demf.frameworkP2Repo=file:/… . Both properties are set as Maven
+         properties AND bridged to the forked test JVM (a profile <properties> value is not otherwise a
+         system property the surefire fork sees). -->
+    <profile>
+      <id>tycho-it</id>
+      <properties>
+        <emf.tychoIt>true</emf.tychoIt>
+        <emf.frameworkP2Repo>file:${maven.multiModuleProjectDirectory}/releng/com.humanfactor.emf.emodel.repository/target/repository</emf.frameworkP2Repo>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <systemPropertyVariables>
+                <emf.tychoIt>${emf.tychoIt}</emf.tychoIt>
+                <emf.frameworkP2Repo>${emf.frameworkP2Repo}</emf.frameworkP2Repo>
+              </systemPropertyVariables>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
