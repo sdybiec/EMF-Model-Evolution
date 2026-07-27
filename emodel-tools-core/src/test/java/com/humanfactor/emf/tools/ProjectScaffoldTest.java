@@ -270,6 +270,37 @@ class ProjectScaffoldTest {
 	}
 
 	@Test
+	void tychoSplitScaffoldsEclipsePluginModulesWithManifestsAndATargetPlatform(@TempDir Path root) throws Exception {
+		ProjectScaffold.generate(spec().setSplit(true).setGenerated(true)
+				.setPackaging(EModelProjectSpec.PackagingStyle.TYCHO), root);
+
+		// The reactor parent is a Tycho reactor (not a plain pom aggregator) with a generated .target.
+		String parent = read(root, "pom.xml");
+		assertTrue(parent.contains("tycho-maven-plugin") && parent.contains("target-platform-configuration"),
+				"the split reactor parent is a Tycho reactor");
+		assertTrue(parent.contains("<module>model</module>") && parent.contains("<module>legacy</module>")
+				&& parent.contains("<module>migration</module>"), "still aggregates the three modules");
+		assertTrue(Files.exists(root.resolve("widgets.target")), "a .target platform is generated at the reactor root");
+
+		// Every generated module is an eclipse-plugin with a static manifest + build.properties + PDE natures.
+		for (String module : new String[] { "model", "legacy", "migration" }) {
+			assertTrue(read(root, module + "/pom.xml").contains("<packaging>eclipse-plugin</packaging>"),
+					module + " is an eclipse-plugin (Tycho) module");
+			assertTrue(Files.exists(root.resolve(module + "/META-INF/MANIFEST.MF")), module + " has a static MANIFEST.MF");
+			assertTrue(Files.exists(root.resolve(module + "/build.properties")), module + " has build.properties");
+			assertTrue(read(root, module + "/.project").contains("org.eclipse.pde.PluginNature"),
+					module + " .project carries the PDE nature");
+		}
+		// The living module is still EModel-managed (freeze-and-bump runs there) even under Tycho.
+		assertTrue(read(root, "model/.project").contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"),
+				"the living Tycho module keeps the EModel nature");
+		// The migration bundle requires both the living and legacy bundles for the cross-version copier.
+		String migrationManifest = read(root, "migration/META-INF/MANIFEST.MF");
+		assertTrue(migrationManifest.contains("widgets-model") && migrationManifest.contains("widgets-legacy"),
+				"migration Require-Bundle names the living + legacy bundles");
+	}
+
+	@Test
 	void isNonDestructive(@TempDir Path root) throws Exception {
 		Path pom = root.resolve("pom.xml");
 		Files.createDirectories(root);

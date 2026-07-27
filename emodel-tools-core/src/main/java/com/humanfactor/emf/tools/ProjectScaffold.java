@@ -930,12 +930,7 @@ public final class ProjectScaffold {
 			write(modelRoot.resolve(corpusRoot + "/" + spec.getModelFileBaseName() + ".genmodel"),
 					renderGenmodel(spec), written);
 		}
-		write(modelRoot.resolve("pom.xml"), renderModelBundlePom(spec), written);
-		write(modelRoot.resolve(EModelSettings.SETTINGS_PATH), renderSplitLivingSettings(spec), written);
-		write(modelRoot.resolve(".project"), renderDotProject("model"), written); // EModel-managed (freeze-and-bump)
-		write(modelRoot.resolve(".classpath"), renderDotClasspath(), written);
-		write(modelRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
-		write(modelRoot.resolve("README.md"), renderSplitModuleReadme(spec, "model"), written);
+		writeSplitModuleEnvelope(modelRoot, "model", spec, written);
 
 		// --- migration module: the base copier + evolution builder (which names living + legacy). The
 		//     per-step copiers/migrators/runtime land here as freeze-and-bump adds them. ---
@@ -954,25 +949,62 @@ public final class ProjectScaffold {
 						spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), spec.getInitialVersion(),
 						java.util.Arrays.asList(modelArtifactId(spec), legacyArtifactId(spec))),
 				written);
-		write(migrationRoot.resolve("pom.xml"), renderMigrationPom(spec), written);
-		write(migrationRoot.resolve(".project"), renderDotProject("migration", true, false), written);
-		write(migrationRoot.resolve(".classpath"), renderDotClasspath(), written);
-		write(migrationRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
-		write(migrationRoot.resolve("README.md"), renderSplitModuleReadme(spec, "migration"), written);
+		writeSplitModuleEnvelope(migrationRoot, "migration", spec, written);
 
 		// --- legacy module: frozen versions + their generated code (empty until the first freeze-and-bump). ---
-		write(legacyRoot.resolve("pom.xml"), renderLegacyPom(spec), written);
-		write(legacyRoot.resolve(".project"), renderDotProject("legacy", true, false), written);
-		write(legacyRoot.resolve(".classpath"), renderDotClasspath(), written);
-		write(legacyRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
-		write(legacyRoot.resolve("README.md"), renderSplitModuleReadme(spec, "legacy"), written);
+		writeSplitModuleEnvelope(legacyRoot, "legacy", spec, written);
 
-		// --- reactor parent + its IDE files. ---
-		write(projectRoot.resolve("pom.xml"), renderSplitParentPom(spec), written);
+		// --- reactor parent + its IDE files (a Tycho reactor + .target when tycho, else a plain pom reactor). ---
+		List<String> modules = java.util.Arrays.asList("model", "legacy", "migration");
+		if (spec.isTycho()) {
+			String targetFile = spec.getArtifactId() + ".target";
+			write(projectRoot.resolve("pom.xml"), TychoScaffold.reactorParentPom(spec, modules, targetFile), written);
+			write(projectRoot.resolve(targetFile), TychoScaffold.targetPlatform(spec), written);
+		} else {
+			write(projectRoot.resolve("pom.xml"), renderSplitParentPom(spec, modules), written);
+		}
 		write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
 		write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 		write(projectRoot.resolve("README.md"), renderSplitReadme(spec), written);
 		return written;
+	}
+
+	/**
+	 * Writes a fresh-split module's envelope — pom, IDE files, prefs/README and (for a Tycho split) the
+	 * static {@code MANIFEST.MF} + {@code build.properties}. The content files (ecore/genmodel, base copier,
+	 * evolution builder) are written by the caller. Mirrors the extract engine's envelope, so a scaffolded
+	 * and an extracted split are identical in shape for either packaging. {@code role} is {@code
+	 * model}/{@code legacy}/{@code migration}.
+	 */
+	private static void writeSplitModuleEnvelope(Path moduleRoot, String role, EModelProjectSpec spec,
+			List<Path> written) throws IOException {
+		boolean model = "model".equals(role);
+		boolean legacy = "legacy".equals(role);
+		if (spec.isTycho()) {
+			String pom = model ? TychoScaffold.modelPom(spec)
+					: legacy ? TychoScaffold.legacyPom(spec) : TychoScaffold.migrationPom(spec);
+			write(moduleRoot.resolve("pom.xml"), pom, written);
+			String manifest = model ? TychoScaffold.modelManifest(spec)
+					: legacy ? TychoScaffold.legacyManifest(spec)
+							: TychoScaffold.migrationManifest(spec, modelArtifactId(spec));
+			write(moduleRoot.resolve("META-INF/MANIFEST.MF"), manifest, written);
+			write(moduleRoot.resolve("build.properties"), TychoScaffold.buildProperties(), written);
+			write(moduleRoot.resolve(".project"), TychoScaffold.dotProjectPde(role, model), written);
+			write(moduleRoot.resolve(".classpath"), TychoScaffold.dotClasspathPde(), written);
+		} else {
+			String pom = model ? renderModelBundlePom(spec)
+					: legacy ? renderLegacyPom(spec) : renderMigrationPom(spec);
+			write(moduleRoot.resolve("pom.xml"), pom, written);
+			// The model module is EModel-managed (freeze-and-bump runs there); legacy/migration are plain.
+			write(moduleRoot.resolve(".project"),
+					model ? renderDotProject(role) : renderDotProject(role, true, false), written);
+			write(moduleRoot.resolve(".classpath"), renderDotClasspath(), written);
+		}
+		if (model) {
+			write(moduleRoot.resolve(EModelSettings.SETTINGS_PATH), renderSplitLivingSettings(spec), written);
+		}
+		write(moduleRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+		write(moduleRoot.resolve("README.md"), renderSplitModuleReadme(spec, role), written);
 	}
 
 	/** The living module's settings: the model identity plus the legacy/migration roots freeze-and-bump routes to. */

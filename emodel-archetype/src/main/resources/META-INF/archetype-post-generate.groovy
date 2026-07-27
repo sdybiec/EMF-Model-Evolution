@@ -34,6 +34,11 @@ spec.setExample(Boolean.parseBoolean(props['example'] ?: 'true'))
 spec.setGenerated(Boolean.parseBoolean(props['generated'] ?: 'false'))
 // Option B split takes precedence over 'example' (ProjectScaffold dispatches on isSplit first).
 spec.setSplit(Boolean.parseBoolean(props['split'] ?: 'false'))
+// Packaging of a split reactor's generated modules: 'tycho' for eclipse-plugin PDE projects, else Maven.
+if ('tycho'.equalsIgnoreCase((props['packaging'] ?: 'maven').trim())) {
+	def styleClass = Class.forName('com.humanfactor.emf.tools.EModelProjectSpec$PackagingStyle')
+	spec.setPackaging(Enum.valueOf(styleClass, 'TYCHO'))
+}
 
 // (3) Replace the stub with ProjectScaffold's output. Delete the stub files first (ProjectScaffold is
 //     non-destructive and would otherwise skip an existing pom.xml), then regenerate.

@@ -50,6 +50,12 @@
     <requiredProperty key="generated">
       <defaultValue>false</defaultValue>
     </requiredProperty>
+    <!-- Packaging of a split reactor's generated modules: 'tycho' emits eclipse-plugin PDE projects
+         (static MANIFEST.MF + build.properties, a Tycho reactor + .target) for tighter Eclipse/PDE
+         integration; 'maven' (default) emits plain Java-SE Maven modules. Only affects split projects. -->
+    <requiredProperty key="packaging">
+      <defaultValue>maven</defaultValue>
+    </requiredProperty>
   </requiredProperties>
 
   <!-- The archetype's own templates are only a throwaway stub: the whole project (parent + model bundle

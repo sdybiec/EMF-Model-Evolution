@@ -33,6 +33,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 	private Button generated;
 	private Button example;
 	private Button split;
+	private Button tycho;
 
 	protected NewEModelProjectWizardPage() {
 		super("newEModelProject");
@@ -65,6 +66,13 @@ public class NewEModelProjectWizardPage extends WizardPage {
 		split = new Button(root, SWT.CHECK);
 		split.setText(Messages.newProject_check_split);
 
+		// Tycho (Eclipse PDE) packaging for a split reactor's modules — eclipse-plugin projects with static
+		// manifests + a Tycho reactor/.target, vs plain Maven modules. Only meaningful for a split.
+		new Label(root, SWT.NONE).setText("Packaging");
+		tycho = new Button(root, SWT.CHECK);
+		tycho.setText("Tycho (Eclipse PDE) modules — for a split reactor");
+		tycho.setEnabled(false);
+
 		// The example is a dynamic model (compiles without codegen), so it and "generated" are exclusive.
 		// The split is the three-module living/legacy/migration reactor and has no worked example, so it and
 		// "example" are exclusive too; a split may still be generated (type-safe frozen versions).
@@ -72,15 +80,20 @@ public class NewEModelProjectWizardPage extends WizardPage {
 			if (example.getSelection()) {
 				generated.setSelection(false);
 				split.setSelection(false);
+				tycho.setSelection(false);
 			}
 			generated.setEnabled(!example.getSelection());
 			split.setEnabled(!example.getSelection());
+			tycho.setEnabled(split.getSelection());
 		});
 		split.addListener(SWT.Selection, e -> {
 			if (split.getSelection()) {
 				example.setSelection(false);
+			} else {
+				tycho.setSelection(false);
 			}
 			example.setEnabled(!split.getSelection());
+			tycho.setEnabled(split.getSelection()); // Tycho packaging only applies to a split reactor
 		});
 
 		org.eclipse.ui.PlatformUI.getWorkbench().getHelpSystem()
@@ -91,7 +104,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 	}
 
 	/**
-	 * Grow the wizard dialog so all 11 rows are visible without a manual resize. The container's
+	 * Grow the wizard dialog so all rows are visible without a manual resize. The container's
 	 * fill layout does not carry the page's preferred height into the dialog's initial size, so with
 	 * this many fields the shell opens too short. Deferred (asyncExec) until after the dialog has laid
 	 * itself out, then the shell is enlarged to its preferred size — never shrunk — and that becomes
@@ -153,6 +166,8 @@ public class NewEModelProjectWizardPage extends WizardPage {
 				.setGenerated(generated.getSelection())
 				.setExample(example.getSelection())
 				.setSplit(split.getSelection())
+				.setPackaging(split.getSelection() && tycho.getSelection()
+						? EModelProjectSpec.PackagingStyle.TYCHO : EModelProjectSpec.PackagingStyle.MAVEN)
 				.setEmodelVersion(frameworkVersion());
 	}
 
