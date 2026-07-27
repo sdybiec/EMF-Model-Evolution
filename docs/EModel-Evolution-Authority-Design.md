@@ -250,7 +250,7 @@ fixture + a sibling equivalence case per row before flipping the default:
 | Nested packages | fragment URIs (`library.ecore#//person105`) re-resolution | ✅ (Library) |
 | Generated **and** dynamic | the write-time descriptor-type choice (§9.4) | ✅ (Library mixes both) |
 | Living/legacy split | multi-project resolution, two bundles | ✅ Library corpus IS a split (`test.model` legacy + `test.model.library` living) |
-| Version-free Strategy A baseline | the nsURI→version map rebuilt at `converter()` time | ⬜ needs fixture |
+| Version-free Strategy A baseline | the nsURI→version map rebuilt at `converter()` time | ✅ focused round-trip (`VersionFreeBaselineRoundTripTest`) |
 | Strategy B legacy aliases | `LEGACY_NS_URIS` bridging on read | ⬜ needs fixture |
 | End-to-end **instance upgrade** | load an old instance, upgrade via *both* sources, assert identical result | ✅ full `0.5.0→2.4.0` |
 
@@ -265,8 +265,17 @@ the nested copiers), which is why it lives beside the shared `runUpgradePipeline
 in the lighter-weight `EvolutionSourceEquivalenceTest`.
 
 > So for the Library corpus, read-mode is proven behaviorally equivalent to the scan end to end. The
-> remaining ⬜ rows are *coverage* (other model shapes), not known gaps — each needs a fixture plus a
-> sibling equivalence case. Flip the default only once they are green too.
+> remaining ⬜ row is *coverage* (another model shape), not a known gap — it needs a fixture plus a
+> sibling equivalence case. Flip the default only once it is green too.
+
+Two scope notes on the ✅ rows above. **Strategy A**: the Library corpus is fully versioned, so rather
+than stand up a whole scanned version-free corpus, `VersionFreeBaselineRoundTripTest` pins the part
+unique to read-mode — a version-free tip model survives the snapshot round-trip so the `converter()`
+`nsURI→version` map still resolves a version-free instance to its baseline. A full
+version-free-*instance*-through-migrators upgrade would still want a version-free corpus, but the
+upgrade *step* itself is generic and already covered by the end-to-end Library case. **Living/legacy
+split**: covered by asserting descriptors from both bundles re-resolve, not by a second end-to-end
+upgrade, because the `0.5.0→2.4.0` chain lives entirely in the legacy project.
 
 ### 9.4 Considerations that make inversion non-trivial
 
