@@ -321,6 +321,45 @@ and the Eclipse Split action offers to auto-import the three generated modules i
 
 The engine, Maven, archetype, and Eclipse surfaces of Option B are all in place.
 
+### Preserve-original and Tycho packaging
+
+Two follow-on options address the two friction points of extracting from a **standard EMF-generated
+model plug-in project**: that the extract created a *new* model module (orphaning the original), and
+that it emitted plain Java-SE Maven projects (no PDE integration). Both are carried on
+`LegacySplitExtractEngine.Options` (and threaded through `emodel:split` / the Split action):
+
+- **Preserve-original** (`setPreserveOriginal(true)`, `-Demf.preserveOriginal`). Keeps the **original
+  project as the living module** and generates only the `legacy/` + `migration/` modules (a two-module
+  reactor under the target directory). The original is left untouched but for **one additive edit** — a
+  `.settings` (merged if present) that records it as the living project (`projectName`) and routes
+  `freeze-and-bump` to the siblings (`legacyModelDirectory`/`migrationOutputDirectory`, stored as a
+  relative path from the original to the reactor, e.g. `../reactor/legacy/…`). The regenerated evolution
+  builder names the **original** (not a `-model` module) plus the legacy sibling, so the runtime scan
+  aggregates the tip's packages from the original bundle. Unlike the fresh-reactor path, a **plain
+  single-version plug-in is accepted** (it is not "splittable" — there is nothing to move out yet — so
+  the siblings start empty-but-configured and fill as the model evolves). The original's frozen versions,
+  if any, are *copied* (never deleted), preserving the non-destructive guarantee.
+
+- **Tycho / PDE packaging** (`setPackaging(TYCHO)`, `-Demf.packaging=tycho`). Emits the generated modules
+  as **`eclipse-plugin` Tycho projects** instead of Maven modules, for tighter Eclipse/PDE integration
+  (`TychoScaffold`). Where the Maven flavor is *pom-first* (bnd derives the manifest), Tycho is
+  *manifest-first*: each module ships a static `META-INF/MANIFEST.MF` (the dependency source of truth,
+  via `Require-Bundle`) + `build.properties`, PDE-flavored `.project`/`.classpath` (the PDE nature +
+  `requiredPlugins` container), an `eclipse-plugin` pom, and the reactor parent runs the
+  `tycho-maven-plugin` against a generated `.target`. The framework's own OSGi bundles fold into the
+  target platform via `pomDependencies=consider` (the same pattern `releng/` uses), so the reactor builds
+  without first publishing a framework p2 site; EMF and the platform come from the Eclipse release p2 in
+  the `.target`. The migration bundle requires both the living and legacy bundles so the terminal
+  type-safe copier's cross-version edge resolves. (Target-platform hardening — resolving the framework
+  bundles from a published p2 site rather than `pomDependencies` — is the natural next step.)
+
+The two options compose: a **preserve-original + Tycho** split leaves the original PDE plug-in as the
+living module and adds Tycho legacy/migration siblings beside it — a uniform PDE workspace with the least
+disturbance to the original. Covered by `LegacySplitExtractEngineTest` (preserve keeps the source as
+living and writes only the two siblings; preserve accepts a plain single-version plug-in; Tycho emits
+`eclipse-plugin` modules with manifests, `build.properties`, PDE natures, a Tycho reactor parent, and a
+`.target`).
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider

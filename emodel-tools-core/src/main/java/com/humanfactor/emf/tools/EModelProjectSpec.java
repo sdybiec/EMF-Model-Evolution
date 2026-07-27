@@ -19,7 +19,20 @@ public final class EModelProjectSpec {
 	private boolean generated = false;
 	private boolean example = false;
 	private boolean split = false;
+	private PackagingStyle packaging = PackagingStyle.MAVEN;
+	private String livingProjectName; // null => modelArtifactId; the preserved living project's name/bundle
 	private String emodelVersion; // null => the tooling's own framework version (see getEmodelVersion)
+
+	/**
+	 * How the generated modules are packaged and built. {@link #MAVEN} (default) emits plain Java-SE Maven
+	 * modules ({@code jar}/{@code bundle} via {@code maven-bundle-plugin}), resolving EMF from Maven Central.
+	 * {@link #TYCHO} emits PDE plug-in projects ({@code eclipse-plugin} packaging with a static
+	 * {@code META-INF/MANIFEST.MF} + {@code build.properties}) built by a Tycho reactor against a
+	 * {@code .target} platform — for tighter Eclipse/PDE integration. See {@code TychoScaffold}.
+	 */
+	public enum PackagingStyle {
+		MAVEN, TYCHO
+	}
 
 	public String getGroupId() {
 		return groupId;
@@ -133,6 +146,37 @@ public final class EModelProjectSpec {
 
 	public EModelProjectSpec setSplit(boolean split) {
 		this.split = split;
+		return this;
+	}
+
+	/** How the generated modules are packaged/built — {@link PackagingStyle#MAVEN} (default) or Tycho PDE. */
+	public PackagingStyle getPackaging() {
+		return packaging;
+	}
+
+	public EModelProjectSpec setPackaging(PackagingStyle packaging) {
+		this.packaging = packaging != null ? packaging : PackagingStyle.MAVEN;
+		return this;
+	}
+
+	/** Whether the generated modules are Tycho {@code eclipse-plugin} PDE projects (vs plain Maven). */
+	public boolean isTycho() {
+		return packaging == PackagingStyle.TYCHO;
+	}
+
+	/**
+	 * The project/OSGi bundle name of the <b>living</b> module the runtime scan aggregates the tip's
+	 * packages from. In the standard split reactor this is the generated {@code <artifactId>-model} module;
+	 * in a <em>preserve-original</em> split it is the untouched original project (whose name is set here so
+	 * the migration builder and the living settings reference the real living bundle). Defaults to the
+	 * {@code -model} module name when unset.
+	 */
+	public String getLivingProjectName() {
+		return livingProjectName;
+	}
+
+	public EModelProjectSpec setLivingProjectName(String livingProjectName) {
+		this.livingProjectName = livingProjectName;
 		return this;
 	}
 

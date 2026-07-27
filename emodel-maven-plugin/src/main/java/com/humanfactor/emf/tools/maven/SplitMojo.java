@@ -70,6 +70,22 @@ public class SplitMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.emodelVersion", defaultValue = "1.0.0-SNAPSHOT")
 	private String emodelVersion;
 
+	/**
+	 * Preserve the original project as the living module (adding the legacy + migration modules alongside)
+	 * instead of writing a fresh three-module reactor that orphans it. The original is left untouched but for
+	 * an additive {@code .settings} routing {@code freeze-and-bump} to the generated siblings.
+	 */
+	@Parameter(property = "emf.preserveOriginal", defaultValue = "false")
+	private boolean preserveOriginal;
+
+	/** Packaging of the generated modules: {@code maven} (default) or {@code tycho} ({@code eclipse-plugin} PDE). */
+	@Parameter(property = "emf.packaging", defaultValue = "maven")
+	private String packaging;
+
+	/** The living project's name/bundle (preserve-original only). Default: the source project's artifactId. */
+	@Parameter(property = "emf.livingProjectName")
+	private String livingProjectName;
+
 	public void execute() throws MojoFailureException {
 		Path source = sourceDirectory.toPath();
 		EModelSettings settings = loadSettings(source);
@@ -87,24 +103,37 @@ public class SplitMojo extends AbstractScaffoldMojo {
 				"Where to write the split reactor (e.g. ../" + artifactId + "-split)");
 		targetDirectory = new File(target);
 
+		EModelProjectSpec.PackagingStyle style = "tycho".equalsIgnoreCase(packaging == null ? "" : packaging.trim())
+				? EModelProjectSpec.PackagingStyle.TYCHO : EModelProjectSpec.PackagingStyle.MAVEN;
 		EModelProjectSpec spec = new EModelProjectSpec()
 				.setGroupId(groupId).setArtifactId(artifactId)
 				.setBasePackage(basePackage).setModelName(modelName)
 				.setNsUriBase(nsUriBase).setHost(host)
 				.setModelFileBaseName(modelFileBaseName)
-				.setEmodelVersion(emodelVersion);
+				.setEmodelVersion(emodelVersion)
+				.setLivingProjectName(coalesce(livingProjectName, artifactId));
+
+		LegacySplitExtractEngine.Options options = new LegacySplitExtractEngine.Options()
+				.setPreserveOriginal(preserveOriginal).setPackaging(style);
 
 		try {
 			LegacySplitExtractEngine.Result result = LegacySplitExtractEngine.extract(source, spec,
-					targetDirectory.toPath());
-			getLog().info("split " + modelName + ": wrote a living/legacy/migration reactor to " + targetDirectory);
-			getLog().info("  living  (model/):     the tip + " + result.getLivingPackages());
+					targetDirectory.toPath(), options);
+			if (preserveOriginal) {
+				getLog().info("split " + modelName + ": preserved " + source.getFileName() + " as the living module; "
+						+ "wrote the " + style.name().toLowerCase() + " legacy + migration reactor to " + targetDirectory);
+				getLog().info("  living:   " + source + " (untouched; .settings now route freeze-and-bump to the reactor)");
+			} else {
+				getLog().info("split " + modelName + ": wrote a " + style.name().toLowerCase()
+						+ " living/legacy/migration reactor to " + targetDirectory);
+				getLog().info("  living  (model/):     the tip + " + result.getLivingPackages());
+			}
 			getLog().info("  legacy  (legacy/):    " + result.getLegacyPackages().size() + " frozen generated package(s) "
 					+ result.getLegacyPackages() + " + the frozen corpus + plugin.xml");
 			getLog().info("  migration (migration/): " + result.getMigrationPackages()
 					+ " (evolution builder regenerated to name the living + legacy projects)");
 			getLog().info("  " + result.getWritten().size() + " files written. The source project is preserved — "
-					+ "review " + targetDirectory + ", then replace the old project with it.");
+					+ "review " + targetDirectory + (preserveOriginal ? "." : ", then replace the old project with it."));
 		} catch (IllegalStateException e) {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {

@@ -1,0 +1,349 @@
+package com.humanfactor.emf.tools;
+
+import java.util.List;
+
+/**
+ * Renders the <b>Tycho / PDE</b> flavor of the split modules — the alternative to {@link ProjectScaffold}'s
+ * plain Java-SE Maven output, for developers who want the generated legacy/migration projects to open as
+ * Eclipse plug-in projects with tighter PDE integration.
+ *
+ * <p>Where the Maven flavor is <em>pom-first</em> (the pom declares dependencies and {@code
+ * maven-bundle-plugin}/bnd derives the manifest), Tycho is <em>manifest-first</em>: a static {@code
+ * META-INF/MANIFEST.MF} is the dependency source of truth, resolved against a <b>target platform</b> (a p2
+ * site) rather than Maven Central. So each Tycho module carries a real {@code MANIFEST.MF} + {@code
+ * build.properties}, its pom is {@code eclipse-plugin} packaging, and the reactor parent runs the {@code
+ * tycho-maven-plugin} against a generated {@code .target}. The framework's own OSGi bundles are folded into
+ * that target platform via {@code pomDependencies=consider} (the same pattern {@code releng/} uses), so the
+ * generated reactor builds without first publishing a framework p2 site; EMF and the platform come from an
+ * Eclipse release p2 repository.
+ *
+ * <p>JDK-only string templates (no OSGi/PDE dependency), mirroring {@link ProjectScaffold}. The manifests
+ * are authored here and can be kept in step later with {@link ManifestEngine}.
+ */
+public final class TychoScaffold {
+
+	/** The Tycho version the generated reactor builds with (kept in step with {@code releng/}). */
+	static final String TYCHO_VERSION = "4.0.8";
+
+	/** The Eclipse release p2 repository the target platform draws the platform + EMF SDK from. */
+	static final String ECLIPSE_P2_REPO = "https://download.eclipse.org/releases/2024-06/";
+
+	/** The framework bundles the generated copier / evolution builder import (as {@code Require-Bundle}). */
+	static final List<String> FRAMEWORK_BUNDLES = java.util.Arrays.asList(
+			"com.humanfactor.emf.emodel",
+			"com.humanfactor.emf.emodel.evolutionbuilder",
+			"com.humanfactor.emf.emodel.evolutionbuilder.projectmap");
+
+	/** The EMF bundles the frozen Ecores / generated code need. */
+	static final List<String> EMF_BUNDLES = java.util.Arrays.asList(
+			"org.eclipse.emf.ecore",
+			"org.eclipse.emf.ecore.xmi");
+
+	private TychoScaffold() {
+	}
+
+	// ===================== reactor parent + target platform =====================
+
+	/**
+	 * The Tycho reactor parent pom: {@code tycho-maven-plugin} (extensions) + a {@code
+	 * target-platform-configuration} that folds the framework's Maven-built OSGi bundles into the target
+	 * platform ({@code pomDependencies=consider}) alongside the Eclipse release p2 site. {@code modules} are
+	 * the child module directories (e.g. {@code legacy}, {@code migration}); {@code targetFileName} is the
+	 * generated {@code .target} at the reactor root.
+	 */
+	static String reactorParentPom(EModelProjectSpec spec, List<String> modules, String targetFileName) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
+		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
+				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
+		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
+		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
+		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
+		sb.append("  <packaging>pom</packaging>\n\n");
+		sb.append("  <name>").append(spec.getModelName())
+				.append(" EModel (living/legacy split, Tycho reactor)</name>\n\n");
+		sb.append("  <properties>\n");
+		sb.append("    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n");
+		sb.append("    <tycho.version>").append(TYCHO_VERSION).append("</tycho.version>\n");
+		sb.append("    <emodelVersion>").append(spec.getEmodelVersion()).append("</emodelVersion>\n");
+		sb.append("    <eclipse.p2.repo>").append(ECLIPSE_P2_REPO).append("</eclipse.p2.repo>\n");
+		sb.append("  </properties>\n\n");
+		sb.append("  <modules>\n");
+		for (String module : modules) {
+			sb.append("    <module>").append(module).append("</module>\n");
+		}
+		sb.append("  </modules>\n\n");
+		// The framework's Maven-built OSGi bundles, declared on the parent so pomDependencies=consider folds
+		// them into every module's Tycho target platform (Require-Bundle then resolves them). Install them
+		// first with `mvn -Peclipse-ui install` from the framework repo, or resolve them from your registry.
+		sb.append("  <dependencies>\n");
+		dep(sb, "com.humanfactor.emf", "emodel", "${emodelVersion}");
+		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder", "${emodelVersion}");
+		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder.projectmap", "${emodelVersion}");
+		sb.append("  </dependencies>\n\n");
+		sb.append("  <build>\n    <plugins>\n");
+		sb.append("      <plugin>\n");
+		sb.append("        <groupId>org.eclipse.tycho</groupId>\n");
+		sb.append("        <artifactId>tycho-maven-plugin</artifactId>\n");
+		sb.append("        <version>${tycho.version}</version>\n");
+		sb.append("        <extensions>true</extensions>\n");
+		sb.append("      </plugin>\n");
+		sb.append("      <plugin>\n");
+		sb.append("        <groupId>org.eclipse.tycho</groupId>\n");
+		sb.append("        <artifactId>target-platform-configuration</artifactId>\n");
+		sb.append("        <version>${tycho.version}</version>\n");
+		sb.append("        <configuration>\n");
+		sb.append("          <pomDependencies>consider</pomDependencies>\n");
+		sb.append("          <executionEnvironment>JavaSE-17</executionEnvironment>\n");
+		sb.append("          <target>\n            <file>").append(targetFileName).append("</file>\n          </target>\n");
+		sb.append("          <environments>\n");
+		sb.append("            <environment><os>linux</os><ws>gtk</ws><arch>x86_64</arch></environment>\n");
+		sb.append("            <environment><os>win32</os><ws>win32</ws><arch>x86_64</arch></environment>\n");
+		sb.append("            <environment><os>macosx</os><ws>cocoa</ws><arch>x86_64</arch></environment>\n");
+		sb.append("            <environment><os>macosx</os><ws>cocoa</ws><arch>aarch64</arch></environment>\n");
+		sb.append("          </environments>\n");
+		sb.append("        </configuration>\n");
+		sb.append("      </plugin>\n");
+		sb.append("    </plugins>\n  </build>\n\n");
+		sb.append("  <repositories>\n");
+		sb.append("    <repository>\n");
+		sb.append("      <id>eclipse-release</id>\n");
+		sb.append("      <layout>p2</layout>\n");
+		sb.append("      <url>${eclipse.p2.repo}</url>\n");
+		sb.append("    </repository>\n");
+		sb.append("  </repositories>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
+	/**
+	 * The generated {@code .target} platform definition: the Eclipse release p2 site providing the platform
+	 * + EMF SDK the frozen Ecores and generated code compile against. The framework's own bundles are added
+	 * separately via {@code pomDependencies=consider} (see {@link #reactorParentPom}), so they are not
+	 * listed here.
+	 */
+	static String targetPlatform(EModelProjectSpec spec) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n");
+		sb.append("<?pde version=\"3.8\"?>\n");
+		sb.append("<target name=\"").append(spec.getModelName()).append(" EModel split\">\n");
+		sb.append("  <locations>\n");
+		sb.append("    <location includeAllPlatforms=\"false\" includeConfigurePhase=\"true\" "
+				+ "includeMode=\"planner\" includeSource=\"true\" type=\"InstallableUnit\">\n");
+		sb.append("      <repository location=\"").append(ECLIPSE_P2_REPO).append("\"/>\n");
+		// The EMF runtime + the OSGi runtime the generated code and the platform need.
+		sb.append("      <unit id=\"org.eclipse.emf.ecore\" version=\"0.0.0\"/>\n");
+		sb.append("      <unit id=\"org.eclipse.emf.ecore.xmi\" version=\"0.0.0\"/>\n");
+		sb.append("      <unit id=\"org.eclipse.emf.common\" version=\"0.0.0\"/>\n");
+		sb.append("      <unit id=\"org.eclipse.osgi\" version=\"0.0.0\"/>\n");
+		sb.append("    </location>\n");
+		sb.append("  </locations>\n");
+		sb.append("</target>\n");
+		return sb.toString();
+	}
+
+	// ===================== per-module poms =====================
+
+	/** The living (model) module's Tycho pom: {@code eclipse-plugin} packaging + the emodel plugin. */
+	static String modelPom(EModelProjectSpec spec) {
+		return childPom(spec, ProjectScaffold.modelArtifactId(spec),
+				spec.getModelName() + " model (living tip, PDE)");
+	}
+
+	/** The legacy module's Tycho pom: {@code eclipse-plugin} packaging + the emodel plugin (generate-all). */
+	static String legacyPom(EModelProjectSpec spec) {
+		return childPom(spec, ProjectScaffold.legacyArtifactId(spec),
+				spec.getModelName() + " legacy versions (frozen Ecores + generated code, PDE)");
+	}
+
+	/** The migration module's Tycho pom: {@code eclipse-plugin} packaging + the emodel plugin. */
+	static String migrationPom(EModelProjectSpec spec) {
+		return childPom(spec, ProjectScaffold.migrationArtifactId(spec),
+				spec.getModelName() + " migration (copiers, migrators, evolution builder, PDE)");
+	}
+
+	private static String childPom(EModelProjectSpec spec, String artifactId, String name) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
+		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
+				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
+		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		sb.append("  <parent>\n");
+		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
+		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
+		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
+		sb.append("  </parent>\n\n");
+		sb.append("  <artifactId>").append(artifactId).append("</artifactId>\n");
+		sb.append("  <packaging>eclipse-plugin</packaging>\n\n");
+		sb.append("  <name>").append(name).append("</name>\n\n");
+		// The emodel plugin still drives generate-all / status / freeze-and-bump — it runs on a Tycho module
+		// just as on a jar module (invoked directly; not bound to a phase here).
+		sb.append("  <build>\n    <plugins>\n");
+		sb.append("      <plugin>\n        <groupId>com.humanfactor.emf</groupId>\n");
+		sb.append("        <artifactId>emodel-maven-plugin</artifactId>\n");
+		sb.append("        <version>${emodelVersion}</version>\n");
+		sb.append("        <configuration>\n");
+		sb.append("          <modelName>").append(spec.getModelName()).append("</modelName>\n");
+		sb.append("          <basePackage>").append(spec.getBasePackage()).append("</basePackage>\n");
+		sb.append("          <nsUriBase>").append(spec.getNsUriBase()).append("</nsUriBase>\n");
+		sb.append("          <modelFileBaseName>").append(spec.getModelFileBaseName()).append("</modelFileBaseName>\n");
+		sb.append("        </configuration>\n      </plugin>\n");
+		sb.append("    </plugins>\n  </build>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
+	// ===================== MANIFEST.MF + build.properties =====================
+
+	/**
+	 * A static {@code META-INF/MANIFEST.MF} for a Tycho bundle: {@code Bundle-SymbolicName = bsn}, a {@code
+	 * .qualifier} version (Tycho maps the {@code 1.0.0-SNAPSHOT} pom version to it), Java 17, and {@code
+	 * requireBundle} as the dependency source of truth. {@code exportPackages} may be empty — generated
+	 * packages are added (via the PDE manifest editor or {@link ManifestEngine}) as the module fills.
+	 */
+	static String manifest(String bsn, List<String> requireBundle, List<String> exportPackages) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("Manifest-Version: 1.0\n");
+		sb.append("Bundle-ManifestVersion: 2\n");
+		sb.append("Bundle-Name: ").append(bsn).append('\n');
+		sb.append("Bundle-SymbolicName: ").append(bsn).append(";singleton:=true\n");
+		sb.append("Bundle-Version: 1.0.0.qualifier\n");
+		sb.append("Bundle-RequiredExecutionEnvironment: JavaSE-17\n");
+		sb.append("Automatic-Module-Name: ").append(bsn.replace('-', '.')).append('\n');
+		if (requireBundle != null && !requireBundle.isEmpty()) {
+			sb.append("Require-Bundle: ");
+			for (int i = 0; i < requireBundle.size(); i++) {
+				sb.append(i == 0 ? "" : " ").append(requireBundle.get(i));
+				sb.append(i < requireBundle.size() - 1 ? ",\n" : "\n");
+			}
+		}
+		if (exportPackages != null && !exportPackages.isEmpty()) {
+			sb.append("Export-Package: ");
+			for (int i = 0; i < exportPackages.size(); i++) {
+				sb.append(i == 0 ? "" : " ").append(exportPackages.get(i));
+				sb.append(i < exportPackages.size() - 1 ? ",\n" : "\n");
+			}
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * The living (model) bundle's manifest: requires the framework + EMF, and exports the living generated
+	 * package (so the migration bundle's cross-version copier can reach the tip types) when the model is
+	 * generated — a dynamic (.ecore-only) tip has no generated package to export.
+	 */
+	static String modelManifest(EModelProjectSpec spec) {
+		List<String> require = new java.util.ArrayList<String>(FRAMEWORK_BUNDLES);
+		require.addAll(EMF_BUNDLES);
+		List<String> export = spec.isGenerated()
+				? java.util.Collections.singletonList(spec.getBasePackage() + "." + spec.getModelName().toLowerCase())
+				: java.util.Collections.<String>emptyList();
+		return manifest(ProjectScaffold.modelArtifactId(spec), require, export);
+	}
+
+	/** The legacy bundle's manifest: needs the core framework + EMF (it ships frozen Ecores + generated code). */
+	static String legacyManifest(EModelProjectSpec spec) {
+		List<String> require = new java.util.ArrayList<String>();
+		require.add("com.humanfactor.emf.emodel");
+		require.addAll(EMF_BUNDLES);
+		return manifest(ProjectScaffold.legacyArtifactId(spec), require, java.util.Collections.<String>emptyList());
+	}
+
+	/**
+	 * The migration bundle's manifest: requires the framework bundles, EMF, and — so the terminal type-safe
+	 * copier's cross-version edge resolves — the living and legacy bundles. Exports the {@code .builder}
+	 * package so a consumer can reach the generated {@code <Model>EvolutionBuilder}.
+	 */
+	static String migrationManifest(EModelProjectSpec spec, String livingBundle) {
+		List<String> require = new java.util.ArrayList<String>(FRAMEWORK_BUNDLES);
+		require.addAll(EMF_BUNDLES);
+		require.add(livingBundle);
+		require.add(ProjectScaffold.legacyArtifactId(spec));
+		return manifest(ProjectScaffold.migrationArtifactId(spec), require,
+				java.util.Collections.singletonList(spec.getBasePackage() + ".builder"));
+	}
+
+	/**
+	 * A Tycho {@code build.properties}: compile {@code src/main/java}, bundle the {@code src/main/resources}
+	 * corpus, and always include the manifest. Matches the Maven-layout source folders the split modules use
+	 * (so a PDE developer and the Tycho build see the same layout).
+	 */
+	static String buildProperties() {
+		return "source.. = src/main/java/\n"
+				+ "output.. = target/classes/\n"
+				+ "bin.includes = META-INF/,\\\n"
+				+ "               .,\\\n"
+				+ "               src/main/resources/\n";
+	}
+
+	// ===================== PDE .project / .classpath =====================
+
+	/**
+	 * A PDE-flavored {@code .project}: the m2e + JDT + PDE natures and their builders, so the module opens as
+	 * an Eclipse plug-in project (manifest/schema builder) that is also Maven-aware. When {@code emodel}, it
+	 * also carries the EModel nature + builder — for the living model module, which {@code freeze-and-bump}
+	 * manages (legacy/migration modules are not EModel-managed).
+	 */
+	static String dotProjectPde(String projectName, boolean emodel) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<projectDescription>\n");
+		sb.append("\t<name>").append(projectName).append("</name>\n");
+		sb.append("\t<comment></comment>\n");
+		sb.append("\t<projects></projects>\n");
+		sb.append("\t<buildSpec>\n");
+		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.jdt.core.javabuilder</name>\n"
+				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.ManifestBuilder</name>\n"
+				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.SchemaBuilder</name>\n"
+				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.m2e.core.maven2Builder</name>\n"
+				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		if (emodel) {
+			sb.append("\t\t<buildCommand>\n\t\t\t<name>").append(ProjectScaffold.BUILDER_ID)
+					.append("</name>\n\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		}
+		sb.append("\t</buildSpec>\n");
+		sb.append("\t<natures>\n");
+		sb.append("\t\t<nature>org.eclipse.pde.PluginNature</nature>\n");
+		sb.append("\t\t<nature>org.eclipse.jdt.core.javanature</nature>\n");
+		sb.append("\t\t<nature>org.eclipse.m2e.core.maven2Nature</nature>\n");
+		if (emodel) {
+			sb.append("\t\t<nature>").append(ProjectScaffold.NATURE_ID).append("</nature>\n");
+		}
+		sb.append("\t</natures>\n");
+		sb.append("</projectDescription>\n");
+		return sb.toString();
+	}
+
+	/**
+	 * A PDE-flavored {@code .classpath}: the {@code src/main/java} + {@code src/main/resources} source
+	 * folders, the JRE container, and the PDE {@code requiredPlugins} container (which resolves
+	 * {@code Require-Bundle} from the target platform) — no m2e Maven container, since Tycho resolves
+	 * dependencies through the target platform, not the Maven classpath.
+	 */
+	static String dotClasspathPde() {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<classpath>\n"
+				+ "\t<classpathentry kind=\"src\" path=\"src/main/java\"/>\n"
+				+ "\t<classpathentry kind=\"src\" path=\"src/main/resources\"/>\n"
+				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.jdt.launching.JRE_CONTAINER\"/>\n"
+				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.pde.core.requiredPlugins\"/>\n"
+				+ "\t<classpathentry kind=\"output\" path=\"target/classes\"/>\n"
+				+ "</classpath>\n";
+	}
+
+	private static void dep(StringBuilder sb, String g, String a, String v) {
+		sb.append("    <dependency>\n");
+		sb.append("      <groupId>").append(g).append("</groupId>\n");
+		sb.append("      <artifactId>").append(a).append("</artifactId>\n");
+		sb.append("      <version>").append(v).append("</version>\n");
+		sb.append("    </dependency>\n");
+	}
+}

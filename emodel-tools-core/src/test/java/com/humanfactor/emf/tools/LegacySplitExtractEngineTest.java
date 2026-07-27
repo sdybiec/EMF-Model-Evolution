@@ -254,6 +254,110 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void preserveOriginalKeepsTheSourceAsLivingAndGeneratesOnlyLegacyMigrationSiblings(@TempDir Path root)
+			throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path reactor = root.resolve("reactor");
+
+		LegacySplitExtractEngine.extract(source, spec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		// No generated model module: the ORIGINAL is the living module, untouched (its tip + living package stay).
+		assertFalse(Files.exists(reactor.resolve("model")), "preserve-original writes no generated model module");
+		assertTrue(Files.exists(source.resolve("src/main/resources/model/widget.ecore")),
+				"the original's living tip is left in place");
+		assertTrue(Files.exists(source.resolve("src/main/java/com/acme/widget/widget/Widget.java")),
+				"the original's living generated package is left in place");
+
+		// The two generated siblings live under the reactor and the parent aggregates only them.
+		assertTrue(Files.exists(reactor.resolve("legacy/src/main/resources/model/acme.com/Widget/1.0.0/widget.ecore")),
+				"frozen corpus -> the legacy sibling");
+		assertTrue(Files.exists(reactor.resolve("migration/src/main/java/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
+				"the evolution builder -> the migration sibling");
+		String parent = new String(Files.readAllBytes(reactor.resolve("pom.xml")), StandardCharsets.UTF_8);
+		assertTrue(parent.contains("<module>legacy</module>") && parent.contains("<module>migration</module>"),
+				"the reactor aggregates the two generated siblings");
+		assertFalse(parent.contains("<module>model</module>"), "no model module in a preserve-original reactor");
+
+		// The builder names the ORIGINAL (widgets, not widgets-model) as the living project + widgets-legacy.
+		String builder = new String(Files.readAllBytes(
+				reactor.resolve("migration/src/main/java/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
+				StandardCharsets.UTF_8);
+		assertTrue(builder.contains("projectNames.add(\"widgets\")") && builder.contains("projectNames.add(\"widgets-legacy\")"),
+				"the builder names the preserved original + the legacy sibling");
+
+		// The one additive edit to the original: a .settings that routes freeze-and-bump to the siblings.
+		EModelSettings settings = EModelSettings.parse(new String(
+				Files.readAllBytes(source.resolve(EModelSettings.SETTINGS_PATH)), StandardCharsets.UTF_8));
+		assertTrue("widgets".equals(settings.get(EModelSettings.PROJECT_NAME)),
+				"the original is recorded as the living project");
+		assertTrue("widgets-legacy".equals(settings.get(EModelSettings.LEGACY_PROJECT_NAME)),
+				"the living settings name the legacy sibling");
+		String legacyDir = settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY);
+		assertTrue(legacyDir != null && legacyDir.contains("reactor/legacy") && legacyDir.startsWith(".."),
+				"the legacy dir is a relative route from the original to the sibling: " + legacyDir);
+	}
+
+	@Test
+	void preserveOriginalAcceptsAPlainSingleVersionPluginWithEmptySiblings(@TempDir Path root) throws Exception {
+		// A standard single-version EMF model plugin: one model, no frozen <host>/ corpus (not "splittable").
+		Path source = root.resolve("source");
+		write(source.resolve("src/main/resources/model/widget.ecore"),
+				"<ecore:EPackage name=\"widget\" nsURI=\"http://acme.com/Widget/1.0.0\"/>\n");
+		write(source.resolve("src/main/java/com/acme/widget/widget/Widget.java"), "package com.acme.widget.widget;\n");
+		assertFalse(LegacySplitExtractEngine.isSplittable(source, "acme.com", "Widget", "widget"),
+				"a plain single-version plugin is not splittable...");
+
+		Path reactor = root.resolve("reactor");
+		// ...but preserve-original accepts it: nothing to move out, so the siblings start empty-but-configured.
+		LegacySplitExtractEngine.extract(source, spec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		assertTrue(Files.exists(source.resolve("src/main/resources/model/widget.ecore")), "the original tip is untouched");
+		assertFalse(Files.exists(reactor.resolve("legacy/src/main/resources/model/acme.com")),
+				"no frozen corpus to move: the legacy sibling starts empty");
+		assertTrue(Files.exists(reactor.resolve("legacy/pom.xml")) && Files.exists(reactor.resolve("migration/pom.xml")),
+				"the legacy + migration siblings are configured (poms present)");
+		assertTrue(Files.exists(source.resolve(EModelSettings.SETTINGS_PATH)),
+				"the original is wired as the living module via .settings");
+	}
+
+	@Test
+	void tychoPackagingEmitsEclipsePluginModulesWithManifestsAndATargetPlatform(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+
+		LegacySplitExtractEngine.extract(source, spec(), target,
+				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.TYCHO));
+
+		// eclipse-plugin packaging on the generated modules.
+		for (String module : new String[] { "model", "legacy", "migration" }) {
+			String pom = new String(Files.readAllBytes(target.resolve(module + "/pom.xml")), StandardCharsets.UTF_8);
+			assertTrue(pom.contains("<packaging>eclipse-plugin</packaging>"),
+					module + " is an eclipse-plugin (Tycho) module");
+		}
+		// Static manifests are the dependency source of truth (manifest-first).
+		String legacyManifest = new String(
+				Files.readAllBytes(target.resolve("legacy/META-INF/MANIFEST.MF")), StandardCharsets.UTF_8);
+		assertTrue(legacyManifest.contains("Bundle-SymbolicName: widgets-legacy"), "legacy BSN in the manifest");
+		assertTrue(legacyManifest.contains("Require-Bundle:") && legacyManifest.contains("org.eclipse.emf.ecore"),
+				"legacy Require-Bundle carries EMF");
+		String migrationManifest = new String(
+				Files.readAllBytes(target.resolve("migration/META-INF/MANIFEST.MF")), StandardCharsets.UTF_8);
+		assertTrue(migrationManifest.contains("widgets-model") && migrationManifest.contains("widgets-legacy"),
+				"migration requires both the living and legacy bundles for the cross-version copier");
+		// build.properties + PDE natures + a Tycho reactor parent + a .target platform.
+		assertTrue(Files.exists(target.resolve("legacy/build.properties")), "legacy has build.properties");
+		String legacyProject = new String(
+				Files.readAllBytes(target.resolve("legacy/.project")), StandardCharsets.UTF_8);
+		assertTrue(legacyProject.contains("org.eclipse.pde.PluginNature"), "legacy .project carries the PDE nature");
+		String parent = new String(Files.readAllBytes(target.resolve("pom.xml")), StandardCharsets.UTF_8);
+		assertTrue(parent.contains("tycho-maven-plugin") && parent.contains("target-platform-configuration"),
+				"the reactor parent is a Tycho reactor");
+		assertTrue(Files.exists(target.resolve("widgets.target")), "a .target platform is generated");
+	}
+
+	@Test
 	void refusesAVersionedCorpusWithNoDistinctLivingTip(@TempDir Path root) throws Exception {
 		// A versioned-corpus layout: every version in its own dir, no version-free tip at the corpus root.
 		Path source = root.resolve("source");

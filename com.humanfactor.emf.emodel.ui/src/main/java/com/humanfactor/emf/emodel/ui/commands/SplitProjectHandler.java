@@ -74,12 +74,30 @@ public class SplitProjectHandler extends AbstractHandler {
 			return null;
 		}
 
-		// Preflight: Split separates an evolved LIVE-MODEL project (a version-free tip Ecore at the corpus
-		// root plus frozen <host>/<Model>/<version>/ snapshots). A plain single-version EMF/PDE model — or a
-		// versioned-corpus project with no version-free tip — has nothing to split, so check before prompting
-		// for a target directory (the engine enforces the same precondition, so a pass here means it will run).
+		// Two independent choices (see the engine's Options): preserve the original project as the living
+		// module (adding legacy + migration alongside it) vs. a fresh reactor that orphans it; and Tycho
+		// (eclipse-plugin PDE) vs. plain Maven packaging for the generated modules.
+		final boolean preserveOriginal = MessageDialog.openQuestion(shell,
+				"Cambium: Split into Living/Legacy/Migration",
+				"Preserve '" + project.getName() + "' as the living module?\n\n"
+						+ "Yes — keep this project (it becomes the living tip) and add the legacy + migration modules "
+						+ "alongside it. The project is left untouched but for a .settings that routes freeze-and-bump "
+						+ "to them. A single-version model is accepted (the siblings start empty).\n\n"
+						+ "No — write a fresh three-module reactor (this project is left as-is but replaced by the "
+						+ "reactor's model module).");
+		final boolean tycho = MessageDialog.openQuestion(shell, "Cambium: Split into Living/Legacy/Migration",
+				"Generate Tycho (Eclipse PDE) projects for the legacy + migration modules?\n\n"
+						+ "Yes — eclipse-plugin projects with a static MANIFEST.MF + build.properties, built by a "
+						+ "Tycho reactor against a generated .target (tighter Eclipse/PDE integration).\n\n"
+						+ "No — plain Java-SE Maven modules.");
+		EModelProjectSpec.PackagingStyle style = tycho ? EModelProjectSpec.PackagingStyle.TYCHO
+				: EModelProjectSpec.PackagingStyle.MAVEN;
+
+		// Preflight: a fresh-reactor Split separates an evolved LIVE-MODEL project (a version-free tip Ecore at
+		// the corpus root plus frozen <host>/<Model>/<version>/ snapshots). A plain single-version model has
+		// nothing to move out — but preserve-original accepts it (empty siblings), so only gate the fresh path.
 		String baseName = firstNonBlank(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
-		if (!LegacySplitExtractEngine.isSplittable(ctx.root(), ctx.host(), modelName, baseName)) {
+		if (!preserveOriginal && !LegacySplitExtractEngine.isSplittable(ctx.root(), ctx.host(), modelName, baseName)) {
 			String modelDir = ProjectLayout.detectModelDirectoryForTip(ctx.root(), baseName, null);
 			boolean hasTip = ctx.root().resolve(modelDir).resolve(baseName + ".ecore").toFile().isFile();
 			String why = hasTip
@@ -124,13 +142,18 @@ public class SplitProjectHandler extends AbstractHandler {
 				.setHost(ctx.host())
 				.setModelFileBaseName(firstNonBlank(settings.get(EModelSettings.MODEL_FILE_BASE_NAME),
 						modelName.toLowerCase()))
-				.setEmodelVersion(firstNonBlank(coords[2], toolingFrameworkVersion()));
+				.setEmodelVersion(firstNonBlank(coords[2], toolingFrameworkVersion()))
+				.setLivingProjectName(project.getName())
+				.setPackaging(style);
+
+		final LegacySplitExtractEngine.Options options = new LegacySplitExtractEngine.Options()
+				.setPreserveOriginal(preserveOriginal).setPackaging(style);
 
 		final AtomicReference<LegacySplitExtractEngine.Result> result =
 				new AtomicReference<LegacySplitExtractEngine.Result>();
 		Throwable failure = EngineProgress.run(
 				PlatformUI.getWorkbench().getProgressService(), Messages.progress_split,
-				monitor -> result.set(LegacySplitExtractEngine.extract(ctx.root(), spec, targetRoot)));
+				monitor -> result.set(LegacySplitExtractEngine.extract(ctx.root(), spec, targetRoot, options)));
 		if (failure != null) {
 			// Surface it as a dialog: an ExecutionException out of a handler is only logged, so the command
 			// would otherwise look like it did nothing.
@@ -145,13 +168,17 @@ public class SplitProjectHandler extends AbstractHandler {
 			// best-effort refresh; the reactor is written outside the workspace project anyway
 		}
 		LegacySplitExtractEngine.Result r = result.get();
-		String summary = "Wrote a living/legacy/migration reactor to:\n" + targetRoot + "\n\n"
-				+ "  living (model/): the tip + " + r.getLivingPackages() + "\n"
+		String flavor = (tycho ? "Tycho (PDE) " : "") + "living/legacy/migration";
+		String living = preserveOriginal
+				? "  living: '" + project.getName() + "' (preserved in place; .settings route freeze-and-bump here)\n"
+				: "  living (model/): the tip + " + r.getLivingPackages() + "\n";
+		String summary = "Wrote the " + flavor + " modules to:\n" + targetRoot + "\n\n"
+				+ living
 				+ "  legacy (legacy/): " + r.getLegacyPackages() + " + the frozen corpus + plugin.xml\n"
 				+ "  migration (migration/): " + r.getMigrationPackages() + "\n\n"
 				+ r.getWritten().size() + " files written. '" + project.getName() + "' is preserved.";
 		if (MessageDialog.openQuestion(shell, "Cambium: Split",
-				summary + "\n\nImport the reactor (the parent project + its three modules) into the workspace now?")) {
+				summary + "\n\nImport the reactor and its modules into the workspace now?")) {
 			Throwable importFailure = importModules(targetRoot);
 			if (importFailure != null) {
 				MessageDialog.openError(shell, "Cambium: Split", "The reactor was written, but importing the projects "

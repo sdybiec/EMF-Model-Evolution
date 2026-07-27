@@ -998,6 +998,15 @@ public final class ProjectScaffold {
 
 	/** The split reactor's parent (aggregator) pom: the model + legacy + migration modules and shared properties. */
 	static String renderSplitParentPom(EModelProjectSpec spec) {
+		return renderSplitParentPom(spec, java.util.Arrays.asList("model", "legacy", "migration"));
+	}
+
+	/**
+	 * The split reactor's parent (aggregator) pom over the given {@code modules} — the full three-module set
+	 * for a standard reactor, or just {@code legacy}/{@code migration} for a preserve-original split (whose
+	 * living module is the untouched original outside this reactor).
+	 */
+	static String renderSplitParentPom(EModelProjectSpec spec, List<String> modules) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
@@ -1016,9 +1025,9 @@ public final class ProjectScaffold {
 		sb.append("    <emodelVersion>").append(spec.getEmodelVersion()).append("</emodelVersion>\n");
 		sb.append("  </properties>\n\n");
 		sb.append("  <modules>\n");
-		sb.append("    <module>model</module>\n");
-		sb.append("    <module>legacy</module>\n");
-		sb.append("    <module>migration</module>\n");
+		for (String module : modules) {
+			sb.append("    <module>").append(module).append("</module>\n");
+		}
 		sb.append("  </modules>\n");
 		sb.append("</project>\n");
 		return sb.toString();

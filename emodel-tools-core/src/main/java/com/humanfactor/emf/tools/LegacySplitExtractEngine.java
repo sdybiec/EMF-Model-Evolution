@@ -128,14 +128,84 @@ public final class LegacySplitExtractEngine {
 	}
 
 	/**
-	 * Extracts {@code sourceRoot} into a fresh Option B reactor under {@code targetRoot}. {@code spec}
-	 * supplies the coordinates (groupId/artifactId/basePackage/modelName/host/modelFileBaseName) — the same
-	 * spec used to scaffold; the caller builds it from the source project's pom + settings.
+	 * Options for {@link #extract(Path, EModelProjectSpec, Path, Options)}: whether to <b>preserve the
+	 * original</b> project as the living module (vs. copying its tip into a generated {@code model/} module),
+	 * and the {@link EModelProjectSpec.PackagingStyle packaging} of the generated modules (plain Maven, or
+	 * Tycho/PDE {@code eclipse-plugin} projects). Defaults: standard reactor, Maven packaging.
+	 */
+	public static final class Options {
+		private boolean preserveOriginal;
+		private EModelProjectSpec.PackagingStyle packaging = EModelProjectSpec.PackagingStyle.MAVEN;
+
+		/**
+		 * When true, the <b>original</b> project stays the living module (untouched but for an additive
+		 * {@code .settings} that routes {@code freeze-and-bump} to the generated siblings); only the {@code
+		 * legacy} + {@code migration} modules are generated (as a two-module reactor under {@code targetRoot}).
+		 * When false (default), a fresh three-module reactor is written and the original is left orphaned.
+		 */
+		public Options setPreserveOriginal(boolean preserveOriginal) {
+			this.preserveOriginal = preserveOriginal;
+			return this;
+		}
+
+		public boolean isPreserveOriginal() {
+			return preserveOriginal;
+		}
+
+		/** The packaging of the generated modules — {@link EModelProjectSpec.PackagingStyle#MAVEN} or Tycho PDE. */
+		public Options setPackaging(EModelProjectSpec.PackagingStyle packaging) {
+			this.packaging = packaging != null ? packaging : EModelProjectSpec.PackagingStyle.MAVEN;
+			return this;
+		}
+
+		public EModelProjectSpec.PackagingStyle getPackaging() {
+			return packaging;
+		}
+
+		public boolean isTycho() {
+			return packaging == EModelProjectSpec.PackagingStyle.TYCHO;
+		}
+	}
+
+	/**
+	 * Extracts {@code sourceRoot} into a fresh Option B reactor under {@code targetRoot}, with the default
+	 * options (standard three-module reactor, Maven packaging). See
+	 * {@link #extract(Path, EModelProjectSpec, Path, Options)}.
+	 */
+	public static Result extract(Path sourceRoot, EModelProjectSpec spec, Path targetRoot) throws IOException {
+		return extract(sourceRoot, spec, targetRoot, new Options());
+	}
+
+	/**
+	 * Extracts {@code sourceRoot} into an Option B living/legacy/migration reactor under {@code targetRoot}.
+	 * {@code spec} supplies the coordinates (groupId/artifactId/basePackage/modelName/host/modelFileBaseName)
+	 * — the same spec used to scaffold; the caller builds it from the source project's pom + settings.
+	 *
+	 * <p>{@code options} choose two independent things (see {@link Options}):
+	 * <ul>
+	 * <li><b>Preserve-original</b> — keep the original project as the living module and generate only the
+	 * {@code legacy} + {@code migration} modules under {@code targetRoot}, routing the original's {@code
+	 * .settings} to them (the original is otherwise untouched; a single-version plug-in with no frozen
+	 * versions yet is accepted and the siblings start empty). Otherwise a full three-module reactor is
+	 * written and the original is left orphaned.</li>
+	 * <li><b>Packaging</b> — the generated modules as plain Maven modules, or Tycho {@code eclipse-plugin}
+	 * PDE projects (a Tycho reactor parent + {@code .target}, static manifests + {@code build.properties};
+	 * see {@link TychoScaffold}).</li>
+	 * </ul>
 	 *
 	 * @throws IllegalStateException if {@code sourceRoot} is not a live-model layout (no version-free tip).
 	 */
-	public static Result extract(Path sourceRoot, EModelProjectSpec spec, Path targetRoot) throws IOException {
-		spec.setSplit(true); // drive the split naming (-model/-legacy/-migration) and the split renderers
+	public static Result extract(Path sourceRoot, EModelProjectSpec spec, Path targetRoot, Options options)
+			throws IOException {
+		if (options == null) {
+			options = new Options();
+		}
+		final boolean preserve = options.isPreserveOriginal();
+		final boolean tycho = options.isTycho();
+		spec.setPackaging(options.getPackaging());
+		// A standard reactor suffixes the living module -model (spec.split=true drives that naming); a
+		// preserve-original split keeps the ORIGINAL as the living module (its own artifactId), so leave it off.
+		spec.setSplit(!preserve);
 		String modelName = spec.getModelName();
 		String basePackage = spec.getBasePackage();
 		String pkgPath = basePackage.replace('.', '/');
@@ -176,110 +246,212 @@ public final class LegacySplitExtractEngine {
 		List<String> legacyPkgs = new ArrayList<String>();
 		List<String> migrationPkgs = new ArrayList<String>();
 
+		// The living module the builder + settings reference. Standard reactor: the generated -model module.
+		// Preserve-original: the untouched original itself (its declared living name, else its artifactId).
+		String livingBundle = preserve
+				? firstNonBlank(spec.getLivingProjectName(), spec.getArtifactId())
+				: ProjectScaffold.modelArtifactId(spec);
+
 		// 1. Corpus. The version-free tip files (Ecore + genmodel) go to the living module; the frozen
-		//    <host>/... subtree (every versioned snapshot + its genmodel) goes to the legacy module.
-		try (Stream<Path> entries = Files.list(srcModelDir)) {
-			for (Path entry : (Iterable<Path>) entries::iterator) {
-				if (Files.isRegularFile(entry)) {
-					copyFile(entry, modelRoot.resolve(moduleModelDir).resolve(entry.getFileName().toString()), written);
+		//    <host>/... subtree (every versioned snapshot + its genmodel) goes to the legacy module. In
+		//    preserve mode the tip stays in the untouched original, so only the frozen subtree is copied out.
+		if (!preserve) {
+			try (Stream<Path> entries = Files.list(srcModelDir)) {
+				for (Path entry : (Iterable<Path>) entries::iterator) {
+					if (Files.isRegularFile(entry)) {
+						copyFile(entry, modelRoot.resolve(moduleModelDir).resolve(entry.getFileName().toString()),
+								written);
+					}
 				}
 			}
 		}
-		copyTree(srcModelDir.resolve(host), legacyRoot.resolve(moduleModelDir).resolve(host), written);
+		// Only when there is a real frozen corpus host: a plain single-version plug-in (preserve-original's
+		// common starting point) has no <host>/ subtree, and a blank host would otherwise resolve to the whole
+		// model dir and copy the living tip into legacy.
+		if (host != null && !host.isEmpty()) {
+			copyTree(srcModelDir.resolve(host), legacyRoot.resolve(moduleModelDir).resolve(host), written);
+		}
 
 		// 2. plugin.xml: split the shared file across the modules by extension point — the terminal
 		//    emodel_evolution wiring to the living module, the emodel_migrator declarations to the migration
 		//    module (whose classes they name — they would not load from the legacy bundle), and the frozen
 		//    versions' package registrations to the legacy module (the terminal version's stay with living).
+		//    In preserve mode the living plugin.xml stays in the untouched original (livingRoot=null), so only
+		//    the legacy + migration extensions are split out.
 		splitPluginXml(resolveResource(sourceRoot, srcResourceDir, "plugin.xml"), readNsUri(tip), srcResourceDir,
-				moduleResourceDir, sourceRoot, modelRoot, legacyRoot, migrationRoot, written);
+				moduleResourceDir, sourceRoot, preserve ? null : modelRoot, legacyRoot, migrationRoot, written);
 
-		// 3. Generated code: classify each package directly under basePackage and copy it to its module.
+		// 3. Generated code: classify each package directly under basePackage and copy it to its module. In
+		//    preserve mode the living packages stay in the untouched original (classified but not copied).
 		if (Files.isDirectory(srcPkgDir)) {
 			try (Stream<Path> entries = Files.list(srcPkgDir)) {
 				for (Path pkg : (Iterable<Path>) entries::iterator) {
 					String name = pkg.getFileName().toString();
 					if (Files.isDirectory(pkg)) {
-						Path destRoot;
 						if (MIGRATION_PACKAGES.contains(name)) {
-							destRoot = migrationRoot;
 							migrationPkgs.add(name);
+							copyTree(pkg, migrationRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
 						} else if (isVersionStamped(name)) {
-							destRoot = legacyRoot;
 							legacyPkgs.add(name);
+							copyTree(pkg, legacyRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
 						} else {
-							destRoot = modelRoot; // the living package (and any hand-written package) stays with the tip
-							livingPkgs.add(name);
+							livingPkgs.add(name); // the living package (and any hand-written package) stays with the tip
+							if (!preserve) {
+								copyTree(pkg, modelRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
+							}
 						}
-						copyTree(pkg, destRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
-					} else if (Files.isRegularFile(pkg)) {
+					} else if (Files.isRegularFile(pkg) && !preserve) {
 						copyFile(pkg, modelRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
 					}
 				}
 			}
 		}
 
-		// 4. Regenerate the evolution builder in the migration module, naming BOTH the living and legacy
-		//    projects so the runtime scan aggregates the packages across both bundles.
+		// 4. Regenerate the evolution builder (+ its overlay) in the migration module, naming BOTH the living
+		//    and legacy projects so the runtime scan aggregates the packages across both bundles.
 		List<String> versions = ModelDiscovery.findVersions(srcModelDir, host, segment);
 		String initialVersion = versions.isEmpty() ? spec.getInitialVersion() : versions.get(0);
 		Path builderDir = migrationRoot.resolve(moduleJavaDir).resolve((basePackage + ".builder").replace('.', '/'));
-		// The builder references <Model>EvolutionOverlay, so regenerate the overlay alongside it.
 		writeString(builderDir.resolve(AdoptionScaffold.evolutionOverlayClassName(modelName) + ".java"),
 				AdoptionScaffold.renderEvolutionOverlay(modelName, basePackage), written);
 		Path builderFile = builderDir.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
 		writeString(builderFile, AdoptionScaffold.renderEvolutionBuilder(modelName, basePackage,
 				spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), initialVersion,
-				Arrays.asList(ProjectScaffold.modelArtifactId(spec), ProjectScaffold.legacyArtifactId(spec))), written);
+				Arrays.asList(livingBundle, ProjectScaffold.legacyArtifactId(spec))), written);
 
-		// 5. Module poms, settings, IDE files and READMEs — the same renderers a fresh split scaffold uses.
-		writeString(modelRoot.resolve("pom.xml"), ProjectScaffold.renderModelBundlePom(spec), written);
-		writeString(modelRoot.resolve(EModelSettings.SETTINGS_PATH), ProjectScaffold.renderSplitLivingSettings(spec),
-				written);
-		writeString(modelRoot.resolve(".project"), ProjectScaffold.renderDotProject("model"), written);
-		writeString(modelRoot.resolve(".classpath"), ProjectScaffold.renderDotClasspath(), written);
-		writeString(modelRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
-				written);
-		writeString(modelRoot.resolve("README.md"), ProjectScaffold.renderSplitModuleReadme(spec, "model"), written);
+		// 5. Module poms, manifests, settings, IDE files and READMEs. The generated model module is written
+		//    only for a standard reactor; a preserve-original split leaves the original as the living module.
+		if (!preserve) {
+			writeModuleEnvelope(modelRoot, "model", spec, tycho, livingBundle, written);
+		}
+		writeModuleEnvelope(legacyRoot, "legacy", spec, tycho, livingBundle, written);
+		writeModuleEnvelope(migrationRoot, "migration", spec, tycho, livingBundle, written);
 
-		writeString(legacyRoot.resolve("pom.xml"), ProjectScaffold.renderLegacyPom(spec), written);
-		writeString(legacyRoot.resolve(".project"), ProjectScaffold.renderDotProject("legacy", true, false), written);
-		writeString(legacyRoot.resolve(".classpath"), ProjectScaffold.renderDotClasspath(), written);
-		writeString(legacyRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
-				written);
-		writeString(legacyRoot.resolve("README.md"), ProjectScaffold.renderSplitModuleReadme(spec, "legacy"), written);
-
-		writeString(migrationRoot.resolve("pom.xml"), ProjectScaffold.renderMigrationPom(spec), written);
-		writeString(migrationRoot.resolve(".project"), ProjectScaffold.renderDotProject("migration", true, false),
-				written);
-		writeString(migrationRoot.resolve(".classpath"), ProjectScaffold.renderDotClasspath(), written);
-		writeString(migrationRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
-				written);
-		writeString(migrationRoot.resolve("README.md"), ProjectScaffold.renderSplitModuleReadme(spec, "migration"),
-				written);
-
-		writeString(targetRoot.resolve("pom.xml"), ProjectScaffold.renderSplitParentPom(spec), written);
-		// Name the reactor's Eclipse project after the TARGET DIRECTORY, not the artifactId: the artifactId
-		// is typically the source project's own name, so a .project by that name collides with the still-open
-		// source project in the workspace and silently fails to import. The directory is what the developer
-		// named and expects to see.
+		// The reactor parent + its IDE files (+ the Tycho .target). A standard reactor aggregates all three
+		// modules; a preserve-original split aggregates only the two generated siblings.
+		List<String> modules = preserve ? Arrays.asList("legacy", "migration")
+				: Arrays.asList("model", "legacy", "migration");
 		String reactorProjectName = targetRoot.getFileName() != null ? targetRoot.getFileName().toString()
 				: spec.getArtifactId();
+		if (tycho) {
+			String targetFile = spec.getArtifactId() + ".target";
+			writeString(targetRoot.resolve("pom.xml"), TychoScaffold.reactorParentPom(spec, modules, targetFile),
+					written);
+			writeString(targetRoot.resolve(targetFile), TychoScaffold.targetPlatform(spec), written);
+		} else {
+			writeString(targetRoot.resolve("pom.xml"), ProjectScaffold.renderSplitParentPom(spec, modules), written);
+		}
+		// Name the reactor's Eclipse project after the TARGET DIRECTORY, not the artifactId: the artifactId is
+		// typically the source project's own name, so a .project by that name collides with the still-open
+		// source project in the workspace and silently fails to import.
 		writeString(targetRoot.resolve(".project"), ProjectScaffold.renderDotProject(reactorProjectName, false, false),
 				written);
 		writeString(targetRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
 				written);
 		writeString(targetRoot.resolve("README.md"), ProjectScaffold.renderSplitReadme(spec), written);
 
+		// 6. Preserve-original: route the untouched original (the living module) to the generated siblings by
+		//    writing/merging its .settings — the one additive edit to the source project.
+		if (preserve) {
+			writeOriginalLivingSettings(sourceRoot, spec, livingBundle, modelDir, outputDir, legacyRoot, migrationRoot,
+					written);
+		}
+
 		// Guarantee the two source folders each module's .classpath declares exist, even for a module that
-		// received no content of one kind (e.g. a migration module with no split-out plugin.xml) — an absent
-		// source folder is a JDT build-path error ("missing required source folder").
-		for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
+		// received no content of one kind — an absent source folder is a JDT "missing required source folder".
+		List<Path> writtenModules = new ArrayList<Path>(Arrays.asList(legacyRoot, migrationRoot));
+		if (!preserve) {
+			writtenModules.add(modelRoot);
+		}
+		for (Path module : writtenModules) {
 			Files.createDirectories(module.resolve(moduleJavaDir));
 			Files.createDirectories(module.resolve(moduleResourceDir));
 		}
 
 		return new Result(written, livingPkgs, legacyPkgs, migrationPkgs);
+	}
+
+	/**
+	 * Writes a split module's non-content files — pom, IDE files, settings/README and (for Tycho) the static
+	 * {@code MANIFEST.MF} + {@code build.properties}. {@code role} is {@code model}/{@code legacy}/{@code
+	 * migration}; {@code livingBundle} is the living module's project/bundle name (for the migration
+	 * manifest's cross-version {@code Require-Bundle}).
+	 */
+	private static void writeModuleEnvelope(Path moduleRoot, String role, EModelProjectSpec spec, boolean tycho,
+			String livingBundle, List<Path> written) throws IOException {
+		boolean model = "model".equals(role);
+		boolean legacy = "legacy".equals(role);
+		if (tycho) {
+			String pom = model ? TychoScaffold.modelPom(spec)
+					: legacy ? TychoScaffold.legacyPom(spec) : TychoScaffold.migrationPom(spec);
+			writeString(moduleRoot.resolve("pom.xml"), pom, written);
+			String manifest = model ? TychoScaffold.modelManifest(spec)
+					: legacy ? TychoScaffold.legacyManifest(spec) : TychoScaffold.migrationManifest(spec, livingBundle);
+			writeString(moduleRoot.resolve("META-INF/MANIFEST.MF"), manifest, written);
+			writeString(moduleRoot.resolve("build.properties"), TychoScaffold.buildProperties(), written);
+			writeString(moduleRoot.resolve(".project"), TychoScaffold.dotProjectPde(role, model), written);
+			writeString(moduleRoot.resolve(".classpath"), TychoScaffold.dotClasspathPde(), written);
+		} else {
+			String pom = model ? ProjectScaffold.renderModelBundlePom(spec)
+					: legacy ? ProjectScaffold.renderLegacyPom(spec) : ProjectScaffold.renderMigrationPom(spec);
+			writeString(moduleRoot.resolve("pom.xml"), pom, written);
+			// The model module is EModel-managed (freeze-and-bump runs there); legacy/migration are plain.
+			writeString(moduleRoot.resolve(".project"),
+					model ? ProjectScaffold.renderDotProject(role) : ProjectScaffold.renderDotProject(role, true, false),
+					written);
+			writeString(moduleRoot.resolve(".classpath"), ProjectScaffold.renderDotClasspath(), written);
+		}
+		if (model) {
+			writeString(moduleRoot.resolve(EModelSettings.SETTINGS_PATH), ProjectScaffold.renderSplitLivingSettings(spec),
+					written);
+		}
+		writeString(moduleRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
+				written);
+		writeString(moduleRoot.resolve("README.md"), ProjectScaffold.renderSplitModuleReadme(spec, role), written);
+	}
+
+	/**
+	 * Writes (merging any existing) the preserved original's {@code .settings}, so it is recognized as the
+	 * living module of the split and {@code freeze-and-bump} routes new frozen versions / migrators to the
+	 * generated sibling modules. This is the single additive edit a preserve-original split makes to the
+	 * source project; every other file lands under {@code targetRoot}.
+	 */
+	private static void writeOriginalLivingSettings(Path sourceRoot, EModelProjectSpec spec, String livingBundle,
+			String modelDir, String outputDir, Path legacyRoot, Path migrationRoot, List<Path> written)
+			throws IOException {
+		Path prefs = sourceRoot.resolve(EModelSettings.SETTINGS_PATH);
+		EModelSettings settings = Files.isRegularFile(prefs)
+				? EModelSettings.parse(new String(Files.readAllBytes(prefs), StandardCharsets.UTF_8))
+				: new EModelSettings();
+		settings.set(EModelSettings.MODEL_NAME, spec.getModelName())
+				.set(EModelSettings.BASE_PACKAGE, spec.getBasePackage())
+				.set(EModelSettings.NS_URI_BASE, spec.getNsUriBase())
+				.set(EModelSettings.HOST, spec.getHost())
+				.set(EModelSettings.MODEL_FILE_BASE_NAME, spec.getModelFileBaseName())
+				.set(EModelSettings.MODEL_DIRECTORY, modelDir)
+				.set(EModelSettings.OUTPUT_DIRECTORY, outputDir)
+				.set(EModelSettings.PROJECT_NAME, livingBundle)
+				.set(EModelSettings.LEGACY_PROJECT_NAME, ProjectScaffold.legacyArtifactId(spec))
+				.set(EModelSettings.LEGACY_MODEL_DIRECTORY,
+						relativePosix(sourceRoot, legacyRoot.resolve("src/main/resources/model")))
+				.set(EModelSettings.MIGRATION_PROJECT_NAME, ProjectScaffold.migrationArtifactId(spec))
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY,
+						relativePosix(sourceRoot, migrationRoot.resolve("src/main/java")));
+		writeString(prefs, settings.render(), written);
+	}
+
+	/** {@code from}-relative POSIX path to {@code to} (e.g. {@code ../reactor/legacy/...}); absolute if unrelatable. */
+	private static String relativePosix(Path from, Path to) {
+		try {
+			return from.toAbsolutePath().normalize().relativize(to.toAbsolutePath().normalize()).toString()
+					.replace('\\', '/');
+		} catch (IllegalArgumentException differentRoots) {
+			return to.toAbsolutePath().normalize().toString().replace('\\', '/');
+		}
+	}
+
+	private static String firstNonBlank(String a, String b) {
+		return a != null && !a.trim().isEmpty() ? a.trim() : b;
 	}
 
 	/** A generated package is a frozen snapshot when its simple name ends in a version digit ({@code widget200}). */
@@ -330,10 +502,14 @@ public final class LegacySplitExtractEngine {
 						.add(ext);
 			}
 		}
-		writePluginXml(living, resolveResource(livingRoot, moduleResourceDir, "plugin.xml"), written);
+		// In preserve mode the living plugin.xml stays in the untouched original (livingRoot=null): the
+		// terminal wiring is already there, so only the legacy/migration extensions are split out.
+		if (livingRoot != null) {
+			writePluginXml(living, resolveResource(livingRoot, moduleResourceDir, "plugin.xml"), written);
+		}
 		writePluginXml(legacy, resolveResource(legacyRoot, moduleResourceDir, "plugin.xml"), written);
 		writePluginXml(migration, resolveResource(migrationRoot, moduleResourceDir, "plugin.xml"), written);
-		if (evolutionLocation != null && !evolutionLocation.isEmpty()) {
+		if (livingRoot != null && evolutionLocation != null && !evolutionLocation.isEmpty()) {
 			Path srcEvo = resolveResource(sourceRoot, srcResourceDir, evolutionLocation);
 			if (Files.isRegularFile(srcEvo)) {
 				copyFile(srcEvo, resolveResource(livingRoot, moduleResourceDir, evolutionLocation), written);
