@@ -86,6 +86,14 @@ public class SplitMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.livingProjectName")
 	private String livingProjectName;
 
+	/**
+	 * The framework runtime p2 site a Tycho split's {@code .target} resolves the framework bundles from
+	 * (default: a placeholder to edit). A published site URL, or a local {@code file:} URL of the releng
+	 * repository output. Only used with {@code -Demf.packaging=tycho}.
+	 */
+	@Parameter(property = "emf.frameworkP2Repo")
+	private String frameworkP2Repo;
+
 	public void execute() throws MojoFailureException {
 		Path source = sourceDirectory.toPath();
 		EModelSettings settings = loadSettings(source);
@@ -111,7 +119,8 @@ public class SplitMojo extends AbstractScaffoldMojo {
 				.setNsUriBase(nsUriBase).setHost(host)
 				.setModelFileBaseName(modelFileBaseName)
 				.setEmodelVersion(emodelVersion)
-				.setLivingProjectName(coalesce(livingProjectName, artifactId));
+				.setLivingProjectName(coalesce(livingProjectName, artifactId))
+				.setFrameworkP2Repo(frameworkP2Repo);
 
 		LegacySplitExtractEngine.Options options = new LegacySplitExtractEngine.Options()
 				.setPreserveOriginal(preserveOriginal).setPackaging(style);

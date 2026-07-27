@@ -28,6 +28,9 @@ public final class TychoScaffold {
 	/** The Eclipse release p2 repository the target platform draws the platform + EMF SDK from. */
 	static final String ECLIPSE_P2_REPO = "https://download.eclipse.org/releases/2024-06/";
 
+	/** The p2 feature-group IU that pulls the whole framework runtime (the {@code releng/} runtime feature). */
+	static final String RUNTIME_FEATURE_IU = "com.humanfactor.emf.emodel.runtime.feature.feature.group";
+
 	/** The framework bundles the generated copier / evolution builder import (as {@code Require-Bundle}). */
 	static final List<String> FRAMEWORK_BUNDLES = java.util.Arrays.asList(
 			"com.humanfactor.emf.emodel",
@@ -70,19 +73,21 @@ public final class TychoScaffold {
 		sb.append("    <tycho.version>").append(TYCHO_VERSION).append("</tycho.version>\n");
 		sb.append("    <emodelVersion>").append(spec.getEmodelVersion()).append("</emodelVersion>\n");
 		sb.append("    <eclipse.p2.repo>").append(ECLIPSE_P2_REPO).append("</eclipse.p2.repo>\n");
+		sb.append("    <!-- The framework runtime p2 site (edit to your published site, or a local\n");
+		sb.append("         file: URL of releng/com.humanfactor.emf.emodel.repository/target/repository). -->\n");
+		sb.append("    <emodel.p2.repo>").append(spec.getFrameworkP2Repo()).append("</emodel.p2.repo>\n");
 		sb.append("  </properties>\n\n");
 		sb.append("  <modules>\n");
 		for (String module : modules) {
 			sb.append("    <module>").append(module).append("</module>\n");
 		}
 		sb.append("  </modules>\n\n");
-		// The framework's Maven-built OSGi bundles, declared on the parent so pomDependencies=consider folds
-		// them into every module's Tycho target platform (Require-Bundle then resolves them). Install them
-		// first with `mvn -Peclipse-ui install` from the framework repo, or resolve them from your registry.
+		// The framework runtime bundles now resolve from the framework p2 site (declared in the .target),
+		// not via pomDependencies. Only SLF4J stays a Maven dependency — it is deliberately not published in
+		// the framework p2 site (a maintained external bundle; see the releng README), so pomDependencies=
+		// consider folds just it into the target platform.
 		sb.append("  <dependencies>\n");
-		dep(sb, "com.humanfactor.emf", "emodel", "${emodelVersion}");
-		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder", "${emodelVersion}");
-		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder.projectmap", "${emodelVersion}");
+		dep(sb, "org.slf4j", "slf4j-api", "2.0.16");
 		sb.append("  </dependencies>\n\n");
 		sb.append("  <build>\n    <plugins>\n");
 		sb.append("      <plugin>\n");
@@ -114,16 +119,24 @@ public final class TychoScaffold {
 		sb.append("      <layout>p2</layout>\n");
 		sb.append("      <url>${eclipse.p2.repo}</url>\n");
 		sb.append("    </repository>\n");
+		sb.append("    <repository>\n");
+		sb.append("      <id>emodel-framework</id>\n");
+		sb.append("      <layout>p2</layout>\n");
+		sb.append("      <url>${emodel.p2.repo}</url>\n");
+		sb.append("    </repository>\n");
 		sb.append("  </repositories>\n");
 		sb.append("</project>\n");
 		return sb.toString();
 	}
 
 	/**
-	 * The generated {@code .target} platform definition: the Eclipse release p2 site providing the platform
-	 * + EMF SDK the frozen Ecores and generated code compile against. The framework's own bundles are added
-	 * separately via {@code pomDependencies=consider} (see {@link #reactorParentPom}), so they are not
-	 * listed here.
+	 * The generated {@code .target} platform definition, with two p2 locations: the Eclipse release site for
+	 * the platform + EMF SDK, and the <b>framework runtime p2 site</b> (the {@code releng/} runtime feature)
+	 * for the framework bundles — so they resolve as proper installable units, not via {@code
+	 * pomDependencies}. The framework site defaults to a placeholder the developer edits to their published
+	 * site (or a local {@code file:} URL of the releng repository output). SLF4J is not published there, so
+	 * it stays an external Maven prerequisite (folded via {@code pomDependencies=consider}). A resolvable
+	 * {@code .target} also lets PDE's target editor resolve the framework directly in the IDE.
 	 */
 	static String targetPlatform(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
@@ -139,6 +152,15 @@ public final class TychoScaffold {
 		sb.append("      <unit id=\"org.eclipse.emf.ecore.xmi\" version=\"0.0.0\"/>\n");
 		sb.append("      <unit id=\"org.eclipse.emf.common\" version=\"0.0.0\"/>\n");
 		sb.append("      <unit id=\"org.eclipse.osgi\" version=\"0.0.0\"/>\n");
+		sb.append("    </location>\n");
+		// The framework runtime bundles, from the framework p2 site (edit the location to your published
+		// site, or a local file: URL of releng/com.humanfactor.emf.emodel.repository/target/repository). The
+		// runtime feature group pulls the whole framework (emodel + evolutionbuilder(.projectmap) +
+		// util.projectmap(.standalone)); SLF4J is not published here (a Maven prerequisite, see the pom).
+		sb.append("    <location includeAllPlatforms=\"false\" includeConfigurePhase=\"true\" "
+				+ "includeMode=\"planner\" includeSource=\"false\" type=\"InstallableUnit\">\n");
+		sb.append("      <repository location=\"").append(spec.getFrameworkP2Repo()).append("\"/>\n");
+		sb.append("      <unit id=\"").append(RUNTIME_FEATURE_IU).append("\" version=\"0.0.0\"/>\n");
 		sb.append("    </location>\n");
 		sb.append("  </locations>\n");
 		sb.append("</target>\n");

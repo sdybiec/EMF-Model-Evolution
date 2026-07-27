@@ -38,6 +38,10 @@ spec.setSplit(Boolean.parseBoolean(props['split'] ?: 'false'))
 if ('tycho'.equalsIgnoreCase((props['packaging'] ?: 'maven').trim())) {
 	def styleClass = Class.forName('com.humanfactor.emf.tools.EModelProjectSpec$PackagingStyle')
 	spec.setPackaging(Enum.valueOf(styleClass, 'TYCHO'))
+	// The framework runtime p2 site a Tycho split's .target resolves the framework bundles from.
+	if (props['frameworkP2Repo']) {
+		spec.setFrameworkP2Repo(props['frameworkP2Repo'])
+	}
 }
 
 // (3) Replace the stub with ProjectScaffold's output. Delete the stub files first (ProjectScaffold is

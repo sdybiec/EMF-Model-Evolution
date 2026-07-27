@@ -346,12 +346,17 @@ that it emitted plain Java-SE Maven projects (no PDE integration). Both are carr
   *manifest-first*: each module ships a static `META-INF/MANIFEST.MF` (the dependency source of truth,
   via `Require-Bundle`) + `build.properties`, PDE-flavored `.project`/`.classpath` (the PDE nature +
   `requiredPlugins` container), an `eclipse-plugin` pom, and the reactor parent runs the
-  `tycho-maven-plugin` against a generated `.target`. The framework's own OSGi bundles fold into the
-  target platform via `pomDependencies=consider` (the same pattern `releng/` uses), so the reactor builds
-  without first publishing a framework p2 site; EMF and the platform come from the Eclipse release p2 in
-  the `.target`. The migration bundle requires both the living and legacy bundles so the terminal
-  type-safe copier's cross-version edge resolves. (Target-platform hardening — resolving the framework
-  bundles from a published p2 site rather than `pomDependencies` — is the natural next step.)
+  `tycho-maven-plugin` against a generated `.target`. The `.target` carries **two p2 locations**: the
+  Eclipse release site (platform + EMF SDK) and the **framework runtime p2 site** — the `releng/` runtime
+  feature (`…runtime.feature.feature.group`) — so the framework bundles resolve as proper installable
+  units, not via `pomDependencies` (a resolvable `.target` also lets PDE's target editor resolve the
+  framework in the IDE). The framework site defaults to a placeholder the developer edits to their
+  published site (or a local `file:` URL of the releng repository output), configurable via
+  `setFrameworkP2Repo` / `-Demf.frameworkP2Repo` / the `frameworkP2Repo` archetype property. **SLF4J** is
+  the one Maven prerequisite folded via `pomDependencies=consider` — it is deliberately not published in
+  the framework p2 site (a maintained external bundle, as `releng/` itself treats it). The migration bundle
+  requires both the living and legacy bundles so the terminal type-safe copier's cross-version edge
+  resolves.
 
 The two options compose: a **preserve-original + Tycho** split leaves the original PDE plug-in as the
 living module and adds Tycho legacy/migration siblings beside it — a uniform PDE workspace with the least

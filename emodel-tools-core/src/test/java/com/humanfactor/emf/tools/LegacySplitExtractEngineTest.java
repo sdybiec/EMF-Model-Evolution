@@ -355,6 +355,27 @@ class LegacySplitExtractEngineTest {
 		assertTrue(parent.contains("tycho-maven-plugin") && parent.contains("target-platform-configuration"),
 				"the reactor parent is a Tycho reactor");
 		assertTrue(Files.exists(target.resolve("widgets.target")), "a .target platform is generated");
+		// The framework resolves from its p2 site (in the .target), not pomDependencies (only SLF4J stays).
+		String targetFile = new String(Files.readAllBytes(target.resolve("widgets.target")), StandardCharsets.UTF_8);
+		assertTrue(targetFile.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
+				"the .target pulls the framework runtime feature from p2");
+		assertFalse(parent.contains("<artifactId>emodel</artifactId>"),
+				"the framework is resolved from p2, not as a Maven dependency");
+	}
+
+	@Test
+	void tychoFrameworkP2RepoIsConfigurable(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+		String repo = "file:/opt/emodel/p2";
+
+		LegacySplitExtractEngine.extract(source, spec().setFrameworkP2Repo(repo), target,
+				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.TYCHO));
+
+		String targetFile = new String(Files.readAllBytes(target.resolve("widgets.target")), StandardCharsets.UTF_8);
+		assertTrue(targetFile.contains(repo), "the configured framework p2 repo lands in the .target");
+		String parent = new String(Files.readAllBytes(target.resolve("pom.xml")), StandardCharsets.UTF_8);
+		assertTrue(parent.contains(repo), "the configured framework p2 repo lands in the reactor pom property");
 	}
 
 	@Test

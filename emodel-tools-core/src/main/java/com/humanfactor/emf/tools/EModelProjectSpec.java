@@ -21,6 +21,7 @@ public final class EModelProjectSpec {
 	private boolean split = false;
 	private PackagingStyle packaging = PackagingStyle.MAVEN;
 	private String livingProjectName; // null => modelArtifactId; the preserved living project's name/bundle
+	private String frameworkP2Repo; // null => the placeholder; the p2 site a Tycho .target resolves the framework from
 	private String emodelVersion; // null => the tooling's own framework version (see getEmodelVersion)
 
 	/**
@@ -177,6 +178,27 @@ public final class EModelProjectSpec {
 
 	public EModelProjectSpec setLivingProjectName(String livingProjectName) {
 		this.livingProjectName = livingProjectName;
+		return this;
+	}
+
+	/** The documented placeholder a Tycho {@code .target} carries until the developer points it at their site. */
+	public static final String FRAMEWORK_P2_REPO_PLACEHOLDER = "https://REPLACE-WITH-YOUR-HOST/emodel/p2";
+
+	/**
+	 * The p2 repository a Tycho {@code .target} resolves the <b>framework runtime bundles</b> from (the
+	 * {@code com.humanfactor.emf.emodel.runtime.feature} the {@code releng/} build publishes). Defaults to
+	 * {@link #FRAMEWORK_P2_REPO_PLACEHOLDER} — the generated {@code .target} is authored with it and the
+	 * developer edits it to their published site (or a local {@code file:} URL of the releng repository
+	 * output). Only used for a Tycho split. SLF4J stays an external Maven prerequisite (as {@code releng/}
+	 * itself treats it), so it is not resolved from this site.
+	 */
+	public String getFrameworkP2Repo() {
+		return frameworkP2Repo != null && !frameworkP2Repo.trim().isEmpty() ? frameworkP2Repo.trim()
+				: FRAMEWORK_P2_REPO_PLACEHOLDER;
+	}
+
+	public EModelProjectSpec setFrameworkP2Repo(String frameworkP2Repo) {
+		this.frameworkP2Repo = frameworkP2Repo;
 		return this;
 	}
 

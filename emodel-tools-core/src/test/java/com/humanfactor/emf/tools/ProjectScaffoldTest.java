@@ -282,6 +282,20 @@ class ProjectScaffoldTest {
 				&& parent.contains("<module>migration</module>"), "still aggregates the three modules");
 		assertTrue(Files.exists(root.resolve("widgets.target")), "a .target platform is generated at the reactor root");
 
+		// Hardened resolution: the framework bundles come from the framework p2 site (in the .target), not
+		// via pomDependencies. The parent only keeps SLF4J as a Maven dependency and declares the p2 repo.
+		assertFalse(parent.contains("<artifactId>emodel</artifactId>"),
+				"the framework is no longer a Maven dependency (resolved from p2)");
+		assertTrue(parent.contains("slf4j-api") && parent.contains("<pomDependencies>consider</pomDependencies>"),
+				"only SLF4J stays a Maven dependency folded via pomDependencies");
+		assertTrue(parent.contains("<id>emodel-framework</id>") && parent.contains("${emodel.p2.repo}"),
+				"the parent declares the framework p2 repository");
+		String target = read(root, "widgets.target");
+		assertTrue(target.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
+				"the .target pulls the framework runtime feature from p2");
+		assertTrue(target.contains(EModelProjectSpec.FRAMEWORK_P2_REPO_PLACEHOLDER),
+				"the .target carries the framework p2 site placeholder (edited by the developer)");
+
 		// Every generated module is an eclipse-plugin with a static manifest + build.properties + PDE natures.
 		for (String module : new String[] { "model", "legacy", "migration" }) {
 			assertTrue(read(root, module + "/pom.xml").contains("<packaging>eclipse-plugin</packaging>"),
