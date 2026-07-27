@@ -3,6 +3,8 @@ package com.humanfactor.emf.emodel.util;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +34,10 @@ import com.humanfactor.emf.emodel.registry.IMigrator;
  * {@code IMigrator.Registry.INSTANCE} by {@code Class.forName} on the {@code migratorClassName}
  * recorded in the resource — no scan. A pre-migrator-class-name resource carries no such names;
  * {@link #needsMigratorScan(EModelEvolution)} reports this so a caller can fall back to a narrow
- * {@code ClasspathMigratorScanner.scan(migratorPackage)} (one package, not the whole classpath).
+ * {@code ClasspathMigratorScanner.scan(migratorPackage)} (one package, not the whole classpath). A
+ * <em>declared</em> class name that cannot be resolved fails hard with {@link MigratorWiringException}
+ * (see {@link #wireMigratorsByClassName(EModelEvolution, ClassLoader)}) — the read path must not
+ * silently drop an upgrade step.
  */
 public final class ResourceEvolutionSource {
 
@@ -71,10 +76,27 @@ public final class ResourceEvolutionSource {
 	/**
 	 * Wires each step's migrator into the global {@link IMigrator.Registry} by {@code Class.forName} on
 	 * the class name recorded in the resource (stage 2) — no classpath scan. Steps without a recorded
-	 * class name are skipped; {@link #needsMigratorScan(EModelEvolution)} reports whether any remain, so
-	 * a caller can fall back to a narrow package scan for a pre-stage-2 resource.
+	 * class name are skipped (a pre-stage-2 resource; {@link #needsMigratorScan(EModelEvolution)} reports
+	 * whether any remain so a caller can fall back to a narrow package scan).
+	 *
+	 * <p><b>Fail-hard:</b> a step that <em>declares</em> a {@code migratorClassName} which cannot be
+	 * resolved and instantiated throws {@link MigratorWiringException} — as the read path becomes the
+	 * default source, a declared-but-missing migrator must not silently drop an upgrade step. Use
+	 * {@link #wireMigratorsByClassName(EModelEvolution, ClassLoader, boolean)} with {@code false} for the
+	 * lenient (log-and-continue) behavior in diagnostics or genuinely-optional-migrator scenarios.
 	 */
 	public static void wireMigratorsByClassName(EModelEvolution evolution, ClassLoader classLoader) {
+		wireMigratorsByClassName(evolution, classLoader, true);
+	}
+
+	/**
+	 * As {@link #wireMigratorsByClassName(EModelEvolution, ClassLoader)}, but {@code failOnUnresolvable}
+	 * chooses the policy: {@code true} (the default) throws {@link MigratorWiringException} listing every
+	 * declared migrator class that could not be wired; {@code false} logs each and continues.
+	 */
+	public static void wireMigratorsByClassName(EModelEvolution evolution, ClassLoader classLoader,
+			boolean failOnUnresolvable) {
+		List<String> unresolvable = new ArrayList<String>();
 		for (EModel model : evolution.getModels()) {
 			Migrator migrator = model.getMigrator();
 			if (migrator == null) {
@@ -90,8 +112,20 @@ public final class ResourceEvolutionSource {
 				IMigrator.Registry.INSTANCE.put(wired.getSourceEModelPackageURI(), wired);
 				logger.debug("Wired migrator " + className + " by name (" + wired.getSourceEModelPackageURI() + ")");
 			} catch (Throwable t) {
-				logger.warn("Could not wire migrator '" + className + "' by name: " + t);
+				if (failOnUnresolvable) {
+					logger.error("Declared migrator '" + className + "' could not be wired: " + t);
+					unresolvable.add(className + " (" + t.getClass().getSimpleName()
+							+ (t.getMessage() != null ? ": " + t.getMessage() : "") + ")");
+				} else {
+					logger.warn("Could not wire migrator '" + className + "' by name (lenient): " + t);
+				}
 			}
+		}
+		if (failOnUnresolvable && !unresolvable.isEmpty()) {
+			throw new MigratorWiringException("The evolution declares " + unresolvable.size()
+					+ " migrator(s) that could not be resolved on the classpath — read mode would silently drop "
+					+ "that many upgrade step(s). Ensure the migrator jar(s) are present (or wire leniently). "
+					+ "Unresolvable: " + unresolvable, unresolvable);
 		}
 	}
 

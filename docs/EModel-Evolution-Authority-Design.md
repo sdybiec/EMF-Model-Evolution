@@ -267,7 +267,8 @@ in the lighter-weight `EvolutionSourceEquivalenceTest`.
 > **The matrix is green.** For the Library corpus read-mode is proven behaviorally equivalent to the
 > scan end to end, and the three shapes the corpus can't express (version-free Strategy A, legacy
 > Strategy B, and the living/legacy split) are covered by focused round-trips. So the §7 audit gate is
-> met; what remains before flipping the default is the non-test decisions in §9.4–9.5.
+> met; the fail-hard-on-unresolvable-migrator decision (§9.4) is now made and locked, so what remains
+> before flipping the default is the rollout wiring in §9.5.
 
 Scope notes on the ✅ rows. **Strategy A / B**: the Library corpus is fully versioned and carries no
 legacy aliases, so rather than stand up whole new scanned corpora, `VersionFreeBaselineRoundTripTest`
@@ -290,9 +291,14 @@ because the `0.5.0→2.4.0` chain lives entirely in the legacy project.
   lists, so a migrator or ecore present on the classpath but absent from the snapshot is silently
   ignored (there is no scan to catch it) — which is exactly what the Phase 3 two-way + migrator-graph
   `check-evolution` gates *at build time*, so flipping the default **raises the stakes on that gate
-  running in CI**. And `wireMigratorsByClassName` currently logs-and-continues on a `Class.forName`
-  failure, so a declared-but-missing migrator silently drops a step. **Decision needed:** fail hard on a
-  declared-but-unresolvable migrator in the default path (recommended).
+  running in CI**. And `wireMigratorsByClassName` used to log-and-continue on a `Class.forName`
+  failure, so a declared-but-missing migrator silently dropped a step. **Decided & done:** the default
+  read path now **fails hard** — a declared-but-unresolvable migrator throws `MigratorWiringException`
+  (which lists every unresolvable class), surfacing through `ResourceEvolutionSource.load` so read mode
+  can never silently drop an upgrade step. A `wireMigratorsByClassName(evolution, cl, false)` overload
+  keeps the lenient log-and-continue for diagnostics or genuinely-optional migrators. Locked by
+  `ResourceEvolutionSourceMigratorPolicyTest` (fail-hard throws + reports; lenient continues; `load`
+  fails hard end-to-end).
 - **Write-time vs read-time skew.** The descriptor-type (GENERATED vs DYNAMIC) is baked at write time;
   if generated classes are present at build but absent/relocated at runtime (shaded jars), the snapshot
   lies. URIs re-resolve portably; the type choice does not. Audit jar-vs-exploded, uber/shaded jars,
