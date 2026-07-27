@@ -448,6 +448,16 @@ completes the native-PDE staging: **envelope + layout + target** (1), **codegen 
 **feature + category release** (3) — an IDE-first mode end to end, with Tycho remaining the escape hatch
 for reproducible headless CI.
 
+**Verified to assemble a p2 site.** The interactive *Export &gt; Deployable features* wizard cannot run
+headlessly, but it ultimately drives the Eclipse **p2 publisher** to assemble a categorized p2 update site
+— and that publisher is exactly what a Tycho `eclipse-feature` + `eclipse-repository` invokes. So the
+generated native-PDE `feature.xml` + `category.xml` were fed **verbatim** into that machinery (against the
+real built split bundles): the feature packages as `features/<id>_<version>.jar`, the three plug-ins ship
+under `plugins/`, and the published `content.xml` carries the feature group IU **and** the `category.xml`'s
+category IU (`p2.type.category=true`). i.e. the generated feature/category are valid p2 inputs that produce
+the same deployable, categorized site the Export wizard would — only the driver differs (Tycho vs the IDE
+wizard; the p2 assembly is identical).
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider
