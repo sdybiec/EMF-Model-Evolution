@@ -361,6 +361,13 @@ class LegacySplitExtractEngineTest {
 				"the .target pulls the framework runtime feature from p2");
 		assertFalse(parent.contains("<artifactId>emodel</artifactId>"),
 				"the framework is resolved from p2, not as a Maven dependency");
+		// Locks in the fixes a real Tycho build surfaced (the reactor builds green against a local p2 site).
+		assertTrue(parent.contains("<file>${maven.multiModuleProjectDirectory}/widgets.target</file>"),
+				"the reactor-root target is referenced per-module via the multi-module dir property");
+		assertFalse(targetFile.contains("includeSource=\"true\""),
+				"all .target locations share includeSource (Tycho rejects a mismatch)");
+		assertFalse(new String(Files.readAllBytes(target.resolve("legacy/build.properties")), StandardCharsets.UTF_8)
+				.contains("src/main/resources"), "build.properties does not double-package the resources");
 	}
 
 	@Test

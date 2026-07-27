@@ -296,6 +296,25 @@ class ProjectScaffoldTest {
 		assertTrue(target.contains(EModelProjectSpec.FRAMEWORK_P2_REPO_PLACEHOLDER),
 				"the .target carries the framework p2 site placeholder (edited by the developer)");
 
+		// Locks in the fixes a real Tycho build surfaced (verified to build green against a local p2 site):
+		// (1) the reactor-root .target is referenced per-module via ${maven.multiModuleProjectDirectory} —
+		// a bare filename makes each child look in its own directory;
+		assertTrue(parent.contains("<file>${maven.multiModuleProjectDirectory}/widgets.target</file>"),
+				"the target file is referenced relative to the reactor root, not each module");
+		// (2) Tycho requires includeSource identical across all .target locations (both false here);
+		assertFalse(target.contains("includeSource=\"true\""),
+				"all .target locations share includeSource=false (Tycho rejects a mismatch)");
+		// (3) every module has the source folders build.properties/.classpath declare (a dynamic model has
+		// no Java, an empty legacy has no content — but the folders must still exist for Tycho/JDT);
+		for (String module : new String[] { "model", "legacy", "migration" }) {
+			assertTrue(Files.isDirectory(root.resolve(module + "/src/main/java"))
+					&& Files.isDirectory(root.resolve(module + "/src/main/resources")),
+					module + " has both source folders");
+		}
+		// (4) build.properties does not double-package the resources (bin.includes = META-INF/, . only).
+		assertFalse(read(root, "model/build.properties").contains("src/main/resources"),
+				"build.properties does not list src/main/resources (the resources step already outputs it)");
+
 		// Every generated module is an eclipse-plugin with a static manifest + build.properties + PDE natures.
 		for (String module : new String[] { "model", "legacy", "migration" }) {
 			assertTrue(read(root, module + "/pom.xml").contains("<packaging>eclipse-plugin</packaging>"),

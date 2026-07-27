@@ -365,6 +365,18 @@ living and writes only the two siblings; preserve accepts a plain single-version
 `eclipse-plugin` modules with manifests, `build.properties`, PDE natures, a Tycho reactor parent, and a
 `.target`).
 
+**Verified to build.** A generated Tycho split reactor was built end to end with `mvn clean verify`
+(Tycho 4.0.8) against the Eclipse release p2 and a local framework p2 site — all four modules
+(`model`/`legacy`/`migration` + parent) reach `BUILD SUCCESS`, the migration bundle **compiles against
+the framework bundles resolved from p2 via `Require-Bundle`**, and the model bundle ships its Ecore at the
+runtime path. Getting there fixed four real generation bugs the build surfaced (each now regression-locked
+by the scaffold tests): (1) the reactor-root `.target` must be referenced per-module via
+`${maven.multiModuleProjectDirectory}` — a bare filename makes each child look in its own directory; (2)
+the fresh-split scaffold must create the `src/main/java` + `src/main/resources` folders its `build.
+properties`/`.classpath` declare (an empty legacy or a dynamic model has neither); (3) Tycho requires
+`includeSource` to be identical across every `.target` location; (4) `bin.includes` must not list
+`src/main/resources/` (the resources step already outputs it, so listing it double-packages a stray copy).
+
 ## 8. Recommendation
 
 - **Resolve §3 first.** If the motivation is escaping generated-code bloat, seriously consider

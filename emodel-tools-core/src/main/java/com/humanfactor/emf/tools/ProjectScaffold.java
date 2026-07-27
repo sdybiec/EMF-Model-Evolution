@@ -966,6 +966,15 @@ public final class ProjectScaffold {
 		write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
 		write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 		write(projectRoot.resolve("README.md"), renderSplitReadme(spec), written);
+
+		// Guarantee the two source folders each module's .classpath / build.properties declares exist, even
+		// for a module with no content of one kind yet (an empty legacy, a dynamic model with no Java) — an
+		// absent source folder is a JDT "missing required source folder" and, under Tycho, a build.properties
+		// source.. that does not exist fails the plugin build.
+		for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
+			Files.createDirectories(module.resolve("src/main/java"));
+			Files.createDirectories(module.resolve("src/main/resources"));
+		}
 		return written;
 	}
 

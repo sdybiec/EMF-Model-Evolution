@@ -103,7 +103,11 @@ public final class TychoScaffold {
 		sb.append("        <configuration>\n");
 		sb.append("          <pomDependencies>consider</pomDependencies>\n");
 		sb.append("          <executionEnvironment>JavaSE-17</executionEnvironment>\n");
-		sb.append("          <target>\n            <file>").append(targetFileName).append("</file>\n          </target>\n");
+		// The .target sits at the reactor root, but <file> is resolved relative to EACH module's basedir,
+		// so reference it through ${maven.multiModuleProjectDirectory} (the reactor root) — a bare filename
+		// would make every child look for the target in its own directory.
+		sb.append("          <target>\n            <file>${maven.multiModuleProjectDirectory}/").append(targetFileName)
+				.append("</file>\n          </target>\n");
 		sb.append("          <environments>\n");
 		sb.append("            <environment><os>linux</os><ws>gtk</ws><arch>x86_64</arch></environment>\n");
 		sb.append("            <environment><os>win32</os><ws>win32</ws><arch>x86_64</arch></environment>\n");
@@ -144,8 +148,10 @@ public final class TychoScaffold {
 		sb.append("<?pde version=\"3.8\"?>\n");
 		sb.append("<target name=\"").append(spec.getModelName()).append(" EModel split\">\n");
 		sb.append("  <locations>\n");
+		// Tycho requires includeSource to be identical across every InstallableUnit location in a target, so
+		// both locations use includeSource="false" (source bundles are not needed to build the split).
 		sb.append("    <location includeAllPlatforms=\"false\" includeConfigurePhase=\"true\" "
-				+ "includeMode=\"planner\" includeSource=\"true\" type=\"InstallableUnit\">\n");
+				+ "includeMode=\"planner\" includeSource=\"false\" type=\"InstallableUnit\">\n");
 		sb.append("      <repository location=\"").append(ECLIPSE_P2_REPO).append("\"/>\n");
 		// The EMF runtime + the OSGi runtime the generated code and the platform need.
 		sb.append("      <unit id=\"org.eclipse.emf.ecore\" version=\"0.0.0\"/>\n");
@@ -291,16 +297,17 @@ public final class TychoScaffold {
 	}
 
 	/**
-	 * A Tycho {@code build.properties}: compile {@code src/main/java}, bundle the {@code src/main/resources}
-	 * corpus, and always include the manifest. Matches the Maven-layout source folders the split modules use
-	 * (so a PDE developer and the Tycho build see the same layout).
+	 * A Tycho {@code build.properties}: compile {@code src/main/java} and package the bundle. The {@code
+	 * src/main/resources} corpus (Ecores) is copied to the output ({@code target/classes}) by the resources
+	 * build step, so it ships through {@code bin.includes = .} at its runtime path (e.g. {@code
+	 * model/foo.ecore}) — listing {@code src/main/resources/} as well would package a second, stray copy at
+	 * that raw path. Matches the Maven-layout source folders the split modules use.
 	 */
 	static String buildProperties() {
 		return "source.. = src/main/java/\n"
 				+ "output.. = target/classes/\n"
 				+ "bin.includes = META-INF/,\\\n"
-				+ "               .,\\\n"
-				+ "               src/main/resources/\n";
+				+ "               .\n";
 	}
 
 	// ===================== PDE .project / .classpath =====================
