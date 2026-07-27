@@ -456,7 +456,10 @@ real built split bundles): the feature packages as `features/<id>_<version>.jar`
 under `plugins/`, and the published `content.xml` carries the feature group IU **and** the `category.xml`'s
 category IU (`p2.type.category=true`). i.e. the generated feature/category are valid p2 inputs that produce
 the same deployable, categorized site the Export wizard would — only the driver differs (Tycho vs the IDE
-wizard; the p2 assembly is identical).
+wizard; the p2 assembly is identical). Captured by the opt-in `PdeFeatureExportIntegrationTest` (gated like
+the preserve build IT: `-Ptycho-it` / `-Demf.tychoIt=true` + `-Demf.frameworkP2Repo`), which generates the
+splits, wraps the harvested feature/category in the Tycho publisher harness, builds, and asserts the p2
+site's feature jar + plug-ins + category IU.
 
 ## 8. Recommendation
 
