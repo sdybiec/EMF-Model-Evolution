@@ -225,7 +225,10 @@ public class SplitProjectHandler extends AbstractHandler {
 				+ living
 				+ "  legacy (" + legacyHint + "): " + r.getLegacyPackages() + " + the frozen corpus + plugin.xml\n"
 				+ "  migration (" + migrationHint + "): " + r.getMigrationPackages() + "\n\n"
-				+ r.getWritten().size() + " files written. '" + project.getName() + "' is preserved.";
+				+ r.getWritten().size() + " files written. '" + project.getName() + "' is preserved"
+				+ (r.getRemovedFromLiving().isEmpty() ? "."
+						: " (its now-duplicate migration packages " + r.getRemovedFromLiving()
+								+ " were moved into the migration project).");
 		if (MessageDialog.openQuestion(shell, "Cambium: Split",
 				summary + "\n\nImport the reactor and its modules into the workspace now?")) {
 			Throwable importFailure = importModules(targetRoot, r);

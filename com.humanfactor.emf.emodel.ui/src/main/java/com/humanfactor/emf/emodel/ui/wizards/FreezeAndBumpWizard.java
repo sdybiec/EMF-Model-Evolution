@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.emf.common.util.Diagnostic;
@@ -124,14 +125,35 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					spec.setFrozenGenmodelComplianceLevel("17.0");
 				}
 			}
+			Path migrationPluginXml = null;
 			if (wirePluginXml) {
 				spec.setPluginXml(root.resolve(pluginXmlPath));
+				if (split) {
+					// The migrator class lives in the MIGRATION bundle, so its emodel_migrator extension must go
+					// in that bundle's plugin.xml — an extension can only load a class from its own bundle. The
+					// living bundle keeps the terminal emodel_evolution wiring (its plugin.xml, set above, gets
+					// only the uri bump). Resolve the migration project by name (its name is its BSN).
+					String migrationProject = s.get(EModelSettings.MIGRATION_PROJECT_NAME);
+					IProject migProj = isSet(migrationProject)
+							? ResourcesPlugin.getWorkspace().getRoot().getProject(migrationProject) : null;
+					if (migProj != null && migProj.exists() && migProj.getLocation() != null) {
+						boolean nativePde = "src".equals(context().setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java"));
+						migrationPluginXml = migProj.getLocation().toFile().toPath()
+								.resolve(nativePde ? "plugin.xml" : "src/main/resources/plugin.xml");
+						spec.setMigrationPluginXml(migrationPluginXml);
+					}
+				}
 			}
 			FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
 			if (wirePluginXml) {
 				// PDE: ship the model folder + the newly-wired plugin.xml in the bundle (no-op for Maven).
 				PdeBuildProperties.ensure(context().root(),
 						context().setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"), pluginXmlPath);
+				if (migrationPluginXml != null) {
+					// Ship the migration bundle's newly-wired plugin.xml too (its build.properties, PDE only).
+					PdeBuildProperties.ensure(migrationPluginXml.getParent(), null,
+							migrationPluginXml.getFileName().toString());
+				}
 			}
 			context().refresh();
 			// A split freeze writes into the sibling legacy/migration projects (outside context().refresh()'s

@@ -30,8 +30,8 @@ public final class EvolutionWiringEngine {
 	private EvolutionWiringEngine() {
 	}
 
-	/** How wiring the migrator resolved. */
-	public enum MigratorState { ADDED, ALREADY_PRESENT }
+	/** How wiring the migrator resolved ({@code NONE} = a terminal-only wire that did not touch the migrator list). */
+	public enum MigratorState { ADDED, ALREADY_PRESENT, NONE }
 
 	/** What {@link #wire} did — for reporting. */
 	public static final class Result {
@@ -85,7 +85,13 @@ public final class EvolutionWiringEngine {
 		public String render() {
 			StringBuilder sb = new StringBuilder();
 			sb.append(fileCreated ? "created plugin.xml; " : "");
-			sb.append(migratorState == MigratorState.ADDED ? "migrator added" : "migrator already present");
+			if (migratorState == MigratorState.ADDED) {
+				sb.append("migrator added");
+			} else if (migratorState == MigratorState.ALREADY_PRESENT) {
+				sb.append("migrator already present");
+			} else {
+				sb.append("terminal wiring");
+			}
 			if (terminalBumped) {
 				sb.append("; terminal uri bumped ").append(previousTerminalUri).append(" -> ").append(newTerminalUri);
 			}
@@ -200,6 +206,43 @@ public final class EvolutionWiringEngine {
 		}
 
 		Result result = new Result(created, state, bumped, previous, next, dynamicPackageDeclared);
+		if (result.isChanged()) {
+			if (pluginXml.getParent() != null) {
+				Files.createDirectories(pluginXml.getParent());
+			}
+			Files.write(pluginXml, content.getBytes(StandardCharsets.UTF_8));
+		}
+		return result;
+	}
+
+	/**
+	 * Bumps ONLY the {@code emodel_evolution} terminal {@code uri} in {@code pluginXml} to the target version
+	 * (creating the extension if absent), <b>without</b> touching the migrator list. For a living/legacy/
+	 * migration split the terminal wiring lives in the LIVING bundle while the migrators live in the MIGRATION
+	 * bundle (an extension can only load classes from its own bundle), so the two are wired into different
+	 * {@code plugin.xml} files. Returns a {@link Result} whose migrator state is {@link MigratorState#NONE}.
+	 */
+	public static Result wireTerminalUri(Path pluginXml, EvolutionWiringSpec spec)
+			throws ScaffoldException, IOException {
+		if (isBlank(spec.getTargetPackageUri())) {
+			throw new ScaffoldException("targetPackageUri is required");
+		}
+		boolean created = !Files.exists(pluginXml);
+		String content = created ? SKELETON : new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
+		if (content.indexOf("</plugin>") < 0) {
+			throw new ScaffoldException("not a plugin.xml (no </plugin>): " + pluginXml);
+		}
+		boolean bumped = false;
+		String previous = null;
+		String next = null;
+		String[] bump = bumpTerminalUri(content, spec);
+		if (bump != null) {
+			content = bump[0];
+			previous = bump[1];
+			next = bump[2];
+			bumped = true;
+		}
+		Result result = new Result(created, MigratorState.NONE, bumped, previous, next, false);
 		if (result.isChanged()) {
 			if (pluginXml.getParent() != null) {
 				Files.createDirectories(pluginXml.getParent());

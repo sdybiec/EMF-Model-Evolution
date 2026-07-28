@@ -310,14 +310,36 @@ public final class FreezeAndBumpEngine {
 
 		// 4. Optionally register the migrator + bump the terminal uri in plugin.xml — the same wiring
 		//    the new-migrator/reconcile-migrator goals do with -Demf.pluginXml.
-		EvolutionWiringEngine.Result pluginXmlWiring = null;
-		if (spec.getPluginXml() != null) {
-			pluginXmlWiring = EvolutionWiringEngine.wire(spec.getPluginXml(),
-					EvolutionWiringEngine.wiringSpecFor(migratorSpec));
-		}
+		EvolutionWiringEngine.Result pluginXmlWiring = wirePluginXml(spec, migratorSpec);
 
 		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
 				repointedCopier, pluginXmlWiring);
+	}
+
+	/**
+	 * Wires the freeze-and-bump's migrator into {@code plugin.xml} (the same registration the {@code
+	 * new-migrator}/{@code reconcile-migrator} goals do). For a <b>split</b> (the spec's {@code
+	 * migrationPluginXml} is set), the {@code <migrator>} declaration goes into the MIGRATION bundle's
+	 * plugin.xml — where its class lives, since an extension can only load a class from its own bundle — while
+	 * the LIVING bundle's plugin.xml receives only the terminal {@code emodel_evolution} uri bump. For a
+	 * single project both go to {@code pluginXml}. Returns the migrator wiring (the primary result), or {@code
+	 * null} when no plugin.xml is configured.
+	 */
+	private static EvolutionWiringEngine.Result wirePluginXml(FreezeAndBumpSpec spec, MigratorSpec migratorSpec)
+			throws ScaffoldException, IOException {
+		if (spec.getMigrationPluginXml() != null) {
+			EvolutionWiringEngine.Result migratorWiring = EvolutionWiringEngine.wire(spec.getMigrationPluginXml(),
+					EvolutionWiringEngine.wiringSpecFor(migratorSpec).setBumpTerminalUri(false));
+			if (spec.getPluginXml() != null) {
+				EvolutionWiringEngine.wireTerminalUri(spec.getPluginXml(),
+						EvolutionWiringEngine.wiringSpecFor(migratorSpec));
+			}
+			return migratorWiring;
+		}
+		if (spec.getPluginXml() != null) {
+			return EvolutionWiringEngine.wire(spec.getPluginXml(), EvolutionWiringEngine.wiringSpecFor(migratorSpec));
+		}
+		return null;
 	}
 
 	/**
@@ -379,7 +401,11 @@ public final class FreezeAndBumpEngine {
 				spec.isOverwrite());
 
 		EvolutionWiringEngine.Result pluginXmlWiring = null;
-		if (spec.getPluginXml() != null) {
+		// A split routes the migrator to the migration bundle's plugin.xml (its class lives there); else the
+		// living project's. There is no terminal emodel_evolution to bump here (a dynamic versioned corpus
+		// assembles its evolution from the scan), so this is a single wire regardless.
+		Path wireInto = spec.getMigrationPluginXml() != null ? spec.getMigrationPluginXml() : spec.getPluginXml();
+		if (wireInto != null) {
 			// Also declare the new version's dynamic_package + content_parser, so the runtime scan
 			// discovers it — the same shape ProjectScaffold wrote for the earlier versions. The resource
 			// location mirrors that convention: <modelDir-name>/<host>/<Segment>/<version>/<file>.ecore.
@@ -388,11 +414,8 @@ public final class FreezeAndBumpEngine {
 			EvolutionWiringSpec wiringSpec = EvolutionWiringEngine.wiringSpecFor(migratorSpec)
 					.setDynamicPackageId(spec.getModelName() + "-" + newVersion)
 					.setDynamicPackageLocation(location)
-					// A dynamic versioned corpus assembles its evolution from the scan (no .evolution
-					// file), so it has no emodel_evolution terminal resource to declare — don't add one
-					// (it would point at a .evolution that does not exist).
 					.setBumpTerminalUri(false);
-			pluginXmlWiring = EvolutionWiringEngine.wire(spec.getPluginXml(), wiringSpec);
+			pluginXmlWiring = EvolutionWiringEngine.wire(wireInto, wiringSpec);
 		}
 
 		// bumped = the freshly-created new-version Ecore (the new tip); nothing was frozen anew (the old

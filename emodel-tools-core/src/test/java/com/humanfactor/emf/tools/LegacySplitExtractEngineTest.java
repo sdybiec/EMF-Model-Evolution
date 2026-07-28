@@ -307,6 +307,30 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void preserveRemovesTheDuplicateMigrationCodeFromTheLivingProject(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path reactor = root.resolve("reactor");
+
+		LegacySplitExtractEngine.Result result = LegacySplitExtractEngine.extract(source, spec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		// The migration-logic packages were copied into the migration project, so their now-duplicate copies
+		// are deleted from the preserved living project (dead code) — leaving the living tip's own model code.
+		for (String pkg : new String[] { "upgrade", "migrator", "builder", "runtime" }) {
+			assertFalse(Files.exists(source.resolve("src/main/java/com/acme/widget/" + pkg)),
+					pkg + " removed from the living project (it now lives in the migration project)");
+		}
+		assertTrue(result.getRemovedFromLiving()
+				.containsAll(java.util.Arrays.asList("upgrade", "migrator", "builder", "runtime")),
+				"the removed packages are reported");
+		assertTrue(Files.exists(source.resolve("src/main/java/com/acme/widget/widget/Widget.java")),
+				"the living tip's own generated model package is kept");
+		assertTrue(Files.exists(
+				reactor.resolve("migration/src/main/java/com/acme/widget/upgrade/BaseWidgetVersionCopier.java")),
+				"the copier now lives in the migration project");
+	}
+
+	@Test
 	void preserveSplitCanBeReInvokedAfterTheGeneratedModulesAreDeleted(@TempDir Path root) throws Exception {
 		// The reported flow: preserve-split, delete the generated reactor, re-split the SAME original.
 		Path source = singleProject(root.resolve("source"));

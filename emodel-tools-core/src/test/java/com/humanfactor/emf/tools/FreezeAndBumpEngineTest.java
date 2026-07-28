@@ -65,6 +65,30 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void splitRoutesTheMigratorToTheMigrationPluginXmlAndOnlyTheTerminalToTheLiving(@TempDir Path root)
+			throws Exception {
+		// A split: the migrator class lives in the migration bundle, so its emodel_migrator extension must be in
+		// the migration plugin.xml (an extension loads classes only from its own bundle); the living bundle keeps
+		// only the terminal emodel_evolution wiring, bumped to the new version.
+		Path livingPluginXml = root.resolve("living/plugin.xml");
+		Path migrationPluginXml = root.resolve("migration/plugin.xml");
+		FreezeAndBumpSpec spec = spec(root).setPluginXml(livingPluginXml).setMigrationPluginXml(migrationPluginXml);
+
+		FreezeAndBumpEngine.run(spec);
+
+		String migration = read(migrationPluginXml);
+		assertTrue(migration.contains("emodel_migrator")
+				&& migration.contains("source-package-uri=\"http://www.humanfactor.com/Library/2.3.0\""),
+				"the migrator extension is in the migration plugin.xml");
+		assertFalse(migration.contains("emodel_evolution"), "no terminal wiring in the migration plugin.xml");
+
+		String living = read(livingPluginXml);
+		assertFalse(living.contains("emodel_migrator"), "no migrator declaration in the living plugin.xml");
+		assertEquals("http://www.humanfactor.com/Library/2.4.0", EvolutionWiringEngine.readTerminalUri(living),
+				"the living terminal uri is bumped to the new version");
+	}
+
+	@Test
 	void leavesPluginXmlUntouchedByDefault(@TempDir Path root) throws Exception {
 		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
 		assertNull(result.getPluginXmlWiring(), "no plugin.xml wiring when none requested");

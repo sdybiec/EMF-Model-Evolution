@@ -37,6 +37,7 @@ public final class FreezeAndBumpSpec {
 	private CopierStyle copierStyle = CopierStyle.TYPESAFE;
 	private boolean freezeOnly;
 	private Path pluginXml;   // optional: register the migrator + bump terminal uri here
+	private Path migrationPluginXml;   // optional (split): the migrator goes here; pluginXml gets only the terminal bump
 
 	public String getModelName() {
 		return modelName;
@@ -271,6 +272,22 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setPluginXml(Path pluginXml) {
 		this.pluginXml = pluginXml;
+		return this;
+	}
+
+	/**
+	 * Optional (living/legacy/migration split): the <b>migration</b> bundle's {@code plugin.xml} to register
+	 * the {@code <migrator>} in — because the migrator class lives in the migration bundle, and an extension
+	 * can only load a class from its own bundle. When set (and not freeze-only), the migrator declaration goes
+	 * here and {@link #getPluginXml()} (the living bundle) receives only the terminal {@code emodel_evolution}
+	 * uri bump. {@code null} (default, single-project): the migrator + terminal both go to {@link #getPluginXml()}.
+	 */
+	public Path getMigrationPluginXml() {
+		return migrationPluginXml;
+	}
+
+	public FreezeAndBumpSpec setMigrationPluginXml(Path migrationPluginXml) {
+		this.migrationPluginXml = migrationPluginXml;
 		return this;
 	}
 }

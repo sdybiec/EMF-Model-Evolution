@@ -66,13 +66,15 @@ public final class LegacySplitExtractEngine {
 		private final List<String> livingPackages;
 		private final List<String> legacyPackages;
 		private final List<String> migrationPackages;
+		private final List<String> removedFromLiving;
 
 		Result(List<Path> written, List<String> livingPackages, List<String> legacyPackages,
-				List<String> migrationPackages) {
+				List<String> migrationPackages, List<String> removedFromLiving) {
 			this.written = written;
 			this.livingPackages = livingPackages;
 			this.legacyPackages = legacyPackages;
 			this.migrationPackages = migrationPackages;
+			this.removedFromLiving = removedFromLiving;
 		}
 
 		/** Every file written under {@code targetRoot}, in write order. */
@@ -93,6 +95,15 @@ public final class LegacySplitExtractEngine {
 		/** Migration-logic packages moved to {@code migration/} ({@code upgrade}/{@code migrator}/…). */
 		public List<String> getMigrationPackages() {
 			return migrationPackages;
+		}
+
+		/**
+		 * Migration-logic packages <b>deleted from the preserved living project</b> after being copied to the
+		 * migration project — dead code that duplicated the migration bundle. Empty for a standard reactor
+		 * (the original is left orphaned, not edited) and when nothing needed removing.
+		 */
+		public List<String> getRemovedFromLiving() {
+			return removedFromLiving;
 		}
 	}
 
@@ -410,10 +421,21 @@ public final class LegacySplitExtractEngine {
 		}
 
 		// 6. Preserve-original: route the untouched original (the living module) to the generated siblings by
-		//    writing/merging its .settings — the one additive edit to the source project.
+		//    writing/merging its .settings — the additive edit to the source project.
+		List<String> removedFromLiving = new ArrayList<String>();
 		if (preserve) {
 			writeOriginalLivingSettings(sourceRoot, spec, livingBundle, modelDir, outputDir, legacyRoot, migrationRoot,
 					written);
+			// Clean up the dead code: the migration-logic packages (upgrade/migrator/builder/runtime) were
+			// copied into the migration project, so their copies in the (preserved) living project are now
+			// duplicate/orphaned code. Delete them, leaving the living tip's own generated model code + Ecore.
+			for (String name : migrationPkgs) {
+				Path dead = srcPkgDir.resolve(name);
+				if (Files.isDirectory(dead)) {
+					deleteRecursively(dead);
+					removedFromLiving.add(name);
+				}
+			}
 		}
 
 		// Guarantee the source folders each module declares exist, even for a module that received no content
@@ -429,7 +451,7 @@ public final class LegacySplitExtractEngine {
 			Files.createDirectories(module.resolve(secondDir));
 		}
 
-		return new Result(written, livingPkgs, legacyPkgs, migrationPkgs);
+		return new Result(written, livingPkgs, legacyPkgs, migrationPkgs, removedFromLiving);
 	}
 
 	/**
@@ -715,6 +737,18 @@ public final class LegacySplitExtractEngine {
 		String rewritten = repackageMigrationRefs(content, fromBase, toBase);
 		if (!rewritten.equals(content)) {
 			Files.write(file, rewritten.getBytes(StandardCharsets.UTF_8));
+		}
+	}
+
+	/** Recursively deletes {@code dir} (files then directories, deepest first); no-op if absent. */
+	private static void deleteRecursively(Path dir) throws IOException {
+		if (!Files.exists(dir)) {
+			return;
+		}
+		try (Stream<Path> walk = Files.walk(dir)) {
+			for (Path p : (Iterable<Path>) walk.sorted(java.util.Comparator.reverseOrder())::iterator) {
+				Files.delete(p);
+			}
 		}
 	}
 
