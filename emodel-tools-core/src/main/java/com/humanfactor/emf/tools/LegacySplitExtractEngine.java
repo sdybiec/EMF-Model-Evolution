@@ -236,6 +236,13 @@ public final class LegacySplitExtractEngine {
 		String modelName = spec.getModelName();
 		String basePackage = spec.getBasePackage();
 		String pkgPath = basePackage.replace('.', '/');
+		// The package the migration code lives under. A native-PDE split gives the migration bundle its OWN
+		// package (= its BSN), so its copiers/builders do NOT split the basePackage with the (preserved) living
+		// project — the reported "same package in two bundles" problem. Maven/Tycho keep basePackage
+		// (migrationBasePackage == basePackage), so the copy/scaffold below is unchanged for them.
+		String migrationPkg = ProjectScaffold.migrationBasePackage(spec);
+		String migrationPkgPath = migrationPkg.replace('.', '/');
+		boolean repackageMigration = !migrationPkg.equals(basePackage);
 
 		// Find the model dir by the tip FILE, then read the frozen corpus's own host/segment off disk (not
 		// from the spec, which a brown-field project may not carry) so the legacy subtree copy and the
@@ -308,6 +315,12 @@ public final class LegacySplitExtractEngine {
 		//    the legacy + migration extensions are split out.
 		splitPluginXml(resolveResource(sourceRoot, srcResourceDir, "plugin.xml"), readNsUri(tip), srcResourceDir,
 				moduleResourceDir, sourceRoot, preserve ? null : modelRoot, legacyRoot, migrationRoot, written);
+		// The migration plugin.xml's emodel_migrator declarations name their classes by fully-qualified name;
+		// when the migration code is repackaged (native PDE), re-point those FQNs to the new package too.
+		if (repackageMigration) {
+			repackageJavaRefsInFile(resolveResource(migrationRoot, moduleResourceDir, "plugin.xml"),
+					basePackage, migrationPkg);
+		}
 
 		// 3. Generated code: classify each package directly under basePackage and copy it to its module. In
 		//    preserve mode the living packages stay in the untouched original (classified but not copied).
@@ -318,7 +331,12 @@ public final class LegacySplitExtractEngine {
 					if (Files.isDirectory(pkg)) {
 						if (MIGRATION_PACKAGES.contains(name)) {
 							migrationPkgs.add(name);
-							copyTree(pkg, migrationRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
+							Path dest = migrationRoot.resolve(moduleJavaDir).resolve(migrationPkgPath).resolve(name);
+							if (repackageMigration) {
+								copyTreeRepackaged(pkg, dest, basePackage, migrationPkg, written);
+							} else {
+								copyTree(pkg, dest, written);
+							}
 						} else if (isVersionStamped(name)) {
 							legacyPkgs.add(name);
 							copyTree(pkg, legacyRoot.resolve(moduleJavaDir).resolve(pkgPath).resolve(name), written);
@@ -339,11 +357,11 @@ public final class LegacySplitExtractEngine {
 		//    and legacy projects so the runtime scan aggregates the packages across both bundles.
 		List<String> versions = ModelDiscovery.findVersions(srcModelDir, host, segment);
 		String initialVersion = versions.isEmpty() ? spec.getInitialVersion() : versions.get(0);
-		Path builderDir = migrationRoot.resolve(moduleJavaDir).resolve((basePackage + ".builder").replace('.', '/'));
+		Path builderDir = migrationRoot.resolve(moduleJavaDir).resolve((migrationPkg + ".builder").replace('.', '/'));
 		writeString(builderDir.resolve(AdoptionScaffold.evolutionOverlayClassName(modelName) + ".java"),
-				AdoptionScaffold.renderEvolutionOverlay(modelName, basePackage), written);
+				AdoptionScaffold.renderEvolutionOverlay(modelName, migrationPkg), written);
 		Path builderFile = builderDir.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
-		writeString(builderFile, AdoptionScaffold.renderEvolutionBuilder(modelName, basePackage,
+		writeString(builderFile, AdoptionScaffold.renderEvolutionBuilder(modelName, migrationPkg,
 				spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), initialVersion,
 				Arrays.asList(livingBundle, ProjectScaffold.legacyArtifactId(spec))), written);
 
@@ -428,10 +446,12 @@ public final class LegacySplitExtractEngine {
 		String projectName = ProjectScaffold.moduleDirName(spec, role);
 		if (spec.isPde()) {
 			// Native PDE: no pom. A static MANIFEST + PDE build.properties/.project/.classpath, built by PDE. The
-			// extract flow's migration code is copied and keeps its source basePackage, so its manifest exports
-			// <basePackage>.builder (the 2-arg overload) — unlike the fresh scaffold's <migrationBsn>.builder.
+			// migration code is repackaged under the migration bundle's own package (its BSN), so its manifest
+			// exports <migrationBsn>.builder — matching where the copiers/builder now live (and not splitting the
+			// basePackage with the preserved living project).
 			String manifest = model ? PdeScaffold.modelManifest(spec)
-					: legacy ? PdeScaffold.legacyManifest(spec) : PdeScaffold.migrationManifest(spec, livingBundle);
+					: legacy ? PdeScaffold.legacyManifest(spec)
+							: PdeScaffold.migrationManifest(spec, livingBundle, ProjectScaffold.migrationBasePackage(spec));
 			writeString(moduleRoot.resolve("META-INF/MANIFEST.MF"), manifest, written);
 			writeString(moduleRoot.resolve("build.properties"), PdeScaffold.buildProperties(), written);
 			writeString(moduleRoot.resolve(".project"), PdeScaffold.dotProject(projectName, model), written);
@@ -492,6 +512,13 @@ public final class LegacySplitExtractEngine {
 				.set(EModelSettings.MIGRATION_PROJECT_NAME, ProjectScaffold.migrationArtifactId(spec))
 				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY,
 						relativePosix(sourceRoot, migrationRoot.resolve(ProjectScaffold.moduleJavaDir(spec))));
+		// Native PDE repackages the migration code under the migration bundle's own package (its BSN); record
+		// it so freeze-and-bump lands new copiers/migrators there too (matching the copied code), rather than
+		// under basePackage where they would split the package with the preserved living project.
+		String migrationPkg = ProjectScaffold.migrationBasePackage(spec);
+		if (!migrationPkg.equals(spec.getBasePackage())) {
+			settings.set(EModelSettings.MIGRATION_BASE_PACKAGE, migrationPkg);
+		}
 		writeString(prefs, settings.render(), written);
 	}
 
@@ -637,6 +664,57 @@ public final class LegacySplitExtractEngine {
 					copyFile(p, dst.resolve(src.relativize(p).toString()), written);
 				}
 			}
+		}
+	}
+
+	/**
+	 * Copies a Java package tree from {@code src} to {@code dst}, rewriting the migration sub-package prefixes
+	 * ({@code <fromBase>.upgrade} → {@code <toBase>.upgrade}, and likewise for the other {@link
+	 * #MIGRATION_PACKAGES}) in every {@code .java} file — so the copied copiers/migrators/builder move to the
+	 * migration bundle's own package (native PDE) without splitting {@code fromBase} with the living project.
+	 * References to the generated model types (which live under {@code fromBase.<model>} in the living/legacy
+	 * bundles) are untouched — only the migration sub-packages are renamed. Non-Java files are copied verbatim.
+	 */
+	private static void copyTreeRepackaged(Path src, Path dst, String fromBase, String toBase, List<Path> written)
+			throws IOException {
+		if (!Files.isDirectory(src)) {
+			return;
+		}
+		try (Stream<Path> walk = Files.walk(src)) {
+			for (Path p : (Iterable<Path>) walk::iterator) {
+				if (!Files.isRegularFile(p)) {
+					continue;
+				}
+				Path dest = dst.resolve(src.relativize(p).toString());
+				if (p.getFileName().toString().endsWith(".java")) {
+					String java = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+					writeString(dest, repackageMigrationRefs(java, fromBase, toBase), written);
+				} else {
+					copyFile(p, dest, written);
+				}
+			}
+		}
+	}
+
+	/** Rewrites the migration sub-package prefixes in {@code text} — {@code <fromBase>.<sub>} to {@code
+	 *  <toBase>.<sub>} for each migration sub-package — leaving all other references (generated model types) as-is. */
+	private static String repackageMigrationRefs(String text, String fromBase, String toBase) {
+		String result = text;
+		for (String sub : MIGRATION_PACKAGES) {
+			result = result.replace(fromBase + "." + sub, toBase + "." + sub);
+		}
+		return result;
+	}
+
+	/** Applies {@link #repackageMigrationRefs} to an existing file (e.g. the migration {@code plugin.xml}); no-op if absent. */
+	private static void repackageJavaRefsInFile(Path file, String fromBase, String toBase) throws IOException {
+		if (!Files.isRegularFile(file)) {
+			return;
+		}
+		String content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+		String rewritten = repackageMigrationRefs(content, fromBase, toBase);
+		if (!rewritten.equals(content)) {
+			Files.write(file, rewritten.getBytes(StandardCharsets.UTF_8));
 		}
 	}
 

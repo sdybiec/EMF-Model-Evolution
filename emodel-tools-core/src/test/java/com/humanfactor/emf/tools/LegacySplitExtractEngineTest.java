@@ -442,18 +442,28 @@ class LegacySplitExtractEngineTest {
 
 		// Pom-less, native PDE layout with BSN-named project dirs at the workspace root: the frozen corpus lands
 		// under <legacyBsn>/model (not src/main/resources), generated code under the PDE src/ folder, and no
-		// reactor pom / module poms are written. The extract flow copies existing migration code, which keeps
-		// its source basePackage (com.acme.widget) — the BSN-package convention is for freshly scaffolded splits.
+		// reactor pom / module poms are written. The migration code is REPACKAGED under the migration bundle's
+		// own package (widgets.migration.*), so it does not split the source basePackage (com.acme.widget) with
+		// the living project. The version-stamped legacy generated types stay under basePackage (they live here).
 		assertFalse(Files.exists(target.resolve("pom.xml")), "no reactor pom for a native PDE extract");
 		assertFalse(Files.exists(target.resolve(legacy + "/pom.xml")), "no module pom (native PDE)");
 		assertTrue(Files.exists(target.resolve(legacy + "/model/acme.com/Widget/1.0.0/widget.ecore")),
 				"frozen corpus -> <legacyBsn>/model (PDE layout)");
 		assertTrue(Files.exists(target.resolve(legacy + "/src/com/acme/widget/widget100/Widget.java")),
-				"version-stamped package -> <legacyBsn>/src (PDE layout)");
-		assertTrue(Files.exists(target.resolve(migration + "/src/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
-				"the builder -> <migrationBsn>/src (copied code keeps its basePackage)");
+				"version-stamped package -> <legacyBsn>/src, still under basePackage");
+		// The builder/copier are repackaged under widgets.migration.* (not the source com.acme.widget.*).
+		assertTrue(Files.exists(
+				target.resolve(migration + "/src/widgets/migration/builder/WidgetEvolutionBuilder.java")),
+				"the builder -> <migrationBsn>/src under the migration package");
+		assertFalse(Files.exists(target.resolve(migration + "/src/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
+				"the builder is NOT left under the source basePackage (no split package with the living project)");
+		assertTrue(read(target, migration + "/src/widgets/migration/upgrade/BaseWidgetVersionCopier.java")
+				.contains("package widgets.migration.upgrade;"), "the copied copier's package is repackaged");
 		assertTrue(read(target, migration + "/.project").contains("<name>" + migration + "</name>"),
 				"the migration .project name is its BSN");
+		// The migration bundle exports its own builder package (matching where the builder now lives).
+		assertTrue(read(target, migration + "/META-INF/MANIFEST.MF").contains("Export-Package: widgets.migration.builder"),
+				"the migration manifest exports the repackaged builder package");
 		assertTrue(Files.exists(target.resolve(legacy + "/META-INF/MANIFEST.MF"))
 				&& Files.exists(target.resolve(legacy + "/build.properties")), "PDE bundle envelope written");
 		// The shared self-contained .target + category.xml live in a dedicated <livingBsn>.releng project, not

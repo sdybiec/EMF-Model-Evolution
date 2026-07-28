@@ -31,7 +31,7 @@ public final class CambiumPreferences {
 	static final String DEF_NS_URI_BASE = "http://www.example.com";
 	static final String DEF_HOST = "www.example.com";
 	static final String DEF_RENAME_MATCHER = "heuristic";
-	static final boolean DEF_WIRE_PLUGIN_XML = false;
+	static final boolean DEF_WIRE_PLUGIN_XML = true;
 	static final String DEF_PLUGIN_XML_PATH = "plugin.xml";
 
 	private CambiumPreferences() {
