@@ -170,6 +170,24 @@ public class SplitProjectHandler extends AbstractHandler {
 		final LegacySplitExtractEngine.Options options = new LegacySplitExtractEngine.Options()
 				.setPreserveOriginal(preserveOriginal).setPackaging(style);
 
+		// Preflight: the extract overwrites its generated modules in place (so a re-split regenerates rather
+		// than crashing on leftover files). Deleting the generated projects from the workspace does not remove
+		// their on-disk folders, so warn if any target project folder is still present and non-empty — hand
+		// edits in them (e.g. migration copiers) would be replaced.
+		java.util.List<String> leftover = new java.util.ArrayList<String>();
+		for (Path dir : LegacySplitExtractEngine.plannedProjectDirs(targetRoot, spec, options)) {
+			if (isNonEmptyDir(dir)) {
+				leftover.add(dir.getFileName().toString());
+			}
+		}
+		if (!leftover.isEmpty() && !MessageDialog.openConfirm(shell, "Cambium: Split into Living/Legacy/Migration",
+				"These generated project folders already exist under\n" + targetRoot + "\nand will be overwritten:\n\n"
+						+ "  " + String.join("\n  ", leftover) + "\n\n"
+						+ "Any hand edits in them (for example migration copiers) will be replaced. "
+						+ "Overwrite and regenerate the split?")) {
+			return null; // the developer declined; leave the leftover folders untouched
+		}
+
 		final AtomicReference<LegacySplitExtractEngine.Result> result =
 				new AtomicReference<LegacySplitExtractEngine.Result>();
 		Throwable failure = EngineProgress.run(
@@ -331,6 +349,18 @@ public class SplitProjectHandler extends AbstractHandler {
 			return childText((Element) props.item(0), name);
 		}
 		return null;
+	}
+
+	/** Whether {@code dir} is an existing directory that contains at least one entry (a leftover to warn about). */
+	private static boolean isNonEmptyDir(Path dir) {
+		if (!Files.isDirectory(dir)) {
+			return false;
+		}
+		try (java.util.stream.Stream<Path> entries = Files.list(dir)) {
+			return entries.findAny().isPresent();
+		} catch (Exception e) {
+			return false; // unreadable — do not block on it
+		}
 	}
 
 	private static boolean isSet(String s) {

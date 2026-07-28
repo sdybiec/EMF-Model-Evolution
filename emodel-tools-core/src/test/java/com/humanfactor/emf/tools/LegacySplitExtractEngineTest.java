@@ -473,6 +473,35 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void plannedProjectDirsNamesTheGeneratedProjectsForThePreflight(@TempDir Path root) throws Exception {
+		Path target = root.resolve("ws");
+
+		// Native PDE, preserve: the BSN-named legacy + migration plug-ins, the releng and feature projects —
+		// but NOT a model module (the preserved original is the living tip, outside targetRoot).
+		java.util.List<Path> pde = LegacySplitExtractEngine.plannedProjectDirs(target,
+				spec().setLivingProjectName("com.acme.widgets"),
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true)
+						.setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+		java.util.List<String> pdeNames = new java.util.ArrayList<String>();
+		for (Path p : pde) {
+			pdeNames.add(p.getFileName().toString());
+		}
+		assertEquals(java.util.Arrays.asList("com.acme.widgets.legacy", "com.acme.widgets.migration",
+				"com.acme.widgets.releng", "com.acme.widgets.feature"), pdeNames,
+				"the PDE preserve preflight names the BSN legacy/migration plug-ins + releng + feature");
+
+		// Maven, non-preserve: the three generic module folders under the reactor, no releng/feature.
+		java.util.List<Path> maven = LegacySplitExtractEngine.plannedProjectDirs(target, spec(),
+				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.MAVEN));
+		java.util.List<String> mavenNames = new java.util.ArrayList<String>();
+		for (Path p : maven) {
+			mavenNames.add(p.getFileName().toString());
+		}
+		assertEquals(java.util.Arrays.asList("model", "legacy", "migration"), mavenNames,
+				"the Maven preflight names the three reactor module folders");
+	}
+
+	@Test
 	void reRunningAPdeSplitOverwritesLeftoverFilesInsteadOfFailing(@TempDir Path root) throws Exception {
 		// Re-splitting into a targetRoot that still holds a previous run's generated modules (e.g. the developer
 		// deleted the generated projects from the workspace but not their on-disk folders — common with the

@@ -177,6 +177,33 @@ public final class LegacySplitExtractEngine {
 	}
 
 	/**
+	 * The project directories a subsequent {@link #extract(Path, EModelProjectSpec, Path, Options)} would
+	 * (re)generate under {@code targetRoot}: the generated modules (legacy + migration, plus the model module
+	 * for a non-preserve split) and, for a native-PDE split, the shared {@code <livingBsn>.releng} and {@code
+	 * <livingBsn>.feature} projects — each named exactly as {@code extract} names them. The extract overwrites
+	 * these in place (it is idempotent), so a UI caller can use this to preflight for leftover output from a
+	 * prior run and warn before clobbering it. Reads nothing from disk; purely derives the names from {@code
+	 * spec} + {@code options}.
+	 */
+	public static List<Path> plannedProjectDirs(Path targetRoot, EModelProjectSpec spec, Options options) {
+		if (options == null) {
+			options = new Options();
+		}
+		spec.setPackaging(options.getPackaging());
+		List<Path> dirs = new ArrayList<Path>();
+		if (!options.isPreserveOriginal()) {
+			dirs.add(targetRoot.resolve(ProjectScaffold.moduleDirName(spec, "model")));
+		}
+		dirs.add(targetRoot.resolve(ProjectScaffold.moduleDirName(spec, "legacy")));
+		dirs.add(targetRoot.resolve(ProjectScaffold.moduleDirName(spec, "migration")));
+		if (spec.isPde()) {
+			dirs.add(targetRoot.resolve(ProjectScaffold.relengProjectName(spec)));
+			dirs.add(targetRoot.resolve(PdeScaffold.featureProjectName(spec)));
+		}
+		return dirs;
+	}
+
+	/**
 	 * Extracts {@code sourceRoot} into an Option B living/legacy/migration reactor under {@code targetRoot}.
 	 * {@code spec} supplies the coordinates (groupId/artifactId/basePackage/modelName/host/modelFileBaseName)
 	 * — the same spec used to scaffold; the caller builds it from the source project's pom + settings.
