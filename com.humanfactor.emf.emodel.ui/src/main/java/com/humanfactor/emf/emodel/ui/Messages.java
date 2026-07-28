@@ -141,6 +141,7 @@ public final class Messages extends NLS {
 	public static String freeze_error_failed;
 	public static String freeze_field_livingEcore;
 	public static String freeze_field_repoint;
+	public static String freeze_field_generateCode;
 	public static String freeze_validate_required;
 
 	// New Migrator wizard.

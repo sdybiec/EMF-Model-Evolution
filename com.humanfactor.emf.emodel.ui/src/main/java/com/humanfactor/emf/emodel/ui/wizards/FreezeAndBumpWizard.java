@@ -4,6 +4,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.emf.common.util.Diagnostic;
+import org.eclipse.emf.common.util.URI;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -11,6 +16,7 @@ import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
+import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.osgi.util.NLS;
 
@@ -23,6 +29,7 @@ import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.codegen.ModelCodeGenerator;
 import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
 
 /**
@@ -64,8 +71,12 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 		String livingEcoreRel = page.livingEcore();
 		String newVersion = page.newVersion();
 		boolean repoint = page.repoint();
+		boolean generateCode = page.generateFrozenCode();
 		boolean wirePluginXml = page.wirePluginXml();
 		String pluginXmlPath = page.pluginXmlPath();
+		// Codegen errors are collected (not thrown) so the freeze — which already succeeded — is not rolled
+		// back by a downstream generation problem; they are surfaced as a warning after the operation.
+		final java.util.List<String> codegenErrors = new java.util.ArrayList<String>();
 		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_freeze,
 				Messages.freeze_windowTitle, monitor -> {
 			EModelSettings s = context().settings();
@@ -111,18 +122,36 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			if (wirePluginXml) {
 				spec.setPluginXml(root.resolve(pluginXmlPath));
 			}
-			FreezeAndBumpEngine.run(spec);
+			FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
 			if (wirePluginXml) {
 				// PDE: ship the model folder + the newly-wired plugin.xml in the bundle (no-op for Maven).
 				PdeBuildProperties.ensure(context().root(),
 						context().setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"), pluginXmlPath);
 			}
 			context().refresh();
-			if (split) {
-				// A split freeze writes into the sibling legacy/migration projects, outside the living project
-				// context().refresh() covers — refresh the whole workspace so they pick up the new files.
-				org.eclipse.core.resources.ResourcesPlugin.getWorkspace().getRoot()
-						.refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, monitor);
+			// A split freeze writes into the sibling legacy/migration projects (outside context().refresh()'s
+			// living project); codegen also needs the frozen genmodel visible before it can resolve it. Refresh
+			// the whole workspace up front in both cases.
+			boolean workspaceScope = split || generateCode;
+			if (workspaceScope) {
+				ResourcesPlugin.getWorkspace().getRoot().refreshLocal(IResource.DEPTH_INFINITE, monitor);
+			}
+			// Automate the frozen version's model code: the scaffolded copier casts to the frozen
+			// <model><digits> generated types (e.g. extlibrary100.Book), so they must exist. Run EMF's
+			// generator on each frozen genmodel — the IDE / native-PDE equivalent of the Maven codegen goal —
+			// so the migration project compiles without a manual Generate Model Code step. A dynamic model
+			// froze no genmodel, so this loop is empty there.
+			if (generateCode) {
+				for (Path frozen : result.getFrozenFiles()) {
+					if (frozen.getFileName().toString().endsWith(".genmodel")) {
+						Diagnostic diagnostic = ModelCodeGenerator.generate(toURI(frozen));
+						if (diagnostic.getSeverity() == Diagnostic.ERROR) {
+							codegenErrors.add(frozen.getFileName() + ": " + ModelCodeGenerator.format(diagnostic));
+						}
+					}
+				}
+				// Bring the freshly-generated .java into the (legacy) project.
+				ResourcesPlugin.getWorkspace().getRoot().refreshLocal(IResource.DEPTH_INFINITE, monitor);
 			}
 		});
 		if (t instanceof InterruptedException) {
@@ -134,7 +163,24 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			page.setErrorMessage(message);
 			return false;
 		}
+		// The freeze succeeded; if generating the frozen model code hit errors, warn (don't fail the freeze).
+		if (!codegenErrors.isEmpty()) {
+			MessageDialog.openWarning(getShell(), Messages.freeze_windowTitle,
+					"The freeze completed, but generating the frozen version's model code reported errors. "
+							+ "Run Cambium: Generate Model Code on the legacy project once its dependencies "
+							+ "resolve.\n\n" + String.join("\n\n", codegenErrors));
+		}
 		return true;
+	}
+
+	/** A {@code platform:/resource} URI for a workspace file (so codegen output lands in the workspace), else a file URI. */
+	private static URI toURI(Path path) {
+		IFile file = ResourcesPlugin.getWorkspace().getRoot()
+				.getFileForLocation(new org.eclipse.core.runtime.Path(path.toString()));
+		if (file != null && file.exists()) {
+			return URI.createPlatformResourceURI(file.getFullPath().toString(), true);
+		}
+		return URI.createFileURI(path.toString());
 	}
 
 	private static boolean isSet(String value) {
@@ -149,6 +195,7 @@ class FreezeAndBumpPage extends WizardPage {
 	private Text livingEcore;
 	private Text newVersion;
 	private Button repoint;
+	private Button generateCode;
 	private Button wirePluginXml;
 	private Text pluginXmlPath;
 	private boolean noEcoreCandidate;
@@ -198,6 +245,14 @@ class FreezeAndBumpPage extends WizardPage {
 		new Label(root, SWT.NONE).setText(Messages.freeze_field_repoint);
 		repoint = new Button(root, SWT.CHECK);
 		repoint.setSelection(true);
+
+		// Generate the frozen version's model code (the copier casts to the frozen <model><digits> types, so
+		// they must exist). On by default — the IDE / native-PDE equivalent of the codegen a Maven build runs;
+		// a dynamic model has no genmodel, so this is a no-op there.
+		generateCode = new Button(root, SWT.CHECK);
+		generateCode.setText(Messages.freeze_field_generateCode);
+		generateCode.setSelection(true);
+		generateCode.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
 
 		wirePluginXml = new Button(root, SWT.CHECK);
 		wirePluginXml.setText(Messages.check_registerMigrator);
@@ -252,6 +307,10 @@ class FreezeAndBumpPage extends WizardPage {
 
 	boolean repoint() {
 		return repoint.getSelection();
+	}
+
+	boolean generateFrozenCode() {
+		return generateCode != null && generateCode.getSelection();
 	}
 
 	boolean wirePluginXml() {
