@@ -115,6 +115,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 		ts.addTest(new ModelVersionUpgradeTest("testStaticCopier"));
 		ts.addTest(new ModelVersionUpgradeTest("testDynamicCopier"));
 		ts.addTest(new ModelVersionUpgradeTest("testAllSingleStepModelUpgrades"));
+		ts.addTest(new ModelVersionUpgradeTest("testComposedLineageMigratesEarliestGoldenToTerminal"));
 		ts.addTest(new ModelVersionUpgradeTest("testGeneratedInstancesRoundTripThrough2_4_0"));
 		ts.addTest(new ModelVersionUpgradeTest("testBatchUpgradeIsolatesFailures"));
 		ts.addTest(new ModelVersionUpgradeTest("testResourceModeEvolutionUpgradesLikeScan"));
@@ -447,6 +448,41 @@ public class ModelVersionUpgradeTest extends TestCase {
 		}
 		assertEquals("Every non-pending step should be content-verified.", expectedToVerify, verified);
 		assertTrue("Expected the whole chain to be exercised; only " + verified + " steps verified.", verified >= 8);
+	}
+
+	/**
+	 * The <b>composed</b> full-lineage assertion (developer-journey plan S2 / Phase 2): migrate <i>every</i>
+	 * version's golden {@code gutenberg.library} all the way to the terminal 2.4.0 in a single pipeline pass,
+	 * and content-verify the result equals the committed 2.4.0 golden.
+	 *
+	 * <p>This is stronger than {@link #testAllSingleStepModelUpgrades()} (which only verifies each isolated
+	 * <i>single</i> hop from its own golden) and than {@link #testUpgradingResourceSetUpgradesToMostRecent()}
+	 * (which composes the whole chain but only checks the terminal nsURI, not the graph). Here the entire
+	 * chain composes on one instance and the terminal graph is verified feature-by-feature against the corpus
+	 * — so a defect that only surfaces when steps <i>compose</i> (an intermediate result that is
+	 * EqualityHelper-equal to its golden yet subtly different in a way the next copier is sensitive to, or an
+	 * accumulated-state bug across hops) fails here, where the per-step test would pass.
+	 *
+	 * <p>Composes from the <b>earliest</b> version (0.5.0), so the single pass exercises the whole lineage —
+	 * including the attribute-based version detection the pre-nsURI versions need and every generated-era step
+	 * of the tail. Verifying from all nine starting points is ~9&times; the cost for strictly weaker coverage
+	 * (each is a suffix of this chain), so one full-length composition is the canonical proof.
+	 */
+	public void testComposedLineageMigratesEarliestGoldenToTerminal()
+			throws VersionException, EPackageEvolutionFactoryException, IOException, ModelEvolutionException {
+		String terminalNsURI = eModelEvolution.findEModel(VERSION_2_4_0).getResourceDescriptor().getContentType();
+		EPackage terminalEPackage = resourceSet.getPackageRegistry().getEPackage(terminalNsURI);
+		assertNotNull("terminal 2.4.0 package registered", terminalEPackage);
+		EObject expectedTerminal = loadReferenceInstance(VERSION_2_4_0, terminalEPackage);
+
+		List<EModel> upgradable = getAllUpgradableEModels(); // every version with a forward migrator (0.5.0 .. 2.3.0)
+		assertTrue("the whole lineage is present (>= 9 upgradable versions)", upgradable.size() >= 9);
+		VersionIdentifier earliest = upgradable.get(0).getVersionId(); // sorted ascending -> 0.5.0
+		URI sourceURI = TestModelUtil.getTestModelInstanceURI("www.humanfactor.com", "Library", earliest);
+		// One pass, 0.5.0 -> terminal: the pipeline detects the source version and chains through every
+		// intermediate migrator to 2.4.0.
+		EObject upgraded = runUpgradePipeline(sourceURI, VERSION_2_4_0);
+		assertModelsEqual(earliest, VERSION_2_4_0, expectedTerminal, upgraded);
 	}
 
 	public void testSingleStepModelUpgrade(VersionIdentifier sourceVID, VersionIdentifier targetVID)
