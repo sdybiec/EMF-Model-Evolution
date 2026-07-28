@@ -714,6 +714,52 @@ class FreezeAndBumpEngineTest {
 				"the frozen genmodel's codegen target is retargeted to the legacy project");
 		assertFalse(frozenGenmodel.contains("/widget-model/src/main/java"),
 				"the living project's source root no longer appears in the frozen genmodel");
+		// The frozen genmodel is re-identified as the legacy plug-in (derived from its modelDirectory), so
+		// codegen writes the legacy Bundle-SymbolicName rather than the living model's. This fixture has no
+		// modelPluginID, so the attribute is inserted.
+		assertTrue(frozenGenmodel.contains("modelPluginID=\"widget-legacy\""),
+				"the frozen genmodel's plug-in id is the legacy project");
+	}
+
+	@Test
+	void splitRetargetsTheFrozenGenmodelPluginIdAndComplianceSoCodegenWritesTheLegacyBundleIdentity(
+			@TempDir Path root) throws Exception {
+		// An EMF-sample-shaped living genmodel: it already carries modelPluginID (the living bundle) and an old
+		// complianceLevel (5.0 -> J2SE-1.5). Without retargeting, codegen would stamp those onto the frozen
+		// LEGACY bundle — the reported bug (legacy BSN == living, EE == J2SE-1.5).
+		String livingGenmodel =
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\"\n"
+				+ "    modelDirectory=\"/widget-model/src/main/java\" modelName=\"Library\"\n"
+				+ "    modelPluginID=\"com.acme.widget\" complianceLevel=\"5.0\">\n"
+				+ "  <genPackages prefix=\"Library\" basePackage=\"com.acme.model\" ecorePackage=\"library.ecore#/\"/>\n"
+				+ "</genmodel:GenModel>\n";
+		Path living = root.resolve("widget-model/src/main/resources/model/library.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, LIVING_ECORE.getBytes(StandardCharsets.UTF_8));
+		Path genmodel = living.getParent().resolve("library.genmodel");
+		Files.write(genmodel, livingGenmodel.getBytes(StandardCharsets.UTF_8));
+		Path legacyModelDir = root.resolve("widget-legacy/src/main/resources/model");
+
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
+				.setModelName("Library").setNewVersion("2.4.0").setBasePackage("com.acme.model")
+				.setLivingEcore(living).setLivingGenmodel(genmodel)
+				.setModelDirectory(legacyModelDir)
+				.setOutputDirectory(root.resolve("widget-migration/src/main/java"))
+				.setFrozenGenmodelModelDirectory("/widget-legacy/src/main/java")
+				.setFrozenGenmodelComplianceLevel("17.0");
+
+		FreezeAndBumpEngine.run(spec);
+
+		String frozen = read(legacyModelDir.resolve("www.humanfactor.com/Library/2.3.0/library.genmodel"));
+		// modelPluginID replaced (living -> legacy) so codegen writes the legacy Bundle-SymbolicName...
+		assertTrue(frozen.contains("modelPluginID=\"widget-legacy\""), "plug-in id retargeted to the legacy project");
+		assertFalse(frozen.contains("modelPluginID=\"com.acme.widget\""), "the living plug-in id is gone");
+		// ...and compliance bumped (5.0 -> 17.0) so the generated bundle's EE is JavaSE-17, not J2SE-1.5.
+		assertTrue(frozen.contains("complianceLevel=\"17.0\""), "compliance bumped to 17.0");
+		assertFalse(frozen.contains("complianceLevel=\"5.0\""), "the stale 5.0 compliance is gone");
+		// The living tip keeps its own identity (only the frozen copy is retargeted).
+		assertTrue(read(genmodel).contains("modelPluginID=\"com.acme.widget\""), "the living genmodel is untouched");
 	}
 
 	@Test

@@ -5,7 +5,6 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.eclipse.core.resources.IFile;
-import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.emf.common.util.Diagnostic;
@@ -24,7 +23,6 @@ import org.eclipse.osgi.util.NLS;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
-import com.humanfactor.emf.tools.ManifestEngine;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
@@ -119,6 +117,11 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 				if (isSet(legacyProject)) {
 					String srcDir = context().setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java");
 					spec.setFrozenGenmodelModelDirectory("/" + legacyProject + "/" + srcDir);
+					// Re-identify the frozen genmodel as the legacy bundle (via the modelDirectory above) and
+					// give it a modern compliance, so codegen writes the legacy Bundle-SymbolicName + a
+					// JavaSE-17 execution environment (the framework's) instead of the living model's identity
+					// and the EMF sample's stale J2SE-1.5.
+					spec.setFrozenGenmodelComplianceLevel("17.0");
 				}
 			}
 			if (wirePluginXml) {
@@ -152,26 +155,9 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 						}
 					}
 				}
-				// EMF's generator rewrote the frozen LEGACY bundle's MANIFEST from the genmodel — which was
-				// copied from the living model, so it stamps the LIVING bundle's Bundle-SymbolicName /
-				// Automatic-Module-Name and a stale Bundle-RequiredExecutionEnvironment (the EMF sample's
-				// J2SE-1.5). Restore the legacy bundle's real identity, keeping the generated Export-Package.
-				// (Only for a split, where codegen targets the sibling legacy project; a single-project freeze
-				// generates into the living project, whose identity the genmodel already matches.)
-				if (split) {
-					String legacyProject = s.get(EModelSettings.LEGACY_PROJECT_NAME);
-					if (isSet(legacyProject)) {
-						IProject legacy = ResourcesPlugin.getWorkspace().getRoot().getProject(legacyProject);
-						if (legacy.exists() && legacy.getLocation() != null) {
-							Path legacyManifest = legacy.getLocation().toFile().toPath()
-									.resolve("META-INF/MANIFEST.MF");
-							// The legacy project name is its Bundle-SymbolicName; the split standardises on the
-							// framework's JavaSE-17 execution environment.
-							ManifestEngine.reconcileBundleIdentity(legacyManifest, legacyProject, "JavaSE-17");
-						}
-					}
-				}
-				// Bring the freshly-generated .java + the reconciled manifest into the (legacy) project.
+				// The frozen genmodel was re-identified as the legacy bundle (modelPluginID + complianceLevel
+				// set at freeze time), so codegen already wrote the correct legacy Bundle-SymbolicName + EE —
+				// no post-hoc manifest reconcile needed. Bring the freshly-generated .java into the project.
 				ResourcesPlugin.getWorkspace().getRoot().refreshLocal(IResource.DEPTH_INFINITE, monitor);
 			}
 		});

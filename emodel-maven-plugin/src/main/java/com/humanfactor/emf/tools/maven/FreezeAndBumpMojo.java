@@ -97,6 +97,16 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.frozenGenmodelModelDirectory")
 	private String frozenGenmodelModelDirectory;
 
+	/**
+	 * Option B: the EMF {@code complianceLevel} to stamp into the frozen genmodel (e.g. {@code 17.0}), so
+	 * codegen on it emits a bundle whose {@code Bundle-RequiredExecutionEnvironment} matches (e.g. {@code
+	 * JavaSE-17}) instead of inheriting the living genmodel's (an old EMF sample can be {@code 5.0} → {@code
+	 * J2SE-1.5}). Paired with {@code -Demf.frozenGenmodelModelDirectory}, which also re-identifies the frozen
+	 * genmodel's plug-in id as the legacy bundle. Leave unset to keep the copied genmodel's compliance.
+	 */
+	@Parameter(property = "emf.frozenGenmodelComplianceLevel")
+	private String frozenGenmodelComplianceLevel;
+
 	/** Migration scenario for the scaffolded copier (see {@code new-migrator}); default unspecified. */
 	@Parameter(property = "emf.scenario")
 	private String scenario;
@@ -157,7 +167,8 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				.setOverwrite(overwrite)
 				.setRepointPrevious(repointPrevious)
 				.setCopierStyle(style)
-				.setFrozenGenmodelModelDirectory(frozenGenmodelModelDirectory);
+				.setFrozenGenmodelModelDirectory(frozenGenmodelModelDirectory)
+				.setFrozenGenmodelComplianceLevel(frozenGenmodelComplianceLevel);
 		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
 			for (String path : additionalEcores.split(",")) {
 				if (!path.trim().isEmpty()) {

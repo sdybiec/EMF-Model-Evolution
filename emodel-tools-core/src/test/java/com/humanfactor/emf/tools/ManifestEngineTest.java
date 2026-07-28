@@ -111,44 +111,4 @@ class ManifestEngineTest {
 		assertEquals(Collections.singletonList("com.humanfactor.emf.emodel.evolutionbuilder.projectmap"),
 				result.getAdded(), "only the projectmap bundle was missing");
 	}
-
-	@Test
-	void reconcileBundleIdentityRestoresBsnAndEeAfterCodegenClobber(@TempDir Path root) throws Exception {
-		// What EMF's model-code generator writes into a frozen legacy bundle: it stamps the (living-inherited)
-		// modelPluginID and an old compliance into the manifest — wrong BSN/module name + a J2SE-1.5 EE — while
-		// legitimately adding the generated packages' Export-Package + EMF Require-Bundle.
-		Path mf = write(root.resolve("META-INF/MANIFEST.MF"),
-				"Manifest-Version: 1.0\r\n"
-				+ "Bundle-ManifestVersion: 2\r\n"
-				+ "Bundle-Name: org.eclipse.emf.examples.library\r\n"
-				+ "Bundle-SymbolicName: org.eclipse.emf.examples.library;singleton:=true\r\n"
-				+ "Automatic-Module-Name: org.eclipse.emf.examples.library\r\n"
-				+ "Bundle-Version: 1.0.0.qualifier\r\n"
-				+ "Bundle-RequiredExecutionEnvironment: J2SE-1.5\r\n"
-				+ "Export-Package: org.eclipse.emf.examples.extlibrary100,\r\n"
-				+ " org.eclipse.emf.examples.extlibrary100.impl\r\n"
-				+ "Require-Bundle: org.eclipse.emf.ecore\r\n");
-
-		ManifestEngine.reconcileBundleIdentity(mf, "org.eclipse.emf.examples.library.legacy", "JavaSE-17");
-		String out = read(mf);
-
-		// Identity restored to the legacy bundle...
-		assertTrue(out.contains("Bundle-SymbolicName: org.eclipse.emf.examples.library.legacy;singleton:=true"),
-				"BSN restored to the legacy bundle");
-		assertTrue(out.contains("Automatic-Module-Name: org.eclipse.emf.examples.library.legacy"),
-				"Automatic-Module-Name restored");
-		assertTrue(out.contains("Bundle-Name: org.eclipse.emf.examples.library.legacy"), "Bundle-Name restored");
-		assertTrue(out.contains("Bundle-RequiredExecutionEnvironment: JavaSE-17"), "EE restored to JavaSE-17");
-		assertFalse(out.contains("J2SE-1.5"), "the stale 1.5 EE is gone");
-		assertFalse(out.contains("Bundle-SymbolicName: org.eclipse.emf.examples.library;"),
-				"the living BSN no longer appears");
-		// ...while the generator's useful additions are preserved.
-		assertTrue(out.contains("Export-Package: org.eclipse.emf.examples.extlibrary100,")
-				&& out.contains(" org.eclipse.emf.examples.extlibrary100.impl"), "Export-Package preserved");
-		assertTrue(out.contains("Require-Bundle: org.eclipse.emf.ecore"), "Require-Bundle preserved");
-
-		// Idempotent: a second pass changes nothing.
-		ManifestEngine.reconcileBundleIdentity(mf, "org.eclipse.emf.examples.library.legacy", "JavaSE-17");
-		assertEquals(out, read(mf), "reconcile is idempotent");
-	}
 }

@@ -30,6 +30,7 @@ public final class FreezeAndBumpSpec {
 	private Path modelDirectory;   // corpus root the frozen snapshot is written under
 	private Path outputDirectory;  // Java source root the migrator pair is written under
 	private String frozenGenmodelModelDirectory; // Eclipse modelDirectory to stamp into frozen genmodels
+	private String frozenGenmodelComplianceLevel; // EMF complianceLevel to stamp into frozen genmodels
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
 	private boolean overwrite;
 	private boolean repointPrevious = true;
@@ -168,6 +169,24 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setFrozenGenmodelModelDirectory(String frozenGenmodelModelDirectory) {
 		this.frozenGenmodelModelDirectory = frozenGenmodelModelDirectory;
+		return this;
+	}
+
+	/**
+	 * Option B: the EMF {@code complianceLevel} to stamp into the frozen snapshot's {@code .genmodel} (e.g.
+	 * {@code 17.0}) — so running codegen on it emits a bundle whose {@code Bundle-RequiredExecutionEnvironment}
+	 * matches (e.g. {@code JavaSE-17}), instead of inheriting the living genmodel's (an old EMF sample can be
+	 * {@code 5.0} → {@code J2SE-1.5}). Paired with {@link #getFrozenGenmodelModelDirectory()}, which also
+	 * re-identifies the frozen genmodel's {@code modelPluginID} as the legacy bundle so codegen writes the
+	 * legacy {@code Bundle-SymbolicName}. {@code null}/blank (default) keeps the copied genmodel's compliance.
+	 * Ignored for a dynamic freeze (no genmodel).
+	 */
+	public String getFrozenGenmodelComplianceLevel() {
+		return frozenGenmodelComplianceLevel;
+	}
+
+	public FreezeAndBumpSpec setFrozenGenmodelComplianceLevel(String frozenGenmodelComplianceLevel) {
+		this.frozenGenmodelComplianceLevel = frozenGenmodelComplianceLevel;
 		return this;
 	}
 

@@ -222,7 +222,17 @@ public final class FreezeAndBumpEngine {
 			// genmodel, so codegen on it emits the version-stamped types into the legacy project — not the
 			// living project the genmodel was copied from. No-op when unset (single-project: the frozen
 			// types land beside the living ones).
-			genmodelXml = retargetModelDirectory(genmodelXml, spec.getFrozenGenmodelModelDirectory());
+			String frozenModelDir = spec.getFrozenGenmodelModelDirectory();
+			genmodelXml = retargetModelDirectory(genmodelXml, frozenModelDir);
+			// Re-identify the frozen genmodel as the LEGACY plug-in and set its compliance, so codegen writes a
+			// bundle MANIFEST with the legacy Bundle-SymbolicName + a matching Bundle-RequiredExecutionEnvironment
+			// — rather than inheriting the living model's modelPluginID (wrong BSN) and an old EMF-sample
+			// complianceLevel (e.g. 5.0 -> J2SE-1.5). The plug-in id is the legacy project the modelDirectory
+			// routes to (its first path segment); both are no-ops for a single-project freeze (unset dir).
+			if (frozenModelDir != null && !frozenModelDir.trim().isEmpty()) {
+				genmodelXml = setGenModelAttribute(genmodelXml, "modelPluginID", pluginIdFromModelDirectory(frozenModelDir));
+				genmodelXml = setGenModelAttribute(genmodelXml, "complianceLevel", spec.getFrozenGenmodelComplianceLevel());
+			}
 			frozenFiles.addAll(writeBytes(primary.dir, fileName(spec.getLivingGenmodel()),
 					genmodelXml.getBytes(StandardCharsets.UTF_8), spec.isOverwrite()));
 		}
@@ -616,6 +626,43 @@ public final class FreezeAndBumpEngine {
 		}
 		return genmodelXml.replaceFirst("modelDirectory=\"[^\"]*\"", java.util.regex.Matcher
 				.quoteReplacement("modelDirectory=\"" + newModelDirectory.trim() + "\""));
+	}
+
+	/**
+	 * Sets a {@code GenModel} attribute (e.g. {@code modelPluginID}, {@code complianceLevel}) to {@code value}:
+	 * replaces the existing {@code attr="..."} if present, else inserts it into the {@code <genmodel:GenModel>}
+	 * open tag. Returns the XML unchanged when {@code value} is null/blank — a purely textual edit, mirroring
+	 * {@link #retargetModelDirectory}.
+	 */
+	private static String setGenModelAttribute(String genmodelXml, String attr, String value) {
+		if (value == null || value.trim().isEmpty()) {
+			return genmodelXml;
+		}
+		String v = value.trim();
+		java.util.regex.Matcher existing = java.util.regex.Pattern.compile(attr + "=\"[^\"]*\"").matcher(genmodelXml);
+		if (existing.find()) {
+			return existing.replaceFirst(java.util.regex.Matcher.quoteReplacement(attr + "=\"" + v + "\""));
+		}
+		java.util.regex.Matcher root = java.util.regex.Pattern.compile("<genmodel:GenModel\\b").matcher(genmodelXml);
+		if (root.find()) {
+			int at = root.end();
+			return genmodelXml.substring(0, at) + " " + attr + "=\"" + v + "\"" + genmodelXml.substring(at);
+		}
+		return genmodelXml;
+	}
+
+	/** The plug-in id a frozen genmodel's {@code modelDirectory} routes to — its first path segment (the
+	 *  project), e.g. {@code /widget-legacy/src} &rarr; {@code widget-legacy}. */
+	private static String pluginIdFromModelDirectory(String modelDirectory) {
+		if (modelDirectory == null) {
+			return null;
+		}
+		String d = modelDirectory.trim();
+		while (d.startsWith("/")) {
+			d = d.substring(1);
+		}
+		int slash = d.indexOf('/');
+		return slash < 0 ? d : d.substring(0, slash);
 	}
 
 	// --- XML helpers (JDK DOM) ---

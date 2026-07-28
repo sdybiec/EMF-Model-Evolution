@@ -126,55 +126,6 @@ public final class ManifestEngine {
 		return new Result(true, added);
 	}
 
-	/**
-	 * Restores a PDE bundle's <b>identity</b> headers after an external tool (EMF's model-code generator)
-	 * has rewritten its {@code MANIFEST.MF} from a genmodel — which stamps the genmodel's {@code
-	 * modelPluginID} and compliance into the manifest, so a <b>frozen legacy</b> bundle whose genmodel was
-	 * copied from the living model ends up with the <i>living</i> bundle's {@code Bundle-SymbolicName} /
-	 * {@code Automatic-Module-Name} and a stale {@code Bundle-RequiredExecutionEnvironment} (e.g. {@code
-	 * J2SE-1.5} from an old EMF sample). This rewrites those headers back to the bundle's real identity,
-	 * preserving everything else the generator added (notably the generated packages' {@code Export-Package}
-	 * and the EMF {@code Require-Bundle}). Idempotent; no-op when {@code manifest} does not exist.
-	 *
-	 * @param bsn the bundle's true symbolic name (also its {@code Automatic-Module-Name} and {@code Bundle-Name});
-	 *            {@code ;singleton:=true} is applied to the symbolic name, matching the scaffolded manifests.
-	 * @param executionEnvironment the {@code Bundle-RequiredExecutionEnvironment} to set (e.g. {@code JavaSE-17});
-	 *            skipped when null/blank.
-	 */
-	public static void reconcileBundleIdentity(Path manifest, String bsn, String executionEnvironment)
-			throws IOException {
-		if (manifest == null || !Files.isRegularFile(manifest) || bsn == null || bsn.trim().isEmpty()) {
-			return;
-		}
-		String name = bsn.trim();
-		String content = new String(Files.readAllBytes(manifest), StandardCharsets.UTF_8);
-		content = setSingleHeader(content, "Bundle-SymbolicName", name + ";singleton:=true");
-		content = setSingleHeader(content, "Bundle-Name", name);
-		content = setSingleHeader(content, "Automatic-Module-Name", name);
-		if (executionEnvironment != null && !executionEnvironment.trim().isEmpty()) {
-			content = setSingleHeader(content, "Bundle-RequiredExecutionEnvironment", executionEnvironment.trim());
-		}
-		Files.write(manifest, content.getBytes(StandardCharsets.UTF_8));
-	}
-
-	/**
-	 * Replaces the value of a single-value manifest header (folding away any continuation lines), or appends
-	 * the header when absent. Case-insensitive on the header name; preserves the file's newline style.
-	 */
-	private static String setSingleHeader(String content, String header, String value) {
-		String nl = content.contains("\r\n") ? "\r\n" : "\n";
-		String replacement = header + ": " + value;
-		// The header line plus any continuation lines (a physical line beginning with a space or tab).
-		java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-				"(?im)^" + java.util.regex.Pattern.quote(header) + ":.*(?:\\r?\\n[ \\t].*)*");
-		java.util.regex.Matcher matcher = pattern.matcher(content);
-		if (matcher.find()) {
-			return matcher.replaceFirst(java.util.regex.Matcher.quoteReplacement(replacement));
-		}
-		String base = content.endsWith("\n") ? content : content + nl;
-		return base + replacement + nl;
-	}
-
 	/** Splits a header value into entries on commas that are not inside a quoted version range. */
 	private static List<String> parseEntries(String value) {
 		List<String> entries = new ArrayList<String>();
