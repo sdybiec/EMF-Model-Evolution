@@ -592,7 +592,9 @@ public final class LegacySplitExtractEngine {
 		try {
 			doc = parseXml(srcPluginXml);
 		} catch (Exception unparseable) {
-			copyFile(srcPluginXml, resolveResource(legacyRoot, moduleResourceDir, "plugin.xml"), written);
+			Path dest = resolveResource(legacyRoot, moduleResourceDir, "plugin.xml");
+			copyFile(srcPluginXml, dest, written);
+			ensurePluginXmlShipped(dest);
 			return;
 		}
 		List<Element> living = new ArrayList<Element>();
@@ -618,11 +620,21 @@ public final class LegacySplitExtractEngine {
 		}
 		// In preserve mode the living plugin.xml stays in the untouched original (livingRoot=null): the
 		// terminal wiring is already there, so only the legacy/migration extensions are split out.
-		if (livingRoot != null) {
-			writePluginXml(living, resolveResource(livingRoot, moduleResourceDir, "plugin.xml"), written);
+		if (livingRoot != null && !living.isEmpty()) {
+			Path dest = resolveResource(livingRoot, moduleResourceDir, "plugin.xml");
+			writePluginXml(living, dest, written);
+			ensurePluginXmlShipped(dest);
 		}
-		writePluginXml(legacy, resolveResource(legacyRoot, moduleResourceDir, "plugin.xml"), written);
-		writePluginXml(migration, resolveResource(migrationRoot, moduleResourceDir, "plugin.xml"), written);
+		if (!legacy.isEmpty()) {
+			Path dest = resolveResource(legacyRoot, moduleResourceDir, "plugin.xml");
+			writePluginXml(legacy, dest, written);
+			ensurePluginXmlShipped(dest);
+		}
+		if (!migration.isEmpty()) {
+			Path dest = resolveResource(migrationRoot, moduleResourceDir, "plugin.xml");
+			writePluginXml(migration, dest, written);
+			ensurePluginXmlShipped(dest);
+		}
 		if (livingRoot != null && evolutionLocation != null && !evolutionLocation.isEmpty()) {
 			Path srcEvo = resolveResource(sourceRoot, srcResourceDir, evolutionLocation);
 			if (Files.isRegularFile(srcEvo)) {
@@ -644,6 +656,20 @@ public final class LegacySplitExtractEngine {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Ensures a just-written module {@code plugin.xml} is shipped by its bundle: for a native-PDE bundle (its
+	 * {@code plugin.xml} sits at the bundle root, beside {@code build.properties}) it adds {@code plugin.xml} to
+	 * {@code bin.includes}. A no-op for Maven/Tycho (the {@code plugin.xml} is under {@code src/main/resources},
+	 * which has no {@code build.properties} — it ships via the resources copy) and when {@code build.properties}
+	 * is absent.
+	 */
+	private static void ensurePluginXmlShipped(Path pluginXml) throws IOException {
+		if (pluginXml != null && pluginXml.getParent() != null) {
+			BuildPropertiesEngine.ensureBinIncludes(pluginXml.getParent().resolve("build.properties"),
+					java.util.Collections.singletonList("plugin.xml"));
+		}
 	}
 
 	/** Writes a {@code plugin.xml} carrying {@code extensions} (imported from their source doc), or nothing

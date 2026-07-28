@@ -128,9 +128,12 @@ edit:
 > `EvolutionWiringEngine.declareDynamicPackage` / `retargetLivingDynamicPackage`, driven by
 > `FreezeAndBumpSpec.legacyPluginXml`. Wired from the Freeze wizard and `emodel:freeze-and-bump`
 > (`-Demf.pluginXml` / `-Demf.migrationPluginXml` / `-Demf.legacyPluginXml`). Maven/Tycho ship the slice
-> via `src/main/resources/plugin.xml` → jar root; native-PDE splits are a follow-up (their `bin.includes`
-> must list the file). Covered by `SplitPluginXmlWiringTest` and the opt-in `SplitTychoMigrationJourneyTest`
-> round-trip.
+> via `src/main/resources/plugin.xml` → jar root; **native PDE** ships it from the bundle root and gets
+> `plugin.xml` added to each bundle's `bin.includes` (self-correcting via
+> `BuildPropertiesEngine.ensureBinIncludes` wherever a `plugin.xml` is written — scaffold, freeze-and-bump,
+> and the extract split — so a listed entry always exists). Covered by `SplitPluginXmlWiringTest`
+> (Maven/Tycho + PDE), the opt-in `SplitTychoMigrationJourneyTest` round-trip, and
+> `PdeFeatureExportIntegrationTest` (native-PDE bundles build with the new `plugin.xml`/`bin.includes`).
 
 ```mermaid
 graph TD

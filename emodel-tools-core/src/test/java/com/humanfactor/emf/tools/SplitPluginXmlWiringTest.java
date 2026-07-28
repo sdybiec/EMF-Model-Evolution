@@ -100,4 +100,79 @@ public class SplitPluginXmlWiringTest {
 		assertTrue(migration.contains("target-package-uri=\"http://example.com/Demo/1.1.0\""),
 				"the migrator's target is 1.1.0");
 	}
+
+	// ---- native PDE: plugin.xml sits at the bundle root and must be listed in bin.includes to ship --------
+
+	private static EModelProjectSpec pdeSplitSpec() {
+		return splitSpec().setPackaging(EModelProjectSpec.PackagingStyle.PDE);
+	}
+
+	@Test
+	void pdeScaffoldShipsBundleRootPluginXmlListedInBinIncludes(@TempDir Path root) throws Exception {
+		EModelProjectSpec spec = pdeSplitSpec();
+		Path reactor = root.resolve("reactor");
+		ProjectScaffold.generate(spec, reactor);
+
+		Path modelDir = reactor.resolve(ProjectScaffold.moduleDirName(spec, "model"));
+		Path legacyDir = reactor.resolve(ProjectScaffold.moduleDirName(spec, "legacy"));
+		Path migrationDir = reactor.resolve(ProjectScaffold.moduleDirName(spec, "migration"));
+
+		// plugin.xml sits at the bundle root (not src/main/resources), declaring the tip at its PDE ecore path.
+		String living = read(modelDir.resolve("plugin.xml"));
+		assertTrue(living.contains("point=\"org.eclipse.emf.ecore.dynamic_package\""), "living has a dynamic_package");
+		assertTrue(living.contains("location=\"model/demo.ecore\""), "living declares the flat tip ecore location");
+		assertTrue(living.contains("uri=\"http://example.com/Demo/1.0.0\""), "living declares the tip nsURI");
+
+		// Every bundle lists plugin.xml in bin.includes (native PDE has no resources copy, so it ships only if
+		// listed) — alongside the model/ corpus already listed by the PDE build.properties template.
+		for (Path dir : new Path[] { modelDir, legacyDir, migrationDir }) {
+			String buildProps = read(dir.resolve("build.properties"));
+			assertTrue(buildProps.contains("plugin.xml"), "bin.includes lists plugin.xml in " + dir + ":\n" + buildProps);
+			assertTrue(buildProps.contains("model/"), "bin.includes still lists model/ in " + dir);
+		}
+	}
+
+	@Test
+	void pdeFreezeAndBumpWiresBundleRootSlicesAndKeepsBinIncludes(@TempDir Path root) throws Exception {
+		EModelProjectSpec spec = pdeSplitSpec();
+		Path reactor = root.resolve("reactor");
+		ProjectScaffold.generate(spec, reactor);
+
+		Path modelDir = reactor.resolve(ProjectScaffold.moduleDirName(spec, "model"));
+		Path legacyDir = reactor.resolve(ProjectScaffold.moduleDirName(spec, "legacy"));
+		Path migrationDir = reactor.resolve(ProjectScaffold.moduleDirName(spec, "migration"));
+		Path livingPluginXml = modelDir.resolve("plugin.xml");
+		Path legacyPluginXml = legacyDir.resolve("plugin.xml");
+		Path migrationPluginXml = migrationDir.resolve("plugin.xml");
+
+		FreezeAndBumpEngine.run(new FreezeAndBumpSpec()
+				.setModelName("Demo").setNewVersion("1.1.0").setBasePackage("com.example.demo")
+				.setMigrationBasePackage(ProjectScaffold.migrationBasePackage(spec))
+				.setLivingEcore(modelDir.resolve("model/demo.ecore"))
+				.setModelDirectory(legacyDir.resolve("model"))
+				.setOutputDirectory(migrationDir.resolve("src"))
+				.setPluginXml(livingPluginXml)
+				.setLegacyPluginXml(legacyPluginXml)
+				.setMigrationPluginXml(migrationPluginXml)
+				.setCopierStyle(CopierStyle.REFLECTIVE));
+
+		// Same wiring as Maven/Tycho, but at the bundle root: living -> 1.1.0, legacy declares frozen 1.0.0,
+		// migration declares the migrator.
+		String living = read(livingPluginXml);
+		assertTrue(living.contains("uri=\"http://example.com/Demo/1.1.0\""), "living tip advanced to 1.1.0:\n" + living);
+		assertFalse(living.contains("http://example.com/Demo/1.0.0"), "outgoing version left the living bundle");
+
+		String legacy = read(legacyPluginXml);
+		assertTrue(legacy.contains("location=\"model/example.com/Demo/1.0.0/demo.ecore\""),
+				"legacy points at the frozen ecore's versioned location:\n" + legacy);
+
+		assertTrue(read(migrationPluginXml).contains("com.humanfactor.emf.emodel.emodel_migrator"),
+				"migration declares the migrator");
+
+		// bin.includes still lists plugin.xml on every bundle after the wiring (idempotent).
+		for (Path dir : new Path[] { modelDir, legacyDir, migrationDir }) {
+			assertTrue(read(dir.resolve("build.properties")).contains("plugin.xml"),
+					"bin.includes keeps plugin.xml in " + dir);
+		}
+	}
 }

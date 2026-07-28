@@ -144,16 +144,14 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					}
 					// The frozen version's ecore ships in the LEGACY bundle, so its dynamic_package must be
 					// declared in that bundle's plugin.xml for the standalone classpath scan; the engine also
-					// advances the living bundle's tip declaration to the new version. Maven/Tycho only — a native
-					// PDE split ships its plugin.xml via bin.includes, a follow-up (the scaffold skips it too).
-					if (!nativePde) {
-						String legacyProject = s.get(EModelSettings.LEGACY_PROJECT_NAME);
-						IProject legProj = isSet(legacyProject)
-								? ResourcesPlugin.getWorkspace().getRoot().getProject(legacyProject) : null;
-						if (legProj != null && legProj.exists() && legProj.getLocation() != null) {
-							spec.setLegacyPluginXml(legProj.getLocation().toFile().toPath()
-									.resolve("src/main/resources/plugin.xml"));
-						}
+					// advances the living bundle's tip declaration to the new version (and keeps native-PDE
+					// bin.includes in step so the file ships).
+					String legacyProject = s.get(EModelSettings.LEGACY_PROJECT_NAME);
+					IProject legProj = isSet(legacyProject)
+							? ResourcesPlugin.getWorkspace().getRoot().getProject(legacyProject) : null;
+					if (legProj != null && legProj.exists() && legProj.getLocation() != null) {
+						spec.setLegacyPluginXml(legProj.getLocation().toFile().toPath()
+								.resolve(nativePde ? "plugin.xml" : "src/main/resources/plugin.xml"));
 					}
 				}
 			}

@@ -1047,12 +1047,10 @@ public final class ProjectScaffold {
 					renderGenmodel(spec), written);
 		}
 		// The living bundle's plugin.xml: declares the tip's dynamic_package so the tip is discoverable by the
-		// standalone classpath scan (freeze-and-bump advances the declared version as it bumps the tip). Only
-		// Maven/Tycho ship it via src/main/resources → jar root; native PDE's standalone discovery is a
-		// follow-up (its bin.includes would need the file listed, and the extract path may leave it empty).
-		if (!pde) {
-			write(splitPluginXmlPath(modelRoot, spec), renderLivingPluginXml(spec, spec.getInitialVersion()), written);
-		}
+		// standalone classpath scan (freeze-and-bump advances the declared version as it bumps the tip).
+		// Maven/Tycho ship it via src/main/resources → jar root; native PDE ships it from the bundle root and
+		// needs it listed in bin.includes (added below, once the envelope has written build.properties).
+		write(splitPluginXmlPath(modelRoot, spec), renderLivingPluginXml(spec, spec.getInitialVersion()), written);
 		writeSplitModuleEnvelope(modelRoot, "model", spec, written);
 
 		// --- migration module: the base copier + evolution builder (which names living + legacy). Native PDE
@@ -1073,17 +1071,23 @@ public final class ProjectScaffold {
 						java.util.Arrays.asList(modelArtifactId(spec), legacyArtifactId(spec))),
 				written);
 		// The migration bundle's plugin.xml: empty now, an emodel_migrator per step after freeze-and-bump.
-		if (!pde) {
-			write(splitPluginXmlPath(migrationRoot, spec), renderEmptyPluginXml(), written);
-		}
+		write(splitPluginXmlPath(migrationRoot, spec), renderEmptyPluginXml(), written);
 		writeSplitModuleEnvelope(migrationRoot, "migration", spec, written);
 
 		// --- legacy module: frozen versions + their generated code (empty until the first freeze-and-bump). ---
 		// The legacy bundle's plugin.xml: empty now, a dynamic_package per frozen version after freeze-and-bump.
-		if (!pde) {
-			write(splitPluginXmlPath(legacyRoot, spec), renderEmptyPluginXml(), written);
-		}
+		write(splitPluginXmlPath(legacyRoot, spec), renderEmptyPluginXml(), written);
 		writeSplitModuleEnvelope(legacyRoot, "legacy", spec, written);
+
+		// Native PDE has no Maven resources step, so plugin.xml ships only if bin.includes lists it (Maven/Tycho
+		// copy src/main/resources to the jar root, so they need no such entry). The envelopes above wrote each
+		// module's build.properties; add plugin.xml to each now that they exist.
+		if (pde) {
+			for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
+				BuildPropertiesEngine.ensureBinIncludes(module.resolve("build.properties"),
+						java.util.Collections.singletonList("plugin.xml"));
+			}
+		}
 
 		// --- the "reactor" root: a Tycho reactor + .target (tycho), a plain pom reactor (maven), or — for a
 		//     native PDE split — NO parent at all: the plug-ins are standalone workspace projects, and the

@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -317,6 +318,11 @@ public final class FreezeAndBumpEngine {
 		//     framework's classpath scan finds every version's EPackage, not just the migrators.
 		wireSplitDynamicPackages(spec, parsed, oldNsUri, newNsUri, oldVersion, newVersion, primary.fileName);
 
+		// 4c. Native PDE ships plugin.xml only if bin.includes lists it. Keep each wired bundle's build.properties
+		//     in step — a no-op for Maven/Tycho (their plugin.xml sits under src/main/resources, which has no
+		//     build.properties, and ships via the resources copy) and when the file is absent.
+		ensurePluginXmlShipped(spec.getPluginXml(), spec.getMigrationPluginXml(), spec.getLegacyPluginXml());
+
 		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
 				repointedCopier, pluginXmlWiring);
 	}
@@ -375,6 +381,22 @@ public final class FreezeAndBumpEngine {
 			String livingLocation = spec.getLivingEcore().getParent().getFileName() + "/" + fileName;
 			EvolutionWiringEngine.retargetLivingDynamicPackage(spec.getPluginXml(),
 					spec.getModelName() + "-" + newVersion, livingLocation, oldNsUri, newNsUri);
+		}
+	}
+
+	/**
+	 * Ensures each wired {@code plugin.xml} is actually shipped by its bundle: for a native-PDE bundle (whose
+	 * {@code plugin.xml} sits at the bundle root, beside {@code build.properties}) it adds {@code plugin.xml} to
+	 * {@code bin.includes}. A no-op for Maven/Tycho (the {@code plugin.xml} is under {@code src/main/resources},
+	 * which has no {@code build.properties} — it ships via the resources copy) and when {@code build.properties}
+	 * is absent ({@link BuildPropertiesEngine#ensureBinIncludes} does not create it).
+	 */
+	private static void ensurePluginXmlShipped(Path... pluginXmls) throws IOException {
+		for (Path pluginXml : pluginXmls) {
+			if (pluginXml != null && pluginXml.getParent() != null) {
+				BuildPropertiesEngine.ensureBinIncludes(pluginXml.getParent().resolve("build.properties"),
+						Collections.singletonList("plugin.xml"));
+			}
 		}
 	}
 
