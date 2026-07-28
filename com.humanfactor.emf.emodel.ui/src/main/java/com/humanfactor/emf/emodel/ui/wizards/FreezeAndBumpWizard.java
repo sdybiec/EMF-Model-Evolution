@@ -69,9 +69,22 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_freeze,
 				Messages.freeze_windowTitle, monitor -> {
 			EModelSettings s = context().settings();
-			Path livingEcore = context().root().resolve(livingEcoreRel);
+			Path root = context().root();
+			Path livingEcore = root.resolve(livingEcoreRel);
 			Path genmodel = livingEcore.resolveSibling(livingEcoreRel
 					.substring(livingEcoreRel.lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
+
+			// Option B split routing: when the living project's settings name sibling legacy/migration projects
+			// (a living/legacy/migration split), freeze the snapshot into the LEGACY project's corpus and
+			// scaffold the copier/migrator into the MIGRATION project's source root — not back into the living
+			// project. The dirs are recorded relative to the living project's root. Absent (single-project) ->
+			// use the living project's own model/output dirs (the pre-split behaviour).
+			String legacyModelRel = s.get(EModelSettings.LEGACY_MODEL_DIRECTORY);
+			String migrationOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
+			boolean split = isSet(legacyModelRel) && isSet(migrationOutRel);
+			Path modelDirectory = split ? root.resolve(legacyModelRel).normalize() : context().modelDir();
+			Path outputDirectory = split ? root.resolve(migrationOutRel).normalize() : context().outputDir();
+
 			FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
 					.setNewVersion(newVersion)
@@ -81,11 +94,22 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					.setMigrationBasePackage(s.get(EModelSettings.MIGRATION_BASE_PACKAGE))
 					.setLivingEcore(livingEcore)
 					.setLivingGenmodel(Files.isRegularFile(genmodel) ? genmodel : null)
-					.setModelDirectory(context().modelDir())
-					.setOutputDirectory(context().outputDir())
+					.setModelDirectory(modelDirectory)
+					.setOutputDirectory(outputDirectory)
 					.setRepointPrevious(repoint);
+			if (split) {
+				// Stamp the legacy project's Eclipse source root into each frozen genmodel, so running Generate
+				// Model Code / generate-all on it emits the version-stamped types into the LEGACY project rather
+				// than the living one (no-op for a dynamic model with no genmodel). The legacy project mirrors
+				// the living project's source-folder layout, so reuse OUTPUT_DIRECTORY.
+				String legacyProject = s.get(EModelSettings.LEGACY_PROJECT_NAME);
+				if (isSet(legacyProject)) {
+					String srcDir = context().setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java");
+					spec.setFrozenGenmodelModelDirectory("/" + legacyProject + "/" + srcDir);
+				}
+			}
 			if (wirePluginXml) {
-				spec.setPluginXml(context().root().resolve(pluginXmlPath));
+				spec.setPluginXml(root.resolve(pluginXmlPath));
 			}
 			FreezeAndBumpEngine.run(spec);
 			if (wirePluginXml) {
@@ -94,6 +118,12 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 						context().setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"), pluginXmlPath);
 			}
 			context().refresh();
+			if (split) {
+				// A split freeze writes into the sibling legacy/migration projects, outside the living project
+				// context().refresh() covers — refresh the whole workspace so they pick up the new files.
+				org.eclipse.core.resources.ResourcesPlugin.getWorkspace().getRoot()
+						.refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, monitor);
+			}
 		});
 		if (t instanceof InterruptedException) {
 			return false;
@@ -105,6 +135,10 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			return false;
 		}
 		return true;
+	}
+
+	private static boolean isSet(String value) {
+		return value != null && !value.trim().isEmpty();
 	}
 }
 
