@@ -1,6 +1,7 @@
 package com.humanfactor.emf.emodel.manager.test.journey;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,7 +11,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -27,26 +27,20 @@ import junit.framework.TestCase;
 
 /**
  * Phase 5 of the developer-journey harness (see {@code docs/Developer-Journey-Test-Coverage-Plan.md}, S5):
- * an <b>opt-in packaging journey</b> that builds an <b>evolved living/legacy/migration split with real
- * Tycho</b>. It generates a self-contained split (Tycho packaging), evolves it one version with the real
- * Freeze-and-Bump engine (freezing 1.0.0 into the legacy module, bumping the living tip to 1.1.0, scaffolding
- * the reflective migrator into the migration module), generates the runtime batch-upgrade seam, and then
- * builds the whole reactor with a real {@code mvn clean verify} against the framework p2 site — asserting the
- * <b>freeze-bump + generate-runtime output compiles and assembles as OSGi bundles</b>.
+ * an <b>opt-in packaging journey</b> that runs a real <b>migration on a Tycho-built OSGi split</b> — the full
+ * round-trip, not just a compile/assembly. It generates a self-contained living/legacy/migration split (Tycho
+ * packaging), evolves it one version with the real Freeze-and-Bump engine, generates the runtime batch-upgrade
+ * seam, builds the whole reactor with a real {@code mvn clean verify} against the framework p2 site, and then
+ * runs the framework's standalone {@code BatchUpgradeCli} against the <b>built bundle jars</b> to upgrade a
+ * v1.0.0 instance to the terminal version.
  *
- * <p>This goes beyond {@link PreserveTychoBuildIntegrationTest} (a single-version <i>preserve</i> reactor with
- * an external living stub): here the reactor is self-contained and <b>multi-version</b>, so it exercises the
- * split-evolution path — the frozen legacy version, the generated migrator, and the {@code generate-runtime}
- * facade/configurer — all building under Tycho.
+ * <p>The round-trip works because the split ships {@code plugin.xml} for standalone discovery: the scaffold
+ * writes the living bundle's tip {@code dynamic_package}, and freeze-and-bump advances it while declaring the
+ * frozen version's package in the legacy bundle and the migrator in the migration bundle — so the CLI's
+ * classpath scan resolves the whole lineage (versions AND the migrator) from the built jars alone.
  *
- * <p><b>Scope note (honest about the migration round-trip).</b> Running the migration against the built
- * bundles standalone additionally needs each bundle to ship a {@code plugin.xml} (the {@code dynamic_package}
- * / {@code emodel_migrator} contributions the classpath scan reads). A generated Maven/Tycho split does
- * <i>not</i> ship those today (it is discovered via the Eclipse platform registry in-IDE), so a standalone
- * {@code BatchUpgradeCli} against the built jars finds the bundles but no packages. Shipping the split's
- * {@code plugin.xml} for standalone discovery — which would let this journey assert the full round-trip — is
- * the remaining Phase 5 work; the real Maven-packaging migration round-trip is already covered by the
- * {@code example}-based archetype IT ({@code -Parchetype-it}, whose consumer test upgrades on load).
+ * <p>Goes beyond {@link PreserveTychoBuildIntegrationTest} (a single-version <i>preserve</i> reactor with an
+ * external living stub): here the reactor is self-contained, multi-version, and actually migrates an instance.
  *
  * <p><b>Opt-in, skipped by default</b> (mirrors {@code PreserveTychoBuildIntegrationTest}): a Tycho build needs
  * the network, Tycho, {@code mvn}, and a built framework p2 site. So it runs only when {@code -Demf.tychoIt=true}
@@ -60,6 +54,8 @@ import junit.framework.TestCase;
 public class SplitTychoMigrationJourneyTest extends TestCase {
 
 	private static final String V1 = "http://example.com/Demo/1.0.0";
+	private static final String V2 = "http://example.com/Demo/1.1.0";
+	private static final String CONFIGURER = "com.example.demo.runtime.DemoBatchUpgradeConfigurer";
 
 	private Path work;
 
@@ -75,7 +71,7 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 		}
 	}
 
-	public void testEvolvedTychoSplitBuildsAsOsgiBundles() throws Exception {
+	public void testTychoBuiltSplitMigratesAnInstance() throws Exception {
 		String p2 = System.getProperty("emf.frameworkP2Repo");
 		if (!"true".equals(System.getProperty("emf.tychoIt")) || p2 == null || p2.trim().isEmpty()) {
 			System.out.println("SKIP SplitTychoMigrationJourneyTest: opt-in (set -Demf.tychoIt=true and "
@@ -84,7 +80,8 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 		}
 		String mvn = System.getProperty("emf.mvn", "mvn");
 
-		// 1. Generate a self-contained Tycho living/legacy/migration split (dynamic living tip).
+		// 1. Generate a self-contained Tycho living/legacy/migration split (dynamic living tip). The scaffold
+		//    ships the living bundle's tip plugin.xml + empty legacy/migration plugin.xml.
 		Path reactor = work.resolve("reactor");
 		EModelProjectSpec spec = new EModelProjectSpec()
 				.setGroupId("com.example").setArtifactId("demo").setBasePackage("com.example.demo")
@@ -100,14 +97,23 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 		Path legacyModelDir = modelModule.resolve(settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY)).normalize();
 		Path migrationOutDir = modelModule.resolve(settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY)).normalize();
 		Path livingEcore = modelModule.resolve("src/main/resources/model/demo.ecore");
+		// The three bundles' plugin.xml (Maven/Tycho ship src/main/resources at the jar root).
+		Path livingPluginXml = modelModule.resolve("src/main/resources/plugin.xml");
+		Path legacyPluginXml = legacyModelDir.getParent().resolve("plugin.xml");
+		Path migrationPluginXml = migrationOutDir.getParent().resolve("resources/plugin.xml");
 
-		// 2. Evolve one version: freeze 1.0.0 into the legacy module, bump the living tip to 1.1.0, and
-		//    scaffold the reflective migrator into the migration module (the real Freeze-and-Bump engine).
+		// 2. Evolve one version: freeze 1.0.0 into the legacy module, bump the living tip to 1.1.0, scaffold the
+		//    reflective migrator into the migration module, and wire all three bundles' plugin.xml so the built
+		//    jars are discoverable standalone (living tip -> 1.1.0, legacy declares 1.0.0, migration declares the
+		//    migrator).
 		FreezeAndBumpEngine.run(new FreezeAndBumpSpec()
 				.setModelName("Demo").setNewVersion("1.1.0").setBasePackage("com.example.demo")
 				.setLivingEcore(livingEcore)
 				.setModelDirectory(legacyModelDir)
 				.setOutputDirectory(migrationOutDir)
+				.setPluginXml(livingPluginXml)
+				.setLegacyPluginXml(legacyPluginXml)
+				.setMigrationPluginXml(migrationPluginXml)
 				.setCopierStyle(CopierStyle.REFLECTIVE));
 
 		// 3. Generate the runtime batch-upgrade seam (facade + BatchUpgradeConfigurer) into the migration module.
@@ -117,34 +123,76 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 		// 4. Build the whole reactor for real against the framework p2 site.
 		int timeoutMinutes = Integer.getInteger("emf.tychoItTimeoutMinutes", 15);
 		BuildResult build = runMaven(mvn, reactor, timeoutMinutes);
-		assertEquals("the evolved Tycho split reactor must build (mvn clean verify). Tail:\n" + tail(build.output, 80),
+		assertEquals("the Tycho split reactor must build (mvn clean verify). Tail:\n" + tail(build.output, 80),
 				0, build.exitCode);
 		assertTrue("Maven reports BUILD SUCCESS", build.output.contains("BUILD SUCCESS"));
 
-		// 5. Each module assembled an OSGi bundle jar.
-		Path modelJar = oneJar(reactor.resolve("model/target"));
-		Path legacyJar = oneJar(reactor.resolve("legacy/target"));
-		Path migrationJar = oneJar(reactor.resolve("migration/target"));
+		// 5. Collect the built bundle jars (one per module's target/).
+		List<Path> builtJars = new ArrayList<Path>();
+		for (String module : new String[] { "model", "legacy", "migration" }) {
+			builtJars.addAll(jarsIn(reactor.resolve(module).resolve("target")));
+		}
+		assertTrue("the reactor produced bundle jars (found " + builtJars + ")", builtJars.size() >= 3);
 
-		// 6. The migration bundle compiled the whole split-evolution output against the framework: the
-		//    evolution builder, the freeze-bump migrator, and the generate-runtime facade + configurer.
-		assertJarHasClass(migrationJar, "com/example/demo/builder/DemoEvolutionBuilder.class");
-		assertJarHasClass(migrationJar, "com/example/demo/migrator/DemoMigratorV1_0_0.class");
-		assertJarHasClass(migrationJar, "com/example/demo/runtime/DemoUpgrade.class");
-		assertJarHasClass(migrationJar, "com/example/demo/runtime/DemoBatchUpgradeConfigurer.class");
-		// The legacy bundle carries the frozen v1.0.0 ecore (the corpus snapshot the migrator copies from).
-		assertJarHasEntry(legacyJar, "model/example.com/Demo/1.0.0/demo.ecore");
-		// The living bundle carries the bumped tip ecore.
-		assertJarHasEntry(modelJar, "model/demo.ecore");
+		// 6. Persist a v1.0.0 instance, then run the framework's standalone BatchUpgradeCli against the BUILT
+		//    bundle jars to upgrade it to the terminal version.
+		Path inDir = work.resolve("in");
+		Path outDir = work.resolve("out");
+		Files.createDirectories(inDir);
+		Files.write(inDir.resolve("demo-instance.demo"), v1Instance().getBytes(StandardCharsets.UTF_8));
+
+		BuildResult migrate = runBatchUpgradeCli(builtJars, inDir, outDir, timeoutMinutes);
+		assertEquals("the batch upgrade against the Tycho-built bundles must succeed. Tail:\n"
+				+ tail(migrate.output, 80), 0, migrate.exitCode);
+
+		// 7. The upgraded instance came back at the terminal version.
+		List<Path> outputs = walkFiles(outDir).stream()
+				.filter(p -> p.getFileName().toString().endsWith(".demo")).collect(Collectors.toList());
+		assertEquals("one upgraded instance was written", 1, outputs.size());
+		String upgraded = new String(Files.readAllBytes(outputs.get(0)), StandardCharsets.UTF_8);
+		assertTrue("the instance was migrated to the terminal version 1.1.0; output was:\n" + upgraded,
+				upgraded.contains(V2));
+		assertFalse("the instance is no longer at the source version 1.0.0", upgraded.contains(V1));
 	}
 
-	// ---- helpers ---------------------------------------------------------------------------------------
+	/** A v1.0.0 Demo instance (a Demo with a name), the way a v1 app would have persisted it. */
+	private static String v1Instance() {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<demo:Demo xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" "
+				+ "xmlns:demo=\"" + V1 + "\" name=\"hello\"/>\n";
+	}
+
+	// ---- process helpers (mirrors PreserveTychoBuildIntegrationTest) -----------------------------------
 
 	/** Runs {@code mvn -B -e -f <reactor>/pom.xml clean verify}, inheriting the environment (proxy/CA). */
 	private static BuildResult runMaven(String mvn, Path reactor, int timeoutMinutes) throws Exception {
+		return runProcess(new ArrayList<String>(Arrays.asList(
+				mvn, "-B", "-e", "-f", reactor.resolve("pom.xml").toString(), "clean", "verify")),
+				reactor, timeoutMinutes);
+	}
+
+	/**
+	 * Forks {@code java -cp <framework+EMF runtime> + <built bundle jars> BatchUpgradeCli ...}. The framework
+	 * runtime and the CLI come from this test module's own (expanded) runtime classpath; the built bundle jars
+	 * carry the model/legacy/migration plugin.xml + ecores and the generated configurer/migrator the scan
+	 * resolves.
+	 */
+	private static BuildResult runBatchUpgradeCli(List<Path> builtJars, Path inDir, Path outDir, int timeoutMinutes)
+			throws Exception {
+		StringBuilder cp = new StringBuilder(InProcessBuild.runtimeClasspath());
+		for (Path jar : builtJars) {
+			cp.append(File.pathSeparator).append(jar.toAbsolutePath());
+		}
+		String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
 		List<String> cmd = new ArrayList<String>(Arrays.asList(
-				mvn, "-B", "-e", "-f", reactor.resolve("pom.xml").toString(), "clean", "verify"));
-		ProcessBuilder pb = new ProcessBuilder(cmd).directory(reactor.toFile()).redirectErrorStream(true);
+				javaBin, "-cp", cp.toString(), "com.humanfactor.emf.upgrade.BatchUpgradeCli",
+				"--configurer", CONFIGURER, "--input", inDir.toAbsolutePath().toString(),
+				"--output", outDir.toAbsolutePath().toString(), "--ext", "demo"));
+		return runProcess(cmd, outDir.getParent(), timeoutMinutes);
+	}
+
+	private static BuildResult runProcess(List<String> cmd, Path dir, int timeoutMinutes) throws Exception {
+		ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir.toFile()).redirectErrorStream(true);
 		Process process = pb.start();
 		StringBuilder out = new StringBuilder();
 		Thread reader = new Thread(() -> {
@@ -165,7 +213,7 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 			process.destroyForcibly();
 			reader.join(2000);
 			synchronized (out) {
-				fail("mvn timed out after " + timeoutMinutes + " min. Tail:\n" + tail(out.toString(), 60));
+				fail("process timed out after " + timeoutMinutes + " min. Tail:\n" + tail(out.toString(), 60));
 			}
 		}
 		reader.join(5000);
@@ -184,23 +232,21 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 		}
 	}
 
-	/** The single bundle jar a module's {@code target/} produced (fails if there isn't exactly one). */
-	private static Path oneJar(Path targetDir) throws Exception {
-		List<Path> jars;
-		try (Stream<Path> s = Files.list(targetDir)) {
-			jars = s.filter(p -> p.getFileName().toString().endsWith(".jar")).collect(Collectors.toList());
+	private static List<Path> jarsIn(Path dir) throws Exception {
+		if (!Files.isDirectory(dir)) {
+			return new ArrayList<Path>();
 		}
-		assertEquals("exactly one bundle jar in " + targetDir + " (was " + jars + ")", 1, jars.size());
-		return jars.get(0);
+		try (Stream<Path> s = Files.list(dir)) {
+			return s.filter(p -> p.getFileName().toString().endsWith(".jar")).collect(Collectors.toList());
+		}
 	}
 
-	private static void assertJarHasClass(Path jar, String entry) throws Exception {
-		assertJarHasEntry(jar, entry);
-	}
-
-	private static void assertJarHasEntry(Path jar, String entry) throws Exception {
-		try (JarFile jf = new JarFile(jar.toFile())) {
-			assertNotNull("the bundle " + jar.getFileName() + " contains " + entry, jf.getJarEntry(entry));
+	private static List<Path> walkFiles(Path dir) throws Exception {
+		if (!Files.isDirectory(dir)) {
+			return new ArrayList<Path>();
+		}
+		try (Stream<Path> s = Files.walk(dir)) {
+			return s.filter(Files::isRegularFile).collect(Collectors.toList());
 		}
 	}
 

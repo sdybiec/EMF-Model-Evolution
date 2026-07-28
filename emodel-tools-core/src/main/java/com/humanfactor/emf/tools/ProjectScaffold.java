@@ -707,9 +707,27 @@ public final class ProjectScaffold {
 	}
 
 	private static void appendDynamicPackage(StringBuilder sb, EModelProjectSpec spec, String version) {
-		String nsUri = spec.nsUriVersionPrefix() + "/" + version;
-		String location = "model/" + spec.getHost() + "/" + spec.getModelName() + "/" + version + "/"
+		appendDynamicPackageAt(sb, spec, version, versionedEcoreLocation(spec, version));
+	}
+
+	/** The jar-relative location of a frozen version's ecore ({@code model/<host>/<Model>/<version>/<base>.ecore}). */
+	static String versionedEcoreLocation(EModelProjectSpec spec, String version) {
+		return "model/" + spec.getHost() + "/" + spec.getModelName() + "/" + version + "/"
 				+ spec.getModelFileBaseName() + ".ecore";
+	}
+
+	/** The jar-relative location of the living tip's flat ecore ({@code model/<base>.ecore}). */
+	static String livingEcoreLocation(EModelProjectSpec spec) {
+		return "model/" + spec.getModelFileBaseName() + ".ecore";
+	}
+
+	/**
+	 * A {@code dynamic_package} + a stock XMI {@code content_parser} for {@code version}, resolving the ecore
+	 * at {@code location} (jar-relative). Split legacy bundles ship frozen versions at their versioned path;
+	 * the living bundle ships its tip flat — hence the caller-supplied location.
+	 */
+	static void appendDynamicPackageAt(StringBuilder sb, EModelProjectSpec spec, String version, String location) {
+		String nsUri = spec.nsUriVersionPrefix() + "/" + version;
 		sb.append("   <extension id=\"").append(spec.getModelName()).append("-").append(version)
 				.append("\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n");
 		sb.append("      <resource location=\"").append(location).append("\" uri=\"").append(nsUri).append("\"/>\n");
@@ -718,6 +736,43 @@ public final class ProjectScaffold {
 		sb.append("      <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" "
 				+ "contentTypeIdentifier=\"").append(nsUri).append("\"/>\n");
 		sb.append("   </extension>\n");
+	}
+
+	/**
+	 * The split living (model) bundle's {@code plugin.xml}: one {@code dynamic_package} + {@code content_parser}
+	 * for the live tip, whose ecore ships flat at {@code model/<base>.ecore} and whose nsURI carries {@code
+	 * version} (freeze-and-bump advances it). This is what makes the tip discoverable by the standalone
+	 * classpath scan (and the Eclipse platform registry), the same way {@link #renderExamplePluginXml} does for
+	 * the single-project example.
+	 */
+	static String renderLivingPluginXml(EModelProjectSpec spec, String version) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<?eclipse version=\"3.0\"?>\n");
+		sb.append("<plugin>\n");
+		appendDynamicPackageAt(sb, spec, version, livingEcoreLocation(spec));
+		sb.append("</plugin>\n");
+		return sb.toString();
+	}
+
+	/**
+	 * An empty {@code plugin.xml} for a split's legacy/migration bundle — freeze-and-bump fills it in
+	 * (the legacy bundle accrues a {@code dynamic_package} per frozen version; the migration bundle accrues an
+	 * {@code emodel_migrator} per step). Shipping it empty from the start gives PDE's {@code bin.includes} a
+	 * file to include and gives the wiring engine a document to append to.
+	 */
+	static String renderEmptyPluginXml() {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n<plugin>\n</plugin>\n";
+	}
+
+	/**
+	 * Where a split module's {@code plugin.xml} lives: the bundle root for native PDE (listed in {@code
+	 * bin.includes}), else {@code src/main/resources/} (copied to the jar root by Maven/Tycho, the same route
+	 * the model's {@code .ecore}s take).
+	 */
+	static Path splitPluginXmlPath(Path moduleRoot, EModelProjectSpec spec) {
+		return spec.isPde() ? moduleRoot.resolve("plugin.xml")
+				: moduleRoot.resolve("src/main/resources/plugin.xml");
 	}
 
 	/** The example consumer module's pom: depends on the model bundle + the standalone runtime; runs the test. */
@@ -991,6 +1046,13 @@ public final class ProjectScaffold {
 			write(modelRoot.resolve(modelDir + "/" + spec.getModelFileBaseName() + ".genmodel"),
 					renderGenmodel(spec), written);
 		}
+		// The living bundle's plugin.xml: declares the tip's dynamic_package so the tip is discoverable by the
+		// standalone classpath scan (freeze-and-bump advances the declared version as it bumps the tip). Only
+		// Maven/Tycho ship it via src/main/resources → jar root; native PDE's standalone discovery is a
+		// follow-up (its bin.includes would need the file listed, and the extract path may leave it empty).
+		if (!pde) {
+			write(splitPluginXmlPath(modelRoot, spec), renderLivingPluginXml(spec, spec.getInitialVersion()), written);
+		}
 		writeSplitModuleEnvelope(modelRoot, "model", spec, written);
 
 		// --- migration module: the base copier + evolution builder (which names living + legacy). Native PDE
@@ -1010,9 +1072,17 @@ public final class ProjectScaffold {
 						spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), spec.getInitialVersion(),
 						java.util.Arrays.asList(modelArtifactId(spec), legacyArtifactId(spec))),
 				written);
+		// The migration bundle's plugin.xml: empty now, an emodel_migrator per step after freeze-and-bump.
+		if (!pde) {
+			write(splitPluginXmlPath(migrationRoot, spec), renderEmptyPluginXml(), written);
+		}
 		writeSplitModuleEnvelope(migrationRoot, "migration", spec, written);
 
 		// --- legacy module: frozen versions + their generated code (empty until the first freeze-and-bump). ---
+		// The legacy bundle's plugin.xml: empty now, a dynamic_package per frozen version after freeze-and-bump.
+		if (!pde) {
+			write(splitPluginXmlPath(legacyRoot, spec), renderEmptyPluginXml(), written);
+		}
 		writeSplitModuleEnvelope(legacyRoot, "legacy", spec, written);
 
 		// --- the "reactor" root: a Tycho reactor + .target (tycho), a plain pom reactor (maven), or — for a

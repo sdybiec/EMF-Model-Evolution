@@ -38,6 +38,7 @@ public final class FreezeAndBumpSpec {
 	private boolean freezeOnly;
 	private Path pluginXml;   // optional: register the migrator + bump terminal uri here
 	private Path migrationPluginXml;   // optional (split): the migrator goes here; pluginXml gets only the terminal bump
+	private Path legacyPluginXml;   // optional (split): the just-frozen version's dynamic_package is declared here
 
 	public String getModelName() {
 		return modelName;
@@ -288,6 +289,23 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setMigrationPluginXml(Path migrationPluginXml) {
 		this.migrationPluginXml = migrationPluginXml;
+		return this;
+	}
+
+	/**
+	 * Optional (living/legacy/migration split): the <b>legacy</b> bundle's {@code plugin.xml} to declare the
+	 * just-frozen outgoing version's {@code dynamic_package} + {@code content_parser} in — the frozen ecore
+	 * ships in the legacy bundle, so that is where its EPackage must be registered for the standalone classpath
+	 * scan. When set (and not freeze-only), freeze-and-bump appends the outgoing version here and retargets
+	 * {@link #getPluginXml()} (the living bundle) to the new tip version. {@code null} (default): no legacy
+	 * package registration (single project, or a caller that manages plugin.xml itself).
+	 */
+	public Path getLegacyPluginXml() {
+		return legacyPluginXml;
+	}
+
+	public FreezeAndBumpSpec setLegacyPluginXml(Path legacyPluginXml) {
+		this.legacyPluginXml = legacyPluginXml;
 		return this;
 	}
 }

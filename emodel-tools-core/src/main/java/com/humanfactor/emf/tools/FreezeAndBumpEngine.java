@@ -312,6 +312,11 @@ public final class FreezeAndBumpEngine {
 		//    the new-migrator/reconcile-migrator goals do with -Demf.pluginXml.
 		EvolutionWiringEngine.Result pluginXmlWiring = wirePluginXml(spec, migratorSpec);
 
+		// 4b. Split standalone discovery: register the frozen version's package in the LEGACY bundle (where its
+		//     ecore now ships) and advance the LIVING bundle's tip declaration to the new version — so the
+		//     framework's classpath scan finds every version's EPackage, not just the migrators.
+		wireSplitDynamicPackages(spec, parsed, oldNsUri, newNsUri, oldVersion, newVersion, primary.fileName);
+
 		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
 				repointedCopier, pluginXmlWiring);
 	}
@@ -340,6 +345,37 @@ public final class FreezeAndBumpEngine {
 			return EvolutionWiringEngine.wire(spec.getPluginXml(), EvolutionWiringEngine.wiringSpecFor(migratorSpec));
 		}
 		return null;
+	}
+
+	/**
+	 * Wires the split's {@code dynamic_package} registrations so the standalone classpath scan (and the Eclipse
+	 * platform) discovers every version's EPackage — not just the migrators. The outgoing version was just
+	 * frozen into the LEGACY bundle, so its package is declared in {@link FreezeAndBumpSpec#getLegacyPluginXml()
+	 * legacyPluginXml} at the versioned corpus location; the LIVING tip advanced to {@code newNsUri}, so
+	 * {@link FreezeAndBumpSpec#getPluginXml() pluginXml}'s sole tip declaration is retargeted from the old to
+	 * the new version (its flat ecore location is unchanged). Both are no-ops when the respective plugin.xml is
+	 * not configured. The jar-relative locations mirror how each bundle ships its ecores (Maven/Tycho copy
+	 * {@code src/main/resources} to the jar root): the legacy corpus keeps its {@code <dir>/<host>/<Segment>/
+	 * <version>/} layout, the living tip is flat under its resources' {@code model/} folder.
+	 */
+	private static void wireSplitDynamicPackages(FreezeAndBumpSpec spec, NsUri parsed, String oldNsUri, String newNsUri,
+			Version oldVersion, Version newVersion, String fileName) throws ScaffoldException, IOException {
+		// A configured legacy bundle is the defining signal of the split: the outgoing version moves to its own
+		// bundle, so the living bundle holds ONLY the tip. Without it (single project) the plugin.xml accumulates
+		// every version via wire(), so leave it alone.
+		if (spec.getLegacyPluginXml() == null || spec.getModelDirectory() == null) {
+			return;
+		}
+		String legacyLocation = spec.getModelDirectory().getFileName() + "/" + parsed.host + "/" + parsed.segment
+				+ "/" + oldVersion + "/" + fileName;
+		EvolutionWiringEngine.declareDynamicPackage(spec.getLegacyPluginXml(),
+				spec.getModelName() + "-" + oldVersion, legacyLocation, oldNsUri);
+		if (spec.getPluginXml() != null) {
+			// The living ecore ships flat under its resources' model folder (e.g. model/<file>.ecore).
+			String livingLocation = spec.getLivingEcore().getParent().getFileName() + "/" + fileName;
+			EvolutionWiringEngine.retargetLivingDynamicPackage(spec.getPluginXml(),
+					spec.getModelName() + "-" + newVersion, livingLocation, oldNsUri, newNsUri);
+		}
 	}
 
 	/**

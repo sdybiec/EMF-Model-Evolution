@@ -211,26 +211,32 @@ Each phase is independently shippable and green before the next starts.
   `emf-codegen-maven-plugin` as a test-scope dependency of the `test/` module for the engine. *Exit met:*
   codegen isolation with versioned package + compile + manifest-identity assertions.
 
-- **Phase 5 — Opt-in packaging journeys (S5, S6). 🟡 Partially delivered.**
-  - ✅ *Maven real-build migration.* Already covered by the `example`-based archetype IT (`-Parchetype-it`,
-    the `basic` project has `example=true` + `verify`): a real `mvn verify` builds the generated worked-example
+- **Phase 5 — Opt-in packaging journeys (S5, S6). ✅ Delivered (Maven + Tycho migrate; native-PDE builds).**
+  - ✅ *Maven real-build migration.* Covered by the `example`-based archetype IT (`-Parchetype-it`, the
+    `basic` project has `example=true` + `verify`): a real `mvn verify` builds the generated worked-example
     reactor whose consumer module runs the upgrade-on-load migration round-trip.
-  - ✅ *Tycho real-build of an evolved split.* `SplitTychoMigrationJourneyTest` (opt-in, gated exactly like
+  - ✅ *Tycho real-build migration round-trip.* `SplitTychoMigrationJourneyTest` (opt-in, gated exactly like
     `PreserveTychoBuildIntegrationTest` via `-Demf.tychoIt=true` + `-Demf.frameworkP2Repo`) generates a
     self-contained living/legacy/migration split, evolves it one version with the real Freeze-and-Bump engine,
-    generates the runtime batch-upgrade seam, and builds the whole reactor with a real `mvn clean verify`
-    against the framework p2 site — asserting the freeze-bump migrator + `generate-runtime` facade/configurer +
-    evolution builder all compile and assemble as OSGi bundles (and the frozen v1.0.0 ecore ships in the legacy
-    bundle). Goes beyond the single-version *preserve* IT: self-contained and multi-version. Verified green
-    (~11s) with the p2 site present; skips cleanly by default.
-  - ⬜ *Standalone migration round-trip against the Tycho/PDE-built bundles.* This surfaced a real gap: a
-    generated Maven/Tycho split does not ship a `plugin.xml` (the `dynamic_package` / `emodel_migrator`
-    contributions the standalone classpath scan reads) — it is discovered via the Eclipse platform registry
-    in-IDE — so a standalone `BatchUpgradeCli` against the built jars finds the bundles but no packages. The
-    remaining Phase 5 work is to ship the split's `plugin.xml` for standalone discovery, which would let the
-    Tycho (and native-PDE) journeys assert the full round-trip, not just the build.
+    generates the runtime batch-upgrade seam, builds the whole reactor with a real `mvn clean verify` against
+    the framework p2 site, then runs the framework's standalone `BatchUpgradeCli` against the **built bundle
+    jars** to upgrade a v1.0.0 instance to the terminal version (asserting the output is at 1.1.0 and no longer
+    at 1.0.0). Goes beyond the single-version *preserve* IT: self-contained, multi-version, and actually
+    migrates. Verified green (~24s) with the p2 site present; skips cleanly by default.
+  - 🔧 *Standalone discovery for Maven/Tycho splits — now shipped (the gap this journey surfaced).* A
+    generated split now ships `plugin.xml` in each bundle so the standalone classpath scan resolves the whole
+    lineage from the built jars (previously it was discovered only via the Eclipse platform registry in-IDE):
+    the scaffold writes the living bundle's tip `dynamic_package`, and freeze-and-bump advances it while
+    declaring the frozen version's package in the legacy bundle and the migrator in the migration bundle
+    (`EvolutionWiringEngine.declareDynamicPackage` / `retargetLivingDynamicPackage`, driven by
+    `FreezeAndBumpSpec.legacyPluginXml`; wired from the Freeze wizard and `emodel:freeze-and-bump`'s
+    `-Demf.pluginXml`/`-Demf.migrationPluginXml`/`-Demf.legacyPluginXml`). Unit-covered by
+    `SplitPluginXmlWiringTest`.
+  - ⬜ *Native-PDE standalone discovery.* Native-PDE splits still ship no `plugin.xml` for the standalone scan
+    (its `bin.includes` would need the file listed, and the extract path can leave a module's plugin.xml empty)
+    — a follow-up. PDE build/assembly is covered by `PdeFeatureExportIntegrationTest`.
 
-  *Exit (build half met per packaging; Maven runs a real migration).* 
+  *Exit met: at least one real-build journey per packaging; Maven and Tycho run a real migration round-trip.* 
 
 - **Phase 6 (optional) — Golden-master tripwire.** Snapshot the generated scaffold/migrator/genmodel for
   each step against a checked-in expected tree; a millisecond regression tripwire that localizes *generation*

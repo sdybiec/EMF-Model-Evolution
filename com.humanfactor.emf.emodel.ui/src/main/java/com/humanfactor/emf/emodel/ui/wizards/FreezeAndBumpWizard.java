@@ -133,14 +133,27 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					// in that bundle's plugin.xml — an extension can only load a class from its own bundle. The
 					// living bundle keeps the terminal emodel_evolution wiring (its plugin.xml, set above, gets
 					// only the uri bump). Resolve the migration project by name (its name is its BSN).
+					boolean nativePde = "src".equals(context().setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java"));
 					String migrationProject = s.get(EModelSettings.MIGRATION_PROJECT_NAME);
 					IProject migProj = isSet(migrationProject)
 							? ResourcesPlugin.getWorkspace().getRoot().getProject(migrationProject) : null;
 					if (migProj != null && migProj.exists() && migProj.getLocation() != null) {
-						boolean nativePde = "src".equals(context().setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java"));
 						migrationPluginXml = migProj.getLocation().toFile().toPath()
 								.resolve(nativePde ? "plugin.xml" : "src/main/resources/plugin.xml");
 						spec.setMigrationPluginXml(migrationPluginXml);
+					}
+					// The frozen version's ecore ships in the LEGACY bundle, so its dynamic_package must be
+					// declared in that bundle's plugin.xml for the standalone classpath scan; the engine also
+					// advances the living bundle's tip declaration to the new version. Maven/Tycho only — a native
+					// PDE split ships its plugin.xml via bin.includes, a follow-up (the scaffold skips it too).
+					if (!nativePde) {
+						String legacyProject = s.get(EModelSettings.LEGACY_PROJECT_NAME);
+						IProject legProj = isSet(legacyProject)
+								? ResourcesPlugin.getWorkspace().getRoot().getProject(legacyProject) : null;
+						if (legProj != null && legProj.exists() && legProj.getLocation() != null) {
+							spec.setLegacyPluginXml(legProj.getLocation().toFile().toPath()
+									.resolve("src/main/resources/plugin.xml"));
+						}
 					}
 				}
 			}

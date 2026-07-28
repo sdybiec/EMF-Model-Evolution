@@ -120,6 +120,18 @@ edit:
 - **Eclipse** — the platform populates the registries from each bundle's extensions; two bundles
   simply contribute two `plugin.xml` slices.
 
+> **Shipping the slices (Maven/Tycho).** For the merge above to work standalone the built bundles must
+> actually carry those `plugin.xml` slices — not only be registered via the Eclipse platform in-IDE. The
+> scaffold writes the living bundle's tip `dynamic_package`, and `freeze-and-bump` advances it as the tip
+> bumps while declaring the frozen version's `dynamic_package` in the **legacy** bundle (where its ecore
+> ships) and the `<migrator>` in the **migration** bundle (where its class lives) —
+> `EvolutionWiringEngine.declareDynamicPackage` / `retargetLivingDynamicPackage`, driven by
+> `FreezeAndBumpSpec.legacyPluginXml`. Wired from the Freeze wizard and `emodel:freeze-and-bump`
+> (`-Demf.pluginXml` / `-Demf.migrationPluginXml` / `-Demf.legacyPluginXml`). Maven/Tycho ship the slice
+> via `src/main/resources/plugin.xml` → jar root; native-PDE splits are a follow-up (their `bin.includes`
+> must list the file). Covered by `SplitPluginXmlWiringTest` and the opt-in `SplitTychoMigrationJourneyTest`
+> round-trip.
+
 ```mermaid
 graph TD
     subgraph runtime["runtime classpath / OSGi (aggregated by the scanner)"]

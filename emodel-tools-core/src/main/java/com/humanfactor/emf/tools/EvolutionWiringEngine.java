@@ -258,17 +258,96 @@ public final class EvolutionWiringEngine {
 	 * platform, in Eclipse) discovers the new version's EPackage and can parse its instances.
 	 */
 	private static String dynamicPackageExtensions(EvolutionWiringSpec spec) {
+		return dynamicPackageBlock(spec.getDynamicPackageId(), spec.getDynamicPackageLocation(),
+				spec.getTargetPackageUri());
+	}
+
+	/** The {@code dynamic_package} + XMI {@code content_parser} block for {@code nsUri} at {@code location}. */
+	private static String dynamicPackageBlock(String extensionId, String location, String nsUri) {
 		return "   <extension\n"
-				+ "         id=\"" + spec.getDynamicPackageId() + "\"\n"
+				+ "         id=\"" + extensionId + "\"\n"
 				+ "         point=\"" + DYNAMIC_PACKAGE_POINT + "\">\n"
-				+ "      <resource location=\"" + spec.getDynamicPackageLocation() + "\" uri=\""
-				+ spec.getTargetPackageUri() + "\"/>\n"
+				+ "      <resource location=\"" + location + "\" uri=\"" + nsUri + "\"/>\n"
 				+ "   </extension>\n"
 				+ "   <extension\n"
 				+ "         point=\"" + CONTENT_PARSER_POINT + "\">\n"
 				+ "      <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" "
-				+ "contentTypeIdentifier=\"" + spec.getTargetPackageUri() + "\"/>\n"
+				+ "contentTypeIdentifier=\"" + nsUri + "\"/>\n"
 				+ "   </extension>\n";
+	}
+
+	/**
+	 * Idempotently declares a {@code dynamic_package} + XMI {@code content_parser} for {@code nsUri} in {@code
+	 * pluginXml}, resolving the EPackage at the jar-relative {@code location}. Unlike {@link #wire}, the
+	 * declared nsURI is free (not bound to a migrator's target version), so a split's LEGACY bundle can
+	 * register each frozen version it ships for the standalone classpath scan. Idempotent by the parser's
+	 * {@code contentTypeIdentifier}. Returns {@code true} if it changed the file.
+	 */
+	public static boolean declareDynamicPackage(Path pluginXml, String extensionId, String location, String nsUri)
+			throws ScaffoldException, IOException {
+		String content = readForWiring(pluginXml);
+		if (content.contains("contentTypeIdentifier=\"" + nsUri + "\"")) {
+			return false;
+		}
+		writePluginXml(pluginXml, insertBeforePluginClose(content, dynamicPackageBlock(extensionId, location, nsUri)));
+		return true;
+	}
+
+	/**
+	 * Retargets a split LIVING bundle's sole tip {@code dynamic_package}/{@code content_parser} from {@code
+	 * oldNsUri} to {@code newNsUri} — the live tip advanced one version, so its declaration must follow while
+	 * the outgoing version moves to the legacy bundle. Removes the old pair, then declares the new at the flat
+	 * {@code location}, preserving every other extension (e.g. the terminal {@code emodel_evolution}).
+	 * Idempotent (no-op when the new declaration is already present or the versions match). Returns {@code
+	 * true} if it changed the file.
+	 */
+	public static boolean retargetLivingDynamicPackage(Path pluginXml, String extensionId, String location,
+			String oldNsUri, String newNsUri) throws ScaffoldException, IOException {
+		if (oldNsUri.equals(newNsUri)) {
+			return false;
+		}
+		String content = readForWiring(pluginXml);
+		String pruned = removeExtensionsReferencing(content, oldNsUri);
+		String updated = pruned.contains("contentTypeIdentifier=\"" + newNsUri + "\"") ? pruned
+				: insertBeforePluginClose(pruned, dynamicPackageBlock(extensionId, location, newNsUri));
+		if (updated.equals(content)) {
+			return false;
+		}
+		writePluginXml(pluginXml, updated);
+		return true;
+	}
+
+	private static String readForWiring(Path pluginXml) throws ScaffoldException, IOException {
+		String content = !Files.exists(pluginXml) ? SKELETON
+				: new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
+		if (content.indexOf("</plugin>") < 0) {
+			throw new ScaffoldException("not a plugin.xml (no </plugin>): " + pluginXml);
+		}
+		return content;
+	}
+
+	private static void writePluginXml(Path pluginXml, String content) throws IOException {
+		if (pluginXml.getParent() != null) {
+			Files.createDirectories(pluginXml.getParent());
+		}
+		Files.write(pluginXml, content.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * Removes the {@code dynamic_package} and {@code content_parser} {@code <extension>…</extension>} blocks
+	 * that quote {@code nsUri} — and only those: a block must declare one of those two points (lookahead) AND
+	 * quote {@code nsUri}, so a {@code <migrator>} whose {@code source-package-uri} happens to equal {@code
+	 * nsUri} is left untouched. Never spans past an intervening {@code </extension>}.
+	 */
+	private static String removeExtensionsReferencing(String content, String nsUri) {
+		String notClose = "(?:(?!</extension>).)*?";
+		String point = "(?:" + java.util.regex.Pattern.quote(DYNAMIC_PACKAGE_POINT) + "|"
+				+ java.util.regex.Pattern.quote(CONTENT_PARSER_POINT) + ")";
+		java.util.regex.Pattern p = java.util.regex.Pattern.compile("(?s)[ \\t]*<extension\\b"
+				+ "(?=" + notClose + point + ")"
+				+ notClose + "\"" + java.util.regex.Pattern.quote(nsUri) + "\""
+				+ notClose + "</extension>\\n?");
+		return p.matcher(content).replaceAll("");
 	}
 
 	private static String migratorElement(EvolutionWiringSpec spec) {

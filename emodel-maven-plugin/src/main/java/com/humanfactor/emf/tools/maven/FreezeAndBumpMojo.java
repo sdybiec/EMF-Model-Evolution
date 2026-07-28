@@ -134,6 +134,29 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.repointPrevious", defaultValue = "true")
 	private boolean repointPrevious;
 
+	/**
+	 * Optional: the LIVING bundle's {@code plugin.xml} to wire — the migrator + terminal {@code
+	 * emodel_evolution} uri for a single project, or (with {@link #migrationPluginXml}) just the terminal bump
+	 * and the tip's advanced {@code dynamic_package} for a split. Leave unset to skip plugin.xml wiring.
+	 */
+	@Parameter(property = "emf.pluginXml")
+	private File pluginXml;
+
+	/**
+	 * Optional (living/legacy/migration split): the MIGRATION bundle's {@code plugin.xml} the {@code
+	 * <migrator>} is registered in (its class lives there). Leave unset for a single project.
+	 */
+	@Parameter(property = "emf.migrationPluginXml")
+	private File migrationPluginXml;
+
+	/**
+	 * Optional (living/legacy/migration split): the LEGACY bundle's {@code plugin.xml} the frozen version's
+	 * {@code dynamic_package} is declared in (its ecore ships there) — needed for the standalone classpath scan
+	 * to discover the whole lineage from the built bundles. Leave unset for a single project.
+	 */
+	@Parameter(property = "emf.legacyPluginXml")
+	private File legacyPluginXml;
+
 	@Component
 	private BuildContext buildContext;
 
@@ -168,7 +191,10 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				.setRepointPrevious(repointPrevious)
 				.setCopierStyle(style)
 				.setFrozenGenmodelModelDirectory(frozenGenmodelModelDirectory)
-				.setFrozenGenmodelComplianceLevel(frozenGenmodelComplianceLevel);
+				.setFrozenGenmodelComplianceLevel(frozenGenmodelComplianceLevel)
+				.setPluginXml(pluginXml == null ? null : pluginXml.toPath())
+				.setMigrationPluginXml(migrationPluginXml == null ? null : migrationPluginXml.toPath())
+				.setLegacyPluginXml(legacyPluginXml == null ? null : legacyPluginXml.toPath());
 		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
 			for (String path : additionalEcores.split(",")) {
 				if (!path.trim().isEmpty()) {
