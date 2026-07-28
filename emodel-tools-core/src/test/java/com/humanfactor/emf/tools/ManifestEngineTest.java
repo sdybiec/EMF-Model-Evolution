@@ -111,4 +111,41 @@ class ManifestEngineTest {
 		assertEquals(Collections.singletonList("com.humanfactor.emf.emodel.evolutionbuilder.projectmap"),
 				result.getAdded(), "only the projectmap bundle was missing");
 	}
+
+	@Test
+	void removesStaleExportedPackagesKeepingTheOthers(@TempDir Path root) throws Exception {
+		Path mf = write(root.resolve("META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\r\n"
+				+ "Bundle-SymbolicName: org.eclipse.emf.examples.library;singleton:=true\r\n"
+				+ "Export-Package: org.eclipse.emf.examples.extlibrary,\r\n"
+				+ " org.eclipse.emf.examples.upgrade,\r\n"
+				+ " org.eclipse.emf.examples.builder\r\n"
+				+ "Require-Bundle: org.eclipse.emf.ecore\r\n");
+
+		java.util.List<String> removed = ManifestEngine.removeExportedPackages(mf, Arrays.asList(
+				"org.eclipse.emf.examples.upgrade", "org.eclipse.emf.examples.builder"));
+		String out = read(mf);
+
+		assertTrue(removed.contains("org.eclipse.emf.examples.upgrade")
+				&& removed.contains("org.eclipse.emf.examples.builder"), "the two stale exports are reported");
+		assertFalse(out.contains("org.eclipse.emf.examples.upgrade"), "the upgrade export is gone");
+		assertFalse(out.contains("org.eclipse.emf.examples.builder"), "the builder export is gone");
+		assertTrue(out.contains("Export-Package: org.eclipse.emf.examples.extlibrary"),
+				"the living model export is kept");
+		assertTrue(out.contains("Require-Bundle: org.eclipse.emf.ecore"), "the rest of the manifest is preserved");
+	}
+
+	@Test
+	void removeExportedPackagesDropsTheHeaderWhenEmptyAndNoOpsWhenAbsent(@TempDir Path root) throws Exception {
+		Path mf = write(root.resolve("META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\r\n"
+				+ "Bundle-SymbolicName: com.acme.widget\r\n"
+				+ "Export-Package: com.acme.widget.upgrade\r\n");
+		ManifestEngine.removeExportedPackages(mf, Collections.singletonList("com.acme.widget.upgrade"));
+		assertFalse(read(mf).contains("Export-Package"), "an emptied Export-Package header is dropped");
+
+		// No MANIFEST.MF (a Maven project) -> no-op, empty result.
+		assertTrue(ManifestEngine.removeExportedPackages(root.resolve("nope/MANIFEST.MF"),
+				Collections.singletonList("x")).isEmpty(), "absent manifest is left alone");
+	}
 }

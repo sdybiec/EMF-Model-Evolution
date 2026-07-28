@@ -436,6 +436,16 @@ public final class LegacySplitExtractEngine {
 					removedFromLiving.add(name);
 				}
 			}
+			// Clear any now-stale Export-Package entries for the deleted packages from the living bundle's
+			// MANIFEST.MF, so PDE does not flag exports of packages that no longer exist (no-op for a Maven
+			// living project, which has no MANIFEST.MF).
+			if (!removedFromLiving.isEmpty()) {
+				List<String> staleExports = new ArrayList<String>();
+				for (String name : removedFromLiving) {
+					staleExports.add(basePackage + "." + name);
+				}
+				ManifestEngine.removeExportedPackages(sourceRoot.resolve("META-INF/MANIFEST.MF"), staleExports);
+			}
 		}
 
 		// Guarantee the source folders each module declares exist, even for a module that received no content

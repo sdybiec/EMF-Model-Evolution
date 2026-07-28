@@ -106,7 +106,7 @@ public final class ManifestEngine {
 			return new Result(true, added);
 		}
 
-		List<String> header = foldHeader(entries);
+		List<String> header = foldHeader(HEADER, entries);
 		List<String> out = new ArrayList<String>();
 		if (start >= 0) {
 			out.addAll(lines.subList(0, start));
@@ -160,13 +160,71 @@ public final class ManifestEngine {
 		return (semi < 0 ? entry : entry.substring(0, semi)).trim();
 	}
 
-	/** Renders {@code Require-Bundle} one entry per line, per the manifest continuation convention. */
-	private static List<String> foldHeader(List<String> entries) {
+	/** Renders {@code header} with one entry per line, per the manifest continuation convention. */
+	private static List<String> foldHeader(String header, List<String> entries) {
 		List<String> lines = new ArrayList<String>();
 		for (int i = 0; i < entries.size(); i++) {
 			String comma = i < entries.size() - 1 ? "," : "";
-			lines.add((i == 0 ? HEADER + ": " : " ") + entries.get(i) + comma);
+			lines.add((i == 0 ? header + ": " : " ") + entries.get(i) + comma);
 		}
 		return lines;
+	}
+
+	private static final String EXPORT_HEADER = "Export-Package";
+
+	/**
+	 * Removes {@code packages} from a manifest's {@code Export-Package} (matched by package name, ignoring any
+	 * version attributes/directives), dropping the header entirely when it becomes empty and preserving every
+	 * other exported package + the rest of the file. Returns the package names actually removed. No-op (empty
+	 * list, no write) when the manifest or the header is absent — clears stale exports after the exported
+	 * packages' code has been deleted (e.g. a preserve split moving the migration code out of the living bundle).
+	 */
+	public static List<String> removeExportedPackages(Path manifest, List<String> packages) throws IOException {
+		List<String> removed = new ArrayList<String>();
+		if (manifest == null || !Files.isRegularFile(manifest) || packages == null || packages.isEmpty()) {
+			return removed;
+		}
+		String content = new String(Files.readAllBytes(manifest), StandardCharsets.UTF_8);
+		String nl = content.contains("\r\n") ? "\r\n" : "\n";
+		List<String> lines = new ArrayList<String>();
+		for (String line : content.split("\n", -1)) {
+			lines.add(line.endsWith("\r") ? line.substring(0, line.length() - 1) : line);
+		}
+		int start = -1;
+		for (int i = 0; i < lines.size(); i++) {
+			if (lines.get(i).regionMatches(true, 0, EXPORT_HEADER + ":", 0, EXPORT_HEADER.length() + 1)) {
+				start = i;
+				break;
+			}
+		}
+		if (start < 0) {
+			return removed;
+		}
+		StringBuilder value = new StringBuilder(lines.get(start).substring(lines.get(start).indexOf(':') + 1));
+		int end = start + 1;
+		while (end < lines.size() && lines.get(end).startsWith(" ")) {
+			value.append(lines.get(end).substring(1));
+			end++;
+		}
+		Set<String> toRemove = new LinkedHashSet<String>(packages);
+		List<String> kept = new ArrayList<String>();
+		for (String entry : parseEntries(value.toString())) {
+			if (toRemove.contains(symbolicName(entry))) {
+				removed.add(symbolicName(entry));
+			} else {
+				kept.add(entry);
+			}
+		}
+		if (removed.isEmpty()) {
+			return removed;
+		}
+		List<String> out = new ArrayList<String>();
+		out.addAll(lines.subList(0, start));
+		if (!kept.isEmpty()) {
+			out.addAll(foldHeader(EXPORT_HEADER, kept));
+		}
+		out.addAll(lines.subList(end, lines.size()));
+		Files.write(manifest, String.join(nl, out).getBytes(StandardCharsets.UTF_8));
+		return removed;
 	}
 }

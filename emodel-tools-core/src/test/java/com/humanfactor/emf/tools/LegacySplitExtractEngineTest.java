@@ -310,6 +310,10 @@ class LegacySplitExtractEngineTest {
 	void preserveRemovesTheDuplicateMigrationCodeFromTheLivingProject(@TempDir Path root) throws Exception {
 		Path source = singleProject(root.resolve("source"));
 		Path reactor = root.resolve("reactor");
+		// A living bundle that exports the (about-to-be-removed) migration packages alongside its model package.
+		write(source.resolve("META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\nBundle-SymbolicName: widgets;singleton:=true\n"
+				+ "Export-Package: com.acme.widget.widget,\n com.acme.widget.upgrade,\n com.acme.widget.builder\n");
 
 		LegacySplitExtractEngine.Result result = LegacySplitExtractEngine.extract(source, spec(), reactor,
 				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
@@ -328,6 +332,11 @@ class LegacySplitExtractEngineTest {
 		assertTrue(Files.exists(
 				reactor.resolve("migration/src/main/java/com/acme/widget/upgrade/BaseWidgetVersionCopier.java")),
 				"the copier now lives in the migration project");
+		// The living manifest's stale exports of the removed packages are cleared; the model export is kept.
+		String manifest = read(source, "META-INF/MANIFEST.MF");
+		assertFalse(manifest.contains("com.acme.widget.upgrade") || manifest.contains("com.acme.widget.builder"),
+				"the living manifest no longer exports the removed migration packages");
+		assertTrue(manifest.contains("com.acme.widget.widget"), "the living model package export is kept");
 	}
 
 	@Test
