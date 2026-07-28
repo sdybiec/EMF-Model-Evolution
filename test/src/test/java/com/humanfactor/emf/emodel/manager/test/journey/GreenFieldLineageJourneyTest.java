@@ -8,19 +8,14 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.eclipse.emf.common.util.URI;
-import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
-import org.eclipse.emf.ecore.EDataType;
 import org.eclipse.emf.ecore.EFactory;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
-import org.eclipse.emf.ecore.EReference;
-import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
-import org.eclipse.emf.ecore.xmi.impl.EcoreResourceFactoryImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 
 import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;
@@ -100,13 +95,14 @@ public class GreenFieldLineageJourneyTest extends TestCase {
 		// 2. Grow the lineage: each freeze-and-bump cuts the next version (reflective migrator), and the new
 		//    tip is then edited with one additive, name-matching-copiable delta.
 		bump(project, "1.0.0", "1.1.0");
-		addAttribute(ecore(project, "1.1.0"), "Widget", "count", EcorePackage.eINSTANCE.getEInt(), "1");
+		JourneyEcoreEdits.addAttribute(ecore(project, "1.1.0"), "Widget", "count", EcorePackage.eINSTANCE.getEInt(), "1");
 
 		bump(project, "1.1.0", "1.2.0");
-		addAttribute(ecore(project, "1.2.0"), "Widget", "status", EcorePackage.eINSTANCE.getEString(), "active");
+		JourneyEcoreEdits.addAttribute(ecore(project, "1.2.0"), "Widget", "status",
+				EcorePackage.eINSTANCE.getEString(), "active");
 
 		bump(project, "1.2.0", "1.3.0");
-		addClassWithContainment(ecore(project, "1.3.0"), "Gadget", "Widget", "gadgets");
+		JourneyEcoreEdits.addClassWithContainment(ecore(project, "1.3.0"), "Gadget", "Widget", "gadgets");
 
 		// 3. Compile the whole generated lineage in-process (three migrators + their reflective copiers, plus
 		//    the base copier / overlay / evolution builder the New-Project engine wrote).
@@ -186,62 +182,6 @@ public class GreenFieldLineageJourneyTest extends TestCase {
 
 	private Path ecore(Path project, String version) {
 		return project.resolve("src/main/resources/model/" + HOST + "/Widget/" + version + "/widget.ecore");
-	}
-
-	/** Add {@code <className>.<attrName>} of {@code type} with a default literal to a version's living ecore. */
-	private void addAttribute(Path ecoreFile, String className, String attrName, EDataType type, String defaultLiteral)
-			throws Exception {
-		ResourceSet rs = ecoreResourceSet();
-		EPackage pkg = load(rs, ecoreFile);
-		EClass owner = (EClass) pkg.getEClassifier(className);
-		EAttribute attr = EcoreFactory.eINSTANCE.createEAttribute();
-		attr.setName(attrName);
-		attr.setEType(type);
-		attr.setDefaultValueLiteral(defaultLiteral);
-		owner.getEStructuralFeatures().add(attr);
-		pkg.eResource().save(null);
-	}
-
-	/** Add a new EClass (with a {@code String id}) plus a {@code [0..*]} containment to it from an owner class. */
-	private void addClassWithContainment(Path ecoreFile, String newClassName, String ownerClassName, String refName)
-			throws Exception {
-		ResourceSet rs = ecoreResourceSet();
-		EPackage pkg = load(rs, ecoreFile);
-
-		EClass added = EcoreFactory.eINSTANCE.createEClass();
-		added.setName(newClassName);
-		EAttribute id = EcoreFactory.eINSTANCE.createEAttribute();
-		id.setName("id");
-		id.setEType(EcorePackage.eINSTANCE.getEString());
-		added.getEStructuralFeatures().add(id);
-		pkg.getEClassifiers().add(added);
-
-		EClass owner = (EClass) pkg.getEClassifier(ownerClassName);
-		EReference ref = EcoreFactory.eINSTANCE.createEReference();
-		ref.setName(refName);
-		ref.setEType(added);
-		ref.setContainment(true);
-		ref.setUpperBound(-1);
-		owner.getEStructuralFeatures().add(ref);
-
-		pkg.eResource().save(null);
-	}
-
-	private static ResourceSet ecoreResourceSet() {
-		ResourceSet rs = new ResourceSetImpl();
-		rs.getResourceFactoryRegistry().getExtensionToFactoryMap().put("ecore", new EcoreResourceFactoryImpl());
-		rs.getPackageRegistry().put(EcorePackage.eNS_URI, EcorePackage.eINSTANCE);
-		return rs;
-	}
-
-	private static EPackage load(ResourceSet rs, Path ecoreFile) {
-		Resource resource = rs.getResource(URI.createFileURI(ecoreFile.toAbsolutePath().toString()), true);
-		for (EObject content : resource.getContents()) {
-			if (content instanceof EPackage) {
-				return (EPackage) content;
-			}
-		}
-		throw new IllegalStateException("no EPackage in " + ecoreFile);
 	}
 
 	private static void deleteRecursively(Path dir) throws Exception {

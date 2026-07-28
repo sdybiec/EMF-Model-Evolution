@@ -188,8 +188,16 @@ Each phase is independently shippable and green before the next starts.
   *Exit (migration half met):* the full generated-code lineage migrates the golden `gutenberg.library`
   identically to the hand-authored acceptance harness.
 
-- **Phase 3 — Brown-field adopt journey (S3).** Start from an unmanaged early Library ecore; `adopt` →
-  freeze-and-bump forward → compile → migrate. *Exit:* the adopt path is exercised end-to-end.
+- **Phase 3 — Brown-field adopt journey (S3). ✅ Delivered.** `BrownFieldAdoptJourneyTest` starts from a
+  model that already exists as a bare `.ecore` with no framework artifacts (no builder/copier/settings/
+  genmodel), runs the real adopt path — `ModelIntrospector.introspect` (asserting it discovers the nsURI,
+  model name, instance-file base, generated=false, and nsURI base) then `AdoptionScaffold` base copier +
+  evolution overlay + evolution builder — and from there follows the Phase 1 shape: freeze-and-bump forward
+  three additive steps, compile the whole result (adopt output + reflective migrators), and migrate a v1.0.0
+  instance across the lineage to the terminal (asserting each default plus that the pre-existing value carried
+  through). Exercises the discover-and-generate seam the green-field journeys skip. *Exit met:* the adopt path
+  is exercised end-to-end. (The shared ecore-edit helpers were extracted to `JourneyEcoreEdits`, reused by
+  Phase 1.)
 
 - **Phase 4 — Codegen isolation (S4). ✅ Delivered.** `CodegenIsolationJourneyTest` runs the real
   `GenerationEngine` directly on a genmodel (the corpus Library 1.0.0 model, re-stamped to a collision-free
