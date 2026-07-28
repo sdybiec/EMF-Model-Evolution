@@ -27,9 +27,10 @@ import junit.framework.TestCase;
  * lived (compliance-level {@code @Override}, split packages, stale imports, package renames) — the
  * in-process compile step here is what would catch them.
  *
- * <p>Scope note (honest about how far Phase 0 goes): this spike proves generate → compile → load with a
- * <i>dynamic</i> model. Running a full instance migration (which needs the corpus + the framework's
- * evolution / dynamic-package wiring) is Phase 1/2 in the plan; it is not asserted here.
+ * <p>Scope note (honest about how far this test goes): this spike proves generate → compile → load with a
+ * <i>dynamic</i> model — it stops at "the migration classes load and are well-formed". Driving a real
+ * instance through the framework's upgrade path is the companion {@link GreenFieldMigrationJourneyTest},
+ * which extends exactly this journey to an actual version-A → version-B instance migration.
  */
 public class GreenFieldJourneyTest extends TestCase {
 
