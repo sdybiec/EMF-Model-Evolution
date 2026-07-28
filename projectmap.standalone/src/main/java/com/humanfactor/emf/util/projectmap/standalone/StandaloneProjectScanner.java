@@ -193,8 +193,13 @@ public class StandaloneProjectScanner implements IProjectScanner {
 					projectName = projectName.substring(0, indexOf);
 				}
 				// logger.debug("Found bundle '" + project + "'");
+				// A bundle already contributing packages wins (e.g. an imported project whose plugin.xml was
+				// parsed). But an EMPTY placeholder does not: a source project folder is registered by its
+				// .project <name> WITHOUT its plugin.xml (see registerProject), and for a native-PDE bundle that
+				// <name> IS the Bundle-SymbolicName — so without this guard that empty descriptor would shadow
+				// the built jar's real contributions. Let the jar's parsed plugin.xml supersede the placeholder.
 				IProjectDescriptor.Internal projectDescriptor = projectDescriptorMap.get(projectName);
-				if (projectDescriptor != null)
+				if (projectDescriptor != null && hasContributions(projectDescriptor))
 					return projectDescriptor;
 				String path = "archive:" + bundleJarfile.toURI() + "!/";
 				URI locationURI = URI.createURI(path);
@@ -288,11 +293,29 @@ public class StandaloneProjectScanner implements IProjectScanner {
 	}
 
 	private IProjectDescriptor.Internal registerProjectDescriptor(String projectName, URI locationURI) {
+		// Never replace a descriptor that already contributes packages with a fresh empty one — so a source
+		// .project folder scanned AFTER a bundle jar of the same name (its <name> == the BSN, in native PDE)
+		// cannot clobber the jar's parsed contributions. Symmetric with registerBundle's placeholder guard.
+		IProjectDescriptor.Internal existing = projectDescriptorMap.get(projectName);
+		if (existing != null && hasContributions(existing)) {
+			return existing;
+		}
 		IProjectDescriptor.Internal projectDescriptor = createProjectDescriptor(projectName, locationURI);
 		projectDescriptorMap.put(projectName, projectDescriptor);
 		// System.out.println("Registering project '" + project + "' at location '" +
 		// locationURI + "'");
 		return projectDescriptor;
+	}
+
+	/**
+	 * Whether a descriptor already carries package contributions (dynamic/generated packages — the store that
+	 * also holds each package's migrator/evolution). A descriptor with none is an empty placeholder: registered
+	 * by name from a {@code .project} whose {@code plugin.xml} was not parsed, it resolves nothing, so a real
+	 * bundle of the same name should supersede it rather than be blocked by it.
+	 */
+	private static boolean hasContributions(IProjectDescriptor descriptor) {
+		java.util.Collection<IPackageDescriptor> packages = descriptor.getPackageDescriptors();
+		return packages != null && !packages.isEmpty();
 	}
 
 	protected IProjectDescriptor.Internal createProjectDescriptor(String projectName, URI locationURI) {

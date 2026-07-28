@@ -125,20 +125,14 @@ public class SplitPdeMigrationJourneyTest extends TestCase {
 				0, build.exitCode);
 		assertTrue("Maven reports BUILD SUCCESS", build.output.contains("BUILD SUCCESS"));
 
-		// 5. Collect the built bundle jars (one per plug-in's target/) and copy them into a clean directory,
-		//    away from the source .project folders. This mirrors a deployed app (bundle jars on the classpath,
-		//    not the project sources): the standalone scan walks up from each .../target/x.jar to its project
-		//    root, and a native-PDE bundle's .project <name> IS its Bundle-SymbolicName, so leaving the sources
-		//    beside the jars would register empty source-folder descriptors that shadow the built jars.
-		Path bundles = work.resolve("bundles");
-		Files.createDirectories(bundles);
+		// 5. Collect the built bundle jars (one per plug-in's target/) — scanned in place, beside the source
+		//    .project folders. A native-PDE bundle's .project <name> IS its Bundle-SymbolicName, so the standalone
+		//    scan sees an empty source-folder placeholder of the same name; the hardened scanner
+		//    (StandaloneProjectScanner: jar contributions supersede an empty same-name placeholder) resolves it,
+		//    so no copy-to-clean-dir is needed. See ScannerJarSupersedesEmptyProjectTest.
 		List<Path> builtJars = new ArrayList<Path>();
 		for (String plugin : new String[] { MODEL, LEGACY, MIGRATION }) {
-			for (Path jar : jarsIn(reactor.resolve(plugin).resolve("target"))) {
-				Path dest = bundles.resolve(jar.getFileName());
-				Files.copy(jar, dest);
-				builtJars.add(dest);
-			}
+			builtJars.addAll(jarsIn(reactor.resolve(plugin).resolve("target")));
 		}
 		assertTrue("the reactor produced bundle jars (found " + builtJars + ")", builtJars.size() >= 3);
 
@@ -148,7 +142,7 @@ public class SplitPdeMigrationJourneyTest extends TestCase {
 		Files.createDirectories(inDir);
 		Files.write(inDir.resolve("demo-instance.demo"), v1Instance().getBytes(StandardCharsets.UTF_8));
 
-		BuildResult migrate = runBatchUpgradeCli(builtJars, inDir, outDir, bundles, timeoutMinutes);
+		BuildResult migrate = runBatchUpgradeCli(builtJars, inDir, outDir, work, timeoutMinutes);
 		assertEquals("the batch upgrade against the native-PDE-built bundles must succeed. Tail:\n"
 				+ tail(migrate.output, 80), 0, migrate.exitCode);
 

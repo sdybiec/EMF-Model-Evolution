@@ -136,13 +136,16 @@ edit:
 > (Maven/Tycho) and `SplitPdeMigrationJourneyTest` (native PDE), each of which builds the split and runs the
 > standalone `BatchUpgradeCli` against the **built bundle jars**.
 >
-> **Deployment note (native PDE).** A native-PDE bundle's `.project` `<name>` *is* its `Bundle-SymbolicName`,
+> **Scanner note (native PDE).** A native-PDE bundle's `.project` `<name>` *is* its `Bundle-SymbolicName`,
 > and the standalone scan (`StandaloneProjectScanner`) registers a project by its `.project` `<name>` — but
-> from a `.project` folder it reads no `plugin.xml`, so that descriptor has no packages and, being registered
-> first, shadows the built jar of the same BSN (the scan short-circuits a bundle whose name is already known).
-> So deploy the built bundle **jars** on the classpath, not the source project tree beside them — the same way
-> a shipped application is assembled. (Maven/Tycho are unaffected: their reactor folder names differ from the
-> bundle BSNs, so no source folder shadows a built jar.)
+> from a `.project` folder it reads no `plugin.xml`, so that descriptor is an empty placeholder. If the source
+> project tree sits beside the built jars on the classpath, that placeholder shares the jar's BSN. The scanner
+> is hardened so a **jar's parsed contributions supersede an empty same-name placeholder** (in either scan
+> order — `registerBundle` skips the early-return for an empty descriptor, and `registerProjectDescriptor`
+> refuses to clobber a populated one), so discovery works whether you point the classpath at the built jars
+> alone (a deployed app) or at the jars beside their sources (a dev reactor). Pinned by
+> `ScannerJarSupersedesEmptyProjectTest`. (Maven/Tycho never hit this: their reactor folder names differ from
+> the bundle BSNs.)
 
 ```mermaid
 graph TD

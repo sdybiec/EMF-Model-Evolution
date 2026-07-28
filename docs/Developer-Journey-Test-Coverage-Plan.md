@@ -239,11 +239,12 @@ Each phase is independently shippable and green before the next starts.
     the PDE twin of the Tycho round-trip: it generates a native-PDE split, evolves it, generates the runtime
     seam, wraps the pom-less plug-ins in the Tycho machinery the PDE Export wizard drives (as
     `PdeFeatureExportIntegrationTest` does), builds them with a real `mvn clean verify`, and runs the
-    standalone `BatchUpgradeCli` against the built bundle jars to upgrade a v1.0.0 instance to 1.1.0. It copies
-    the built jars into a clean directory first — a native-PDE bundle's `.project` `<name>` **is** its BSN, so
-    scanning the jars in place would let the standalone scan walk up to the empty source `.project` folders and
-    shadow the built bundles (a real-deployment note: ship the jars, not the project tree). Verified green
-    (~16s) with the p2 site present; skips cleanly by default.
+    standalone `BatchUpgradeCli` against the built bundle jars to upgrade a v1.0.0 instance to 1.1.0 — scanned
+    in place, beside the source `.project` folders. A native-PDE bundle's `.project` `<name>` **is** its BSN,
+    so the scan sees an empty same-name placeholder from the source folder; the hardened
+    `StandaloneProjectScanner` lets the jar's parsed contributions supersede it (pinned by
+    `ScannerJarSupersedesEmptyProjectTest`), so no copy-to-clean-dir is needed. Verified green (~24s) with the
+    p2 site present; skips cleanly by default.
 
   *Exit met and exceeded: all three packagings (Maven, Tycho, native-PDE) run a real migration round-trip
   against real-built artifacts.* 
