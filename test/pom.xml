@@ -74,6 +74,13 @@
       <version>${project.version}</version>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <!-- The standalone EMF code-generation engine, for the codegen-isolation journey (Phase 4). -->
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emf-codegen-maven-plugin</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

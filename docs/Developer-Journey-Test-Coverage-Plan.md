@@ -191,8 +191,17 @@ Each phase is independently shippable and green before the next starts.
 - **Phase 3 — Brown-field adopt journey (S3).** Start from an unmanaged early Library ecore; `adopt` →
   freeze-and-bump forward → compile → migrate. *Exit:* the adopt path is exercised end-to-end.
 
-- **Phase 4 — Codegen isolation (S4).** `GenerationEngine` directly on a genmodel: compile output; assert
-  versioned packages + `Bundle-SymbolicName`/EE/`modelPluginID`. Fast, localizes codegen regressions.
+- **Phase 4 — Codegen isolation (S4). ✅ Delivered.** `CodegenIsolationJourneyTest` runs the real
+  `GenerationEngine` directly on a genmodel (the corpus Library 1.0.0 model, re-stamped to a collision-free
+  versioned plugin id / base package `com.example.codegen.library100` and a known `complianceLevel` 8.0),
+  then: asserts the generated Java lands under the versioned base package and the model classes are present;
+  <b>compiles</b> the generated code in-process (the layer that catches `@Override`/compliance, stale-import,
+  and split-package defects) and loads the generated package to confirm its nsURI; and asserts the OSGi bundle
+  identity is derived correctly from the genmodel — `Bundle-SymbolicName` / `Automatic-Module-Name` from
+  `modelPluginID`, and BREE `JavaSE-1.8` from `complianceLevel` (the exact surface of the recent
+  legacy-manifest identity + execution-environment defects). Fast (~3s) and hermetic — no Maven fork. Added
+  `emf-codegen-maven-plugin` as a test-scope dependency of the `test/` module for the engine. *Exit met:*
+  codegen isolation with versioned package + compile + manifest-identity assertions.
 
 - **Phase 5 — Opt-in packaging journeys (S5, S6).** Extend the Tycho/archetype ITs to run `generate-all` +
   `verify` + a migration round-trip across Maven / Tycho / native-PDE; gate like `-Ptycho-it`. *Exit:* at
