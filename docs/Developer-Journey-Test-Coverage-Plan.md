@@ -1,0 +1,218 @@
+# Developer-Journey Test-Coverage Expansion Plan
+
+**Status:** draft / proposal
+**Scope:** add automated coverage for the *generated-code developer paths* — green-field and brown-field
+scenarios that **generate the code, evolve the model, then verify the model migration works** — using the
+existing Library corpus as the source of the model, its evolutionary steps, and its test cases.
+
+---
+
+## 1. Motivation — the uncovered seam
+
+Almost every recent defect (compliance-level `@Override`, split packages, `MANIFEST.MF` identity clobber,
+genmodel `modelPluginID`/`complianceLevel` routing, migration-package renames, plugin.xml routing) lived in
+**tooling-generated code that must then compile and run a migration**. That seam is exactly the one nothing
+traverses today: the pieces are tested in isolation and never chained.
+
+| Stage | Covered by | Proves | Gap |
+|---|---|---|---|
+| Generate source | `ProjectScaffoldTest`, `FreezeAndBumpEngineTest`, `MigratorScaffoldTest`, `AdoptionScaffoldTest`, `LegacySplitExtractEngineTest` | correct strings/files | never compiled or run |
+| Codegen (genmodel→Java) | — (no end-to-end test) | — | `test.model*` sources are checked-in equivalents, never regenerated + verified |
+| Migration behaviour | acceptance harness (`test/ModelVersionUpgradeTest`) | 9-step lineage migrates golden instances | runs against **checked-in, hand-authored** copiers + pre-generated code |
+| Build/package generated projects | `PreserveTychoBuildIntegrationTest`, `PdeFeatureExportIntegrationTest` (opt-in) | generated reactor compiles/assembles | never runs a migration |
+| Full loop | `emodel-archetype` `basic` IT (opt-in, skipped) | generate→compile→run→assert | hand-written stub model, one trivial step, no genmodel codegen |
+
+**Goal:** close the loop — *generate with the real engines → compile the generated Java → run a real
+migration → assert instances upgrade* — for representative green-field and brown-field developer journeys,
+across the schema-change kinds the Library lineage already encodes.
+
+### Goals
+
+- Catch generation defects at the layer they bite: **compilation** and **codegen**, plus **migration
+  behaviour** of generated code.
+- Reuse the existing oracle (`docs/Library-Evolution-Test-Cases.md` + the golden `gutenberg.library`
+  instances) rather than inventing fixtures.
+- Keep the default test run fast and network-free; isolate heavyweight builds behind opt-in flags.
+
+### Non-goals
+
+- Re-testing the framework runtime's migration semantics (the acceptance harness owns that).
+- Re-testing p2/feature assembly (the two Tycho ITs own that).
+- Exhaustive packaging × step × entry matrix on every push — the default tier samples; the opt-in tier
+  goes wide.
+
+---
+
+## 2. The core design decision — scaffold vs. hand-logic
+
+The engines emit **scaffolds**: a name-matching base copier plus per-step copier *stubs* (with `TODO`s).
+They do **not** emit the hand-written delta logic the Library steps need (parsing `Writer.name`, de-duping,
+the containment split/merge, CSV patron data). So "verify migration works" must define what the copier body
+contains. Three postures, used deliberately per step:
+
+- **(a) Mechanical** — assert full generate→compile→migrate only where the generated base copier already
+  migrates correctly with no hand logic (additive attributes, name-matching containment). Honest, cheap,
+  covers a subset.
+- **(b) Scaffold + graft** — generate the structure with the real engines, then drop in the corpus's
+  known-good copier body from `test/…/upgrade/LibraryUpgradeNameMatchingCopierV*.java` before compiling.
+  Tests *"does the tooling produce a correct, compilable scaffold that, filled with known-correct logic,
+  migrates the golden instance?"* — decoupling **scaffold correctness** from the developer's business logic,
+  and covering the whole lineage.
+- **(c) Structure-only** — for steps too costly to run, assert generation + compilation only (no migration).
+
+The plan uses **(b)** for the deep lineage journey, **(a)** for a couple of green-field smoke journeys, and
+**(c)** as the fallback for expensive packaging variants.
+
+---
+
+## 3. Assertion layers
+
+Assert at four layers so a failure localizes to the stage that broke:
+
+1. **Generation** — files, package names, `MANIFEST.MF` identity/exports, `plugin.xml` migrator routing,
+   genmodel `modelDirectory`/`modelPluginID`/`complianceLevel`.
+2. **Compilation** — the generated Java compiles against the framework + EMF classpath (catches
+   `@Override`/compliance, split packages, stale imports, package renames).
+3. **Codegen output** — `emodel:generate-all`/`GenerationEngine` on a genmodel produces the expected
+   versioned packages + a correct bundle manifest (catches the BSN/EE clobber class).
+4. **Migration** — the compiled code upgrades a golden `gutenberg.library` instance to the next version and
+   equals that version's golden.
+
+The highest-value *new* coverage is layers 2 and 3 — nothing hits them today.
+
+---
+
+## 4. Architecture
+
+### 4.1 Where it lives
+
+A new `journey` test package **inside the existing `test/` module** (`com.humanfactor.emf.emodel.test`).
+Rationale: that module already has EMF (ecore/common/xmi/codegen), the framework runtime, the codegen
+engine, and the corpus wired on its classpath — the `tools-core` module is deliberately JDK-only and cannot
+compile EMF code. New tree:
+
+```
+test/src/test/java/com/humanfactor/emf/emodel/manager/test/journey/
+  InProcessBuild.java        # JavaCompiler + isolated URLClassLoader helper
+  JourneyFixtures.java       # corpus access: golden instances, per-step copier bodies, ecores
+  GreenFieldJourneyTest.java
+  BrownFieldAdoptJourneyTest.java
+  CodegenIsolationTest.java
+```
+
+Heavy journeys carry a JUnit 5 `@Tag("journey-slow")` (or the existing `emf.tychoIt`-style property) so CI
+can split fast/slow.
+
+### 4.2 The in-process build mechanism (the enabling primitive)
+
+`InProcessBuild`:
+
+- **Compile** generated `.java` with `javax.tools.ToolProvider.getSystemJavaCompiler()` +
+  `StandardJavaFileManager`, targeting a temp output dir. The **compile classpath is the harness's own
+  runtime classpath** (`System.getProperty("java.class.path")`) — since the `test` module already depends on
+  EMF + framework + codegen, no classpath assembly is needed. Compilation diagnostics become the test
+  failure message.
+- **Load** the output dir with a child-first `URLClassLoader` so the freshly generated, version-stamped
+  packages (`library050…library240`) coexist without colliding with anything on the parent classpath. The
+  freeze engine already version-stamps frozen packages, so per-version isolation falls out naturally — no
+  bespoke classloader-per-version.
+- **Run** a migration reflectively (or via the framework's `EModelEvolution.Registry` /
+  `UpgradingResourceSet`) against a golden instance and return the upgraded root for assertion.
+
+### 4.3 Reusing the oracle
+
+`JourneyFixtures` reads straight from the checked-in corpus (no new fixtures):
+
+- **Model + steps:** `test.model/src/main/resources/model/www.humanfactor.com/Library/<version>/`
+  (`library.ecore` + `library.genmodel` per version) and the version-free "current" model in
+  `test.model.library/`.
+- **Golden instances:** the per-version `gutenberg.library` XMI (the migration input/output).
+- **Known-good copier bodies (posture b):** `test/…/upgrade/LibraryUpgradeNameMatchingCopierV*.java` and
+  their `migrator/LibraryMigratorV*.java`.
+- **Step spec / expectations:** `docs/Library-Evolution-Test-Cases.md` §1 lineage table; the guard tests
+  (`LibraryEvolutionLineageDocTest`, `MigrationCoverageGuardTest`) already keep the corpus honest.
+
+---
+
+## 5. Scenario matrix
+
+| # | Entry | Journey | Steps | Posture | Packaging | Tier |
+|---|---|---|---|---|---|---|
+| S1 | Green-field | New-Project → freeze-and-bump ×2 (additive delta) → generate-all → compile → migrate | 2 synthetic | (a) mechanical | Maven | default |
+| S2 | Green-field | Build the full Library lineage via repeated freeze-and-bump, graft corpus copier bodies, generate-all, compile, migrate golden 0.5.0→2.4.0 | 9 | (b) graft | Maven | default |
+| S3 | Brown-field | Take an early Library `.ecore` as an *unmanaged* model → `adopt` → freeze-and-bump forward → compile → migrate | ≥3 | (b) graft | Maven | default |
+| S4 | Codegen | `GenerationEngine` on a frozen genmodel → compile → assert versioned packages + manifest identity | n/a | (c)+codegen | Maven | default |
+| S5 | Green/brown | Split (`LegacySplitExtractEngine`) → freeze-and-bump in the split → migrate | 2–3 | (b) graft | native PDE (via Tycho) | opt-in |
+| S6 | Green-field | Archetype `split` project → real `mvn generate-all + verify` + migration round-trip | 2 | (a)/(b) | Maven & Tycho | opt-in |
+
+Default tier = in-process, network-free, normal surefire. Opt-in tier = real `mvn`/Tycho/PDE, gated exactly
+like today's `-Ptycho-it` / `-Parchetype-it` (+ `-Demf.frameworkP2Repo`).
+
+---
+
+## 6. Phased delivery
+
+Each phase is independently shippable and green before the next starts.
+
+- **Phase 0 — Plumbing spike.** `InProcessBuild` + `JourneyFixtures`; one end-to-end proof (S1 minimal):
+  ProjectScaffold (Maven) → freeze-and-bump to v2 → generate-all on both versions → compile → migrate a
+  v1 instance to v2 → assert. Proves the `JavaCompiler` + classloader + EMF-codegen-in-process path. *Exit:*
+  one journey test green in the default reactor run.
+
+- **Phase 1 — Green-field mechanical lineage (S1).** Parameterize the additive/name-matching steps;
+  assert compile + migrate for each. *Exit:* green-field smoke journey covering the mechanical step kinds.
+
+- **Phase 2 — Corpus-grafted full lineage (S2).** Drive the real engines to build the whole 0.5.0→2.4.0
+  lineage, graft the corpus copier bodies, compile, migrate the golden instance across all 9 steps, assert
+  equality vs. each next golden. This is the tier that would have caught essentially every recent defect.
+  *Exit:* the full generated-code lineage migrates the golden `gutenberg.library` identically to the
+  hand-authored acceptance harness.
+
+- **Phase 3 — Brown-field adopt journey (S3).** Start from an unmanaged early Library ecore; `adopt` →
+  freeze-and-bump forward → compile → migrate. *Exit:* the adopt path is exercised end-to-end.
+
+- **Phase 4 — Codegen isolation (S4).** `GenerationEngine` directly on a genmodel: compile output; assert
+  versioned packages + `Bundle-SymbolicName`/EE/`modelPluginID`. Fast, localizes codegen regressions.
+
+- **Phase 5 — Opt-in packaging journeys (S5, S6).** Extend the Tycho/archetype ITs to run `generate-all` +
+  `verify` + a migration round-trip across Maven / Tycho / native-PDE; gate like `-Ptycho-it`. *Exit:* at
+  least one real-build journey per packaging runs a migration, not just a compile/assembly.
+
+- **Phase 6 (optional) — Golden-master tripwire.** Snapshot the generated scaffold/migrator/genmodel for
+  each step against a checked-in expected tree; a millisecond regression tripwire that localizes *generation*
+  changes. Pair with, never replace, the compile/run tiers.
+
+---
+
+## 7. Considerations & risks
+
+- **Speed vs. fidelity.** In-process compile is seconds; `mvn`/Tycho forks are minutes and need the network
+  (Eclipse p2). Keep the migration-behaviour loop on **Maven** packaging in-process by default; keep
+  PDE/Tycho in the opt-in tier.
+- **Determinism.** No network, no `mvn` fork, no `Date.now()`/random in the default tier. Golden-master
+  (Phase 6) is brittle to intentional formatting changes — keep it optional and normalized.
+- **Classloader hygiene.** Child-first loader over a fresh temp dir per journey; discard after the test.
+  Rely on the freeze engine's version-stamping for cross-version coexistence rather than N classloaders.
+- **Codegen cost.** EMF codegen has warm-up cost; batch a lineage's genmodels in one run where possible and
+  keep the codegen-heavy journeys in Phase 2/4 rather than every parameterized case.
+- **Corpus coupling.** The journeys read the corpus directly, so a corpus change ripples into them — but the
+  existing guard tests already gate corpus changes, so this coupling is a feature (one oracle, one source of
+  truth).
+- **Posture honesty.** Where a step runs *only* compile (posture c), the test name and message must say so —
+  never imply a migration ran when it didn't (mirrors the "no silent caps" rule the harness already follows).
+- **Maintenance.** Prefer parameterized tests driven off the corpus/step list so adding a Library version
+  extends coverage for free, matching the existing "add a version" runbook in
+  `docs/Library-Evolution-Test-Cases.md` §4.
+
+---
+
+## 8. Success criteria
+
+1. A default-tier run compiles and runs a migration on **tooling-generated** code for at least the full
+   Library lineage (Phase 2) and one brown-field adopt journey (Phase 3), asserting against the golden
+   instances — with **no network and no `mvn` fork**.
+2. Every recent defect class has a journey that would fail on regression: compliance/`@Override` and split
+   packages (compile layer), manifest/`modelPluginID` (codegen layer), migration-package/plugin.xml routing
+   (generation + migration layers).
+3. The opt-in tier runs at least one real-build migration journey per packaging (Maven / Tycho / native PDE).
+4. Adding a new Library version extends the parameterized journeys without new test code.
