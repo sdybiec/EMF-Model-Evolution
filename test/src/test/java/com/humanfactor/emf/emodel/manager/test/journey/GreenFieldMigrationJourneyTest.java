@@ -17,19 +17,9 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 
-import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
-import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
-import com.humanfactor.emf.emodel.evolutionbuilder.BaseEvolutionBuilder;
-import com.humanfactor.emf.emodel.evolutionbuilder.ModelDirectoryEPackageEvolutionBuilderFactory;
 import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;
-import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
-import com.humanfactor.emf.emodel.packageevolution.factory.directory.EPackageEvolutionBuilderFactory;
-import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.BaseMetadataExtractor;
-import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.MetadataExtractor;
 import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
-import com.humanfactor.emf.upgrade.VersionException;
-import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 import junit.framework.TestCase;
 
@@ -48,9 +38,9 @@ import junit.framework.TestCase;
  * tooling wrote wrong — surfaces here as a failed migration, not just a failed compile.
  *
  * <p>Discovery note (honest about the one seam this test swaps): the evolution's <i>versions</i> are sourced
- * from the generated ecores through the framework's {@link ModelDirectoryEPackageEvolutionBuilderFactory
- * model-directory} builder rather than the generated {@code WidgetEvolutionBuilder}'s {@code plugin.xml}
- * classpath scan. That front-end resolves projects by scanning {@code java.class.path} for {@code
+ * from the generated ecores through the framework's model-directory builder ({@link
+ * DynamicDirectoryEvolutionBuilder}) rather than the generated {@code WidgetEvolutionBuilder}'s {@code
+ * plugin.xml} classpath scan. That front-end resolves projects by scanning {@code java.class.path} for {@code
  * .project}/{@code plugin.xml}, which a fresh temp project isn't on; exercising it faithfully belongs to the
  * opt-in packaging ITs (Phase 5), which build the generated reactor for real. Everything downstream of "here
  * are the versions" — the migrator scan, the copier execution, the upgrade — is the untouched runtime path.
@@ -111,7 +101,8 @@ public class GreenFieldMigrationJourneyTest extends TestCase {
 			// 4. Build the real evolution from the generated ecores + the scanned migrator, and wire an
 			//    upgrading ResourceSet — the exact one-call consumption path an application uses.
 			ResourceSet resourceSet = EModelUpgrades.install(new ResourceSetImpl(),
-					new WidgetDirectoryEvolutionBuilder(modelResources));
+					new DynamicDirectoryEvolutionBuilder(modelResources, "widget.ecore", "Widget",
+							MIGRATOR_PACKAGE, "http://example.com/Widget/\\d+\\.\\d+\\.\\d+$", "widget"));
 
 			// 5. Persist a v1.0.0 instance the way a v1 application would have (before Item.quantity existed).
 			Path oldFile = writeV1Instance(resourceSet);
@@ -153,108 +144,6 @@ public class GreenFieldMigrationJourneyTest extends TestCase {
 		EObject item = (EObject) ((List<?>) root.eGet(root.eClass().getEStructuralFeature("items"))).get(0);
 		Object quantity = item.eGet(item.eClass().getEStructuralFeature("quantity"));
 		assertEquals("the generated migrator defaulted Item.quantity", Integer.valueOf(1), quantity);
-	}
-
-	/**
-	 * A {@link BaseEvolutionBuilder} that sources its versions from the generated model directory (both
-	 * generated ecores) and links the migrator chain by scanning the compiled migrator package — the same
-	 * scan-derived shape the generated builder uses, but with a filesystem model directory in place of the
-	 * plugin.xml classpath scan, so it works against a freshly generated temp project.
-	 */
-	static final class WidgetDirectoryEvolutionBuilder extends BaseEvolutionBuilder {
-
-		private final EPackageEvolutionBuilderFactory factory;
-
-		WidgetDirectoryEvolutionBuilder(Path modelResources) {
-			// getModelDirectory() appends "model/" to this base, yielding <resources>/model/ where the
-			// generated ecores live under <host>/<Model>/<version>/widget.ecore.
-			String base = modelResources.toUri().toString();
-			final String pluginBaseUrl = base.endsWith("/") ? base : base + "/";
-			this.factory = new ModelDirectoryEPackageEvolutionBuilderFactory() {
-				@Override
-				protected String[] getEcoreFileNames(String packageId) {
-					return new String[] { "widget.ecore" };
-				}
-
-				@Override
-				protected String[] getGenModelFileNames(String packageId) {
-					return new String[0];
-				}
-
-				@Override
-				protected MetadataExtractor getMetadataExtractor() {
-					// Derive version/packageId/host from each ecore's ACTUAL nsURI (the ground truth), not from
-					// fixed filesystem segment offsets — the temp path depth is not a stable index.
-					return new NsUriMetadataExtractor();
-				}
-
-				@Override
-				protected String getModelPluginSymbolicName() {
-					return "com.example.journey.model"; // unused standalone (the file URL below is authoritative)
-				}
-
-				@Override
-				protected String getPluginBaseURL() {
-					return pluginBaseUrl;
-				}
-			};
-		}
-
-		@Override
-		public EPackageEvolutionBuilderFactory getPackageEvolutionBuilderFactory() {
-			return factory;
-		}
-
-		@Override
-		protected String[] getPackageIds() {
-			return new String[] { "Widget" };
-		}
-
-		@Override
-		public String getNSURIRegExPattern() {
-			return "http://example.com/Widget/\\d+\\.\\d+\\.\\d+$";
-		}
-
-		@Override
-		public void buildEModels() throws VersionedEPackageException {
-			buildEModelsFromScan("Widget", MIGRATOR_PACKAGE);
-		}
-
-		@Override
-		protected String getFileExtension(VersionedEPackageDescriptor descriptor) {
-			return "widget";
-		}
-	}
-
-	/**
-	 * Reads a versioned model's metadata straight from the ecore's own nsURI (loaded via
-	 * {@link BaseMetadataExtractor#getNsURI}). For {@code http://example.com/Widget/1.0.0} the packageId is
-	 * the second-to-last segment ({@code Widget}), the version the last ({@code 1.0.0}), and the scheme+host
-	 * {@code http://example.com} — so it is independent of where on disk the ecore happens to sit.
-	 */
-	static final class NsUriMetadataExtractor extends BaseMetadataExtractor {
-
-		@Override
-		public VersionIdentifier extractVersion(URI ecoreFileURI) throws EPackageEvolutionFactoryException {
-			URI ns = URI.createURI(getNsURI(ecoreFileURI));
-			try {
-				return new VersionIdentifier(ns.segment(ns.segmentCount() - 1));
-			} catch (VersionException e) {
-				throw new EPackageEvolutionFactoryException(e);
-			}
-		}
-
-		@Override
-		public String extractPackageId(URI ecoreFileURI) throws EPackageEvolutionFactoryException {
-			URI ns = URI.createURI(getNsURI(ecoreFileURI));
-			return ns.segment(ns.segmentCount() - 2);
-		}
-
-		@Override
-		public String extractNsURISchemeAndHostName(URI ecoreFileURI) throws EPackageEvolutionFactoryException {
-			URI ns = URI.createURI(getNsURI(ecoreFileURI));
-			return ns.scheme() + "://" + ns.host();
-		}
 	}
 
 	private static void deleteRecursively(Path dir) throws Exception {

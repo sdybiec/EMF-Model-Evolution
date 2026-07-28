@@ -154,13 +154,20 @@ like today's `-Ptycho-it` / `-Parchetype-it` (+ `-Demf.frameworkP2Repo`).
 
 Each phase is independently shippable and green before the next starts.
 
-- **Phase 0 — Plumbing spike.** `InProcessBuild` + `JourneyFixtures`; one end-to-end proof (S1 minimal):
-  ProjectScaffold (Maven) → freeze-and-bump to v2 → generate-all on both versions → compile → migrate a
-  v1 instance to v2 → assert. Proves the `JavaCompiler` + classloader + EMF-codegen-in-process path. *Exit:*
-  one journey test green in the default reactor run.
+- **Phase 0 — Plumbing spike. ✅ Delivered.** `InProcessBuild` (the `JavaCompiler` + child-classloader
+  primitive) with two green tests: `GreenFieldJourneyTest` proves generate → freeze-and-bump → compile →
+  load (the migration classes instantiate and report their nsURIs), and `GreenFieldMigrationJourneyTest`
+  extends it to a real v1 → v2 instance migration (generated ecores loaded, generated migrator + copier
+  scanned and executed, `EModelUpgrades`/`UpgradingURIConverter` upgrade on load). Dynamic model, in-process,
+  no `mvn` fork. *Exit met:* journey tests green in the default reactor run.
 
-- **Phase 1 — Green-field mechanical lineage (S1).** Parameterize the additive/name-matching steps;
-  assert compile + migrate for each. *Exit:* green-field smoke journey covering the mechanical step kinds.
+- **Phase 1 — Green-field mechanical lineage (S1). ✅ Delivered.** `GreenFieldLineageJourneyTest` grows a
+  multi-version model one real freeze-and-bump at a time, editing the living ecore between bumps with an
+  additive delta per step (primitive attribute w/ default → string attribute w/ default → new EClass + a
+  containment reference), then compiles the whole generated lineage and migrates one v1.0.0 instance across
+  all three steps to the terminal, asserting each delta survived. The reusable `DynamicDirectoryEvolutionBuilder`
+  supplies the versions from the generated model directory. *Exit met:* green-field smoke journey covering the
+  mechanical step kinds.
 
 - **Phase 2 — Corpus-grafted full lineage (S2).** Drive the real engines to build the whole 0.5.0→2.4.0
   lineage, graft the corpus copier bodies, compile, migrate the golden instance across all 9 steps, assert
