@@ -1,5 +1,6 @@
 package com.humanfactor.emf.tools;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -335,15 +336,25 @@ class ProjectScaffoldTest {
 
 	@Test
 	void pdeSplitScaffoldsPomLessNativePdePluginsInTheCanonicalLayout(@TempDir Path root) throws Exception {
-		ProjectScaffold.generate(spec().setSplit(true).setGenerated(true)
+		// Native PDE naming convention: the living project's Bundle-SymbolicName (here the model project's own
+		// name) is the base — each generated project's dir = its BSN = livingBsn + a suffix, packages track it.
+		ProjectScaffold.generate(spec().setSplit(true).setGenerated(true).setLivingProjectName("com.acme.widgets")
 				.setPackaging(EModelProjectSpec.PackagingStyle.PDE), root);
 
-		// Native PDE is pom-less end to end: no reactor pom, no module poms, no parent .project.
+		String living = "com.acme.widgets";       // the living BSN (dir + bundle)
+		String legacy = "com.acme.widgets.legacy";
+		String migration = "com.acme.widgets.migration";
+
+		// Native PDE is pom-less end to end: no reactor pom, no module poms, no parent .project. Each project's
+		// dir is its BSN and sits at the workspace root (no model/legacy/migration parent folders).
 		assertFalse(Files.exists(root.resolve("pom.xml")), "no reactor pom for a native PDE split");
 		assertFalse(Files.exists(root.resolve(".project")), "no parent .project (the plug-ins are standalone)");
-		for (String module : new String[] { "model", "legacy", "migration" }) {
+		for (String module : new String[] { living, legacy, migration }) {
 			assertFalse(Files.exists(root.resolve(module + "/pom.xml")), module + " has no pom (native PDE)");
 			assertTrue(Files.exists(root.resolve(module + "/META-INF/MANIFEST.MF")), module + " has a MANIFEST.MF");
+			// The .project name matches the directory (= the BSN).
+			assertTrue(read(root, module + "/.project").contains("<name>" + module + "</name>"),
+					module + " .project name is its BSN");
 			// PDE .project (PDE nature, NO m2e); PDE .classpath (requiredPlugins, NO m2e container).
 			String project = read(root, module + "/.project");
 			assertTrue(project.contains("org.eclipse.pde.PluginNature"), module + " has the PDE nature");
@@ -355,45 +366,61 @@ class ProjectScaffoldTest {
 			String buildProps = read(root, module + "/build.properties");
 			assertTrue(buildProps.contains("source.. = src/") && buildProps.contains("model/"),
 					module + " build.properties compiles src/ and ships model/");
+			// The manifest's Bundle-SymbolicName is the dotted BSN.
+			assertTrue(read(root, module + "/META-INF/MANIFEST.MF").contains("Bundle-SymbolicName: " + module),
+					module + " manifest BSN matches the dir");
 		}
 
-		// Canonical PDE layout: model/ + src/ (not src/main/resources/model + src/main/java).
-		assertTrue(Files.exists(root.resolve("model/model/widget.ecore")), "tip ecore under model/");
-		assertTrue(Files.exists(root.resolve("model/model/widget.genmodel")), "genmodel under model/");
-		assertTrue(Files.exists(root.resolve("migration/src/com/acme/widgets/builder/WidgetEvolutionBuilder.java")),
-				"builder under the PDE src/ folder");
-		assertTrue(read(root, "model/model/widget.genmodel").contains("modelDirectory=\"/widgets-model/src\""),
-				"genmodel codegen targets the PDE src/ folder");
-		// The living module is EModel-managed; its settings use the PDE layout dirs.
-		assertTrue(read(root, "model/.project").contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"),
+		// Canonical PDE layout: model/ + src/ (not src/main/resources/model + src/main/java). The migration
+		// scaffold code lives under the migration bundle's OWN package (= its BSN), not the model basePackage.
+		assertTrue(Files.exists(root.resolve(living + "/model/widget.ecore")), "tip ecore under <living>/model/");
+		assertTrue(Files.exists(root.resolve(living + "/model/widget.genmodel")), "genmodel under <living>/model/");
+		assertTrue(Files.exists(
+				root.resolve(migration + "/src/com/acme/widgets/migration/builder/WidgetEvolutionBuilder.java")),
+				"builder under the migration bundle's own package (<migrationBsn>.builder)");
+		assertTrue(read(root, living + "/model/widget.genmodel").contains("modelDirectory=\"/" + living + "/src\""),
+				"genmodel codegen targets the PDE src/ folder of the <living> BSN dir");
+		// The living module is EModel-managed; its settings use the PDE layout dirs + BSN sibling dirs.
+		assertTrue(read(root, living + "/.project").contains("<nature>" + ProjectScaffold.NATURE_ID + "</nature>"),
 				"the living module keeps the EModel nature");
-		EModelSettings settings = EModelSettings.parse(read(root, "model/" + EModelSettings.SETTINGS_PATH));
+		EModelSettings settings = EModelSettings.parse(read(root, living + "/" + EModelSettings.SETTINGS_PATH));
 		assertTrue("model".equals(settings.get(EModelSettings.MODEL_DIRECTORY))
 				&& "src".equals(settings.get(EModelSettings.OUTPUT_DIRECTORY)),
 				"the living settings use the PDE layout (model/, src/)");
-		assertTrue("../migration/src".equals(settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY))
-				&& "../legacy/model".equals(settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY)),
-				"freeze-and-bump routes to the PDE-layout sibling dirs");
+		assertTrue(("../" + migration + "/src").equals(settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY))
+				&& ("../" + legacy + "/model").equals(settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY)),
+				"freeze-and-bump routes to the BSN-named PDE-layout sibling dirs");
+		assertEquals(migration, settings.get(EModelSettings.MIGRATION_BASE_PACKAGE),
+				"the migration package (= its BSN) is recorded so freeze-and-bump lands copiers there");
 
-		// A shared, self-contained .target at the root: Eclipse release + SLF4J + the framework runtime feature.
-		String target = read(root, "widgets.target");
+		// The shared self-contained .target + category.xml live in a dedicated <livingBsn>.releng project, not
+		// at the workspace root; the root is clean (no README/prefs there either).
+		assertFalse(Files.exists(root.resolve("README.md")), "no README at the workspace root");
+		assertFalse(Files.exists(root.resolve(ProjectScaffold.RESOURCES_PREFS_PATH)), "no prefs at the workspace root");
+		String releng = "com.acme.widgets.releng";
+		assertTrue(read(root, releng + "/.project").contains("<name>" + releng + "</name>"),
+				"a dedicated releng project holds the shared files");
+		String target = read(root, releng + "/" + living + ".target");
 		assertTrue(target.contains("org.eclipse.emf.sdk.feature.group") && target.contains("slf4j.api")
 				&& target.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
 				"the native PDE target is self-contained (EMF SDK + SLF4J + framework feature)");
 
 		// The migration bundle requires both the living and legacy bundles for the cross-version copier.
-		String migrationManifest = read(root, "migration/META-INF/MANIFEST.MF");
-		assertTrue(migrationManifest.contains("widgets-model") && migrationManifest.contains("widgets-legacy"),
+		String migrationManifest = read(root, migration + "/META-INF/MANIFEST.MF");
+		assertTrue(migrationManifest.contains(living) && migrationManifest.contains(legacy),
 				"migration Require-Bundle names the living + legacy bundles");
+		assertTrue(migrationManifest.contains("Export-Package: " + migration + ".builder"),
+				"migration exports <migrationBsn>.builder (its own package)");
 
-		// A deployable feature (+ category) over the three plug-ins, for the Export-wizard p2 release.
-		assertTrue(read(root, "widgets.feature/.project").contains("org.eclipse.pde.FeatureNature"),
+		// A deployable <livingBsn>.feature (+ category in the releng project) over the three plug-ins.
+		String featureDir = living + ".feature";
+		assertTrue(read(root, featureDir + "/.project").contains("org.eclipse.pde.FeatureNature"),
 				"the feature project has the PDE feature nature");
-		String feature = read(root, "widgets.feature/feature.xml");
-		assertTrue(feature.contains("id=\"widgets-model\"") && feature.contains("id=\"widgets-legacy\"")
-				&& feature.contains("id=\"widgets-migration\""), "the feature aggregates the three plug-ins");
-		String category = read(root, "category.xml");
-		assertTrue(category.contains("<feature id=\"widgets.feature\"") && category.contains("category-def"),
+		String feature = read(root, featureDir + "/feature.xml");
+		assertTrue(feature.contains("id=\"" + living + "\"") && feature.contains("id=\"" + legacy + "\"")
+				&& feature.contains("id=\"" + migration + "\""), "the feature aggregates the three plug-ins");
+		String category = read(root, releng + "/category.xml");
+		assertTrue(category.contains("<feature id=\"" + featureDir + "\"") && category.contains("category-def"),
 				"category.xml files the feature under a category for the Export wizard");
 	}
 

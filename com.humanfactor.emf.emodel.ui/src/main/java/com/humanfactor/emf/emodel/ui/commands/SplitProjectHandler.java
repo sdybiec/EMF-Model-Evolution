@@ -128,21 +128,30 @@ public class SplitProjectHandler extends AbstractHandler {
 			return null;
 		}
 
-		// Choose where to write the reactor (a new directory; the source is left intact).
+		// Where to write the split. Native PDE places each generated plug-in (dir = its Bundle-SymbolicName)
+		// directly in the WORKSPACE ROOT with no parent reactor — the shared .target/category.xml live in a
+		// dedicated <livingBsn>.releng project — so there is nothing to pick; write straight to the workspace
+		// root. Maven/Tycho write a reactor (a parent dir aggregating the modules), so the developer chooses
+		// an empty directory for it. Either way the source project is left intact.
 		String artifactId = firstNonBlank(settings.get(EModelSettings.PROJECT_NAME), project.getName());
-		DirectoryDialog dialog = new DirectoryDialog(shell, SWT.SAVE);
-		dialog.setText("Cambium: Split into living/legacy/migration");
-		dialog.setMessage("Choose an empty directory to write the " + artifactId
-				+ " living/legacy/migration reactor into. The current project is left untouched.");
-		File parent = ctx.root().getParent() == null ? null : ctx.root().getParent().toFile();
-		if (parent != null) {
-			dialog.setFilterPath(parent.getAbsolutePath());
+		final Path targetRoot;
+		if (style == EModelProjectSpec.PackagingStyle.PDE) {
+			targetRoot = ResourcesPlugin.getWorkspace().getRoot().getLocation().toFile().toPath();
+		} else {
+			DirectoryDialog dialog = new DirectoryDialog(shell, SWT.SAVE);
+			dialog.setText("Cambium: Split into living/legacy/migration");
+			dialog.setMessage("Choose an empty directory to write the " + artifactId
+					+ " living/legacy/migration reactor into. The current project is left untouched.");
+			File parent = ctx.root().getParent() == null ? null : ctx.root().getParent().toFile();
+			if (parent != null) {
+				dialog.setFilterPath(parent.getAbsolutePath());
+			}
+			String chosen = dialog.open();
+			if (chosen == null) {
+				return null; // cancelled
+			}
+			targetRoot = new File(chosen).toPath();
 		}
-		String chosen = dialog.open();
-		if (chosen == null) {
-			return null; // cancelled
-		}
-		final Path targetRoot = new File(chosen).toPath();
 
 		String[] coords = readCoordinates(ctx.root());
 		EModelProjectSpec spec = new EModelProjectSpec()
@@ -180,20 +189,26 @@ public class SplitProjectHandler extends AbstractHandler {
 			// best-effort refresh; the reactor is written outside the workspace project anyway
 		}
 		LegacySplitExtractEngine.Result r = result.get();
-		String flavorPrefix = style == EModelProjectSpec.PackagingStyle.TYCHO ? "Tycho (PDE) "
-				: style == EModelProjectSpec.PackagingStyle.PDE ? "native PDE " : "";
+		boolean pde = style == EModelProjectSpec.PackagingStyle.PDE;
+		String flavorPrefix = style == EModelProjectSpec.PackagingStyle.TYCHO ? "Tycho (PDE) " : pde ? "native PDE " : "";
 		String flavor = flavorPrefix + "living/legacy/migration";
+		// Native PDE names each project dir after its Bundle-SymbolicName at the workspace root (no model/
+		// legacy/migration reactor folders); Maven/Tycho use those generic module folders under the reactor.
+		String legacyHint = pde ? "<bsn>.legacy" : "legacy/";
+		String migrationHint = pde ? "<bsn>.migration" : "migration/";
 		String living = preserveOriginal
 				? "  living: '" + project.getName() + "' (preserved in place; .settings route freeze-and-bump here)\n"
-				: "  living (model/): the tip + " + r.getLivingPackages() + "\n";
-		String summary = "Wrote the " + flavor + " modules to:\n" + targetRoot + "\n\n"
+				: "  living (" + (pde ? "<bsn>" : "model/") + "): the tip + " + r.getLivingPackages() + "\n";
+		String summary = "Wrote the " + flavor + " modules to:\n" + targetRoot
+				+ (pde ? "\n(each plug-in's directory is its Bundle-SymbolicName; shared files in <bsn>.releng, "
+						+ "the deployable feature in <bsn>.feature)" : "") + "\n\n"
 				+ living
-				+ "  legacy (legacy/): " + r.getLegacyPackages() + " + the frozen corpus + plugin.xml\n"
-				+ "  migration (migration/): " + r.getMigrationPackages() + "\n\n"
+				+ "  legacy (" + legacyHint + "): " + r.getLegacyPackages() + " + the frozen corpus + plugin.xml\n"
+				+ "  migration (" + migrationHint + "): " + r.getMigrationPackages() + "\n\n"
 				+ r.getWritten().size() + " files written. '" + project.getName() + "' is preserved.";
 		if (MessageDialog.openQuestion(shell, "Cambium: Split",
 				summary + "\n\nImport the reactor and its modules into the workspace now?")) {
-			Throwable importFailure = importModules(targetRoot);
+			Throwable importFailure = importModules(targetRoot, r);
 			if (importFailure != null) {
 				MessageDialog.openError(shell, "Cambium: Split", "The reactor was written, but importing the projects "
 						+ "failed: " + importFailure.getMessage() + "\nImport them manually via File > Import > "
@@ -204,20 +219,26 @@ public class SplitProjectHandler extends AbstractHandler {
 	}
 
 	/**
-	 * Imports the freshly-written reactor as projects: the parent aggregator at {@code targetRoot} (named
-	 * after the reactor directory the user chose) <b>and</b> its {@code model}/{@code legacy}/{@code
-	 * migration} modules, each keeping its external location. A project whose name is already in the
+	 * Imports exactly the projects this split wrote — every directory that received a {@code .project} file,
+	 * derived from the engine result — each keeping its on-disk location. This is packaging-agnostic: a
+	 * Maven/Tycho split imports the parent reactor at {@code targetRoot} plus its module dirs; a native-PDE
+	 * split imports the BSN-named plug-ins, the {@code <livingBsn>.releng} and {@code <livingBsn>.feature}
+	 * projects — and nothing else, which matters because a native-PDE {@code targetRoot} is the workspace root
+	 * (blindly scanning it would re-import every existing project). A project whose name is already in the
 	 * workspace is left as-is. Runs in a workspace operation; returns the failure or null.
 	 */
-	private Throwable importModules(Path targetRoot) {
+	private Throwable importModules(Path targetRoot, LegacySplitExtractEngine.Result result) {
+		java.util.LinkedHashSet<Path> projectDirs = new java.util.LinkedHashSet<Path>();
+		for (Path written : result.getWritten()) {
+			if (written != null && ".project".equals(written.getFileName().toString()) && written.getParent() != null) {
+				projectDirs.add(written.getParent());
+			}
+		}
 		return EngineProgress.run(PlatformUI.getWorkbench().getProgressService(), "Importing split modules...",
 				monitor -> {
 					IWorkspace ws = ResourcesPlugin.getWorkspace();
-					// The parent reactor first (its .project sits at targetRoot), then the three modules — so the
-					// developer gets the whole aggregator project they named, not just the three children.
-					importProjectAt(ws, targetRoot, monitor);
-					for (String module : new String[] { "model", "legacy", "migration" }) {
-						importProjectAt(ws, targetRoot.resolve(module), monitor);
+					for (Path projectDir : projectDirs) {
+						importProjectAt(ws, projectDir, monitor);
 					}
 				});
 	}

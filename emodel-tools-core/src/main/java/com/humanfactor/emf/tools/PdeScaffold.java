@@ -40,8 +40,21 @@ public final class PdeScaffold {
 		return TychoScaffold.legacyManifest(spec);
 	}
 
+	/**
+	 * The migration bundle's manifest, exporting {@code <basePackage>.builder} — for the <b>extract</b> flow,
+	 * whose migration code is <i>copied</i> from the source project and keeps its original package.
+	 */
 	static String migrationManifest(EModelProjectSpec spec, String livingBundle) {
 		return TychoScaffold.migrationManifest(spec, livingBundle);
+	}
+
+	/**
+	 * As {@link #migrationManifest(EModelProjectSpec, String)}, but exporting {@code <builderPackageBase>.builder}
+	 * — for the <b>fresh scaffold</b> flow, which generates the migration code under the migration bundle's own
+	 * package (its BSN), so the export must track it.
+	 */
+	static String migrationManifest(EModelProjectSpec spec, String livingBundle, String builderPackageBase) {
+		return TychoScaffold.migrationManifest(spec, livingBundle, builderPackageBase);
 	}
 
 	/**
@@ -154,9 +167,28 @@ public final class PdeScaffold {
 
 	// ===================== feature + category (Export-wizard release) =====================
 
-	/** The feature project / feature id — {@code <artifactId>.feature}. */
+	/** The feature project / feature id — {@code <livingBsn>.feature} (the dotted native-PDE convention). */
 	static String featureProjectName(EModelProjectSpec spec) {
-		return spec.getArtifactId() + ".feature";
+		return ProjectScaffold.livingBsn(spec) + ".feature";
+	}
+
+	/**
+	 * A plain "General" project {@code .project} (no natures, no builders) — the shell for the native-PDE
+	 * {@code <livingBsn>.releng} project that just holds the shared {@code .target} + {@code category.xml}.
+	 */
+	static String plainDotProject(String projectName) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<projectDescription>\n");
+		sb.append("\t<name>").append(projectName).append("</name>\n");
+		sb.append("\t<comment></comment>\n");
+		sb.append("\t<projects></projects>\n");
+		sb.append("\t<buildSpec>\n");
+		sb.append("\t</buildSpec>\n");
+		sb.append("\t<natures>\n");
+		sb.append("\t</natures>\n");
+		sb.append("</projectDescription>\n");
+		return sb.toString();
 	}
 
 	/**

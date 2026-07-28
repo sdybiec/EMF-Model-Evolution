@@ -253,11 +253,16 @@ public final class FreezeAndBumpEngine {
 		//      there is no earlier step, or that copier is already reflective / already re-pointed.
 		Path repointedCopier = null;
 		if (spec.isRepointPrevious()) {
+			// These are generated-TYPE packages the copier casts/imports — always the model's basePackage,
+			// even in a native-PDE split (the living/frozen generated types live in the model + legacy
+			// bundles, not the migration bundle).
 			String livingJavaPkg = spec.getBasePackage() + "." + livingPackageName;
 			// The frozen snapshot's generated Java package mirrors its version-suffixed Ecore package name
 			// (derived from the living package name, not the nsURI segment — see versionedPackageName).
 			String frozenJavaPkg = spec.getBasePackage() + "." + versionedPackageName(livingPackageName, oldVersion.toString());
-			repointedCopier = repointPreviousCopier(spec.getOutputDirectory(), spec.getBasePackage(), oldNsUri,
+			// The copier/migrator CLASSES themselves live under the migration package (its own BSN for a
+			// native-PDE split; = basePackage otherwise), so the migrator lookup searches there.
+			repointedCopier = repointPreviousCopier(spec.getOutputDirectory(), spec.getMigrationBasePackage(), oldNsUri,
 					livingJavaPkg, frozenJavaPkg);
 		}
 
@@ -268,7 +273,9 @@ public final class FreezeAndBumpEngine {
 				.setModelName(spec.getModelName())
 				.setSourceVersion(oldVersion.toString())
 				.setTargetVersion(newVersion.toString())
-				.setBasePackage(spec.getBasePackage())
+				// The copier/migrator classes live under the migration package (its own BSN for a native-PDE
+				// split; = basePackage otherwise); the generated-type refs below stay on basePackage.
+				.setBasePackage(spec.getMigrationBasePackage())
 				.setNsUriBase(parsed.base)
 				.setNsUriSegment(parsed.segment)
 				.setScenario(spec.getScenario());
@@ -348,12 +355,13 @@ public final class FreezeAndBumpEngine {
 				spec.isOverwrite());
 		Path newVersionEcore = newDir.resolve(primary.fileName).toAbsolutePath();
 
-		// Reflective migrator (no generated imports), oldVersion -> newVersion.
+		// Reflective migrator (no generated imports), oldVersion -> newVersion. The migrator classes live
+		// under the migration package (its own BSN for a native-PDE split; = basePackage otherwise).
 		MigratorSpec migratorSpec = new MigratorSpec()
 				.setModelName(spec.getModelName())
 				.setSourceVersion(oldVersion.toString())
 				.setTargetVersion(newVersion.toString())
-				.setBasePackage(spec.getBasePackage())
+				.setBasePackage(spec.getMigrationBasePackage())
 				.setNsUriBase(parsed.base)
 				.setNsUriSegment(parsed.segment)
 				.setScenario(spec.getScenario());

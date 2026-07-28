@@ -406,9 +406,23 @@ scaffold-envelope + layout change, not an engine rewrite. What differs:
   properties` (`source.. = src/`, `output.. = bin/`, `bin.includes` ships `model/` — there is no Maven
   resources step) + PDE `.project`/`.classpath` (PDE nature + `requiredPlugins` container, **no m2e**). The
   genmodel's `modelDirectory` targets `/<bundle>/src`; the living `.settings` use `model`/`src` and route
-  `freeze-and-bump` to `../legacy/model` + `../migration/src`.
+  `freeze-and-bump` to the BSN-named sibling dirs (see the naming convention below).
 - **No reactor** — the three plug-ins are standalone workspace projects (no parent pom, no parent
-  `.project`); only a shared **self-contained `.target`** is written at the root.
+  `.project`); the shared **self-contained `.target`** and `category.xml` live in a dedicated
+  `<livingBsn>.releng` project (nothing is written at the workspace root itself).
+- **Bundle-SymbolicName naming convention** — with no parent directory to disambiguate, the plug-ins take
+  **dotted** names off the living project's Bundle-SymbolicName rather than the Maven/Tycho `-model`/`-legacy`/
+  `-migration` suffixes: the living model keeps its BSN (e.g. `org.eclipse.emf.examples.library`), and the
+  siblings are `<livingBsn>.legacy` and `<livingBsn>.migration`. **Each project's directory name is its BSN**,
+  and the projects are generated **directly in the workspace root** (there is no enclosing parent project).
+  The **migration scaffold code's package** tracks the migration bundle's BSN — `<livingBsn>.migration.builder`,
+  `.upgrade`, `.migrator` — recorded in the living `.settings` as `migrationBasePackage` so `freeze-and-bump`
+  lands its copiers/migrators there; the *generated model types* those copiers cast to stay under the model's
+  own `basePackage` (they live in the living + legacy bundles). Only the scaffold-generated migration code is
+  repackaged this way — the `FreezeAndBumpSpec.migrationBasePackage` seam keeps the copier's imports resolving
+  against `basePackage` while its class package follows the bundle. (Maven/Tycho splits and the *extract* flow,
+  which copies pre-existing migration code, keep the shared `basePackage` — `migrationBasePackage` defaults to
+  it.)
 - **Self-contained target** — the Eclipse release (platform + EMF SDK), the framework runtime feature (from
   its p2 site), **and SLF4J** (the framework bundles `Import-Package org.slf4j`; under Maven/Tycho it was
   folded via `pomDependencies`, but a native target must list it — as an editable prerequisite, exactly as
@@ -437,9 +451,9 @@ real Eclipse, as with the other UI actions; the discovery logic + the generator-
 the build.)
 
 **Stage 3 — feature + category for release (done).** A native PDE split has no reactor pom, so the release
-container is a **PDE feature**: `PdeScaffold` now also emits an `<artifactId>.feature/` project (a
-`feature.xml` aggregating the living + legacy + migration plug-ins, `build.properties`, and a `.project`
-with the PDE `FeatureNature`) plus a `category.xml` at the reactor root. Together they make the split
+container is a **PDE feature**: `PdeScaffold` now also emits a `<livingBsn>.feature/` project (a
+`feature.xml` aggregating the living + legacy + migration plug-ins by their BSNs, `build.properties`, and a
+`.project` with the PDE `FeatureNature`) plus a `category.xml` in the `<livingBsn>.releng` project. Together they make the split
 **release-ready** — *Export &gt; Deployable features* builds a categorized p2 update site from them (or a
 PDE headless feature build does), the same feature/category shape `releng/` uses for the framework's own
 tooling. Generated for the `PDE` packaging on both the fresh scaffold and the extract; covered by the PDE

@@ -54,46 +54,52 @@ class PdeFeatureExportIntegrationTest {
 				"set -Demf.frameworkP2Repo to the framework p2 site (a file: URL of the releng repository output)");
 		String mvn = System.getProperty("emf.mvn", "mvn");
 
-		// 1. A Tycho split — buildable bundles + reactor + target — the real plug-ins the feature aggregates.
+		// 1. A native-PDE split exactly as the split action writes it to the workspace root: the three
+		//    BSN-named plug-ins (dir = Bundle-SymbolicName), the shared self-contained .target and the category
+		//    in <livingBsn>.releng, and the deployable feature in <livingBsn>.feature.
 		Path reactor = root.resolve("reactor");
-		ProjectScaffold.generate(spec(frameworkP2Repo, EModelProjectSpec.PackagingStyle.TYCHO), reactor);
-		// 2. A native-PDE split (same artifactId, so its feature's plug-in ids match the Tycho bundles) — to
-		//    harvest the generated feature.xml + category.xml verbatim.
-		Path pde = root.resolve("pde");
-		ProjectScaffold.generate(spec(frameworkP2Repo, EModelProjectSpec.PackagingStyle.PDE), pde);
+		ProjectScaffold.generate(spec(frameworkP2Repo, EModelProjectSpec.PackagingStyle.PDE), reactor);
 
-		// 3. Wrap the harvested feature.xml + category.xml in Tycho eclipse-feature + eclipse-repository
-		//    modules (the same p2 publisher the Export wizard runs), and add them to the reactor.
-		Path featureDir = reactor.resolve(ARTIFACT + ".feature");
-		Files.createDirectories(featureDir);
-		Files.copy(pde.resolve(ARTIFACT + ".feature/feature.xml"), featureDir.resolve("feature.xml"));
-		write(featureDir.resolve("pom.xml"), childPom(ARTIFACT + ".feature", "eclipse-feature"));
+		// The plug-in dirs are their Bundle-SymbolicNames (livingBsn = the artifactId here; no living name set).
+		String model = ARTIFACT;                 // demo
+		String legacy = ARTIFACT + ".legacy";
+		String migration = ARTIFACT + ".migration";
+		String feature = ARTIFACT + ".feature";
+		String releng = ARTIFACT + ".releng";
+
+		// 2. Wrap the pom-less native plug-ins + the generated feature + category in the Tycho machinery the
+		//    Export wizard's p2 publisher runs: eclipse-plugin poms on the three plug-ins, an eclipse-feature
+		//    pom on the feature, an eclipse-repository pom on the category, and a reactor parent resolving the
+		//    native self-contained .target. The feature's plug-in ids ARE the plug-in BSNs, so they match.
+		for (String plugin : new String[] { model, legacy, migration }) {
+			write(reactor.resolve(plugin + "/pom.xml"), childPom(plugin, "eclipse-plugin"));
+		}
+		write(reactor.resolve(feature + "/pom.xml"), childPom(feature, "eclipse-feature"));
 		Path repoDir = reactor.resolve(ARTIFACT + ".repository");
 		Files.createDirectories(repoDir);
-		Files.copy(pde.resolve("category.xml"), repoDir.resolve("category.xml"));
+		Files.copy(reactor.resolve(releng + "/category.xml"), repoDir.resolve("category.xml"));
 		write(repoDir.resolve("pom.xml"), childPom(ARTIFACT + ".repository", "eclipse-repository"));
-		Path parentPom = reactor.resolve("pom.xml");
-		String parent = new String(Files.readAllBytes(parentPom), StandardCharsets.UTF_8);
-		write(parentPom, parent.replace("  </modules>", "    <module>" + ARTIFACT + ".feature</module>\n"
-				+ "    <module>" + ARTIFACT + ".repository</module>\n  </modules>"));
+		write(reactor.resolve("pom.xml"), reactorParentPom(
+				Arrays.asList(model, legacy, migration, feature, ARTIFACT + ".repository"),
+				releng + "/" + model + ".target"));
 
-		// 4. Build: the p2 publisher assembles the categorized update site.
+		// 3. Build: the p2 publisher assembles the categorized update site.
 		int timeoutMinutes = Integer.getInteger("emf.tychoItTimeoutMinutes", 12);
 		BuildResult build = runMaven(mvn, reactor, timeoutMinutes);
 		assertEquals(0, build.exitCode,
 				"the native feature + category must assemble a p2 site. Tail:\n" + tail(build.output, 60));
 		assertTrue(build.output.contains("BUILD SUCCESS"), "Maven reports BUILD SUCCESS");
 
-		// 5. The published p2 site: the feature jar, the three split plug-ins, and the category IU.
+		// 4. The published p2 site: the feature jar, the three BSN-named split plug-ins, and the category IU.
 		Path repository = repoDir.resolve("target/repository");
-		assertTrue(anyFileStartsWith(repository.resolve("features"), ARTIFACT + ".feature_"),
+		assertTrue(anyFileStartsWith(repository.resolve("features"), feature + "_"),
 				"the feature is packaged into the p2 site's features/");
-		for (String bundle : new String[] { ARTIFACT + "-model_", ARTIFACT + "-legacy_", ARTIFACT + "-migration_" }) {
+		for (String bundle : new String[] { model + "_", legacy + "_", migration + "_" }) {
 			assertTrue(anyFileStartsWith(repository.resolve("plugins"), bundle),
 					"the split bundle " + bundle + " ships under plugins/");
 		}
 		String content = readContentXml(repository.resolve("content.jar"));
-		assertTrue(content.contains(ARTIFACT + ".feature.feature.group"), "the feature group IU is published");
+		assertTrue(content.contains(feature + ".feature.group"), "the feature group IU is published");
 		assertTrue(content.contains("org.eclipse.equinox.p2.type.category"),
 				"the category.xml produced a category IU (a categorized site, as the Export wizard makes)");
 	}
@@ -107,7 +113,59 @@ class PdeFeatureExportIntegrationTest {
 				.setPackaging(packaging).setFrameworkP2Repo(frameworkP2Repo);
 	}
 
-	/** A minimal Tycho child pom of the split reactor for the given {@code packaging}. */
+	/**
+	 * The reactor parent that builds the native-PDE plug-ins (+ feature + repository) with Tycho against the
+	 * split's own self-contained {@code .target} — the same p2 publisher machinery the Export wizard drives.
+	 * Its artifactId is {@code <artifact>.parent} so it does not collide with the {@code <artifact>} model
+	 * plug-in (whose dir/BSN is the bare artifactId under the native naming convention).
+	 */
+	private static String reactorParentPom(List<String> modules, String targetFileRelative) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
+		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
+				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
+		sb.append("  <modelVersion>4.0.0</modelVersion>\n");
+		sb.append("  <groupId>").append(GROUP).append("</groupId>\n");
+		sb.append("  <artifactId>").append(ARTIFACT).append(".parent</artifactId>\n");
+		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
+		sb.append("  <packaging>pom</packaging>\n");
+		sb.append("  <properties>\n");
+		sb.append("    <tycho.version>4.0.8</tycho.version>\n");
+		sb.append("  </properties>\n");
+		sb.append("  <modules>\n");
+		for (String module : modules) {
+			sb.append("    <module>").append(module).append("</module>\n");
+		}
+		sb.append("  </modules>\n");
+		sb.append("  <build>\n    <plugins>\n");
+		sb.append("      <plugin>\n        <groupId>org.eclipse.tycho</groupId>\n");
+		sb.append("        <artifactId>tycho-maven-plugin</artifactId>\n");
+		sb.append("        <version>${tycho.version}</version>\n        <extensions>true</extensions>\n");
+		sb.append("      </plugin>\n");
+		sb.append("      <plugin>\n        <groupId>org.eclipse.tycho</groupId>\n");
+		sb.append("        <artifactId>target-platform-configuration</artifactId>\n");
+		sb.append("        <version>${tycho.version}</version>\n");
+		sb.append("        <configuration>\n");
+		sb.append("          <executionEnvironment>JavaSE-17</executionEnvironment>\n");
+		// The native .target sits in the releng dir but <file> is resolved per-module, so reference it through
+		// the reactor root (the same pattern TychoScaffold uses for its reactor-root target).
+		sb.append("          <target>\n            <file>${maven.multiModuleProjectDirectory}/")
+				.append(targetFileRelative).append("</file>\n          </target>\n");
+		sb.append("          <environments>\n");
+		sb.append("            <environment><os>linux</os><ws>gtk</ws><arch>x86_64</arch></environment>\n");
+		sb.append("            <environment><os>win32</os><ws>win32</ws><arch>x86_64</arch></environment>\n");
+		sb.append("            <environment><os>macosx</os><ws>cocoa</ws><arch>x86_64</arch></environment>\n");
+		sb.append("            <environment><os>macosx</os><ws>cocoa</ws><arch>aarch64</arch></environment>\n");
+		sb.append("          </environments>\n");
+		sb.append("        </configuration>\n");
+		sb.append("      </plugin>\n");
+		sb.append("    </plugins>\n  </build>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
+	/** A minimal Tycho child pom (parented to {@code <artifact>.parent}) for the given {@code packaging}. */
 	private static String childPom(String artifactId, String packaging) {
 		return "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n"
 				+ "         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n"
@@ -115,7 +173,7 @@ class PdeFeatureExportIntegrationTest {
 				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n"
 				+ "  <modelVersion>4.0.0</modelVersion>\n"
 				+ "  <parent><groupId>" + GROUP + "</groupId><artifactId>" + ARTIFACT
-				+ "</artifactId><version>1.0.0-SNAPSHOT</version></parent>\n"
+				+ ".parent</artifactId><version>1.0.0-SNAPSHOT</version></parent>\n"
 				+ "  <artifactId>" + artifactId + "</artifactId>\n"
 				+ "  <packaging>" + packaging + "</packaging>\n"
 				+ "</project>\n";

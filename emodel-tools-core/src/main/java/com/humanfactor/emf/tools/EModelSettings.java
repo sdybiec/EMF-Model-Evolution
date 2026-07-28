@@ -74,6 +74,15 @@ public final class EModelSettings {
 	 */
 	public static final String MIGRATION_OUTPUT_DIRECTORY = "migrationOutputDirectory";
 
+	/**
+	 * The Java base package for the migration project's <b>scaffold code</b> (the base copier, evolution
+	 * builder/overlay, and the copiers/migrators {@code freeze-and-bump} adds) — distinct from
+	 * {@link #BASE_PACKAGE} (the living model's package) when a native-PDE split gives each project its own
+	 * package = its Bundle-SymbolicName (e.g. {@code org.eclipse.emf.examples.library.migration}). Absent
+	 * (Maven/Tycho splits) means the migration code shares {@link #BASE_PACKAGE}.
+	 */
+	public static final String MIGRATION_BASE_PACKAGE = "migrationBasePackage";
+
 	private final Map<String, String> values = new LinkedHashMap<String, String>();
 
 	public String get(String key) {

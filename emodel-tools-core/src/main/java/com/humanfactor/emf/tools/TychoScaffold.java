@@ -294,15 +294,25 @@ public final class TychoScaffold {
 	/**
 	 * The migration bundle's manifest: requires the framework bundles, EMF, and — so the terminal type-safe
 	 * copier's cross-version edge resolves — the living and legacy bundles. Exports the {@code .builder}
-	 * package so a consumer can reach the generated {@code <Model>EvolutionBuilder}.
+	 * package so a consumer can reach the generated {@code <Model>EvolutionBuilder}. The exported package sits
+	 * under the model's shared {@code basePackage} (Maven/Tycho splits).
 	 */
 	static String migrationManifest(EModelProjectSpec spec, String livingBundle) {
+		return migrationManifest(spec, livingBundle, spec.getBasePackage());
+	}
+
+	/**
+	 * As {@link #migrationManifest(EModelProjectSpec, String)}, but exporting the {@code .builder} package
+	 * under {@code builderPackageBase} — the migration bundle's own name for a native-PDE split (where each
+	 * project's package tracks its Bundle-SymbolicName), else the shared {@code basePackage}.
+	 */
+	static String migrationManifest(EModelProjectSpec spec, String livingBundle, String builderPackageBase) {
 		List<String> require = new java.util.ArrayList<String>(FRAMEWORK_BUNDLES);
 		require.addAll(EMF_BUNDLES);
 		require.add(livingBundle);
 		require.add(ProjectScaffold.legacyArtifactId(spec));
 		return manifest(ProjectScaffold.migrationArtifactId(spec), require,
-				java.util.Collections.singletonList(spec.getBasePackage() + ".builder"));
+				java.util.Collections.singletonList(builderPackageBase + ".builder"));
 	}
 
 	/**

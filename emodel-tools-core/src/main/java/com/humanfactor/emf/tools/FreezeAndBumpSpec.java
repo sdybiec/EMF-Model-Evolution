@@ -21,6 +21,7 @@ public final class FreezeAndBumpSpec {
 	private String modelName;
 	private String newVersion;
 	private String basePackage;
+	private String migrationBasePackage;
 	private Path livingEcore;
 
 	// Optional.
@@ -62,6 +63,25 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setBasePackage(String basePackage) {
 		this.basePackage = basePackage;
+		return this;
+	}
+
+	/**
+	 * The Java base package the <b>migration code</b> (the scaffolded copier/migrator pair) is written under —
+	 * distinct from {@link #basePackage} (the generated model <i>types</i> the copiers cast to and import) when
+	 * a native-PDE split gives the migration project its own package (= its Bundle-SymbolicName, e.g. {@code
+	 * org.eclipse.emf.examples.library.migration}). Defaults to {@link #basePackage} — the single-project and
+	 * Maven/Tycho-split behaviour, where the migration code shares the model's package. The re-point and
+	 * migrator-lookup use this to locate the copier/migrator classes, while the type-safe copier's imports and
+	 * casts keep resolving against {@link #basePackage}.
+	 */
+	public String getMigrationBasePackage() {
+		return migrationBasePackage != null && !migrationBasePackage.trim().isEmpty()
+				? migrationBasePackage.trim() : basePackage;
+	}
+
+	public FreezeAndBumpSpec setMigrationBasePackage(String migrationBasePackage) {
+		this.migrationBasePackage = migrationBasePackage;
 		return this;
 	}
 

@@ -518,7 +518,20 @@ public final class ProjectScaffold {
 	 * {@code -model} to disambiguate; a plain single-module project keeps the artifactId as-is.
 	 */
 	static String modelArtifactId(EModelProjectSpec spec) {
+		if (spec.isPde()) {
+			return livingBsn(spec);
+		}
 		return spec.isExample() || spec.isSplit() ? spec.getArtifactId() + "-model" : spec.getArtifactId();
+	}
+
+	/**
+	 * The living project's Bundle-SymbolicName used as the base for the native-PDE dotted naming (its
+	 * legacy/migration siblings become {@code <livingBsn>.legacy} / {@code .migration}, dir = BSN). The
+	 * preserved original's name when set, else the artifactId. Only consulted for {@code PackagingStyle.PDE}.
+	 */
+	static String livingBsn(EModelProjectSpec spec) {
+		String name = spec.getLivingProjectName();
+		return name != null && !name.trim().isEmpty() ? name.trim() : spec.getArtifactId();
 	}
 
 	// --- module layout: native PDE uses the canonical src/ + model/ layout; Maven/Tycho use the Maven one. ---
@@ -538,14 +551,40 @@ public final class ProjectScaffold {
 		return spec.isPde() ? "" : "src/main/resources";
 	}
 
-	/** Option B: the legacy module's artifactId (and OSGi Bundle-SymbolicName) — {@code <project>-legacy}. */
+	/**
+	 * Option B: the legacy module's Bundle-SymbolicName / artifactId. Native PDE uses the dotted convention
+	 * ({@code <livingBsn>.legacy}); Maven/Tycho use {@code <project>-legacy}.
+	 */
 	static String legacyArtifactId(EModelProjectSpec spec) {
-		return spec.getArtifactId() + "-legacy";
+		return spec.isPde() ? livingBsn(spec) + ".legacy" : spec.getArtifactId() + "-legacy";
 	}
 
-	/** Option B: the migration module's artifactId — {@code <project>-migration}. */
+	/** Option B: the migration module's BSN/artifactId — {@code <livingBsn>.migration} (PDE) or {@code <project>-migration}. */
 	static String migrationArtifactId(EModelProjectSpec spec) {
-		return spec.getArtifactId() + "-migration";
+		return spec.isPde() ? livingBsn(spec) + ".migration" : spec.getArtifactId() + "-migration";
+	}
+
+	/**
+	 * The Java base package the migration project's scaffold code lives under: the migration bundle's own
+	 * name for a native-PDE split (packages track the BSN, e.g. {@code
+	 * org.eclipse.emf.examples.library.migration.builder}), else the shared model {@code basePackage}.
+	 */
+	static String migrationBasePackage(EModelProjectSpec spec) {
+		return spec.isPde() ? migrationArtifactId(spec) : spec.getBasePackage();
+	}
+
+	/** The directory name for a split module — the BSN for native PDE (dir = BSN), else the generic role folder. */
+	static String moduleDirName(EModelProjectSpec spec, String role) {
+		if (!spec.isPde()) {
+			return role;
+		}
+		return "model".equals(role) ? modelArtifactId(spec)
+				: "legacy".equals(role) ? legacyArtifactId(spec) : migrationArtifactId(spec);
+	}
+
+	/** The native-PDE releng project ({@code <livingBsn>.releng}) that holds the shared {@code .target} + {@code category.xml}. */
+	static String relengProjectName(EModelProjectSpec spec) {
+		return livingBsn(spec) + ".releng";
 	}
 
 	static String renderParentPom(EModelProjectSpec spec) {
@@ -933,12 +972,16 @@ public final class ProjectScaffold {
 	 */
 	private static List<Path> generateSplit(EModelProjectSpec spec, Path projectRoot) throws IOException {
 		List<Path> written = new ArrayList<Path>();
-		String pkgPath = spec.getBasePackage().replace('.', '/');
+		boolean pde = spec.isPde();
 		String javaDir = moduleJavaDir(spec);   // src/main/java (Maven/Tycho) or src (native PDE)
 		String modelDir = moduleModelDir(spec);  // src/main/resources/model or model
-		Path modelRoot = projectRoot.resolve("model");
-		Path legacyRoot = projectRoot.resolve("legacy");
-		Path migrationRoot = projectRoot.resolve("migration");
+		String migrationPkg = migrationBasePackage(spec);          // the migration scaffold code's package
+		String migrationPkgPath = migrationPkg.replace('.', '/');
+		// Native PDE names each project dir after its BSN (<livingBsn>[.legacy|.migration]); Maven/Tycho use
+		// the generic model/legacy/migration reactor folders.
+		Path modelRoot = projectRoot.resolve(moduleDirName(spec, "model"));
+		Path legacyRoot = projectRoot.resolve(moduleDirName(spec, "legacy"));
+		Path migrationRoot = projectRoot.resolve(moduleDirName(spec, "migration"));
 
 		// --- living module (the tip): a version-free live-model tip at the corpus root (its nsURI carries
 		//     the version, which freeze-and-bump advances). Version-free is required by the two-root
@@ -950,20 +993,20 @@ public final class ProjectScaffold {
 		}
 		writeSplitModuleEnvelope(modelRoot, "model", spec, written);
 
-		// --- migration module: the base copier + evolution builder (which names living + legacy). The
+		// --- migration module: the base copier + evolution builder (which names living + legacy). Native PDE
+		//     places this scaffold code under the migration bundle's own package (<migrationBsn>.*); the
 		//     per-step copiers/migrators/runtime land here as freeze-and-bump adds them. ---
-		write(migrationRoot.resolve(javaDir + "/" + pkgPath + "/upgrade/"
+		write(migrationRoot.resolve(javaDir + "/" + migrationPkgPath + "/upgrade/"
 				+ AdoptionScaffold.baseCopierClassName(spec.getModelName()) + ".java"),
-				AdoptionScaffold.renderBaseCopier(spec.getModelName(), spec.getBasePackage(),
-						spec.nsUriVersionPrefix()),
+				AdoptionScaffold.renderBaseCopier(spec.getModelName(), migrationPkg, spec.nsUriVersionPrefix()),
 				written);
-		write(migrationRoot.resolve(javaDir + "/" + pkgPath + "/builder/"
+		write(migrationRoot.resolve(javaDir + "/" + migrationPkgPath + "/builder/"
 				+ AdoptionScaffold.evolutionOverlayClassName(spec.getModelName()) + ".java"),
-				AdoptionScaffold.renderEvolutionOverlay(spec.getModelName(), spec.getBasePackage()),
+				AdoptionScaffold.renderEvolutionOverlay(spec.getModelName(), migrationPkg),
 				written);
-		write(migrationRoot.resolve(javaDir + "/" + pkgPath + "/builder/"
+		write(migrationRoot.resolve(javaDir + "/" + migrationPkgPath + "/builder/"
 				+ AdoptionScaffold.evolutionBuilderClassName(spec.getModelName()) + ".java"),
-				AdoptionScaffold.renderEvolutionBuilder(spec.getModelName(), spec.getBasePackage(),
+				AdoptionScaffold.renderEvolutionBuilder(spec.getModelName(), migrationPkg,
 						spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), spec.getInitialVersion(),
 						java.util.Arrays.asList(modelArtifactId(spec), legacyArtifactId(spec))),
 				written);
@@ -973,31 +1016,33 @@ public final class ProjectScaffold {
 		writeSplitModuleEnvelope(legacyRoot, "legacy", spec, written);
 
 		// --- the "reactor" root: a Tycho reactor + .target (tycho), a plain pom reactor (maven), or — for a
-		//     native PDE split — NO pom/reactor at all: the three plug-ins are standalone workspace projects,
-		//     so only a shared self-contained .target + README are written at the root. ---
+		//     native PDE split — NO parent at all: the plug-ins are standalone workspace projects, and the
+		//     shared .target + category.xml live in a dedicated <livingBsn>.releng project (nothing at the
+		//     workspace root itself), with the deployable feature in <livingBsn>.feature. ---
 		List<String> modules = java.util.Arrays.asList("model", "legacy", "migration");
-		if (spec.isPde()) {
-			write(projectRoot.resolve(spec.getArtifactId() + ".target"), PdeScaffold.targetPlatform(spec), written);
-			// A deployable feature + category over the three plug-ins, for the Export-wizard p2 release.
-			writePdeFeatureAndCategory(projectRoot, spec, modelArtifactId(spec), written);
+		if (pde) {
+			writePdeReleng(projectRoot, spec, written);
+			writePdeFeature(projectRoot, spec, modelArtifactId(spec), written);
 		} else if (spec.isTycho()) {
 			String targetFile = spec.getArtifactId() + ".target";
 			write(projectRoot.resolve("pom.xml"), TychoScaffold.reactorParentPom(spec, modules, targetFile), written);
 			write(projectRoot.resolve(targetFile), TychoScaffold.targetPlatform(spec), written);
 			write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
+			write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+			write(projectRoot.resolve("README.md"), renderSplitReadme(spec), written);
 		} else {
 			write(projectRoot.resolve("pom.xml"), renderSplitParentPom(spec, modules), written);
 			write(projectRoot.resolve(".project"), renderDotProject(spec.getArtifactId(), false, false), written);
+			write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+			write(projectRoot.resolve("README.md"), renderSplitReadme(spec), written);
 		}
-		write(projectRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
-		write(projectRoot.resolve("README.md"), renderSplitReadme(spec), written);
 
 		// Guarantee the source folders each module's .classpath / build.properties declares exist, even for a
 		// module with no content of one kind yet (an empty legacy, a dynamic model with no Java) — an absent
 		// source folder is a JDT "missing required source folder", and a build.properties source.. that does
 		// not exist fails a PDE/Tycho plug-in build. Native PDE also needs an (empty) model/ so bin.includes
 		// resolves.
-		String resourceOrModelDir = spec.isPde() ? "model" : "src/main/resources";
+		String resourceOrModelDir = pde ? "model" : "src/main/resources";
 		for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
 			Files.createDirectories(module.resolve(javaDir));
 			Files.createDirectories(module.resolve(resourceOrModelDir));
@@ -1016,14 +1061,18 @@ public final class ProjectScaffold {
 			List<Path> written) throws IOException {
 		boolean model = "model".equals(role);
 		boolean legacy = "legacy".equals(role);
+		// The .project name is the module directory — the dotted BSN for native PDE, else the generic role.
+		String projectName = moduleDirName(spec, role);
 		if (spec.isPde()) {
 			// Native PDE: no pom. A static MANIFEST + PDE build.properties/.project/.classpath, built by PDE.
+			// The fresh scaffold's migration code lands under the migration bundle's own package, so its
+			// manifest exports <migrationBsn>.builder (not the shared basePackage).
 			String manifest = model ? PdeScaffold.modelManifest(spec)
 					: legacy ? PdeScaffold.legacyManifest(spec)
-							: PdeScaffold.migrationManifest(spec, modelArtifactId(spec));
+							: PdeScaffold.migrationManifest(spec, modelArtifactId(spec), migrationBasePackage(spec));
 			write(moduleRoot.resolve("META-INF/MANIFEST.MF"), manifest, written);
 			write(moduleRoot.resolve("build.properties"), PdeScaffold.buildProperties(), written);
-			write(moduleRoot.resolve(".project"), PdeScaffold.dotProject(role, model), written);
+			write(moduleRoot.resolve(".project"), PdeScaffold.dotProject(projectName, model), written);
 			write(moduleRoot.resolve(".classpath"), PdeScaffold.dotClasspath(), written);
 		} else if (spec.isTycho()) {
 			String pom = model ? TychoScaffold.modelPom(spec)
@@ -1053,27 +1102,44 @@ public final class ProjectScaffold {
 	}
 
 	/**
-	 * Writes the native-PDE feature project ({@code <artifactId>.feature/}: feature.xml + build.properties +
-	 * .project with the PDE feature nature) and a {@code category.xml} at the reactor root, so the split's
-	 * three plug-ins can be exported as one deployable feature / categorized p2 site via the Export wizard.
-	 * {@code livingBundle} is the living module's bundle name (the generated {@code -model} module, or the
-	 * preserved original). Uses the non-destructive {@link #write} so an extract-side caller must delegate
-	 * (see {@code LegacySplitExtractEngine}, which overwrites).
+	 * Writes the native-PDE <b>releng</b> project ({@code <livingBsn>.releng/}) holding the shared
+	 * self-contained {@code .target} + {@code category.xml} (+ a plain {@code .project} and the reactor
+	 * README). With no parent reactor, these shared files need a home; a small releng project keeps the
+	 * workspace root itself clean. Non-destructive {@link #write}.
 	 */
-	static void writePdeFeatureAndCategory(Path projectRoot, EModelProjectSpec spec, String livingBundle,
-			List<Path> written) throws IOException {
+	static void writePdeReleng(Path projectRoot, EModelProjectSpec spec, List<Path> written) throws IOException {
+		String relengDir = relengProjectName(spec);
+		write(projectRoot.resolve(relengDir + "/" + livingBsn(spec) + ".target"), PdeScaffold.targetPlatform(spec),
+				written);
+		write(projectRoot.resolve(relengDir + "/category.xml"),
+				PdeScaffold.categoryXml(spec, PdeScaffold.featureProjectName(spec)), written);
+		write(projectRoot.resolve(relengDir + "/.project"), PdeScaffold.plainDotProject(relengDir), written);
+		write(projectRoot.resolve(relengDir + "/README.md"), renderSplitReadme(spec), written);
+	}
+
+	/**
+	 * Writes the native-PDE feature project ({@code <livingBsn>.feature/}: feature.xml + build.properties +
+	 * .project with the PDE feature nature) aggregating the split's three plug-ins, so the model can be
+	 * exported as one deployable feature via the Export wizard. {@code livingBundle} is the living module's
+	 * bundle name (the {@code <livingBsn>} model module, or the preserved original). Non-destructive
+	 * {@link #write}.
+	 */
+	static void writePdeFeature(Path projectRoot, EModelProjectSpec spec, String livingBundle, List<Path> written)
+			throws IOException {
 		String featureDir = PdeScaffold.featureProjectName(spec);
 		write(projectRoot.resolve(featureDir + "/feature.xml"), PdeScaffold.featureXml(spec, livingBundle), written);
 		write(projectRoot.resolve(featureDir + "/build.properties"), PdeScaffold.featureBuildProperties(), written);
 		write(projectRoot.resolve(featureDir + "/.project"), PdeScaffold.featureDotProject(featureDir), written);
-		write(projectRoot.resolve("category.xml"), PdeScaffold.categoryXml(spec, featureDir), written);
 	}
 
 	/** The living module's settings: the model identity plus the legacy/migration roots freeze-and-bump routes to. */
 	static String renderSplitLivingSettings(EModelProjectSpec spec) {
-		String legacyModelDir = "../legacy/" + moduleModelDir(spec);
-		String migrationOutputDir = "../migration/" + moduleJavaDir(spec);
-		return new EModelSettings()
+		// The sibling dirs are relative to THIS (the living) project's root. In a Maven/Tycho reactor the modules
+		// are the generic ../legacy, ../migration folders; a native-PDE split names each project dir after its
+		// BSN and lays them out as workspace-root siblings, so the same ../<dir> shape points at ../<livingBsn>.legacy.
+		String legacyModelDir = "../" + moduleDirName(spec, "legacy") + "/" + moduleModelDir(spec);
+		String migrationOutputDir = "../" + moduleDirName(spec, "migration") + "/" + moduleJavaDir(spec);
+		EModelSettings settings = new EModelSettings()
 				.set(EModelSettings.MODEL_NAME, spec.getModelName())
 				.set(EModelSettings.BASE_PACKAGE, spec.getBasePackage())
 				.set(EModelSettings.NS_URI_BASE, spec.getNsUriBase())
@@ -1082,14 +1148,18 @@ public final class ProjectScaffold {
 				.set(EModelSettings.MODEL_DIRECTORY, moduleModelDir(spec))
 				.set(EModelSettings.OUTPUT_DIRECTORY, moduleJavaDir(spec))
 				.set(EModelSettings.PROJECT_NAME, modelArtifactId(spec))
-				// Option B: the sibling projects. The dirs are relative to THIS (the living) project's root
-				// (../legacy, ../migration in the reactor), so the Lineage view / checks and the
-				// freeze-and-bump driver resolve the legacy corpus and migration output directly from here.
+				// Option B: the sibling projects, resolved from here so the Lineage view / checks and the
+				// freeze-and-bump driver reach the legacy corpus and migration output directly from the living root.
 				.set(EModelSettings.LEGACY_PROJECT_NAME, legacyArtifactId(spec))
 				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, legacyModelDir)
 				.set(EModelSettings.MIGRATION_PROJECT_NAME, migrationArtifactId(spec))
-				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, migrationOutputDir)
-				.render();
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, migrationOutputDir);
+		// Native PDE gives the migration project its own package (= its BSN); record it so freeze-and-bump lands
+		// the copiers/migrators there. Absent for Maven/Tycho, where the migration code shares BASE_PACKAGE.
+		if (spec.isPde()) {
+			settings.set(EModelSettings.MIGRATION_BASE_PACKAGE, migrationBasePackage(spec));
+		}
+		return settings.render();
 	}
 
 	/** The split reactor's parent (aggregator) pom: the model + legacy + migration modules and shared properties. */

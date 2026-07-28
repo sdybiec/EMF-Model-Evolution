@@ -236,9 +236,11 @@ public final class LegacySplitExtractEngine {
 		// The bundle-root resource dir for split-out plugin.xml: Maven/Tycho src/main/resources, native PDE root.
 		final String moduleResourceDir = ProjectScaffold.moduleResourceDir(spec);
 
-		Path modelRoot = targetRoot.resolve("model");
-		Path legacyRoot = targetRoot.resolve("legacy");
-		Path migrationRoot = targetRoot.resolve("migration");
+		// Native PDE names each module dir after its BSN (<livingBsn>[.legacy|.migration]) and lays them out as
+		// workspace-root siblings; Maven/Tycho use the generic model/legacy/migration reactor folders.
+		Path modelRoot = targetRoot.resolve(ProjectScaffold.moduleDirName(spec, "model"));
+		Path legacyRoot = targetRoot.resolve(ProjectScaffold.moduleDirName(spec, "legacy"));
+		Path migrationRoot = targetRoot.resolve(ProjectScaffold.moduleDirName(spec, "migration"));
 
 		List<Path> written = new ArrayList<Path>();
 		List<String> livingPkgs = new ArrayList<String>();
@@ -335,10 +337,12 @@ public final class LegacySplitExtractEngine {
 		String reactorProjectName = targetRoot.getFileName() != null ? targetRoot.getFileName().toString()
 				: spec.getArtifactId();
 		if (spec.isPde()) {
-			writeString(targetRoot.resolve(spec.getArtifactId() + ".target"), PdeScaffold.targetPlatform(spec), written);
-			// A deployable feature + category over the three plug-ins (living + legacy + migration), for the
-			// Export-wizard p2 release. The living bundle is the -model module or the preserved original.
-			ProjectScaffold.writePdeFeatureAndCategory(targetRoot, spec, livingBundle, written);
+			// Native PDE: NO parent reactor. The shared self-contained .target + category.xml live in a
+			// dedicated <livingBsn>.releng project, and the three plug-ins are aggregated by a deployable
+			// <livingBsn>.feature (for the Export-wizard p2 release). The living bundle is the <livingBsn>
+			// model module or the preserved original. Nothing is written at the workspace root itself.
+			ProjectScaffold.writePdeReleng(targetRoot, spec, written);
+			ProjectScaffold.writePdeFeature(targetRoot, spec, livingBundle, written);
 		} else {
 			if (tycho) {
 				String targetFile = spec.getArtifactId() + ".target";
@@ -353,10 +357,12 @@ public final class LegacySplitExtractEngine {
 			// source project in the workspace and silently fails to import.
 			writeString(targetRoot.resolve(".project"),
 					ProjectScaffold.renderDotProject(reactorProjectName, false, false), written);
+			// The reactor-root prefs + README belong to the Maven/Tycho reactor project; a native-PDE split has
+			// no root project (its README lives in the <livingBsn>.releng project), so leave the root clean.
+			writeString(targetRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH),
+					ProjectScaffold.renderResourcesPrefs(), written);
+			writeString(targetRoot.resolve("README.md"), ProjectScaffold.renderSplitReadme(spec), written);
 		}
-		writeString(targetRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
-				written);
-		writeString(targetRoot.resolve("README.md"), ProjectScaffold.renderSplitReadme(spec), written);
 
 		// 6. Preserve-original: route the untouched original (the living module) to the generated siblings by
 		//    writing/merging its .settings — the one additive edit to the source project.
@@ -391,13 +397,17 @@ public final class LegacySplitExtractEngine {
 			String livingBundle, List<Path> written) throws IOException {
 		boolean model = "model".equals(role);
 		boolean legacy = "legacy".equals(role);
+		// The .project name is the module directory — the dotted BSN for native PDE, else the generic role.
+		String projectName = ProjectScaffold.moduleDirName(spec, role);
 		if (spec.isPde()) {
-			// Native PDE: no pom. A static MANIFEST + PDE build.properties/.project/.classpath, built by PDE.
+			// Native PDE: no pom. A static MANIFEST + PDE build.properties/.project/.classpath, built by PDE. The
+			// extract flow's migration code is copied and keeps its source basePackage, so its manifest exports
+			// <basePackage>.builder (the 2-arg overload) — unlike the fresh scaffold's <migrationBsn>.builder.
 			String manifest = model ? PdeScaffold.modelManifest(spec)
 					: legacy ? PdeScaffold.legacyManifest(spec) : PdeScaffold.migrationManifest(spec, livingBundle);
 			writeString(moduleRoot.resolve("META-INF/MANIFEST.MF"), manifest, written);
 			writeString(moduleRoot.resolve("build.properties"), PdeScaffold.buildProperties(), written);
-			writeString(moduleRoot.resolve(".project"), PdeScaffold.dotProject(role, model), written);
+			writeString(moduleRoot.resolve(".project"), PdeScaffold.dotProject(projectName, model), written);
 			writeString(moduleRoot.resolve(".classpath"), PdeScaffold.dotClasspath(), written);
 		} else if (tycho) {
 			String pom = model ? TychoScaffold.modelPom(spec)

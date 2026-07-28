@@ -28,6 +28,10 @@ class LegacySplitExtractEngineTest {
 		Files.write(file, content.getBytes(StandardCharsets.UTF_8));
 	}
 
+	private static String read(Path root, String rel) throws Exception {
+		return new String(Files.readAllBytes(root.resolve(rel)), StandardCharsets.UTF_8);
+	}
+
 	/** A single-project live-model layout: version-free tip, two frozen versions, generated + logic packages. */
 	private Path singleProject(Path root) throws Exception {
 		String model = "src/main/resources/model";
@@ -432,26 +436,40 @@ class LegacySplitExtractEngineTest {
 		LegacySplitExtractEngine.extract(source, spec(), target,
 				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.PDE));
 
-		// Pom-less, native PDE layout: the frozen corpus lands under legacy/model (not src/main/resources),
-		// generated code under the PDE src/ folder, and no reactor pom / module poms are written.
+		String living = "widgets";               // the living BSN (= artifactId here; no preserve/livingProjectName)
+		String legacy = "widgets.legacy";
+		String migration = "widgets.migration";
+
+		// Pom-less, native PDE layout with BSN-named project dirs at the workspace root: the frozen corpus lands
+		// under <legacyBsn>/model (not src/main/resources), generated code under the PDE src/ folder, and no
+		// reactor pom / module poms are written. The extract flow copies existing migration code, which keeps
+		// its source basePackage (com.acme.widget) — the BSN-package convention is for freshly scaffolded splits.
 		assertFalse(Files.exists(target.resolve("pom.xml")), "no reactor pom for a native PDE extract");
-		assertFalse(Files.exists(target.resolve("legacy/pom.xml")), "no module pom (native PDE)");
-		assertTrue(Files.exists(target.resolve("legacy/model/acme.com/Widget/1.0.0/widget.ecore")),
-				"frozen corpus -> legacy/model (PDE layout)");
-		assertTrue(Files.exists(target.resolve("legacy/src/com/acme/widget/widget100/Widget.java")),
-				"version-stamped package -> legacy/src (PDE layout)");
-		assertTrue(Files.exists(target.resolve("migration/src/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
-				"the builder -> migration/src");
-		assertTrue(Files.exists(target.resolve("legacy/META-INF/MANIFEST.MF"))
-				&& Files.exists(target.resolve("legacy/build.properties")), "PDE bundle envelope written");
-		// A shared, self-contained .target at the root; the framework resolves from p2, SLF4J is listed.
-		String targetFile = new String(Files.readAllBytes(target.resolve("widgets.target")), StandardCharsets.UTF_8);
+		assertFalse(Files.exists(target.resolve(legacy + "/pom.xml")), "no module pom (native PDE)");
+		assertTrue(Files.exists(target.resolve(legacy + "/model/acme.com/Widget/1.0.0/widget.ecore")),
+				"frozen corpus -> <legacyBsn>/model (PDE layout)");
+		assertTrue(Files.exists(target.resolve(legacy + "/src/com/acme/widget/widget100/Widget.java")),
+				"version-stamped package -> <legacyBsn>/src (PDE layout)");
+		assertTrue(Files.exists(target.resolve(migration + "/src/com/acme/widget/builder/WidgetEvolutionBuilder.java")),
+				"the builder -> <migrationBsn>/src (copied code keeps its basePackage)");
+		assertTrue(read(target, migration + "/.project").contains("<name>" + migration + "</name>"),
+				"the migration .project name is its BSN");
+		assertTrue(Files.exists(target.resolve(legacy + "/META-INF/MANIFEST.MF"))
+				&& Files.exists(target.resolve(legacy + "/build.properties")), "PDE bundle envelope written");
+		// The shared self-contained .target + category.xml live in a dedicated <livingBsn>.releng project, not
+		// at the workspace root; the root is clean.
+		assertFalse(Files.exists(target.resolve("README.md")), "no README at the workspace root");
+		String releng = "widgets.releng";
+		String targetFile = read(target, releng + "/" + living + ".target");
 		assertTrue(targetFile.contains("slf4j.api")
 				&& targetFile.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
-				"the native PDE target is self-contained");
-		// A deployable feature + category over the three plug-ins, for the Export-wizard p2 release.
-		assertTrue(Files.exists(target.resolve("widgets.feature/feature.xml"))
-				&& Files.exists(target.resolve("category.xml")), "feature + category generated for the Export wizard");
+				"the native PDE target is self-contained (in the releng project)");
+		// A deployable <livingBsn>.feature (+ category in the releng project) over the three plug-ins.
+		String feature = read(target, living + ".feature/feature.xml");
+		assertTrue(feature.contains("id=\"" + living + "\"") && feature.contains("id=\"" + legacy + "\"")
+				&& feature.contains("id=\"" + migration + "\""), "the feature aggregates the three BSN-named plug-ins");
+		assertTrue(Files.exists(target.resolve(releng + "/category.xml")),
+				"category.xml (in the releng project) for the Export wizard");
 	}
 
 	@Test

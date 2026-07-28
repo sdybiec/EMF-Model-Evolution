@@ -143,6 +143,45 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void migrationBasePackageLandsTheCopierMigratorUnderItWhileTypesStayOnBasePackage(@TempDir Path root)
+			throws Exception {
+		// A native-PDE split gives the migration project its own package (= its Bundle-SymbolicName). The
+		// copier/migrator CLASSES then live there, while the generated model TYPES they cast to stay on the
+		// model's basePackage (they live in the model + legacy bundles, not the migration bundle).
+		FreezeAndBumpSpec spec = spec(root).setMigrationBasePackage("com.acme.model.migration"); // 2.3.0 -> 2.4.0
+		FreezeAndBumpEngine.run(spec);
+
+		// The copier/migrator classes are under the migration package (not basePackage.upgrade/.migrator).
+		Path copier = root.resolve("java/com/acme/model/migration/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java");
+		Path migrator = root.resolve("java/com/acme/model/migration/migrator/LibraryMigratorV2_3_0.java");
+		assertTrue(Files.isRegularFile(copier), "copier lands under the migration package");
+		assertTrue(Files.isRegularFile(migrator), "migrator lands under the migration package");
+		assertFalse(Files.exists(root.resolve("java/com/acme/model/upgrade/LibraryUpgradeNameMatchingCopierV2_3_0.java")),
+				"nothing is written under the model basePackage.upgrade");
+
+		String copierSrc = read(copier);
+		assertTrue(copierSrc.contains("package com.acme.model.migration.upgrade;"),
+				"the copier's package declaration is the migration package");
+		// The generated-type imports/casts still resolve against the model's basePackage.
+		assertTrue(copierSrc.contains("import com.acme.model.library230.Library;"),
+				"source type still imported from the model basePackage (frozen snapshot package)");
+		assertTrue(copierSrc.contains("com.acme.model.library.Library target ="),
+				"target type still the living basePackage package");
+
+		// The re-point on the next bump finds the migrator under the migration package and moves only the
+		// copier's generated-TYPE target reference (basePackage) — the class stays put in the migration package.
+		spec.setNewVersion("2.5.0");
+		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);
+		assertEquals(copier.toAbsolutePath(), result.getRepointedCopier(),
+				"the previous copier (in the migration package) is found and re-pointed");
+		String prev = read(copier);
+		assertTrue(prev.contains("com.acme.model.library240.Library target ="),
+				"target re-pointed to the frozen 2.4.0 snapshot type (still basePackage)");
+		assertTrue(prev.contains("package com.acme.model.migration.upgrade;"),
+				"the copier stays in the migration package");
+	}
+
+	@Test
 	void freezeOnlyMaterializesTheSnapshotWithoutBumpingOrScaffolding(@TempDir Path root) throws Exception {
 		FreezeAndBumpSpec spec = spec(root).setFreezeOnly(true); // spec() targets 2.4.0, ignored here
 		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec);

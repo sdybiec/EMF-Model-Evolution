@@ -76,6 +76,9 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
 					.setNewVersion(newVersion)
 					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
+					// Native-PDE split: the migration code lands under the migration bundle's own package (its
+					// BSN). Absent (Maven/Tycho splits, single-project) -> defaults to basePackage.
+					.setMigrationBasePackage(s.get(EModelSettings.MIGRATION_BASE_PACKAGE))
 					.setLivingEcore(livingEcore)
 					.setLivingGenmodel(Files.isRegularFile(genmodel) ? genmodel : null)
 					.setModelDirectory(context().modelDir())

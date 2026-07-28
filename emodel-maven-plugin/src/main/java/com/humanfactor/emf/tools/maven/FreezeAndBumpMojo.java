@@ -53,6 +53,16 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.basePackage")
 	private String basePackage;
 
+	/**
+	 * Option B living/legacy/migration split: the Java base package the <b>migration code</b> (the scaffolded
+	 * copier/migrator pair) is written under — distinct from {@code basePackage} (the generated model types the
+	 * copiers cast to) when a native-PDE split gives the migration project its own package (= its
+	 * Bundle-SymbolicName, e.g. {@code org.eclipse.emf.examples.library.migration}). Leave unset to share {@code
+	 * basePackage} (single-project and Maven/Tycho splits).
+	 */
+	@Parameter(property = "emf.migrationBasePackage")
+	private String migrationBasePackage;
+
 	/** The living model's {@code .ecore} — snapshotted, then bumped in place. Prompted if omitted. */
 	@Parameter(property = "emf.livingEcore")
 	private File livingEcore;
@@ -138,6 +148,7 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				.setModelName(modelName)
 				.setNewVersion(newVersion)
 				.setBasePackage(basePackage)
+				.setMigrationBasePackage(migrationBasePackage)
 				.setLivingEcore(livingEcore.toPath())
 				.setLivingGenmodel(livingGenmodel == null ? null : livingGenmodel.toPath())
 				.setModelDirectory(modelDirectory.toPath())
