@@ -211,7 +211,7 @@ Each phase is independently shippable and green before the next starts.
   `emf-codegen-maven-plugin` as a test-scope dependency of the `test/` module for the engine. *Exit met:*
   codegen isolation with versioned package + compile + manifest-identity assertions.
 
-- **Phase 5 — Opt-in packaging journeys (S5, S6). ✅ Delivered (Maven + Tycho migrate; all three discoverable).**
+- **Phase 5 — Opt-in packaging journeys (S5, S6). ✅ Delivered (Maven + Tycho + native-PDE all migrate).**
   - ✅ *Maven real-build migration.* Covered by the `example`-based archetype IT (`-Parchetype-it`, the
     `basic` project has `example=true` + `verify`): a real `mvn verify` builds the generated worked-example
     reactor whose consumer module runs the upgrade-on-load migration round-trip.
@@ -234,14 +234,19 @@ Each phase is independently shippable and green before the next starts.
     `src/main/resources` → jar root; **native PDE** ships it from the bundle root with `plugin.xml` added to
     each bundle's `bin.includes` (self-correcting via `BuildPropertiesEngine.ensureBinIncludes` wherever a
     `plugin.xml` is written — scaffold, freeze-and-bump, and the extract path — so there is never a dangling
-    entry). Unit-covered by `SplitPluginXmlWiringTest` (Maven/Tycho + PDE); native-PDE bundles building with
-    the new `plugin.xml`/`bin.includes` are covered by `PdeFeatureExportIntegrationTest`. The standalone
-    migration round-trip against the built bundles is proven by `SplitTychoMigrationJourneyTest` — a PDE bundle
-    ships its `bin.includes` `plugin.xml` at the same jar-root location the scan reads, so discovery is
-    identical across packagings.
+    entry). Unit-covered by `SplitPluginXmlWiringTest` (Maven/Tycho + PDE).
+  - ✅ *Native-PDE real-build migration round-trip.* `SplitPdeMigrationJourneyTest` (opt-in, same gating) is
+    the PDE twin of the Tycho round-trip: it generates a native-PDE split, evolves it, generates the runtime
+    seam, wraps the pom-less plug-ins in the Tycho machinery the PDE Export wizard drives (as
+    `PdeFeatureExportIntegrationTest` does), builds them with a real `mvn clean verify`, and runs the
+    standalone `BatchUpgradeCli` against the built bundle jars to upgrade a v1.0.0 instance to 1.1.0. It copies
+    the built jars into a clean directory first — a native-PDE bundle's `.project` `<name>` **is** its BSN, so
+    scanning the jars in place would let the standalone scan walk up to the empty source `.project` folders and
+    shadow the built bundles (a real-deployment note: ship the jars, not the project tree). Verified green
+    (~16s) with the p2 site present; skips cleanly by default.
 
-  *Exit met: at least one real-build journey per packaging; Maven and Tycho run a real migration round-trip;
-  all three packagings ship the plugin.xml the standalone scan needs.* 
+  *Exit met and exceeded: all three packagings (Maven, Tycho, native-PDE) run a real migration round-trip
+  against real-built artifacts.* 
 
 - **Phase 6 (optional) — Golden-master tripwire.** Snapshot the generated scaffold/migrator/genmodel for
   each step against a checked-in expected tree; a millisecond regression tripwire that localizes *generation*

@@ -132,8 +132,17 @@ edit:
 > `plugin.xml` added to each bundle's `bin.includes` (self-correcting via
 > `BuildPropertiesEngine.ensureBinIncludes` wherever a `plugin.xml` is written — scaffold, freeze-and-bump,
 > and the extract split — so a listed entry always exists). Covered by `SplitPluginXmlWiringTest`
-> (Maven/Tycho + PDE), the opt-in `SplitTychoMigrationJourneyTest` round-trip, and
-> `PdeFeatureExportIntegrationTest` (native-PDE bundles build with the new `plugin.xml`/`bin.includes`).
+> (Maven/Tycho + PDE) and by the opt-in real-build migration round-trips `SplitTychoMigrationJourneyTest`
+> (Maven/Tycho) and `SplitPdeMigrationJourneyTest` (native PDE), each of which builds the split and runs the
+> standalone `BatchUpgradeCli` against the **built bundle jars**.
+>
+> **Deployment note (native PDE).** A native-PDE bundle's `.project` `<name>` *is* its `Bundle-SymbolicName`,
+> and the standalone scan (`StandaloneProjectScanner`) registers a project by its `.project` `<name>` — but
+> from a `.project` folder it reads no `plugin.xml`, so that descriptor has no packages and, being registered
+> first, shadows the built jar of the same BSN (the scan short-circuits a bundle whose name is already known).
+> So deploy the built bundle **jars** on the classpath, not the source project tree beside them — the same way
+> a shipped application is assembled. (Maven/Tycho are unaffected: their reactor folder names differ from the
+> bundle BSNs, so no source folder shadows a built jar.)
 
 ```mermaid
 graph TD
