@@ -177,9 +177,11 @@ public class SplitProjectHandler extends AbstractHandler {
 				monitor -> result.set(LegacySplitExtractEngine.extract(ctx.root(), spec, targetRoot, options)));
 		if (failure != null) {
 			// Surface it as a dialog: an ExecutionException out of a handler is only logged, so the command
-			// would otherwise look like it did nothing.
+			// would otherwise look like it did nothing. Prefix the exception type — some IO failures (e.g. a
+			// bare-path FileAlreadyExistsException) have a message that is only a path, unintelligible alone.
+			String detail = failure.getMessage() != null ? failure.getMessage() : failure.toString();
 			MessageDialog.openError(shell, "Cambium: Split into Living/Legacy/Migration",
-					"Split failed: " + failure.getMessage());
+					"Split failed (" + failure.getClass().getSimpleName() + "): " + detail);
 			return null;
 		}
 

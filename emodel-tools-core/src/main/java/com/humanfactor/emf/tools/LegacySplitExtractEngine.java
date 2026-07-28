@@ -615,7 +615,12 @@ public final class LegacySplitExtractEngine {
 
 	private static void copyFile(Path src, Path dst, List<Path> written) throws IOException {
 		Files.createDirectories(dst.getParent());
-		Files.copy(src, dst);
+		// Overwrite an existing destination rather than throwing FileAlreadyExistsException. The generated
+		// modules are derived artifacts written under targetRoot, and the engine's writeString already
+		// overwrites — so a re-run (e.g. re-splitting after deleting the generated projects from the workspace
+		// but not their on-disk folders, common with the native-PDE workspace-root layout) regenerates the
+		// split idempotently instead of crashing on the first frozen Ecore already present on disk.
+		Files.copy(src, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 		written.add(dst.toAbsolutePath());
 	}
 

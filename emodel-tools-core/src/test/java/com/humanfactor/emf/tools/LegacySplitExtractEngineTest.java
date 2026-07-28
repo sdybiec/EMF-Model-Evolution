@@ -473,6 +473,30 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void reRunningAPdeSplitOverwritesLeftoverFilesInsteadOfFailing(@TempDir Path root) throws Exception {
+		// Re-splitting into a targetRoot that still holds a previous run's generated modules (e.g. the developer
+		// deleted the generated projects from the workspace but not their on-disk folders — common with the
+		// native-PDE workspace-root layout) must regenerate idempotently, not throw FileAlreadyExistsException
+		// on the first frozen Ecore already present. The generated modules are derived artifacts under
+		// targetRoot; the extract overwrites them (as its writeString already does), leaving the source intact.
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+		LegacySplitExtractEngine.Options opts = new LegacySplitExtractEngine.Options()
+				.setPackaging(EModelProjectSpec.PackagingStyle.PDE);
+
+		LegacySplitExtractEngine.extract(source, spec(), target, opts);
+		assertTrue(Files.exists(target.resolve("widgets.legacy/model/acme.com/Widget/1.0.0/widget.ecore")),
+				"first run wrote the frozen corpus");
+
+		// Second run into the same (non-empty) targetRoot: previously threw FileAlreadyExistsException on the
+		// frozen Ecore copy; now it overwrites and completes.
+		LegacySplitExtractEngine.Result rerun = LegacySplitExtractEngine.extract(source, spec(), target, opts);
+		assertFalse(rerun.getWritten().isEmpty(), "the re-run regenerates the split");
+		assertTrue(Files.exists(target.resolve("widgets.legacy/model/acme.com/Widget/1.0.0/widget.ecore")),
+				"the frozen corpus is present after the idempotent re-run");
+	}
+
+	@Test
 	void tychoFrameworkP2RepoIsConfigurable(@TempDir Path root) throws Exception {
 		Path source = singleProject(root.resolve("source"));
 		Path target = root.resolve("target");
