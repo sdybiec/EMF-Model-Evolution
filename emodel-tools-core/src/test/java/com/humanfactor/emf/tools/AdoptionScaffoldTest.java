@@ -104,6 +104,10 @@ class AdoptionScaffoldTest {
 		// Extra content handlers default to none (the builder still derives the primary one).
 		assertTrue(src.contains("public List<ContentHandlerDefinition> contentHandlers() {")
 				&& src.contains("return Collections.emptyList();"), "no extra content handlers by default");
+		// The overlay implements an interface, so it must NOT annotate its methods @Override — a brown-field
+		// project adopted at Java 1.5 (the EMF sample projects) rejects @Override on interface methods
+		// ("must override a superclass method"). Keeping it out lets the overlay compile at any source level.
+		assertFalse(src.contains("@Override"), "no @Override on the interface-method implementations (Java 1.5 compat)");
 	}
 
 	@Test
