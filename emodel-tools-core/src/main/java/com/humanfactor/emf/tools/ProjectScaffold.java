@@ -311,39 +311,26 @@ public final class ProjectScaffold {
 	 * omits it); {@code emodel} adds the EModel nature + builder (only the model module is EModel-managed).
 	 */
 	static String renderDotProject(String projectName, boolean java, boolean emodel) {
-		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<projectDescription>\n");
-		sb.append("\t<name>").append(projectName).append("</name>\n");
-		sb.append("\t<comment></comment>\n");
-		sb.append("\t<projects></projects>\n");
-		sb.append("\t<buildSpec>\n");
+		DotProjectBuilder b = new DotProjectBuilder(projectName);
 		if (java) {
-			sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.jdt.core.javabuilder</name>\n"
-					+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+			b.builder("org.eclipse.jdt.core.javabuilder");
 		}
 		// The m2e builder, so importing the project (even as a plain folder, not via Maven import) gives it
 		// a configured Maven classpath container with no "Update Project" round-trip.
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.m2e.core.maven2Builder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		b.builder("org.eclipse.m2e.core.maven2Builder");
 		if (emodel) {
-			sb.append("\t\t<buildCommand>\n\t\t\t<name>").append(BUILDER_ID)
-					.append("</name>\n\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+			b.builder(BUILDER_ID);
 		}
-		sb.append("\t</buildSpec>\n");
 		// m2e nature first (so m2e owns the Maven classpath container on import), then the JDT and EModel
 		// natures. Pre-baking the m2e nature saves the developer the Configure > Convert-to-Maven step.
-		sb.append("\t<natures>\n");
-		sb.append("\t\t<nature>org.eclipse.m2e.core.maven2Nature</nature>\n");
+		b.nature("org.eclipse.m2e.core.maven2Nature");
 		if (java) {
-			sb.append("\t\t<nature>org.eclipse.jdt.core.javanature</nature>\n");
+			b.nature("org.eclipse.jdt.core.javanature");
 		}
 		if (emodel) {
-			sb.append("\t\t<nature>").append(NATURE_ID).append("</nature>\n");
+			b.nature(NATURE_ID);
 		}
-		sb.append("\t</natures>\n");
-		sb.append("</projectDescription>\n");
-		return sb.toString();
+		return b.render();
 	}
 
 	/** The workspace-preferences file that pins a project's default text encoding. */
@@ -594,12 +581,7 @@ public final class ProjectScaffold {
 
 	static String renderParentPom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		PomBuilder.preamble(sb);
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
 		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
@@ -627,17 +609,8 @@ public final class ProjectScaffold {
 	 */
 	static String renderModelBundlePom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
-		sb.append("  <parent>\n");
-		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
-		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
-		sb.append("  </parent>\n\n");
+		PomBuilder.preamble(sb);
+		PomBuilder.parent(sb, spec);
 		sb.append("  <artifactId>").append(modelArtifactId(spec)).append("</artifactId>\n");
 		sb.append("  <packaging>bundle</packaging>\n\n");
 		sb.append("  <name>").append(spec.getModelName()).append(" model (OSGi bundle)</name>\n\n");
@@ -804,17 +777,8 @@ public final class ProjectScaffold {
 	/** The example consumer module's pom: depends on the model bundle + the standalone runtime; runs the test. */
 	static String renderConsumerPom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
-		sb.append("  <parent>\n");
-		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
-		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
-		sb.append("  </parent>\n\n");
+		PomBuilder.preamble(sb);
+		PomBuilder.parent(sb, spec);
 		sb.append("  <artifactId>").append(spec.getArtifactId()).append("-consumer</artifactId>\n");
 		sb.append("  <packaging>jar</packaging>\n\n");
 		sb.append("  <name>").append(spec.getModelName()).append(" consumer (upgrade-on-load round-trip)</name>\n\n");
@@ -1000,12 +964,7 @@ public final class ProjectScaffold {
 
 	static String renderPom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		PomBuilder.preamble(sb);
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
 		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
@@ -1269,12 +1228,7 @@ public final class ProjectScaffold {
 	 */
 	static String renderSplitParentPom(EModelProjectSpec spec, List<String> modules) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		PomBuilder.preamble(sb);
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
 		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
@@ -1413,17 +1367,8 @@ public final class ProjectScaffold {
 	/** The shared preamble of a split child pom: header, parent, artifactId, packaging, name. */
 	private static void splitChildHeader(StringBuilder sb, EModelProjectSpec spec, String artifactId, String packaging,
 			String name) {
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
-		sb.append("  <parent>\n");
-		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
-		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
-		sb.append("  </parent>\n\n");
+		PomBuilder.preamble(sb);
+		PomBuilder.parent(sb, spec);
 		sb.append("  <artifactId>").append(artifactId).append("</artifactId>\n");
 		sb.append("  <packaging>").append(packaging).append("</packaging>\n\n");
 		sb.append("  <name>").append(name).append("</name>\n\n");

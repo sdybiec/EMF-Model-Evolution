@@ -56,12 +56,7 @@ public final class TychoScaffold {
 	 */
 	static String reactorParentPom(EModelProjectSpec spec, List<String> modules, String targetFileName) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		PomBuilder.preamble(sb);
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
 		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
@@ -209,17 +204,8 @@ public final class TychoScaffold {
 	 */
 	static String runtimePom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
-		sb.append("  <parent>\n");
-		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
-		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
-		sb.append("  </parent>\n\n");
+		PomBuilder.preamble(sb);
+		PomBuilder.parent(sb, spec);
 		sb.append("  <artifactId>").append(ProjectScaffold.runtimeArtifactId(spec)).append("</artifactId>\n");
 		sb.append("  <packaging>eclipse-plugin</packaging>\n\n");
 		sb.append("  <name>").append(spec.getModelName())
@@ -230,17 +216,8 @@ public final class TychoScaffold {
 
 	private static String childPom(EModelProjectSpec spec, String artifactId, String name) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
-		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
-		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
-				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
-		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
-		sb.append("  <parent>\n");
-		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
-		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
-		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
-		sb.append("  </parent>\n\n");
+		PomBuilder.preamble(sb);
+		PomBuilder.parent(sb, spec);
 		sb.append("  <artifactId>").append(artifactId).append("</artifactId>\n");
 		sb.append("  <packaging>eclipse-plugin</packaging>\n\n");
 		sb.append("  <name>").append(name).append("</name>\n\n");
@@ -377,36 +354,20 @@ public final class TychoScaffold {
 	 * manages (legacy/migration modules are not EModel-managed).
 	 */
 	static String dotProjectPde(String projectName, boolean emodel) {
-		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<projectDescription>\n");
-		sb.append("\t<name>").append(projectName).append("</name>\n");
-		sb.append("\t<comment></comment>\n");
-		sb.append("\t<projects></projects>\n");
-		sb.append("\t<buildSpec>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.jdt.core.javabuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.ManifestBuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.SchemaBuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.m2e.core.maven2Builder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		DotProjectBuilder b = new DotProjectBuilder(projectName)
+				.builder("org.eclipse.jdt.core.javabuilder")
+				.builder("org.eclipse.pde.ManifestBuilder")
+				.builder("org.eclipse.pde.SchemaBuilder")
+				.builder("org.eclipse.m2e.core.maven2Builder");
 		if (emodel) {
-			sb.append("\t\t<buildCommand>\n\t\t\t<name>").append(ProjectScaffold.BUILDER_ID)
-					.append("</name>\n\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+			b.builder(ProjectScaffold.BUILDER_ID);
 		}
-		sb.append("\t</buildSpec>\n");
-		sb.append("\t<natures>\n");
-		sb.append("\t\t<nature>org.eclipse.pde.PluginNature</nature>\n");
-		sb.append("\t\t<nature>org.eclipse.jdt.core.javanature</nature>\n");
-		sb.append("\t\t<nature>org.eclipse.m2e.core.maven2Nature</nature>\n");
+		b.nature("org.eclipse.pde.PluginNature").nature("org.eclipse.jdt.core.javanature")
+				.nature("org.eclipse.m2e.core.maven2Nature");
 		if (emodel) {
-			sb.append("\t\t<nature>").append(ProjectScaffold.NATURE_ID).append("</nature>\n");
+			b.nature(ProjectScaffold.NATURE_ID);
 		}
-		sb.append("\t</natures>\n");
-		sb.append("</projectDescription>\n");
-		return sb.toString();
+		return b.render();
 	}
 
 	/**

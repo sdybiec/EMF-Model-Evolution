@@ -96,33 +96,18 @@ public final class PdeScaffold {
 	 * freeze-and-bump} manages.
 	 */
 	static String dotProject(String projectName, boolean emodel) {
-		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<projectDescription>\n");
-		sb.append("\t<name>").append(projectName).append("</name>\n");
-		sb.append("\t<comment></comment>\n");
-		sb.append("\t<projects></projects>\n");
-		sb.append("\t<buildSpec>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.jdt.core.javabuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.ManifestBuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.SchemaBuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+		DotProjectBuilder b = new DotProjectBuilder(projectName)
+				.builder("org.eclipse.jdt.core.javabuilder")
+				.builder("org.eclipse.pde.ManifestBuilder")
+				.builder("org.eclipse.pde.SchemaBuilder");
 		if (emodel) {
-			sb.append("\t\t<buildCommand>\n\t\t\t<name>").append(ProjectScaffold.BUILDER_ID)
-					.append("</name>\n\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
+			b.builder(ProjectScaffold.BUILDER_ID);
 		}
-		sb.append("\t</buildSpec>\n");
-		sb.append("\t<natures>\n");
-		sb.append("\t\t<nature>org.eclipse.pde.PluginNature</nature>\n");
-		sb.append("\t\t<nature>org.eclipse.jdt.core.javanature</nature>\n");
+		b.nature("org.eclipse.pde.PluginNature").nature("org.eclipse.jdt.core.javanature");
 		if (emodel) {
-			sb.append("\t\t<nature>").append(ProjectScaffold.NATURE_ID).append("</nature>\n");
+			b.nature(ProjectScaffold.NATURE_ID);
 		}
-		sb.append("\t</natures>\n");
-		sb.append("</projectDescription>\n");
-		return sb.toString();
+		return b.render();
 	}
 
 	/**
@@ -194,18 +179,7 @@ public final class PdeScaffold {
 	 * {@code <livingBsn>.releng} project that just holds the shared {@code .target} + {@code category.xml}.
 	 */
 	static String plainDotProject(String projectName) {
-		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<projectDescription>\n");
-		sb.append("\t<name>").append(projectName).append("</name>\n");
-		sb.append("\t<comment></comment>\n");
-		sb.append("\t<projects></projects>\n");
-		sb.append("\t<buildSpec>\n");
-		sb.append("\t</buildSpec>\n");
-		sb.append("\t<natures>\n");
-		sb.append("\t</natures>\n");
-		sb.append("</projectDescription>\n");
-		return sb.toString();
+		return new DotProjectBuilder(projectName).render();
 	}
 
 	/**
@@ -248,21 +222,8 @@ public final class PdeScaffold {
 
 	/** The feature project's {@code .project}: the PDE feature nature + builder. */
 	static String featureDotProject(String featureId) {
-		StringBuilder sb = new StringBuilder();
-		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-		sb.append("<projectDescription>\n");
-		sb.append("\t<name>").append(featureId).append("</name>\n");
-		sb.append("\t<comment></comment>\n");
-		sb.append("\t<projects></projects>\n");
-		sb.append("\t<buildSpec>\n");
-		sb.append("\t\t<buildCommand>\n\t\t\t<name>org.eclipse.pde.FeatureBuilder</name>\n"
-				+ "\t\t\t<arguments></arguments>\n\t\t</buildCommand>\n");
-		sb.append("\t</buildSpec>\n");
-		sb.append("\t<natures>\n");
-		sb.append("\t\t<nature>org.eclipse.pde.FeatureNature</nature>\n");
-		sb.append("\t</natures>\n");
-		sb.append("</projectDescription>\n");
-		return sb.toString();
+		return new DotProjectBuilder(featureId).builder("org.eclipse.pde.FeatureBuilder")
+				.nature("org.eclipse.pde.FeatureNature").render();
 	}
 
 	/**
