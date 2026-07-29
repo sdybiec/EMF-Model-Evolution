@@ -17,8 +17,6 @@ import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
-import org.eclipse.emf.ecore.resource.URIConverter;
-import org.eclipse.emf.ecore.resource.impl.ExtensibleURIConverterImpl;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.EcoreResourceFactoryImpl;
 
@@ -185,36 +183,11 @@ public class GeneratedEPackageEvolutionBuilder extends ModelDirectoryEPackageEvo
 			packageRegistry.put("http://www.eclipse.org/emf/2002/GenModel", GenModelPackage.eINSTANCE);
 			packageRegistry.put("http://www.eclipse.org/rw/1.1.0/GenModel", GenModelPackage.eINSTANCE);
 			packageRegistry.put("http://www.eclipse.org/emf/2002/Ecore", EcorePackage.eINSTANCE);
-			// resourceSetImpl.setURIResourceMap(new HashMap<URI, Resource>());
 
 			resourceSet.setPackageRegistry(EPackage.Registry.INSTANCE);
 			resourceSet.setResourceFactoryRegistry(Resource.Factory.Registry.INSTANCE);
-
-			URIConverter converter = new ExtensibleURIConverterImpl();
-			URI uri1 = URI.createURI("file:/J:/rw-workspace/com.humanfactor.emf.emodel/../");
-			URI uri2 = URI.createURI("file:/J:/rw-workspace/");
-			converter.getURIMap().put(uri1, uri2);
-			// resourceSet.setURIConverter(converter);
 		}
 		return resourceSet;
-	}
-
-	/**
-	 * @param args
-	 * @throws EPackageEvolutionFactoryException
-	 */
-	public static void main(String[] args) {
-
-		// Logging goes through whatever SLF4J backend is on the classpath (e.g. slf4j-simple); no programmatic setup.
-
-		GeneratedEPackageEvolutionBuilder factory = new GeneratedEPackageEvolutionBuilder(
-				"../com.humanfactor.emf.emodel.manager.test.model/model", new String[] { "library.genmodel" });
-		try {
-			factory.buildEPackageEvolution();
-		} catch (EPackageEvolutionFactoryException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}
 	}
 
 }

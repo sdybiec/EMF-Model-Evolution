@@ -315,16 +315,8 @@ public class StandaloneProjectMap extends SingletonAdapterImpl {
 	 * genModels.
 	 */
 	public synchronized void initializePackageRegistry(ResourceSet resourceSet) {
-		EPackage.Registry packageRegistry = getPackageRegistry(resourceSet);
-		getProjectDescriptors();
-		for (IProjectDescriptor projectDescriptor : getProjectDescriptors().values()) {
-			Collection<IPackageDescriptor> packageDescriptors = projectDescriptor.getPackageDescriptors();
-			if (packageDescriptors != null) {
-				for (IPackageDescriptor packageDescriptor : packageDescriptors) {
-					projectDescriptor.initializePackageRegistration(packageRegistry, packageDescriptor);
-				}
-			}
-		}
+		EPackage.Registry registry = getPackageRegistry(resourceSet);
+		forEachPackage((project, pkg) -> project.initializePackageRegistration(registry, pkg));
 	}
 
 	/**
@@ -334,16 +326,8 @@ public class StandaloneProjectMap extends SingletonAdapterImpl {
 	 * genModels.
 	 */
 	public synchronized void initializeResourceFactoryRegistry(ResourceSet resourceSet) {
-		Resource.Factory.Registry packageRegistry = getResourceFactoryRegistry(resourceSet);
-		getProjectDescriptors();
-		for (IProjectDescriptor projectDescriptor : getProjectDescriptors().values()) {
-			Collection<IPackageDescriptor> packageDescriptors = projectDescriptor.getPackageDescriptors();
-			if (packageDescriptors != null) {
-				for (IPackageDescriptor packageDescriptor : packageDescriptors) {
-					projectDescriptor.initializeResourceFactoryRegistration(packageRegistry, packageDescriptor);
-				}
-			}
-		}
+		Resource.Factory.Registry registry = getResourceFactoryRegistry(resourceSet);
+		forEachPackage((project, pkg) -> project.initializeResourceFactoryRegistration(registry, pkg));
 	}
 
 	/**
@@ -352,20 +336,9 @@ public class StandaloneProjectMap extends SingletonAdapterImpl {
 	 * determined by examining the genPackages.ecorePackage attribute in all
 	 * genModels.
 	 */
-	public synchronized void initializeMigratorRegistry(/* ResourceSet resourceSet */) {
-		IMigrator.Registry migratorRegistry = IMigrator.Registry.INSTANCE;
-
-		// TODO Subclass ResourceSet adding a MigratorRegistry, then update this method
-		// IMigrator.Registry packageRegistry = getMigratorRegistry(resourceSet);
-		getProjectDescriptors();
-		for (IProjectDescriptor projectDescriptor : getProjectDescriptors().values()) {
-			Collection<IPackageDescriptor> packageDescriptors = projectDescriptor.getPackageDescriptors();
-			if (packageDescriptors != null) {
-				for (IPackageDescriptor packageDescriptor : packageDescriptors) {
-					projectDescriptor.initializeMigratorRegistration(migratorRegistry, packageDescriptor);
-				}
-			}
-		}
+	public synchronized void initializeMigratorRegistry() {
+		IMigrator.Registry registry = IMigrator.Registry.INSTANCE;
+		forEachPackage((project, pkg) -> project.initializeMigratorRegistration(registry, pkg));
 	}
 
 	/**
@@ -374,19 +347,22 @@ public class StandaloneProjectMap extends SingletonAdapterImpl {
 	 * determined by examining the genPackages.ecorePackage attribute in all
 	 * genModels.
 	 */
-	public synchronized void initializeEvolutionRegistry(/* ResourceSet resourceSet */) {
-		EModelEvolution.Registry migratorRegistry = EModelEvolution.Registry.INSTANCE;
+	public synchronized void initializeEvolutionRegistry() {
+		EModelEvolution.Registry registry = EModelEvolution.Registry.INSTANCE;
+		forEachPackage((project, pkg) -> project.initializeEvolutionRegistration(registry, pkg));
+	}
 
-		// TODO Subclass ResourceSet adding a EModelEvolutionRegistry, then update this
-		// method
-		// EModelEvolution.Registry packageRegistry =
-		// getEModelEvolutionRegistry(resourceSet);
-		getProjectDescriptors();
+	/**
+	 * Applies {@code action} to every ({@link IProjectDescriptor}, {@link IPackageDescriptor}) pair across all
+	 * scanned projects — the shared iteration the four {@code initialize*Registry} methods each ran their own
+	 * copy of.
+	 */
+	private void forEachPackage(java.util.function.BiConsumer<IProjectDescriptor, IPackageDescriptor> action) {
 		for (IProjectDescriptor projectDescriptor : getProjectDescriptors().values()) {
 			Collection<IPackageDescriptor> packageDescriptors = projectDescriptor.getPackageDescriptors();
 			if (packageDescriptors != null) {
 				for (IPackageDescriptor packageDescriptor : packageDescriptors) {
-					projectDescriptor.initializeEvolutionRegistration(migratorRegistry, packageDescriptor);
+					action.accept(projectDescriptor, packageDescriptor);
 				}
 			}
 		}
@@ -475,57 +451,4 @@ public class StandaloneProjectMap extends SingletonAdapterImpl {
 		}
 		return s.toString();
 	}
-
-	/*
-	 * public void printEPackageDescriptors(String projectName) { IProjectDescriptor
-	 * projectDescriptor = getProjectDescriptor(projectName); if (projectDescriptor
-	 * != null) { Collection<IPackageDescriptor> packageDescriptors =
-	 * projectDescriptor.getPackageDescriptors(); for (IPackageDescriptor
-	 * packageDescriptor : packageDescriptors) { if
-	 * (packageDescriptor.foundDynamicModel()) { URI nsURI =
-	 * packageDescriptor.getNsURI(); URI ecoreFileURI =
-	 * packageDescriptor.getEcoreModelURI();
-	 * System.out.println("Registered version " + nsURI + " with ecore file " +
-	 * ecoreFileURI.toString()); EPackage ePackage =
-	 * packageDescriptor.getEPackage();
-	 * System.out.println("Loaded EPackage with nsURI = " + ePackage.getNsURI() +
-	 * " and class " + ePackage.getClass().getName()); } if
-	 * (packageDescriptor.foundGeneratedModel()) { URI nsURI =
-	 * packageDescriptor.getNsURI(); { URI genmodelFileURI =
-	 * packageDescriptor.getGenModelURI(); URI locationURI =
-	 * projectDescriptor.getLocationURI(); URI absoluteGenModelURI =
-	 * genmodelFileURI.resolve(locationURI); System.out.println(
-	 * "Registered version " + nsURI + " with genmodel file " +
-	 * genmodelFileURI.toString()); Resource genModelResource =
-	 * resourceSet.createResource(absoluteGenModelURI,
-	 * GenModelPackage.eINSTANCE.getNsURI()); try { genModelResource.load(null);
-	 * GenModel genModel = (GenModel) genModelResource.getContents().get(0); } catch
-	 * (IOException e) { e.printStackTrace(); } }
-	 * 
-	 * { // GenPackage staticGenPackage = null; Map<String, URI> nsuri2GenModelMap =
-	 * EcorePlugin.getEPackageNsURIToGenModelLocationMap(false); URI genModelURI =
-	 * nsuri2GenModelMap.get(nsURI.toString()); if (genModelURI != null) { Resource
-	 * genModelResource = resourceSet.getResource(genModelURI, true); GenModel
-	 * genModel = (GenModel) genModelResource.getContents().get(0);
-	 * System.out.println("Successfully read genmodel file for nsURI " + nsURI); //
-	 * staticGenPackage = genModel.findGenPackage(staticEPackage); } else {
-	 * System.err.println("Not found"); } } }
-	 * 
-	 * } } else {
-	 * System.out.println("Unable to find project descriptor for project " +
-	 * projectName); }
-	 * 
-	 * System.out.println("Global Registry");
-	 * printPackageRegistryContents(EPackage.Registry.INSTANCE);
-	 * 
-	 * System.out.println("Resource registry");
-	 * printPackageRegistryContents(EModelPlugin.INSTANCE.getPackageRegistry()); }
-	 * 
-	 * private void printPackageRegistryContents(EPackage.Registry packageRegistry)
-	 * { Set<String> nsURIKeys = new HashSet<String>(packageRegistry.keySet()); for
-	 * (String nsURI : nsURIKeys) { EPackage ePackage =
-	 * EModelPlugin.INSTANCE.getPackageRegistry().getEPackage(nsURI);
-	 * System.out.println("Loaded EPackage with nsURI = " + ePackage.getNsURI() +
-	 * " and class " + ePackage.getClass().getName()); } }
-	 */
 }

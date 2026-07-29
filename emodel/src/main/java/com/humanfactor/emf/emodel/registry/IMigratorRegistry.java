@@ -46,7 +46,7 @@ public class IMigratorRegistry extends HashMap<String, Object> implements IMigra
 		} catch (Exception exception) {
 			EModelPlugin.getPlugin().getLog()
 					.log(new Status(IStatus.ERROR, EModelPlugin.getPlugin().getBundle().getSymbolicName(),
-							"Could not create CrewHandicapper registry", exception));
+							"Could not create the migrator registry", exception));
 			return new IMigratorRegistry();
 		}
 	}
