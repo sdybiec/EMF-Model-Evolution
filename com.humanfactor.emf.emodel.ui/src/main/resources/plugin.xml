@@ -413,6 +413,28 @@
                </visibleWhen>
             </command>
 
+            <separator name="com.humanfactor.emf.emodel.ui.runGroup" visible="true"/>
+
+            <!-- Run + report on the selected EModel project's lineage (same commands as the Lineage view). -->
+            <command commandId="com.humanfactor.emf.emodel.ui.batchUpgradeCommand"
+                  label="%command.batchUpgrade.name" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
+            <command commandId="com.humanfactor.emf.emodel.ui.exportMermaid"
+                  label="%command.exportMermaid.name" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
+            <command commandId="com.humanfactor.emf.emodel.ui.exportSvg"
+                  label="%command.exportSvg.name" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
+
             <separator name="com.humanfactor.emf.emodel.ui.hubGroup" visible="true"/>
 
             <!-- The workflow home base: open the Lineage view (Add Version / New Migrator / Batch Upgrade
