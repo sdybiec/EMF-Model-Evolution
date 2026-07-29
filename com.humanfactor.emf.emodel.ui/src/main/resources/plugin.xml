@@ -115,6 +115,7 @@
    <!-- The New EModel Project wizard. -->
    <extension point="org.eclipse.ui.newWizards">
       <category id="com.humanfactor.emf.emodel.ui.wizards" name="%category.name"/>
+      <category id="com.humanfactor.emf.emodel.ui.examples" name="%category.examples.name"/>
       <wizard
             id="com.humanfactor.emf.emodel.ui.startHereWizard"
             name="%wizard.startHere.name"
@@ -164,6 +165,15 @@
             icon="icons/cambium16.svg"
             class="com.humanfactor.emf.emodel.ui.wizards.AdoptWizard">
          <description>%wizard.adopt.description</description>
+      </wizard>
+      <wizard
+            id="com.humanfactor.emf.emodel.ui.extLibraryExampleWizard"
+            name="%wizard.extLibraryExample.name"
+            category="com.humanfactor.emf.emodel.ui.examples"
+            project="true"
+            icon="icons/cambium16.svg"
+            class="com.humanfactor.emf.emodel.ui.wizards.ExtLibraryExampleWizard">
+         <description>%wizard.extLibraryExample.description</description>
       </wizard>
    </extension>
 

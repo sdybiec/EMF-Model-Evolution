@@ -82,6 +82,11 @@ class StartHerePage extends WizardSelectionPage {
 		Composite root = new Composite(parent, SWT.NONE);
 		root.setLayout(new GridLayout(1, false));
 
+		// Evaluate first: provision the worked Extended Library example — no commitment, nothing of the
+		// developer's own touched. The penalty-free front of the funnel.
+		addChoice(root, Messages.startHere_example_label, Messages.startHere_example_blurb,
+				node(() -> initNewWizard(new ExtLibraryExampleWizard())));
+
 		// Green-field: a brand-new evolvable model (the selection is irrelevant here), paving the defaults —
 		// Maven packaging and a dynamic (.ecore-only) model.
 		addChoice(root, Messages.startHere_new_label, Messages.startHere_new_blurb, node(() -> {

@@ -84,6 +84,8 @@ public final class Messages extends NLS {
 	public static String startHere_windowTitle;
 	public static String startHere_pageTitle;
 	public static String startHere_pageDescription;
+	public static String startHere_example_label;
+	public static String startHere_example_blurb;
 	public static String startHere_new_label;
 	public static String startHere_new_blurb;
 	public static String startHere_adopt_label;
@@ -96,6 +98,14 @@ public final class Messages extends NLS {
 	public static String startHere_consume_blurb;
 	public static String startHere_bulk_label;
 	public static String startHere_bulk_blurb;
+
+	// Extended Library example wizard.
+	public static String extLibraryExample_windowTitle;
+	public static String extLibraryExample_pageTitle;
+	public static String extLibraryExample_pageDescription;
+	public static String extLibraryExample_blurb;
+	public static String extLibraryExample_error_create;
+	public static String progress_extLibraryExample;
 
 	// New EModel Project wizard.
 	public static String newProject_windowTitle;
