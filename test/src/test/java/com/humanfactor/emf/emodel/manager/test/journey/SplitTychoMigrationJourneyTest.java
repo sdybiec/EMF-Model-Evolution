@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -23,7 +22,6 @@ import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 
-import junit.framework.TestCase;
 
 /**
  * Phase 5 of the developer-journey harness (see {@code docs/Developer-Journey-Test-Coverage-Plan.md}, S5):
@@ -51,25 +49,11 @@ import junit.framework.TestCase;
  *   -Demf.frameworkP2Repo=file:/abs/releng/com.humanfactor.emf.emodel.repository/target/repository
  * }</pre>
  */
-public class SplitTychoMigrationJourneyTest extends TestCase {
+public class SplitTychoMigrationJourneyTest extends JourneyTestBase {
 
 	private static final String V1 = "http://example.com/Demo/1.0.0";
 	private static final String V2 = "http://example.com/Demo/1.1.0";
 	private static final String CONFIGURER = "com.example.demo.runtime.DemoBatchUpgradeConfigurer";
-
-	private Path work;
-
-	@Override
-	protected void setUp() throws Exception {
-		work = Files.createTempDirectory("journey-tycho-split");
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (work != null) {
-			deleteRecursively(work);
-		}
-	}
 
 	public void testTychoBuiltSplitMigratesAnInstance() throws Exception {
 		String p2 = System.getProperty("emf.frameworkP2Repo");
@@ -266,20 +250,5 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 			sb.append(all[i]).append('\n');
 		}
 		return sb.toString();
-	}
-
-	private static void deleteRecursively(Path dir) throws Exception {
-		if (!Files.exists(dir)) {
-			return;
-		}
-		try (Stream<Path> walk = Files.walk(dir)) {
-			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (Exception ignore) {
-					// best-effort temp cleanup
-				}
-			});
-		}
 	}
 }

@@ -3,8 +3,6 @@ package com.humanfactor.emf.emodel.manager.test.journey;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
-import java.util.stream.Stream;
 
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.tools.CopierStyle;
@@ -13,7 +11,6 @@ import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 
-import junit.framework.TestCase;
 
 /**
  * Phase 0 plumbing spike for the developer-journey harness (see
@@ -32,21 +29,7 @@ import junit.framework.TestCase;
  * instance through the framework's upgrade path is the companion {@link GreenFieldMigrationJourneyTest},
  * which extends exactly this journey to an actual version-A → version-B instance migration.
  */
-public class GreenFieldJourneyTest extends TestCase {
-
-	private Path work;
-
-	@Override
-	protected void setUp() throws Exception {
-		work = Files.createTempDirectory("journey-greenfield");
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (work != null) {
-			deleteRecursively(work);
-		}
-	}
+public class GreenFieldJourneyTest extends JourneyTestBase {
 
 	public void testGreenFieldGenerateEvolveCompileAndLoad() throws Exception {
 		if (!InProcessBuild.compilerAvailable()) {
@@ -93,21 +76,6 @@ public class GreenFieldJourneyTest extends TestCase {
 					migrator.getSourceEModelPackageURI().endsWith("/Widget/1.0.0"));
 			assertTrue("migrator target nsURI is v2.0.0 (was " + migrator.getTargetEModelPackageURI() + ")",
 					migrator.getTargetEModelPackageURI().endsWith("/Widget/2.0.0"));
-		}
-	}
-
-	private static void deleteRecursively(Path dir) throws Exception {
-		if (!Files.exists(dir)) {
-			return;
-		}
-		try (Stream<Path> walk = Files.walk(dir)) {
-			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (Exception ignore) {
-					// best-effort temp cleanup
-				}
-			});
 		}
 	}
 }

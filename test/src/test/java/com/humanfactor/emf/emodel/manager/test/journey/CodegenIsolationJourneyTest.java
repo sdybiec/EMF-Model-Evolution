@@ -5,16 +5,13 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.humanfactor.emf.codegen.maven.GenerationEngine;
 
-import junit.framework.TestCase;
 
 /**
  * Phase 4 of the developer-journey harness (see {@code docs/Developer-Journey-Test-Coverage-Plan.md}, S4):
@@ -32,24 +29,10 @@ import junit.framework.TestCase;
  * package name and the expected manifest identity fully controlled — and independent of the checked-in
  * {@code test.model} packages already on the classpath.
  */
-public class CodegenIsolationJourneyTest extends TestCase {
+public class CodegenIsolationJourneyTest extends JourneyTestBase {
 
 	private static final String PLUGIN_ID = "com.example.codegen.library100";
 	private static final String NS_URI = "http://www.humanfactor.com/Library/1.0.0";
-
-	private Path work;
-
-	@Override
-	protected void setUp() throws Exception {
-		work = Files.createTempDirectory("journey-codegen");
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (work != null) {
-			deleteRecursively(work);
-		}
-	}
 
 	public void testCodegenProducesVersionedPackageThatCompilesWithCorrectBundleIdentity() throws Exception {
 		if (!InProcessBuild.compilerAvailable()) {
@@ -163,20 +146,5 @@ public class CodegenIsolationJourneyTest extends TestCase {
 		InputStream in = getClass().getClassLoader().getResourceAsStream(resource);
 		assertNotNull("corpus fixture resource on the classpath: " + resource, in);
 		return in;
-	}
-
-	private static void deleteRecursively(Path dir) throws Exception {
-		if (!Files.exists(dir)) {
-			return;
-		}
-		try (Stream<Path> walk = Files.walk(dir)) {
-			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (Exception ignore) {
-					// best-effort temp cleanup
-				}
-			});
-		}
 	}
 }

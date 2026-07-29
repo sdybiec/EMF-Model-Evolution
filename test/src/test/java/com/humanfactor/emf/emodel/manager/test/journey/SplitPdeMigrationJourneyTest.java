@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -22,7 +21,6 @@ import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 
-import junit.framework.TestCase;
 
 /**
  * Phase 5, native-PDE variant of {@link SplitTychoMigrationJourneyTest}: the same <b>migration round-trip on
@@ -46,7 +44,7 @@ import junit.framework.TestCase;
  *   -Demf.frameworkP2Repo=file:/abs/releng/com.humanfactor.emf.emodel.repository/target/repository
  * }</pre>
  */
-public class SplitPdeMigrationJourneyTest extends TestCase {
+public class SplitPdeMigrationJourneyTest extends JourneyTestBase {
 
 	private static final String GROUP = "com.example";
 	private static final String ARTIFACT = "demo";
@@ -62,20 +60,6 @@ public class SplitPdeMigrationJourneyTest extends TestCase {
 	// lives in its own <livingBsn>.runtime bundle, so the facade's package is that bundle (facadeBase = MODEL).
 	private static final String MIGRATION_PKG = MIGRATION;        // demo.migration
 	private static final String CONFIGURER = RUNTIME + ".DemoBatchUpgradeConfigurer"; // demo.runtime.*
-
-	private Path work;
-
-	@Override
-	protected void setUp() throws Exception {
-		work = Files.createTempDirectory("journey-pde-split");
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (work != null) {
-			deleteRecursively(work);
-		}
-	}
 
 	public void testPdeBuiltSplitMigratesAnInstance() throws Exception {
 		String p2 = System.getProperty("emf.frameworkP2Repo");
@@ -327,20 +311,5 @@ public class SplitPdeMigrationJourneyTest extends TestCase {
 	private static void write(Path file, String content) throws Exception {
 		Files.createDirectories(file.getParent());
 		Files.write(file, content.getBytes(StandardCharsets.UTF_8));
-	}
-
-	private static void deleteRecursively(Path dir) throws Exception {
-		if (!Files.exists(dir)) {
-			return;
-		}
-		try (Stream<Path> walk = Files.walk(dir)) {
-			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (Exception ignore) {
-					// best-effort temp cleanup
-				}
-			});
-		}
 	}
 }

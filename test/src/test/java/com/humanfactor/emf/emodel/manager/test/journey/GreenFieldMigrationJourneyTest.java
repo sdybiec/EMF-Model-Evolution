@@ -3,9 +3,7 @@ package com.humanfactor.emf.emodel.manager.test.journey;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
@@ -21,7 +19,6 @@ import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;
 import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 
-import junit.framework.TestCase;
 
 /**
  * The developer-journey harness's <b>real instance migration</b>: generate the worked example, compile its
@@ -45,25 +42,11 @@ import junit.framework.TestCase;
  * opt-in packaging ITs (Phase 5), which build the generated reactor for real. Everything downstream of "here
  * are the versions" — the migrator scan, the copier execution, the upgrade — is the untouched runtime path.
  */
-public class GreenFieldMigrationJourneyTest extends TestCase {
+public class GreenFieldMigrationJourneyTest extends JourneyTestBase {
 
 	private static final String V1 = "http://example.com/Widget/1.0.0";
 	private static final String V2 = "http://example.com/Widget/1.1.0";
 	private static final String MIGRATOR_PACKAGE = "com.example.journey.migrator";
-
-	private Path work;
-
-	@Override
-	protected void setUp() throws Exception {
-		work = Files.createTempDirectory("journey-migration");
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (work != null) {
-			deleteRecursively(work);
-		}
-	}
 
 	public void testGreenFieldGenerateCompileAndMigrateInstance() throws Exception {
 		if (!InProcessBuild.compilerAvailable()) {
@@ -144,20 +127,5 @@ public class GreenFieldMigrationJourneyTest extends TestCase {
 		EObject item = (EObject) ((List<?>) root.eGet(root.eClass().getEStructuralFeature("items"))).get(0);
 		Object quantity = item.eGet(item.eClass().getEStructuralFeature("quantity"));
 		assertEquals("the generated migrator defaulted Item.quantity", Integer.valueOf(1), quantity);
-	}
-
-	private static void deleteRecursively(Path dir) throws Exception {
-		if (!Files.exists(dir)) {
-			return;
-		}
-		try (Stream<Path> walk = Files.walk(dir)) {
-			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (Exception ignore) {
-					// best-effort temp cleanup
-				}
-			});
-		}
 	}
 }

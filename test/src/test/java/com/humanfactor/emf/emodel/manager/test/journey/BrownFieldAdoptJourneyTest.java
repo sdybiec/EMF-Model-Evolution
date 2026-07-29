@@ -4,9 +4,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
@@ -27,7 +25,6 @@ import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 
-import junit.framework.TestCase;
 
 /**
  * Phase 3 of the developer-journey harness (see {@code docs/Developer-Journey-Test-Coverage-Plan.md}, S3): a
@@ -46,7 +43,7 @@ import junit.framework.TestCase;
  * <p>Discovery seam (as in the other journeys): versions are sourced from the model directory via
  * {@link DynamicDirectoryEvolutionBuilder} rather than the {@code plugin.xml} classpath scan.
  */
-public class BrownFieldAdoptJourneyTest extends TestCase {
+public class BrownFieldAdoptJourneyTest extends JourneyTestBase {
 
 	private static final String HOST = "acme.example";
 	private static final String MODEL = "Inventory";
@@ -55,20 +52,6 @@ public class BrownFieldAdoptJourneyTest extends TestCase {
 	private static final String NS_PREFIX = "http://acme.example/Inventory";
 	private static final String V1 = NS_PREFIX + "/1.0.0";
 	private static final String TERMINAL = NS_PREFIX + "/1.3.0";
-
-	private Path work;
-
-	@Override
-	protected void setUp() throws Exception {
-		work = Files.createTempDirectory("journey-adopt");
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (work != null) {
-			deleteRecursively(work);
-		}
-	}
 
 	public void testBrownFieldAdoptThenEvolveAndMigrate() throws Exception {
 		if (!InProcessBuild.compilerAvailable()) {
@@ -197,20 +180,5 @@ public class BrownFieldAdoptJourneyTest extends TestCase {
 				+ "eType=\"ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString\"/>\n"
 				+ "  </eClassifiers>\n"
 				+ "</ecore:EPackage>\n";
-	}
-
-	private static void deleteRecursively(Path dir) throws Exception {
-		if (!Files.exists(dir)) {
-			return;
-		}
-		try (Stream<Path> walk = Files.walk(dir)) {
-			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (Exception ignore) {
-					// best-effort temp cleanup
-				}
-			});
-		}
 	}
 }

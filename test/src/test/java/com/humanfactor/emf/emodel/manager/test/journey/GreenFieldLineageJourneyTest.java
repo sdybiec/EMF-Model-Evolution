@@ -3,9 +3,7 @@ package com.humanfactor.emf.emodel.manager.test.journey;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
@@ -25,7 +23,6 @@ import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 
-import junit.framework.TestCase;
 
 /**
  * Phase 1 of the developer-journey harness (see {@code docs/Developer-Journey-Test-Coverage-Plan.md}, S1):
@@ -53,7 +50,7 @@ import junit.framework.TestCase;
  * which a fresh temp project isn't on. Everything downstream — the migrator scan, the copier execution, the
  * multi-step upgrade — is the untouched runtime path.
  */
-public class GreenFieldLineageJourneyTest extends TestCase {
+public class GreenFieldLineageJourneyTest extends JourneyTestBase {
 
 	private static final String BASE_PACKAGE = "com.example.journey";
 	private static final String MIGRATOR_PACKAGE = BASE_PACKAGE + ".migrator";
@@ -61,20 +58,6 @@ public class GreenFieldLineageJourneyTest extends TestCase {
 	private static final String NS_PREFIX = "http://example.com/Widget";
 	private static final String V1 = NS_PREFIX + "/1.0.0";
 	private static final String TERMINAL = NS_PREFIX + "/1.3.0";
-
-	private Path work;
-
-	@Override
-	protected void setUp() throws Exception {
-		work = Files.createTempDirectory("journey-lineage");
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		if (work != null) {
-			deleteRecursively(work);
-		}
-	}
 
 	public void testGreenFieldMechanicalLineageMigratesAcrossAllSteps() throws Exception {
 		if (!InProcessBuild.compilerAvailable()) {
@@ -182,20 +165,5 @@ public class GreenFieldLineageJourneyTest extends TestCase {
 
 	private Path ecore(Path project, String version) {
 		return project.resolve("src/main/resources/model/" + HOST + "/Widget/" + version + "/widget.ecore");
-	}
-
-	private static void deleteRecursively(Path dir) throws Exception {
-		if (!Files.exists(dir)) {
-			return;
-		}
-		try (Stream<Path> walk = Files.walk(dir)) {
-			walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.delete(p);
-				} catch (Exception ignore) {
-					// best-effort temp cleanup
-				}
-			});
-		}
 	}
 }
