@@ -202,18 +202,6 @@
             commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
             class="com.humanfactor.emf.emodel.ui.commands.GenerateRuntimeAdapterHandler"/>
    </extension>
-   <extension point="org.eclipse.ui.menus">
-      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
-         <command
-               commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
-               label="%command.generateRuntimeAdapter.label"
-               style="push">
-            <visibleWhen checkEnabled="false">
-               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
-            </visibleWhen>
-         </command>
-      </menuContribution>
-   </extension>
 
    <!-- Generate delta-driven migration tests (+ fixtures) for every untested lineage step. -->
    <extension point="org.eclipse.ui.commands">
@@ -226,18 +214,6 @@
       <handler
             commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
             class="com.humanfactor.emf.emodel.ui.commands.GenerateMigrationTestHandler"/>
-   </extension>
-   <extension point="org.eclipse.ui.menus">
-      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
-         <command
-               commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
-               label="%command.generateMigrationTest.label"
-               style="push">
-            <visibleWhen checkEnabled="false">
-               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
-            </visibleWhen>
-         </command>
-      </menuContribution>
    </extension>
 
    <!-- Popup actions on .ecore files: open an authoring wizard pre-filled with the selected model. -->
@@ -302,18 +278,6 @@
             commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
             class="com.humanfactor.emf.emodel.ui.commands.WriteEvolutionResourceHandler"/>
    </extension>
-   <extension point="org.eclipse.ui.menus">
-      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
-         <command
-               commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
-               label="%command.writeEvolutionResource.label"
-               style="push">
-            <visibleWhen checkEnabled="false">
-               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
-            </visibleWhen>
-         </command>
-      </menuContribution>
-   </extension>
 
    <!-- Generate model code from the project's genmodels (the in-IDE / native-PDE equivalent of
         mvn emodel:generate-all). -->
@@ -328,18 +292,6 @@
             commandId="com.humanfactor.emf.emodel.ui.generateModelCode"
             class="com.humanfactor.emf.emodel.ui.commands.GenerateModelCodeHandler"/>
    </extension>
-   <extension point="org.eclipse.ui.menus">
-      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
-         <command
-               commandId="com.humanfactor.emf.emodel.ui.generateModelCode"
-               label="%command.generateModelCode.label"
-               style="push">
-            <visibleWhen checkEnabled="false">
-               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
-            </visibleWhen>
-         </command>
-      </menuContribution>
-   </extension>
 
    <!-- Split an existing single project into the Option B living/legacy/migration reactor. -->
    <extension point="org.eclipse.ui.commands">
@@ -353,16 +305,31 @@
             commandId="com.humanfactor.emf.emodel.ui.splitProject"
             class="com.humanfactor.emf.emodel.ui.commands.SplitProjectHandler"/>
    </extension>
+   <!-- Group the five project-level Cambium actions under one "Cambium" submenu in the project's
+        Configure context menu, rather than five flat top-level items. The submenu (and thus all its
+        actions) shows only for an EModel project; the authoring/generation actions come first, then a
+        separator before the structural Split. -->
    <extension point="org.eclipse.ui.menus">
       <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
-         <command
-               commandId="com.humanfactor.emf.emodel.ui.splitProject"
-               label="%command.splitProject.label"
-               style="push">
+         <menu
+               id="com.humanfactor.emf.emodel.ui.projectConfigureMenu"
+               label="%menu.cambium.label"
+               icon="icons/cambium16.svg">
             <visibleWhen checkEnabled="false">
                <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
             </visibleWhen>
-         </command>
+            <command commandId="com.humanfactor.emf.emodel.ui.generateModelCode"
+                  label="%command.generateModelCode.label" style="push"/>
+            <command commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
+                  label="%command.generateRuntimeAdapter.label" style="push"/>
+            <command commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
+                  label="%command.writeEvolutionResource.label" style="push"/>
+            <command commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
+                  label="%command.generateMigrationTest.label" style="push"/>
+            <separator name="com.humanfactor.emf.emodel.ui.structuralGroup" visible="true"/>
+            <command commandId="com.humanfactor.emf.emodel.ui.splitProject"
+                  label="%command.splitProject.label" style="push"/>
+         </menu>
       </menuContribution>
    </extension>
 
