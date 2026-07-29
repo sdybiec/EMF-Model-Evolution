@@ -116,6 +116,15 @@
    <extension point="org.eclipse.ui.newWizards">
       <category id="com.humanfactor.emf.emodel.ui.wizards" name="%category.name"/>
       <wizard
+            id="com.humanfactor.emf.emodel.ui.startHereWizard"
+            name="%wizard.startHere.name"
+            category="com.humanfactor.emf.emodel.ui.wizards"
+            project="true"
+            icon="icons/cambium16.svg"
+            class="com.humanfactor.emf.emodel.ui.wizards.StartHereWizard">
+         <description>%wizard.startHere.description</description>
+      </wizard>
+      <wizard
             id="com.humanfactor.emf.emodel.ui.newProjectWizard"
             name="%wizard.newProject.name"
             category="com.humanfactor.emf.emodel.ui.wizards"

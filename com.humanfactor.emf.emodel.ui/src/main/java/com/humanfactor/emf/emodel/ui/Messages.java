@@ -80,6 +80,17 @@ public final class Messages extends NLS {
 	public static String projprop_error_save;
 	public static String job_recheck;
 
+	// Start Here front door (routes to the wizard below).
+	public static String startHere_windowTitle;
+	public static String startHere_pageTitle;
+	public static String startHere_pageDescription;
+	public static String startHere_new_label;
+	public static String startHere_new_blurb;
+	public static String startHere_adopt_label;
+	public static String startHere_adopt_blurb;
+	public static String startHere_evolve_label;
+	public static String startHere_evolve_blurb;
+
 	// New EModel Project wizard.
 	public static String newProject_windowTitle;
 	public static String newProject_pageTitle;

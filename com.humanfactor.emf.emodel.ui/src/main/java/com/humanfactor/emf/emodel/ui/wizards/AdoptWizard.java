@@ -35,6 +35,7 @@ public class AdoptWizard extends EModelWizardBase {
 
 	private AdoptPage page;
 	private String initialEcore;
+	private boolean recommendReversion;
 
 	public AdoptWizard() {
 		setWindowTitle(Messages.adopt_windowTitle);
@@ -46,9 +47,17 @@ public class AdoptWizard extends EModelWizardBase {
 		this.initialEcore = projectRelativePath;
 	}
 
+	/**
+	 * Pre-selects the recommended Strategy B (reversion) rather than the default Strategy A (keep) — used by
+	 * the Start Here front door, which paves the recommended default. The user can still switch on the page.
+	 */
+	public void setRecommendReversion(boolean recommend) {
+		this.recommendReversion = recommend;
+	}
+
 	@Override
 	public void addPages() {
-		page = new AdoptPage(context(), initialEcore);
+		page = new AdoptPage(context(), initialEcore, recommendReversion);
 		addPage(page);
 	}
 
@@ -160,12 +169,14 @@ class AdoptPage extends WizardPage {
 	private Text modelFolder;
 	private Button keep;
 	private Button reversion;
+	private final boolean recommendReversion;
 	private boolean noEcoreCandidate;
 
-	AdoptPage(EModelProjectContext context, String initialEcore) {
+	AdoptPage(EModelProjectContext context, String initialEcore, boolean recommendReversion) {
 		super("adopt");
 		this.context = context;
 		this.initialEcore = initialEcore;
+		this.recommendReversion = recommendReversion;
 		setTitle(Messages.adopt_pageTitle);
 		setDescription(Messages.adopt_pageDescription);
 	}
@@ -225,10 +236,12 @@ class AdoptPage extends WizardPage {
 		keep = new Button(radios, SWT.RADIO);
 		keep.setText(Messages.adopt_radio_keep);
 		keep.setToolTipText(Messages.adopt_radio_keep_tooltip);
-		keep.setSelection(true);
 		reversion = new Button(radios, SWT.RADIO);
 		reversion.setText(Messages.adopt_radio_reversion);
 		reversion.setToolTipText(Messages.adopt_radio_reversion_tooltip);
+		// Default to Strategy A (keep); the Start Here front door opts into the recommended Strategy B.
+		keep.setSelection(!recommendReversion);
+		reversion.setSelection(recommendReversion);
 
 		// A fuller explanation of the two baseline-identity strategies, wrapped under the radios.
 		new Label(root, SWT.NONE); // column-1 spacer
