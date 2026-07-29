@@ -62,19 +62,6 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
       </plugin>
-      <!-- Attach a test-jar so the acceptance harness (the `test` module) can reuse the shared
-           integration-test plumbing (ProcessRunner, TychoItSupport) instead of copying it. -->
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-jar-plugin</artifactId>
-        <executions>
-          <execution>
-            <goals>
-              <goal>test-jar</goal>
-            </goals>
-          </execution>
-        </executions>
-      </plugin>
       <!-- Produce an OSGi bundle manifest so the jar is also an Eclipse plugin. The engine is
            JDK-only, so it exports its single public package and imports nothing but the JRE
            XML packages (provided by the OSGi system bundle) — it resolves in any OSGi runtime. -->

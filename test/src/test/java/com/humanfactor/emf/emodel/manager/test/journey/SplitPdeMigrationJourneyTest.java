@@ -15,7 +15,6 @@ import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
-import com.humanfactor.emf.tools.ProcessRunner;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 
