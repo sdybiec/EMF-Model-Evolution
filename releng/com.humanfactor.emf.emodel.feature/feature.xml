@@ -28,4 +28,12 @@
          version="0.0.0"
          unpack="false"/>
 
+   <!-- SWT's SVG rasterizer fragment: the tooling's icons (menus, wizards, view, project decorator) are
+        .svg, which SWT can only load when this fragment is present. It is not part of the base SDK and
+        first ships in Eclipse 2025-06 (SWT 3.130.0), so the feature requires it (lower-bound, not a
+        pinned include) and p2 installs it — with its JSVG dependency — from the platform repo. -->
+   <requires>
+      <import plugin="org.eclipse.swt.svg" version="3.130.0" match="greaterOrEqual"/>
+   </requires>
+
 </feature>

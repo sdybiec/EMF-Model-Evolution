@@ -37,6 +37,12 @@ plug-in **defaults** the seams the [tutorials](EModel-Tutorial.md) teach; it doe
 
 ## Requirements
 
+- **Eclipse 2025-06 or newer.** The tooling's icons are SVG, which SWT can only rasterize with the
+  `org.eclipse.swt.svg` fragment — first shipped in 2025-06 (SWT 3.130.0) and not part of the base SDK.
+  The feature *requires* it, so p2 installs it for you from the Eclipse release repo — keep **"Contact all
+  update sites during install to find required software"** checked in the install wizard (the default).
+  On an older Eclipse the fragment does not exist; SWT then throws *"Unsupported or unrecognized format"*
+  on the SVG icons.
 - Eclipse with the **EMF SDK** (the Ecore/GenModel editors + codegen the tooling reuses).
 - A JDK 17 runtime (the framework and generated code target Java 17).
 

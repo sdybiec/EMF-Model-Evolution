@@ -37,8 +37,13 @@
     <revision>${release.version}-SNAPSHOT</revision>
     <tycho.version>4.0.8</tycho.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- The Eclipse release providing the platform + EMF SDK the tooling compiles/installs against. -->
-    <eclipse.p2.repo>https://download.eclipse.org/releases/2024-06/</eclipse.p2.repo>
+    <!-- The Eclipse release providing the platform + EMF SDK the tooling compiles/installs against.
+         2025-06 is the floor: it is the first release carrying org.eclipse.swt.svg (v3.130.0), the SWT
+         fragment that lets SWT rasterize the tooling's .svg icons (menus/wizards/view/decorator). The
+         tooling feature requires that fragment, so installing Cambium pulls in SVG support. Build against
+         the floor so the materialized fragment stays installable on 2025-06+ (a newer swt.svg would
+         demand a newer SWT host). -->
+    <eclipse.p2.repo>https://download.eclipse.org/releases/2025-06/</eclipse.p2.repo>
   </properties>
 
   <modules>
