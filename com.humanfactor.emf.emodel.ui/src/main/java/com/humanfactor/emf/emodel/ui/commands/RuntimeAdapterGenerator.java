@@ -1,9 +1,12 @@
 package com.humanfactor.emf.emodel.ui.commands;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.ResourcesPlugin;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
@@ -28,16 +31,49 @@ public final class RuntimeAdapterGenerator {
 		if (model == null || base == null) {
 			throw new IllegalStateException("Project has no EModel settings — adopt or create it first.");
 		}
-		String prefix = ctx.setting(EModelSettings.NS_URI_BASE, "") + "/" + model;
+		// The nsURI prefix keys off the corpus segment, which for a brown-field adopt is not the model name
+		// (e.g. the EMF sample's nsURI segment is 'extlibrary', its model name 'EXTLibrary').
+		String prefix = ctx.setting(EModelSettings.NS_URI_BASE, "") + "/" + ctx.corpusSegment();
 		String ext = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
+		Map<String, String> aliases = legacyAliases(s.get(EModelSettings.LEGACY_NS_URI));
+
+		// Living/legacy/migration split: the <Model>EvolutionBuilder, migrators and copiers live in the
+		// MIGRATION project under the migration base package — so the runtime adapter (whose facade imports that
+		// builder and scans that migrator package) must be generated THERE, not in the model project this action
+		// runs on. Generating it in the model project would import a <base>.builder package the model project
+		// does not have (the reported "EvolutionBuilder cannot be resolved" / "import ... cannot be resolved").
+		String migProjectName = s.get(EModelSettings.MIGRATION_PROJECT_NAME);
+		String migOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
+		if (isSet(migOutRel)) {
+			String migBase = ctx.setting(EModelSettings.MIGRATION_BASE_PACKAGE, base);
+			String builderFqn = migBase + ".builder." + model + "EvolutionBuilder";
+			Path migOutDir = ctx.root().resolve(migOutRel).normalize();
+			RuntimeAdapterScaffold.generate(model, migBase, prefix, ext, builderFqn, migOutDir, false, aliases);
+			IProject migProject = isSet(migProjectName)
+					? ResourcesPlugin.getWorkspace().getRoot().getProject(migProjectName) : null;
+			if (migProject != null && migProject.exists() && migProject.getLocation() != null) {
+				// PDE: keep the migration bundle's Require-Bundle complete for the facade's framework imports.
+				com.humanfactor.emf.emodel.ui.wizards.PdeManifest
+						.ensureFrameworkRequireBundle(migProject.getLocation().toFile().toPath());
+				migProject.refreshLocal(IResource.DEPTH_INFINITE, null);
+			} else {
+				ctx.refresh();
+			}
+			return;
+		}
+
+		// Single project: the builder is in this project under <base>.builder.
 		String builderFqn = base + ".builder." + model + "EvolutionBuilder";
-		RuntimeAdapterScaffold.generate(model, base, prefix, ext, builderFqn, ctx.outputDir(), false,
-				legacyAliases(s.get(EModelSettings.LEGACY_NS_URI)));
+		RuntimeAdapterScaffold.generate(model, base, prefix, ext, builderFqn, ctx.outputDir(), false, aliases);
 		// PDE: the generated <Model>Upgrade facade imports the framework bundles (EModelUpgrades,
 		// EModelEvolutionUtil, the evolution builder) — ensure they are on Require-Bundle so it resolves
 		// even when generate-runtime is run without a prior adopt. No-op for a Maven project.
 		com.humanfactor.emf.emodel.ui.wizards.PdeManifest.ensureFrameworkRequireBundle(ctx.root());
 		ctx.refresh();
+	}
+
+	private static boolean isSet(String value) {
+		return value != null && !value.trim().isEmpty();
 	}
 
 	private static Map<String, String> legacyAliases(String spec) {
