@@ -219,12 +219,18 @@
       </definition>
    </extension>
 
+   <!-- One "Cambium" command category so every Cambium action groups together and is findable by name in
+        Quick Access (Ctrl/Cmd+3), from anywhere, regardless of which surface hosts it. -->
+   <extension point="org.eclipse.ui.commands">
+      <category id="com.humanfactor.emf.emodel.ui.commands.category" name="%category.commands.name"/>
+   </extension>
+
    <!-- Generate the runtime upgrade adapter for the selected EModel project. -->
    <extension point="org.eclipse.ui.commands">
       <command
             id="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
             name="%command.generateRuntimeAdapter.name"
-            categoryId="org.eclipse.ui.category.project"/>
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
       <handler
@@ -237,7 +243,7 @@
       <command
             id="com.humanfactor.emf.emodel.ui.generateMigrationTest"
             name="%command.generateMigrationTest.name"
-            categoryId="org.eclipse.ui.category.project"/>
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
       <handler
@@ -250,11 +256,11 @@
       <command
             id="com.humanfactor.emf.emodel.ui.adoptFromEcore"
             name="%command.adoptFromEcore.name"
-            categoryId="org.eclipse.ui.category.file"/>
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
       <command
             id="com.humanfactor.emf.emodel.ui.freezeFromEcore"
             name="%command.freezeFromEcore.name"
-            categoryId="org.eclipse.ui.category.file"/>
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
       <handler
@@ -272,7 +278,7 @@
       <command
             id="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
             name="%command.writeEvolutionResource.name"
-            categoryId="org.eclipse.ui.category.project"/>
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
       <handler
@@ -286,7 +292,7 @@
       <command
             id="com.humanfactor.emf.emodel.ui.generateModelCode"
             name="%command.generateModelCode.name"
-            categoryId="org.eclipse.ui.category.project"/>
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
       <handler
@@ -299,7 +305,7 @@
       <command
             id="com.humanfactor.emf.emodel.ui.splitProject"
             name="%command.splitProject.name"
-            categoryId="org.eclipse.ui.category.project"/>
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
       <handler

@@ -265,6 +265,9 @@ public final class Messages extends NLS {
 	public static String resolution_generateRuntimeAdapter_label;
 	public static String resolution_generateRuntimeAdapter_description;
 	public static String resolution_generateRuntimeAdapter_error;
+	public static String resolution_writeEvolution_label;
+	public static String resolution_writeEvolution_description;
+	public static String resolution_writeEvolution_error;
 	public static String resolution_explain_label;
 	public static String resolution_explain_description;
 	public static String resolution_explain_dialogTitle;

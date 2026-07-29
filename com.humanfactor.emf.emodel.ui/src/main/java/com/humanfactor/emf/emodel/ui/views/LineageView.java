@@ -6,10 +6,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.eclipse.core.commands.Command;
-import org.eclipse.core.commands.ParameterizedCommand;
-import org.eclipse.core.expressions.EvaluationContext;
-import org.eclipse.core.expressions.IEvaluationContext;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
@@ -51,12 +47,9 @@ import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IPartListener2;
 import org.eclipse.ui.ISelectionListener;
 import org.eclipse.ui.ISharedImages;
-import org.eclipse.ui.ISources;
 import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.IWorkbenchPartReference;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.commands.ICommandService;
-import org.eclipse.ui.handlers.IHandlerService;
 import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.part.ViewPart;
 import org.eclipse.ui.wizards.newresource.BasicNewResourceWizard;
@@ -70,6 +63,7 @@ import com.humanfactor.emf.tools.LineageSvgEngine;
 import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.Version;
 
+import com.humanfactor.emf.emodel.ui.EModelCommands;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.SelectionProjects;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
@@ -362,14 +356,7 @@ public class LineageView extends ViewPart {
 			return;
 		}
 		try {
-			IHandlerService handlers = getSite().getService(IHandlerService.class);
-			ICommandService commands = getSite().getService(ICommandService.class);
-			Command command = commands.getCommand(commandId);
-			IEvaluationContext context = new EvaluationContext(handlers.createContextSnapshot(false), project);
-			StructuredSelection selection = new StructuredSelection(project);
-			context.addVariable(ISources.ACTIVE_CURRENT_SELECTION_NAME, selection);
-			context.addVariable(ISources.ACTIVE_MENU_SELECTION_NAME, selection);
-			handlers.executeCommandInContext(new ParameterizedCommand(command, null), null, context);
+			EModelCommands.runOnProject(project, commandId);
 			refresh();
 		} catch (Exception e) {
 			EModelStatus.error(EModelStatus.describe(e), e);

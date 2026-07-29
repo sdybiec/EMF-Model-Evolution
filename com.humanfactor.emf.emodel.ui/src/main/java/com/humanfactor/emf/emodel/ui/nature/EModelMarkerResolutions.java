@@ -14,6 +14,7 @@ import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.ide.IDE;
 
+import com.humanfactor.emf.emodel.ui.EModelCommands;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.emodel.ui.commands.MigrationTestGeneratorUI;
@@ -212,6 +213,36 @@ class GenerateRuntimeAdapterResolution implements IMarkerResolution2 {
 			RuntimeAdapterGenerator.generate(project);
 		} catch (Exception e) {
 			EModelStatus.error(NLS.bind(Messages.resolution_generateRuntimeAdapter_error, e.getMessage()), e);
+		}
+	}
+}
+
+/**
+ * Writes the {@code <model>.evolution} snapshot — the fix for the {@code evolution-resource} finding (a
+ * stale or missing snapshot) — by running the <b>Write Evolution Resource</b> command against the marker's
+ * project through {@link EModelCommands}, so it is identical to invoking the command from the menu (same
+ * runtime-facade preflight and launch). The builder re-runs its check on the result and clears the marker.
+ */
+class WriteEvolutionResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return Messages.resolution_writeEvolution_label;
+	}
+
+	public String getDescription() {
+		return Messages.resolution_writeEvolution_description;
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject project = marker.getResource().getProject();
+		try {
+			EModelCommands.runOnProject(project, "com.humanfactor.emf.emodel.ui.writeEvolutionResource");
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.resolution_writeEvolution_error, e.getMessage()), e);
 		}
 	}
 }

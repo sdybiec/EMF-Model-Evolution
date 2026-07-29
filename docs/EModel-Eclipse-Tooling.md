@@ -13,7 +13,8 @@ architecture and the phase plan, this page is "what you get and how to install i
 |---|---|
 | **EModel project nature + builder** | marks a project EModel-managed; on each build runs the checks (lineage integrity with the brown-field baseline exemption, per-step migrator/coverage/stub, version-free-baseline hint, a **stale `.evolution` snapshot** check for read-mode projects, and a **stale/missing terminal `uri`** check for projects that register migrators in `plugin.xml`) and reports **Problem markers** at configurable severities |
 | **Project badge (decorator)** | an at-a-glance mark that a project has adopted the framework: a small **Cambium badge** overlaid on the project icon in the Project/Package Explorer (bottom-left, clear of the platform's error/warning overlays), plus a **`[Cambium · v<tip>]`** suffix naming the latest lineage version. Decorates exactly the projects the Cambium menu is enabled on — one shared *is-an-EModel-project* predicate — and tracks the signal live (settings edit, version added, project open/close). Honors *Preferences ▸ General ▸ Appearance ▸ Label Decorations* |
-| **Quick-fixes** | on those markers: open the New-Migrator wizard for a missing step, open the step's copier, **Generate the migration test** for an untested step, **Re-version (Strategy B)** for a version-free baseline, explain an integrity violation |
+| **Quick-fixes** (pull, not hunt) | every actionable marker proposes its next step, so the tool pulls you to the fix: missing step → **New Migrator** wizard; untested step → **Generate the migration test** (or *all*); no runtime adapter → **Generate Runtime Adapter**; stale/missing `.evolution` snapshot → **Write Evolution Resource**; version-free baseline → **Re-version (Strategy B)**; unimplemented hook / coverage gap → **open the step's copier**; integrity or stale-terminal-`uri` finding → **explain** it |
+| **Quick Access** | every Cambium command shares one **Cambium** command category, so **Quick Access** (`Ctrl+3` / `⌘+3`) finds any of them by name from anywhere — type "Cambium" to list them, or the action name directly |
 | **Start Here** front door | *File ▸ New ▸ … ▸ Cambium ▸ Start Here* — one page asks "what do you want to do?" and routes to the right wizard (new model / adopt / evolve) with the paved defaults pre-selected (Maven packaging, a dynamic model, and Adopt's recommended Strategy B); two info choices point consumers and bulk-upgraders at the right action. The enacted top fork of the [Golden Paths](GOLDEN-PATHS.md) decision tree; each wizard stays independently launchable |
 | **New EModel Project** wizard | scaffolds a compilable, EModel-managed project (initial Ecore [+ genmodel], base copier, evolution builder, pom, `.settings`, `.project`). A **"populate a runnable example"** option instead seeds a small worked example — a `<Model>` containing `Item`s, a second version that adds `Item.quantity`, and the generated migrator for the step — a dynamic model that compiles with no codegen and lands mid-workflow (the copier's `TODO` and missing test are builder quick-fixes) |
 | **Adopt (Add EModel Evolution)** wizard | onboards an existing model — the Strategy **A (keep)** / **B (reversion)** baseline decision, additive scaffold, and the nsURI rewrite + settings for B |
@@ -32,7 +33,9 @@ architecture and the phase plan, this page is "what you get and how to install i
 
 Actions are anchored to the object they act on, so you look in one predictable place per object. The
 context actions all live under the single **Cambium ▸** submenu (right-click); the per-step and
-whole-lineage actions live in the **Lineage view**; project creation lives under **File ▸ New**.
+whole-lineage actions live in the **Lineage view**; project creation lives under **File ▸ New**. And from
+anywhere, **Quick Access** (`Ctrl+3` / `⌘+3`) finds any Cambium command by name — they all share one
+**Cambium** command category — so you never have to remember which surface hosts a given action.
 
 | Action | Primary home | Also reachable from |
 |---|---|---|

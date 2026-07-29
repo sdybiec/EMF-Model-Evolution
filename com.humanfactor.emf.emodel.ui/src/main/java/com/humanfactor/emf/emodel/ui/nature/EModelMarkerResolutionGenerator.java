@@ -15,9 +15,12 @@ import com.humanfactor.emf.emodel.ui.Messages;
  *   <li>missing migrator → open the <b>New Migrator</b> wizard for the step;</li>
  *   <li>coverage gap / unimplemented hook → open the step's copier;</li>
  *   <li>missing test → <b>Generate the migration test</b> for the step, or <b>Generate all</b> at once;</li>
+ *   <li>runtime adapter not generated → <b>Generate Runtime Adapter</b>;</li>
+ *   <li>stale/missing .evolution snapshot → <b>Write Evolution Resource</b>;</li>
  *   <li>version-free baseline → <b>Re-version (Strategy B)</b> via the Adopt wizard;</li>
- *   <li>lineage integrity → explain the violation.</li>
+ *   <li>lineage integrity / stale terminal uri → explain the finding.</li>
  * </ul>
+ * Every actionable finding proposes its own next step, so the tool pulls the developer to the fix.
  */
 public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerator2 {
 
@@ -46,7 +49,10 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 		if (ProjectCheckEngine.CAT_RUNTIME_ADAPTER.equals(category)) {
 			return new IMarkerResolution[] { new GenerateRuntimeAdapterResolution() };
 		}
-		if (ProjectCheckEngine.CAT_LINEAGE.equals(category)) {
+		if (ProjectCheckEngine.CAT_EVOLUTION.equals(category)) {
+			return new IMarkerResolution[] { new WriteEvolutionResolution() };
+		}
+		if (ProjectCheckEngine.CAT_LINEAGE.equals(category) || ProjectCheckEngine.CAT_TERMINAL_URI.equals(category)) {
 			return new IMarkerResolution[] { new ExplainResolution() };
 		}
 		return new IMarkerResolution[0];
