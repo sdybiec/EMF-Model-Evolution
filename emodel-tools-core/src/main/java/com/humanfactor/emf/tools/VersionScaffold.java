@@ -57,10 +57,10 @@ public final class VersionScaffold {
 	}
 
 	private static void validate(VersionSpec spec) throws ScaffoldException {
-		requireIdentifierish("modelName", spec.getModelName());
-		requireIdentifierish("rootClassName", spec.getRootClassName());
+		Identifiers.requireIdentifier("modelName", spec.getModelName());
+		Identifiers.requireIdentifier("rootClassName", spec.getRootClassName());
 		if (spec.isGenerated()) {
-			requirePackage("basePackage", spec.getBasePackage());
+			Identifiers.requirePackage("basePackage", spec.getBasePackage());
 		}
 	}
 
@@ -123,21 +123,4 @@ public final class VersionScaffold {
 		return written;
 	}
 
-	private static void requireIdentifierish(String field, String value) throws ScaffoldException {
-		if (value == null || value.trim().isEmpty()) {
-			throw new ScaffoldException(field + " is required");
-		}
-		if (!value.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-			throw new ScaffoldException(field + " '" + value + "' is not a valid identifier");
-		}
-	}
-
-	private static void requirePackage(String field, String value) throws ScaffoldException {
-		if (value == null || value.trim().isEmpty()) {
-			throw new ScaffoldException(field + " is required");
-		}
-		if (!value.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*")) {
-			throw new ScaffoldException(field + " '" + value + "' is not a valid Java package name");
-		}
-	}
 }

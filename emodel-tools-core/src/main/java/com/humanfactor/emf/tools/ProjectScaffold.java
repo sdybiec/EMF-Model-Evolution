@@ -1262,11 +1262,6 @@ public final class ProjectScaffold {
 		return settings.render();
 	}
 
-	/** The split reactor's parent (aggregator) pom: the model + legacy + migration modules and shared properties. */
-	static String renderSplitParentPom(EModelProjectSpec spec) {
-		return renderSplitParentPom(spec, java.util.Arrays.asList("model", "legacy", "migration"));
-	}
-
 	/**
 	 * The split reactor's parent (aggregator) pom over the given {@code modules} — the full three-module set
 	 * for a standard reactor, or just {@code legacy}/{@code migration} for a preserve-original split (whose
@@ -1506,7 +1501,8 @@ public final class ProjectScaffold {
 				+ "See the reactor [README](../README.md) for the whole living/legacy split.\n";
 	}
 
-	private static void dep(StringBuilder sb, String g, String a, String v, String scope) {
+	/** Renders a {@code <dependency>} (scope omitted when {@code null}). Shared with {@link TychoScaffold}. */
+	static void dep(StringBuilder sb, String g, String a, String v, String scope) {
 		sb.append("    <dependency>\n");
 		sb.append("      <groupId>").append(g).append("</groupId>\n");
 		sb.append("      <artifactId>").append(a).append("</artifactId>\n");

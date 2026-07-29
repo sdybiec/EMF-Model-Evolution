@@ -113,7 +113,7 @@ public final class LineageOverviewEngine {
 			return null;
 		}
 		String host = hostOf(settings);
-		String base = orDefault(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
+		String base = SplitLayout.modelFileBaseName(settings);
 		// Option B split: the frozen versions live in the legacy project and the copiers/migrators in the
 		// migration project, so redirect the corpus/copier scan to those sibling roots when the split
 		// settings are present. Otherwise detect the corpus/output dir on this project (honoring the

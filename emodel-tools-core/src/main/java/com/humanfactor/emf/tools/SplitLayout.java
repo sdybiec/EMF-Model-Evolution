@@ -84,6 +84,20 @@ public final class SplitLayout {
 	}
 
 	/**
+	 * The model-file base name (the {@code <base>.ecore}/{@code <base>.evolution} stem): the recorded {@link
+	 * EModelSettings#MODEL_FILE_BASE_NAME}, else the model name lower-cased. The one home for the default that
+	 * was copied across every surface.
+	 */
+	public static String modelFileBaseName(EModelSettings settings) {
+		String base = settings.get(EModelSettings.MODEL_FILE_BASE_NAME);
+		if (notBlank(base)) {
+			return base;
+		}
+		String model = settings.get(EModelSettings.MODEL_NAME);
+		return model == null ? null : model.toLowerCase();
+	}
+
+	/**
 	 * The Java source root holding the copier/migrator/runtime code: the migration project's output on a
 	 * split (resolved from the living project's root), else this project's persisted/detected output directory.
 	 */

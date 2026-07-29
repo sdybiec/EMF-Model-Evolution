@@ -138,8 +138,8 @@ public final class FreezeAndBumpEngine {
 	}
 
 	public static Result run(FreezeAndBumpSpec spec) throws ScaffoldException, IOException {
-		requireIdentifierish("modelName", spec.getModelName());
-		requirePackage("basePackage", spec.getBasePackage());
+		Identifiers.requireIdentifier("modelName", spec.getModelName());
+		Identifiers.requirePackage("basePackage", spec.getBasePackage());
 		if (spec.getLivingEcore() == null || !Files.isRegularFile(spec.getLivingEcore())) {
 			throw new ScaffoldException("livingEcore not found: " + spec.getLivingEcore());
 		}
@@ -796,21 +796,4 @@ public final class FreezeAndBumpEngine {
 		return path.getFileName().toString();
 	}
 
-	private static void requireIdentifierish(String field, String value) throws ScaffoldException {
-		if (value == null || value.trim().isEmpty()) {
-			throw new ScaffoldException(field + " is required");
-		}
-		if (!value.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-			throw new ScaffoldException(field + " '" + value + "' is not a valid identifier");
-		}
-	}
-
-	private static void requirePackage(String field, String value) throws ScaffoldException {
-		if (value == null || value.trim().isEmpty()) {
-			throw new ScaffoldException(field + " is required");
-		}
-		if (!value.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*")) {
-			throw new ScaffoldException(field + " '" + value + "' is not a valid Java package name");
-		}
-	}
 }

@@ -374,6 +374,35 @@ public final class AdoptionScaffold {
 		return slash < 0 ? trimmed : trimmed.substring(slash + 1);
 	}
 
+	/** Drops a single trailing {@code /} from an nsURI (e.g. {@code http://acme.com/foo/} -&gt; {@code …/foo}). */
+	public static String stripTrailingSlash(String nsUri) {
+		return nsUri != null && nsUri.endsWith("/") ? nsUri.substring(0, nsUri.length() - 1) : nsUri;
+	}
+
+	/**
+	 * Whether the model's nsURI is a <b>version-free</b> baseline (Strategy A green-field adoption): its last
+	 * path segment does not parse as a {@link Version}. This is the <em>authoritative</em> classification — both
+	 * the {@code adopt} mojo and the Adopt wizard must call it so a given model is never classified version-free
+	 * by one surface and versioned by the other (previously the wizard used a looser {@code \d+\.\d+\.\d+} regex
+	 * that disagreed with {@code Version.parse} on 2-part or qualifier'd versions).
+	 */
+	public static boolean isVersionFree(String nsUri) {
+		try {
+			Version.parse(lastSegment(nsUri));
+			return false;
+		} catch (ScaffoldException notAVersion) {
+			return true;
+		}
+	}
+
+	/**
+	 * The nsURI version prefix the scaffolding keys off: the whole nsURI (minus a trailing slash) when it is a
+	 * version-free baseline, else its {@code nsUriBase} (the nsURI with the version segment removed).
+	 */
+	public static String versionPrefix(String nsUri, String nsUriBase) {
+		return isVersionFree(nsUri) ? stripTrailingSlash(nsUri) : nsUriBase;
+	}
+
 	/**
 	 * The {@code URISegmentMetadataExtractor} {packageId, version} segment offsets for an nsURI version
 	 * prefix: the packageId sits at the last path segment, the version one past it. For

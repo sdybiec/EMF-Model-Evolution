@@ -103,7 +103,7 @@ public final class ProjectCheckEngine {
 			return raw;
 		}
 		String host = hostOf(settings);
-		String base = orDefault(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
+		String base = SplitLayout.modelFileBaseName(settings);
 		// Option B split: check the frozen versions in the legacy project against the copiers/migrators in the
 		// migration project (redirect to those sibling roots). Otherwise detect the corpus/output dir on this
 		// project, honoring the persisted setting else the PDE/Maven convention.

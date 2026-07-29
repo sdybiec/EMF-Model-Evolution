@@ -427,10 +427,6 @@ public final class TychoScaffold {
 	}
 
 	private static void dep(StringBuilder sb, String g, String a, String v) {
-		sb.append("    <dependency>\n");
-		sb.append("      <groupId>").append(g).append("</groupId>\n");
-		sb.append("      <artifactId>").append(a).append("</artifactId>\n");
-		sb.append("      <version>").append(v).append("</version>\n");
-		sb.append("    </dependency>\n");
+		ProjectScaffold.dep(sb, g, a, v, null);
 	}
 }

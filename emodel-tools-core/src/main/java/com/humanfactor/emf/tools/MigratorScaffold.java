@@ -176,30 +176,30 @@ public final class MigratorScaffold {
 	}
 
 	private static void validate(MigratorSpec spec, Version source, Version target) throws ScaffoldException {
-		requireIdentifierish("modelName", spec.getModelName());
-		requirePackage("basePackage", spec.getBasePackage());
+		Identifiers.requireIdentifier("modelName", spec.getModelName());
+		Identifiers.requirePackage("basePackage", spec.getBasePackage());
 		if (target.compareTo(source) <= 0) {
 			throw new ScaffoldException("targetVersion (" + target + ") must be greater than sourceVersion ("
 					+ source + ")");
 		}
 		if (spec.isTypeSafe()) {
-			requirePackage("generatedBasePackage", spec.getGeneratedBasePackage());
-			requireIdentifierish("generatedClassName", spec.getGeneratedClassName());
+			Identifiers.requirePackage("generatedBasePackage", spec.getGeneratedBasePackage());
+			Identifiers.requireIdentifier("generatedClassName", spec.getGeneratedClassName());
 			if (spec.isGeneratedSource()) {
-				requirePackage("sourceGeneratedPackage", spec.getSourceGeneratedPackage());
+				Identifiers.requirePackage("sourceGeneratedPackage", spec.getSourceGeneratedPackage());
 			}
 			if (spec.isGeneratedTarget()) {
-				requirePackage("targetGeneratedPackage", spec.getTargetGeneratedPackage());
+				Identifiers.requirePackage("targetGeneratedPackage", spec.getTargetGeneratedPackage());
 			}
 		}
 		for (MigratorSpec.ClassRename rename : spec.getClassRenames()) {
-			requireIdentifierish("class rename source", rename.getOldName());
-			requireIdentifierish("class rename target", rename.getNewName());
+			Identifiers.requireIdentifier("class rename source", rename.getOldName());
+			Identifiers.requireIdentifier("class rename target", rename.getNewName());
 		}
 		for (MigratorSpec.FeatureRename rename : spec.getFeatureRenames()) {
-			requireIdentifierish("feature rename class", rename.getEClassName());
-			requireIdentifierish("feature rename source", rename.getOldName());
-			requireIdentifierish("feature rename target", rename.getNewName());
+			Identifiers.requireIdentifier("feature rename class", rename.getEClassName());
+			Identifiers.requireIdentifier("feature rename source", rename.getOldName());
+			Identifiers.requireIdentifier("feature rename target", rename.getNewName());
 		}
 	}
 
@@ -786,21 +786,4 @@ public final class MigratorScaffold {
 		return className;
 	}
 
-	private static void requireIdentifierish(String field, String value) throws ScaffoldException {
-		if (value == null || value.trim().isEmpty()) {
-			throw new ScaffoldException(field + " is required");
-		}
-		if (!value.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-			throw new ScaffoldException(field + " '" + value + "' is not a valid identifier");
-		}
-	}
-
-	private static void requirePackage(String field, String value) throws ScaffoldException {
-		if (value == null || value.trim().isEmpty()) {
-			throw new ScaffoldException(field + " is required");
-		}
-		if (!value.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*")) {
-			throw new ScaffoldException(field + " '" + value + "' is not a valid Java package name");
-		}
-	}
 }
