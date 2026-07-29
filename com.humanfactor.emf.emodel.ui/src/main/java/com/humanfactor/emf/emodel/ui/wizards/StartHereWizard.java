@@ -2,6 +2,7 @@ package com.humanfactor.emf.emodel.ui.wizards;
 
 import java.util.function.Supplier;
 
+import org.eclipse.jface.dialogs.IMessageProvider;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.wizard.IWizard;
 import org.eclipse.jface.wizard.IWizardNode;
@@ -103,6 +104,17 @@ class StartHerePage extends WizardSelectionPage {
 		addChoice(root, Messages.startHere_evolve_label, Messages.startHere_evolve_blurb,
 				node(() -> initNewWizard(new FreezeAndBumpWizard())));
 
+		// The remaining journeys are not project-creation steps, so they route nowhere — they point the
+		// developer at the coding task (consume) or the action on an existing project (bulk upgrade).
+		Label separator = new Label(root, SWT.NONE);
+		separator.setText(Messages.startHere_info_separator);
+		GridData sepData = new GridData(SWT.FILL, SWT.TOP, true, false);
+		sepData.verticalIndent = 8;
+		separator.setLayoutData(sepData);
+
+		addInfoChoice(root, Messages.startHere_consume_label, Messages.startHere_consume_blurb);
+		addInfoChoice(root, Messages.startHere_bulk_label, Messages.startHere_bulk_blurb);
+
 		setControl(root);
 		setPageComplete(false);
 	}
@@ -112,7 +124,7 @@ class StartHerePage extends WizardSelectionPage {
 		return wizard;
 	}
 
-	/** A labelled radio + wrapped description; selecting it routes the wizard to {@code node}. */
+	/** A labelled radio + wrapped description; selecting it routes the wizard to {@code node} (Next enabled). */
 	private void addChoice(Composite parent, String label, String blurb, IWizardNode node) {
 		Button radio = new Button(parent, SWT.RADIO);
 		radio.setText(label);
@@ -120,10 +132,34 @@ class StartHerePage extends WizardSelectionPage {
 			if (radio.getSelection()) {
 				setSelectedNode(node);
 				setPageComplete(true);
+				setMessage(null);
 			}
 		});
+		blurb(parent, blurb);
+	}
+
+	/**
+	 * A choice for a journey that is <em>not</em> a project-creation step (consume, bulk upgrade): it routes
+	 * nowhere, so selecting it leaves Next disabled and surfaces a pointer message; the wrapped description
+	 * carries the paved sequence to follow, then Cancel.
+	 */
+	private void addInfoChoice(Composite parent, String label, String blurb) {
+		Button radio = new Button(parent, SWT.RADIO);
+		radio.setText(label);
+		radio.addListener(SWT.Selection, e -> {
+			if (radio.getSelection()) {
+				setSelectedNode(null); // no route → Next stays disabled
+				setPageComplete(false);
+				setMessage(Messages.startHere_info_message, IMessageProvider.INFORMATION);
+			}
+		});
+		blurb(parent, blurb);
+	}
+
+	/** The wrapped, indented description shown under a choice's radio. */
+	private static void blurb(Composite parent, String text) {
 		Label desc = new Label(parent, SWT.WRAP);
-		desc.setText(blurb);
+		desc.setText(text);
 		GridData gd = new GridData(SWT.FILL, SWT.TOP, true, false);
 		gd.horizontalIndent = 22;
 		gd.widthHint = 460;

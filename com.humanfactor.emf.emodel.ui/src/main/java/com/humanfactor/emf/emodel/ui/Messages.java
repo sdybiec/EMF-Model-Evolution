@@ -90,6 +90,12 @@ public final class Messages extends NLS {
 	public static String startHere_adopt_blurb;
 	public static String startHere_evolve_label;
 	public static String startHere_evolve_blurb;
+	public static String startHere_info_separator;
+	public static String startHere_info_message;
+	public static String startHere_consume_label;
+	public static String startHere_consume_blurb;
+	public static String startHere_bulk_label;
+	public static String startHere_bulk_blurb;
 
 	// New EModel Project wizard.
 	public static String newProject_windowTitle;
