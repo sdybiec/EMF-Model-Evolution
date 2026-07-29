@@ -186,6 +186,12 @@
             namespace="com.humanfactor.emf.emodel.ui"
             properties="isEModelProject"
             class="com.humanfactor.emf.emodel.ui.EModelPropertyTester"/>
+      <propertyTester
+            id="com.humanfactor.emf.emodel.ui.emodelEcoreTester"
+            type="org.eclipse.core.resources.IFile"
+            namespace="com.humanfactor.emf.emodel.ui"
+            properties="adoptableEcore,freezableEcore"
+            class="com.humanfactor.emf.emodel.ui.EModelEcoreTester"/>
    </extension>
    <extension point="org.eclipse.core.expressions.definitions">
       <definition id="com.humanfactor.emf.emodel.ui.selectionIsEModelProject">
@@ -198,23 +204,38 @@
             </iterate>
          </with>
       </definition>
-      <!-- A single .ecore model file is selected (the adopt / freeze on-ramp, on any .ecore). -->
-      <definition id="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile">
+      <!-- A single .ecore that is a pre-adoption model (not a frozen snapshot, project not yet adopted):
+           the on-ramp for Add EModel Evolution. -->
+      <definition id="com.humanfactor.emf.emodel.ui.selectionIsAdoptableEcore">
          <with variable="selection">
             <count value="1"/>
             <iterate>
                <adapt type="org.eclipse.core.resources.IFile">
-                  <test property="org.eclipse.core.resources.extension" value="ecore"/>
+                  <test property="com.humanfactor.emf.emodel.ui.adoptableEcore"/>
                </adapt>
             </iterate>
          </with>
       </definition>
-      <!-- Anything Cambium can act on: an EModel project OR a .ecore model file. Gates the single
-           consolidated "Cambium" submenu so it appears in exactly one, consistent place. -->
+      <!-- A single .ecore that is the living tip of an adopted EModel project (not a frozen snapshot):
+           the on-ramp for Freeze and Bump. -->
+      <definition id="com.humanfactor.emf.emodel.ui.selectionIsFreezableEcore">
+         <with variable="selection">
+            <count value="1"/>
+            <iterate>
+               <adapt type="org.eclipse.core.resources.IFile">
+                  <test property="com.humanfactor.emf.emodel.ui.freezableEcore"/>
+               </adapt>
+            </iterate>
+         </with>
+      </definition>
+      <!-- Anything Cambium can act on: an EModel project, or a .ecore an on-ramp applies to. Gates the
+           single consolidated "Cambium" submenu so it appears only where at least one action is meaningful
+           — in particular NOT on the frozen version snapshots in a legacy project. -->
       <definition id="com.humanfactor.emf.emodel.ui.selectionIsCambiumContext">
          <or>
             <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
-            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile"/>
+            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsAdoptableEcore"/>
+            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsFreezableEcore"/>
          </or>
       </definition>
    </extension>
@@ -362,17 +383,18 @@
                <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsCambiumContext"/>
             </visibleWhen>
 
-            <!-- On-ramp: act on the selected .ecore. -->
+            <!-- On-ramp: each shows only on a .ecore it applies to — Adopt on a pre-adoption model, Freeze
+                 on an adopted project's living tip; neither on a frozen version snapshot (e.g. legacy). -->
             <command commandId="com.humanfactor.emf.emodel.ui.adoptFromEcore"
                   label="%command.adoptFromEcore.label" style="push">
                <visibleWhen checkEnabled="false">
-                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile"/>
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsAdoptableEcore"/>
                </visibleWhen>
             </command>
             <command commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
                   label="%command.freezeFromEcore.label" style="push">
                <visibleWhen checkEnabled="false">
-                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile"/>
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsFreezableEcore"/>
                </visibleWhen>
             </command>
 
