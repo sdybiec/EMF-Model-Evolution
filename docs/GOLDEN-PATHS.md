@@ -23,33 +23,33 @@ journeys are the same after step 1.
 
 ```mermaid
 flowchart TD
-    Start(["What are you doing?"]) --> Q1{"Do you have<br/>the model, or<br/>just consume it?"}
+    Start(["What are you doing?"]) --> Q1{"Do you have the model,<br/>or just consume it?"}
 
     Q1 -->|"I author the schema"| Q2{"Does the model<br/>exist already?"}
-    Q1 -->|"I only read its<br/>instances"| CONS["**GF-3 · Consume**<br/>depend on the bundle →<br/>the generated facade"]
-    Q1 -->|"I have a pile of old<br/>instance files to migrate"| BULK["**BF-3 · Bulk upgrade**<br/>emodel:batch-upgrade"]
+    Q1 -->|"I only read its instances"| CONS["GF-3 Consume<br/>depend on the bundle,<br/>use the generated facade"]
+    Q1 -->|"I have old instance<br/>files to migrate"| BULK["BF-3 Bulk upgrade<br/>emodel:batch-upgrade"]
 
-    Q2 -->|"No — starting fresh"| GF["**GF-1 · New model**<br/>archetype / New EModel Project"]
-    Q2 -->|"Yes — an existing<br/>EMF .ecore/.genmodel"| ADOPT["**BF-1 · Adopt**<br/>emodel:adopt"]
+    Q2 -->|"No, starting fresh"| GF["GF-1 New model<br/>archetype / New EModel Project"]
+    Q2 -->|"Yes, an existing<br/>EMF .ecore / .genmodel"| ADOPT["BF-1 Adopt<br/>emodel:adopt"]
 
-    ADOPT --> QSTRAT{"Is the current nsURI<br/>an external contract<br/>you must not change?"}
-    QSTRAT -->|"No (recommended)"| REV["Strategy B — reversion<br/>versioned identity +<br/>legacy alias"]
-    QSTRAT -->|"Yes"| KEEP["Strategy A — keep<br/>version-free tip"]
+    ADOPT --> QSTRAT{"Is the current nsURI<br/>a contract you<br/>must not change?"}
+    QSTRAT -->|"No (recommended)"| REV["Strategy B, reversion:<br/>versioned identity +<br/>legacy alias"]
+    QSTRAT -->|"Yes"| KEEP["Strategy A, keep:<br/>version-free tip"]
 
     GF --> LOOP
     REV --> LOOP
     KEEP --> LOOP
 
-    LOOP["**GF-2 · The evolve loop**<br/>emodel:freeze-and-bump<br/>per version"]
+    LOOP["GF-2 The evolve loop<br/>emodel:freeze-and-bump<br/>per version"]
     LOOP --> QADD{"Is the change<br/>purely additive?"}
-    QADD -->|"Yes"| DONE1["Done — name-matching<br/>copier needs no code"]
-    QADD -->|"No"| HOOK["Fill the copier's hooks<br/>(rename detection helps)"]
+    QADD -->|"Yes"| DONE1["Done: name-matching<br/>copier needs no code"]
+    QADD -->|"No"| HOOK["Fill the copier hooks<br/>(rename detection helps)"]
 
-    DONE1 --> RT["emodel:generate-runtime<br/>→ &lt;Model&gt;Upgrade facade"]
+    DONE1 --> RT["emodel:generate-runtime:<br/>the Upgrade facade"]
     HOOK --> RT
-    RT --> QBIG{"Many frozen versions?<br/>Want history out of<br/>the living bundle?"}
-    QBIG -->|"Yes"| SPLIT["**BF-2 · Split**<br/>living / legacy / migration<br/>(+ runtime)"]
-    QBIG -->|"Not yet"| SHIP["Ship. Consumers on GF-3."]
+    RT --> QBIG{"Many frozen versions?<br/>Move history out of<br/>the living bundle?"}
+    QBIG -->|"Yes"| SPLIT["BF-2 Split:<br/>living / legacy / migration<br/>(+ runtime)"]
+    QBIG -->|"Not yet"| SHIP["Ship. Consumers use GF-3."]
     SPLIT --> SHIP
 ```
 
