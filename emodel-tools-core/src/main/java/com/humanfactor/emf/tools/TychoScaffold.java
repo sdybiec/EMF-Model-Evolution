@@ -316,6 +316,19 @@ public final class TychoScaffold {
 	}
 
 	/**
+	 * A dedicated <b>runtime</b> bundle's manifest: the consumer-facing {@code <Model>Upgrade} facade +
+	 * {@code <Model>BatchUpgradeConfigurer}. It requires the framework, EMF, and the {@code migrationBundle}
+	 * (from which it imports the generated evolution builder — the migration bundle exports its {@code
+	 * .builder} package), and exports its own {@code facadeBasePackage.runtime} package for consumers.
+	 */
+	static String runtimeManifest(String runtimeBsn, String migrationBundle, String facadeBasePackage) {
+		List<String> require = new java.util.ArrayList<String>(FRAMEWORK_BUNDLES);
+		require.addAll(EMF_BUNDLES);
+		require.add(migrationBundle);
+		return manifest(runtimeBsn, require, java.util.Collections.singletonList(facadeBasePackage + ".runtime"));
+	}
+
+	/**
 	 * A Tycho {@code build.properties}: compile {@code src/main/java} and package the bundle. The {@code
 	 * src/main/resources} corpus (Ecores) is copied to the output ({@code target/classes}) by the resources
 	 * build step, so it ships through {@code bin.includes = .} at its runtime path (e.g. {@code

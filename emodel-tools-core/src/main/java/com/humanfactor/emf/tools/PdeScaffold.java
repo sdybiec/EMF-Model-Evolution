@@ -57,6 +57,23 @@ public final class PdeScaffold {
 		return TychoScaffold.migrationManifest(spec, livingBundle, builderPackageBase);
 	}
 
+	/** The dedicated runtime bundle's manifest (see {@link TychoScaffold#runtimeManifest}). */
+	static String runtimeManifest(String runtimeBsn, String migrationBundle, String facadeBasePackage) {
+		return TychoScaffold.runtimeManifest(runtimeBsn, migrationBundle, facadeBasePackage);
+	}
+
+	/**
+	 * A native PDE {@code build.properties} for the runtime bundle: compile {@code src/} and package the bundle.
+	 * Unlike {@link #buildProperties()} it lists no {@code model/} corpus — the runtime bundle carries only the
+	 * generated facade + configurer, no Ecores.
+	 */
+	static String runtimeBuildProperties() {
+		return "source.. = src/\n"
+				+ "output.. = bin/\n"
+				+ "bin.includes = META-INF/,\\\n"
+				+ "               .\n";
+	}
+
 	/**
 	 * A native PDE {@code build.properties}: compile {@code src/}, output to {@code bin/}, and ship the
 	 * {@code model/} corpus (the Ecores — there is no Maven resources step, so they must be in {@code

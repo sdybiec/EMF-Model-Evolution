@@ -56,10 +56,12 @@ public class SplitPdeMigrationJourneyTest extends TestCase {
 	private static final String MODEL = ARTIFACT;                 // demo
 	private static final String LEGACY = ARTIFACT + ".legacy";    // demo.legacy
 	private static final String MIGRATION = ARTIFACT + ".migration"; // demo.migration
+	private static final String RUNTIME = ARTIFACT + ".runtime";  // demo.runtime (dedicated adapter plug-in)
 	private static final String RELENG = ARTIFACT + ".releng";
-	// Native PDE puts the migration scaffold code (+ generate-runtime seam) under the migration bundle's package.
+	// Native PDE puts the migration scaffold code under the migration bundle's package; the runtime adapter
+	// lives in its own <livingBsn>.runtime bundle, so the facade's package is that bundle (facadeBase = MODEL).
 	private static final String MIGRATION_PKG = MIGRATION;        // demo.migration
-	private static final String CONFIGURER = MIGRATION_PKG + ".runtime.DemoBatchUpgradeConfigurer";
+	private static final String CONFIGURER = RUNTIME + ".DemoBatchUpgradeConfigurer"; // demo.runtime.*
 
 	private Path work;
 
@@ -107,16 +109,21 @@ public class SplitPdeMigrationJourneyTest extends TestCase {
 				.setMigrationPluginXml(reactor.resolve(MIGRATION + "/plugin.xml"))
 				.setCopierStyle(CopierStyle.REFLECTIVE));
 
-		// 3. Generate the runtime batch-upgrade seam into the migration bundle (its own package).
-		RuntimeAdapterScaffold.generate("Demo", MIGRATION_PKG, V1, "demo",
-				MIGRATION_PKG + ".builder.DemoEvolutionBuilder", reactor.resolve(MIGRATION + "/src"), false);
+		// 3. Generate the runtime batch-upgrade seam into a DEDICATED runtime bundle (demo.runtime): its own PDE
+		//    envelope (requiring the migration bundle) + the facade in package demo.runtime, keyed off the
+		//    migration bundle for the evolution builder + migrator package. Mirrors what Create Runtime Adapter
+		//    does in the IDE for a native-PDE split.
+		ProjectScaffold.writeRuntimeBundleEnvelope(reactor.resolve(RUNTIME), RUNTIME, MIGRATION, MODEL);
+		RuntimeAdapterScaffold.generate("Demo", MODEL, MIGRATION_PKG, V1, "demo",
+				MIGRATION_PKG + ".builder.DemoEvolutionBuilder", reactor.resolve(RUNTIME + "/src"), false,
+				java.util.Collections.<String, String>emptyMap());
 
 		// 4. Wrap the pom-less native plug-ins in the Tycho machinery (eclipse-plugin poms + a reactor parent
 		//    resolving the split's self-contained .target) and build them for real.
-		for (String plugin : new String[] { MODEL, LEGACY, MIGRATION }) {
+		for (String plugin : new String[] { MODEL, LEGACY, MIGRATION, RUNTIME }) {
 			write(reactor.resolve(plugin + "/pom.xml"), childPom(plugin, "eclipse-plugin"));
 		}
-		write(reactor.resolve("pom.xml"), reactorParentPom(Arrays.asList(MODEL, LEGACY, MIGRATION),
+		write(reactor.resolve("pom.xml"), reactorParentPom(Arrays.asList(MODEL, LEGACY, MIGRATION, RUNTIME),
 				RELENG + "/" + MODEL + ".target"));
 
 		int timeoutMinutes = Integer.getInteger("emf.tychoItTimeoutMinutes", 15);
@@ -131,10 +138,10 @@ public class SplitPdeMigrationJourneyTest extends TestCase {
 		//    (StandaloneProjectScanner: jar contributions supersede an empty same-name placeholder) resolves it,
 		//    so no copy-to-clean-dir is needed. See ScannerJarSupersedesEmptyProjectTest.
 		List<Path> builtJars = new ArrayList<Path>();
-		for (String plugin : new String[] { MODEL, LEGACY, MIGRATION }) {
+		for (String plugin : new String[] { MODEL, LEGACY, MIGRATION, RUNTIME }) {
 			builtJars.addAll(jarsIn(reactor.resolve(plugin).resolve("target")));
 		}
-		assertTrue("the reactor produced bundle jars (found " + builtJars + ")", builtJars.size() >= 3);
+		assertTrue("the reactor produced bundle jars (found " + builtJars + ")", builtJars.size() >= 4);
 
 		// 6. Persist a v1.0.0 instance, then run the standalone BatchUpgradeCli against the BUILT bundle jars.
 		Path inDir = work.resolve("in");

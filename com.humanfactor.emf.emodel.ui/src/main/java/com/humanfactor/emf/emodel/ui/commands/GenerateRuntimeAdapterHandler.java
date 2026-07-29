@@ -27,11 +27,12 @@ public class GenerateRuntimeAdapterHandler extends AbstractHandler {
 			return null;
 		}
 		try {
-			// Snapshot the project the generation actually writes into (the MIGRATION project for a split), so
-			// the work is batched into one workspace change and registered as a single undoable operation —
-			// otherwise Ctrl+Z would fall through to the previous command (e.g. the Freeze and Bump), reverting
-			// its files while leaving the generated adapter behind and the project full of errors.
-			IProject target = RuntimeAdapterGenerator.targetProject(project);
+			// Snapshot the project the generation actually writes into (the dedicated .runtime plug-in for a
+			// native-PDE split, the migration module otherwise), so the work is batched into one workspace change
+			// and registered as a single undoable operation — otherwise Ctrl+Z would fall through to the previous
+			// command (e.g. the Freeze and Bump), reverting its files while leaving the adapter behind and the
+			// project full of errors.
+			IProject target = RuntimeAdapterGenerator.prepareTargetProject(project);
 			Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), target,
 					Messages.progress_generateRuntimeAdapter, Messages.progress_generateRuntimeAdapter,
 					monitor -> RuntimeAdapterGenerator.generate(project));

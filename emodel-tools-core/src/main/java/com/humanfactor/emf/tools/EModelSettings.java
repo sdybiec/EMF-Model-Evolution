@@ -67,6 +67,15 @@ public final class EModelSettings {
 	public static final String MIGRATION_PROJECT_NAME = "migrationProjectName";
 
 	/**
+	 * The Eclipse project name of the dedicated <b>runtime</b> project (native-PDE split) — the plug-in holding
+	 * the generated {@code <Model>Upgrade} facade + {@code <Model>BatchUpgradeConfigurer}, which requires the
+	 * migration bundle. Recorded by Generate Runtime Adapter the first time it creates the runtime bundle, so a
+	 * later regeneration finds and reuses it. Absent until then (and for Maven/Tycho splits, whose adapter lives
+	 * in the migration module).
+	 */
+	public static final String RUNTIME_PROJECT_NAME = "runtimeProjectName";
+
+	/**
 	 * The migration project's Java source root, relative to <b>this</b> (the living) project's root so it is
 	 * directly resolvable from the living project's settings — the copier / migrator packages live under it
 	 * (e.g. {@code ../migration/src/main/java} in the scaffolded reactor). When absent on a split project,

@@ -54,6 +54,21 @@ public final class RuntimeAdapterScaffold {
 	 */
 	public static String renderFacade(String modelName, String basePackage, String nsURI, String fileExtension,
 			String evolutionBuilderFqn, Map<String, String> legacyNsUriToVersion) {
+		return renderFacade(modelName, basePackage, basePackage, nsURI, fileExtension, evolutionBuilderFqn,
+				legacyNsUriToVersion);
+	}
+
+	/**
+	 * As {@link #renderFacade(String, String, String, String, String, Map)}, but with the facade's OWN package
+	 * ({@code facadeBasePackage}.runtime) distinct from the {@code migratorBasePackage} its {@code
+	 * MIGRATOR_PACKAGE} + evolution-resource property key off. They differ when the facade lives in a dedicated
+	 * <b>runtime</b> bundle while the migrators/copiers stay in the migration bundle (a native-PDE split); the
+	 * generated evolution builder is still named by {@code evolutionBuilderFqn}, so it resolves against whatever
+	 * bundle exports it.
+	 */
+	public static String renderFacade(String modelName, String facadeBasePackage, String migratorBasePackage,
+			String nsURI, String fileExtension, String evolutionBuilderFqn, Map<String, String> legacyNsUriToVersion) {
+		String basePackage = facadeBasePackage;
 		boolean hasLegacy = legacyNsUriToVersion != null && !legacyNsUriToVersion.isEmpty();
 		String cls = facadeClassName(modelName);
 		StringBuilder sb = new StringBuilder();
@@ -88,13 +103,14 @@ public final class RuntimeAdapterScaffold {
 		sb.append("public final class ").append(cls).append(" {\n\n");
 		sb.append("\tpublic static final String NS_URI = \"").append(nsURI).append("\";\n");
 		sb.append("\tpublic static final String FILE_EXTENSION = \"").append(fileExtension).append("\";\n");
-		sb.append("\tprivate static final String MIGRATOR_PACKAGE = \"").append(basePackage).append(".migrator\";\n");
+		sb.append("\tprivate static final String MIGRATOR_PACKAGE = \"").append(migratorBasePackage)
+				.append(".migrator\";\n");
 		sb.append("\t/**\n");
-		sb.append("\t * Set {@code -D").append(basePackage).append(".evolution.resource=<classpath .evolution>} to\n");
+		sb.append("\t * Set {@code -D").append(migratorBasePackage).append(".evolution.resource=<classpath .evolution>} to\n");
 		sb.append("\t * build the lineage by READING that resource instead of scanning the classpath — an opt-in for\n");
 		sb.append("\t * large classpaths where the bundle scan is expensive. Unset (default): scan, unchanged.\n");
 		sb.append("\t */\n");
-		sb.append("\tpublic static final String EVOLUTION_RESOURCE_PROPERTY = \"").append(basePackage)
+		sb.append("\tpublic static final String EVOLUTION_RESOURCE_PROPERTY = \"").append(migratorBasePackage)
 				.append(".evolution.resource\";\n\n");
 		if (hasLegacy) {
 			sb.append("\t/** Pre-reversion (Strategy B) nsURIs mapped to the version they now resolve to. */\n");
@@ -242,13 +258,27 @@ public final class RuntimeAdapterScaffold {
 	public static List<Path> generate(String modelName, String basePackage, String nsURI, String fileExtension,
 			String evolutionBuilderFqn, Path outputDirectory, boolean overwrite, Map<String, String> legacyNsUriToVersion)
 			throws IOException {
+		return generate(modelName, basePackage, basePackage, nsURI, fileExtension, evolutionBuilderFqn,
+				outputDirectory, overwrite, legacyNsUriToVersion);
+	}
+
+	/**
+	 * As {@link #generate(String, String, String, String, String, Path, boolean, Map)}, but writes the facade +
+	 * configurer under {@code <facadeBasePackage>.runtime} while its {@code MIGRATOR_PACKAGE} + evolution-resource
+	 * property key off {@code migratorBasePackage} — for a dedicated runtime bundle that requires (and imports
+	 * the evolution builder from) a separate migration bundle.
+	 */
+	public static List<Path> generate(String modelName, String facadeBasePackage, String migratorBasePackage,
+			String nsURI, String fileExtension, String evolutionBuilderFqn, Path outputDirectory, boolean overwrite,
+			Map<String, String> legacyNsUriToVersion) throws IOException {
 		List<Path> written = new ArrayList<Path>();
-		Path pkgDir = outputDirectory.resolve((basePackage + ".runtime").replace('.', '/'));
+		Path pkgDir = outputDirectory.resolve((facadeBasePackage + ".runtime").replace('.', '/'));
 		write(pkgDir.resolve(facadeClassName(modelName) + ".java"),
-				renderFacade(modelName, basePackage, nsURI, fileExtension, evolutionBuilderFqn, legacyNsUriToVersion),
+				renderFacade(modelName, facadeBasePackage, migratorBasePackage, nsURI, fileExtension,
+						evolutionBuilderFqn, legacyNsUriToVersion),
 				overwrite, written);
 		write(pkgDir.resolve(configurerClassName(modelName) + ".java"),
-				renderConfigurer(modelName, basePackage, fileExtension), overwrite, written);
+				renderConfigurer(modelName, facadeBasePackage, fileExtension), overwrite, written);
 		return written;
 	}
 

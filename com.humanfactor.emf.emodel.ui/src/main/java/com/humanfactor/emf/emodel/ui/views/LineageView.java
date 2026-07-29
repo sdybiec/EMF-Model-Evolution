@@ -453,7 +453,7 @@ public class LineageView extends ViewPart {
 		// exactly the generated files rather than falling through to the previous command.
 		IProject undoTarget;
 		try {
-			undoTarget = RuntimeAdapterGenerator.targetProject(project);
+			undoTarget = RuntimeAdapterGenerator.prepareTargetProject(project);
 		} catch (Exception e) {
 			EModelStatus.error(NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelStatus.describe(e)), e);
 			return;
@@ -530,7 +530,7 @@ public class LineageView extends ViewPart {
 							+ "cannot run yet.\n\nGenerate the runtime adapter now? (You will then need to build the "
 							+ "project before running Batch Upgrade.)")) {
 				try {
-					IProject undoTarget = RuntimeAdapterGenerator.targetProject(project);
+					IProject undoTarget = RuntimeAdapterGenerator.prepareTargetProject(project);
 					Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), undoTarget,
 							Messages.progress_generateRuntimeAdapter, Messages.progress_generateRuntimeAdapter,
 							monitor -> RuntimeAdapterGenerator.generate(project));

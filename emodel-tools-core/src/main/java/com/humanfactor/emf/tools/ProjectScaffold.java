@@ -775,6 +775,27 @@ public final class ProjectScaffold {
 				: moduleRoot.resolve("src/main/resources/plugin.xml");
 	}
 
+	/**
+	 * Writes the envelope of a dedicated native-PDE <b>runtime</b> bundle at {@code runtimeRoot} — the plain
+	 * PDE plug-in (MANIFEST, {@code build.properties}, {@code .project}, {@code .classpath}, empty {@code src/})
+	 * that holds the generated {@code <Model>Upgrade} facade + configurer. It requires the framework + the
+	 * {@code migrationBsn} bundle (importing its exported evolution builder) and exports {@code
+	 * facadeBasePackage.runtime}. Non-destructive: existing files are left as-is, so re-running Generate Runtime
+	 * Adapter only refreshes the generated Java (written by {@link RuntimeAdapterScaffold}), not the envelope.
+	 * The facade sources themselves are written separately, under {@code runtimeRoot/src}.
+	 */
+	public static List<Path> writeRuntimeBundleEnvelope(Path runtimeRoot, String runtimeBsn, String migrationBsn,
+			String facadeBasePackage) throws IOException {
+		List<Path> written = new ArrayList<Path>();
+		write(runtimeRoot.resolve("META-INF/MANIFEST.MF"),
+				PdeScaffold.runtimeManifest(runtimeBsn, migrationBsn, facadeBasePackage), written);
+		write(runtimeRoot.resolve("build.properties"), PdeScaffold.runtimeBuildProperties(), written);
+		write(runtimeRoot.resolve(".project"), PdeScaffold.dotProject(runtimeBsn, false), written);
+		write(runtimeRoot.resolve(".classpath"), PdeScaffold.dotClasspath(), written);
+		Files.createDirectories(runtimeRoot.resolve("src"));
+		return written;
+	}
+
 	/** The example consumer module's pom: depends on the model bundle + the standalone runtime; runs the test. */
 	static String renderConsumerPom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
