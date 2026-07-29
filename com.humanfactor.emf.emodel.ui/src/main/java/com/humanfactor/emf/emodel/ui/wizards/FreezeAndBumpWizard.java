@@ -4,12 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.emf.common.util.Diagnostic;
-import org.eclipse.emf.common.util.URI;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -26,6 +24,7 @@ import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.WorkspaceUri;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
@@ -176,7 +175,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			if (generateCode) {
 				for (Path frozen : result.getFrozenFiles()) {
 					if (frozen.getFileName().toString().endsWith(".genmodel")) {
-						Diagnostic diagnostic = ModelCodeGenerator.generate(toURI(frozen));
+						Diagnostic diagnostic = ModelCodeGenerator.generate(WorkspaceUri.of(frozen));
 						if (diagnostic.getSeverity() == Diagnostic.ERROR) {
 							codegenErrors.add(frozen.getFileName() + ": " + ModelCodeGenerator.format(diagnostic));
 						}
@@ -205,16 +204,6 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 							+ "resolve.\n\n" + String.join("\n\n", codegenErrors));
 		}
 		return true;
-	}
-
-	/** A {@code platform:/resource} URI for a workspace file (so codegen output lands in the workspace), else a file URI. */
-	private static URI toURI(Path path) {
-		IFile file = ResourcesPlugin.getWorkspace().getRoot()
-				.getFileForLocation(new org.eclipse.core.runtime.Path(path.toString()));
-		if (file != null && file.exists()) {
-			return URI.createPlatformResourceURI(file.getFullPath().toString(), true);
-		}
-		return URI.createFileURI(path.toString());
 	}
 
 	private static boolean isSet(String value) {

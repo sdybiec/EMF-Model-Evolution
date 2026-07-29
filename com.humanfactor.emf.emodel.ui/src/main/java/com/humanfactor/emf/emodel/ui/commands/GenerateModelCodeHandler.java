@@ -6,13 +6,10 @@ import java.util.List;
 
 import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
-import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
-import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.emf.common.util.Diagnostic;
-import org.eclipse.emf.common.util.URI;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.swt.widgets.Shell;
@@ -23,6 +20,7 @@ import com.humanfactor.emf.tools.GenmodelDiscovery;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.WorkspaceUri;
 import com.humanfactor.emf.emodel.ui.codegen.ModelCodeGenerator;
 
 /**
@@ -74,7 +72,7 @@ public class GenerateModelCodeHandler extends AbstractHandler {
 					monitor.beginTask("Generating model code", genmodels.size() + 1);
 					for (Path genmodel : genmodels) {
 						monitor.subTask(genmodel.getFileName().toString());
-						Diagnostic diagnostic = ModelCodeGenerator.generate(toURI(genmodel));
+						Diagnostic diagnostic = ModelCodeGenerator.generate(WorkspaceUri.of(genmodel));
 						if (diagnostic.getSeverity() == Diagnostic.ERROR) {
 							errors.add(genmodel.getFileName() + ": " + ModelCodeGenerator.format(diagnostic));
 						} else {
@@ -99,16 +97,6 @@ public class GenerateModelCodeHandler extends AbstractHandler {
 					+ " genmodel(s). JMerge preserved any @generated NOT hand edits.");
 		}
 		return null;
-	}
-
-	/** A {@code platform:/resource} URI for a workspace file (so output lands in the workspace), else a file URI. */
-	private static URI toURI(Path path) {
-		IFile file = ResourcesPlugin.getWorkspace().getRoot()
-				.getFileForLocation(new org.eclipse.core.runtime.Path(path.toString()));
-		if (file != null && file.exists()) {
-			return URI.createPlatformResourceURI(file.getFullPath().toString(), true);
-		}
-		return URI.createFileURI(path.toString());
 	}
 
 	private IProject selectedProject(ExecutionEvent event) {
