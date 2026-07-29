@@ -6,7 +6,12 @@ import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.handlers.HandlerUtil;
+
+import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.EngineProgress;
+import com.humanfactor.emf.emodel.ui.Messages;
 
 /**
  * Command handler for <b>Generate Runtime Adapter</b>: writes {@code <Model>Upgrade} +
@@ -17,16 +22,25 @@ import org.eclipse.ui.handlers.HandlerUtil;
 public class GenerateRuntimeAdapterHandler extends AbstractHandler {
 
 	public Object execute(ExecutionEvent event) throws ExecutionException {
-		IProject project = selectedProject(event);
+		final IProject project = selectedProject(event);
 		if (project == null) {
 			return null;
 		}
 		try {
-			RuntimeAdapterGenerator.generate(project);
+			// Snapshot the project the generation actually writes into (the MIGRATION project for a split), so
+			// the work is batched into one workspace change and registered as a single undoable operation —
+			// otherwise Ctrl+Z would fall through to the previous command (e.g. the Freeze and Bump), reverting
+			// its files while leaving the generated adapter behind and the project full of errors.
+			IProject target = RuntimeAdapterGenerator.targetProject(project);
+			Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), target,
+					Messages.progress_generateRuntimeAdapter, Messages.progress_generateRuntimeAdapter,
+					monitor -> RuntimeAdapterGenerator.generate(project));
+			if (t != null && !(t instanceof InterruptedException)) {
+				EModelStatus.error("Generate Runtime Adapter failed: " + EModelStatus.describe(t), t);
+			}
 		} catch (Exception e) {
 			// Show it — an ExecutionException out of a handler is only logged.
-			com.humanfactor.emf.emodel.ui.EModelStatus.error(
-					"Generate Runtime Adapter failed: " + com.humanfactor.emf.emodel.ui.EModelStatus.describe(e), e);
+			EModelStatus.error("Generate Runtime Adapter failed: " + EModelStatus.describe(e), e);
 		}
 		return null;
 	}

@@ -449,7 +449,16 @@ public class LineageView extends ViewPart {
 		if (project == null) {
 			return;
 		}
-		Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), project,
+		// Snapshot the project the generation writes into (the MIGRATION project for a split) so Undo takes back
+		// exactly the generated files rather than falling through to the previous command.
+		IProject undoTarget;
+		try {
+			undoTarget = RuntimeAdapterGenerator.targetProject(project);
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.lineage_error_generateRuntimeAdapter, EModelStatus.describe(e)), e);
+			return;
+		}
+		Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), undoTarget,
 				Messages.progress_generateRuntimeAdapter, Messages.progress_generateRuntimeAdapter,
 				monitor -> RuntimeAdapterGenerator.generate(project));
 		if (t != null && !(t instanceof InterruptedException)) {
@@ -521,7 +530,14 @@ public class LineageView extends ViewPart {
 							+ "cannot run yet.\n\nGenerate the runtime adapter now? (You will then need to build the "
 							+ "project before running Batch Upgrade.)")) {
 				try {
-					com.humanfactor.emf.emodel.ui.commands.RuntimeAdapterGenerator.generate(project);
+					IProject undoTarget = RuntimeAdapterGenerator.targetProject(project);
+					Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), undoTarget,
+							Messages.progress_generateRuntimeAdapter, Messages.progress_generateRuntimeAdapter,
+							monitor -> RuntimeAdapterGenerator.generate(project));
+					if (t != null && !(t instanceof InterruptedException)) {
+						EModelStatus.error("Could not generate the runtime adapter: " + EModelStatus.describe(t), t);
+						return;
+					}
 					org.eclipse.jface.dialogs.MessageDialog.openInformation(shell, "Cambium: Batch Upgrade",
 							"Generated the runtime adapter (" + configurer + ").\n\nBuild the project, then run Batch "
 									+ "Upgrade again.");

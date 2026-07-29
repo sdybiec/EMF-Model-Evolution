@@ -72,6 +72,25 @@ public final class RuntimeAdapterGenerator {
 		ctx.refresh();
 	}
 
+	/**
+	 * The project {@link #generate} actually writes into — the MIGRATION project for a split (where the
+	 * evolution builder, migrators and the generated facade live), else {@code modelProject}. Callers snapshot
+	 * THIS project for the undo history so Ctrl+Z takes back exactly the generated files; snapshotting the model
+	 * project would capture nothing (the split writes elsewhere), so Undo would fall through to the previous
+	 * command (e.g. the Freeze and Bump) and leave the adapter behind referencing reverted code.
+	 */
+	public static IProject targetProject(IProject modelProject) throws Exception {
+		EModelSettings s = EModelProjectContext.of(modelProject).settings();
+		String migProjectName = s.get(EModelSettings.MIGRATION_PROJECT_NAME);
+		if (isSet(s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY)) && isSet(migProjectName)) {
+			IProject mig = ResourcesPlugin.getWorkspace().getRoot().getProject(migProjectName);
+			if (mig != null && mig.exists()) {
+				return mig;
+			}
+		}
+		return modelProject;
+	}
+
 	private static boolean isSet(String value) {
 		return value != null && !value.trim().isEmpty();
 	}
