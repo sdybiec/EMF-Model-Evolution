@@ -648,6 +648,7 @@ public final class ProjectScaffold {
 		write(projectRoot.resolve(relengDir + "/category.xml"),
 				PdeScaffold.categoryXml(spec, PdeScaffold.featureProjectName(spec)), written);
 		write(projectRoot.resolve(relengDir + "/.project"), PdeScaffold.plainDotProject(relengDir), written);
+		write(projectRoot.resolve(relengDir + "/" + RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 		write(projectRoot.resolve(relengDir + "/README.md"), renderSplitReadme(spec), written);
 	}
 
@@ -664,6 +665,7 @@ public final class ProjectScaffold {
 		write(projectRoot.resolve(featureDir + "/feature.xml"), PdeScaffold.featureXml(spec, livingBundle), written);
 		write(projectRoot.resolve(featureDir + "/build.properties"), PdeScaffold.featureBuildProperties(), written);
 		write(projectRoot.resolve(featureDir + "/.project"), PdeScaffold.featureDotProject(featureDir), written);
+		write(projectRoot.resolve(featureDir + "/" + RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
 	}
 
 	/** The living module's settings: the model identity plus the legacy/migration roots freeze-and-bump routes to. */
