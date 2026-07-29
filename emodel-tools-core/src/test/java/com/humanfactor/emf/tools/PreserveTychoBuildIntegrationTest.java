@@ -2,17 +2,11 @@ package com.humanfactor.emf.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarInputStream;
 import java.util.jar.JarOutputStream;
@@ -65,7 +59,6 @@ class PreserveTychoBuildIntegrationTest {
 		String frameworkP2Repo = System.getProperty("emf.frameworkP2Repo");
 		assumeTrue(frameworkP2Repo != null && !frameworkP2Repo.trim().isEmpty(),
 				"set -Demf.frameworkP2Repo to the framework p2 site (a file: URL of the releng repository output)");
-		String mvn = System.getProperty("emf.mvn", "mvn");
 
 		// 1. A single-version model project — the "original" a preserve split keeps as the living module.
 		Path source = root.resolve("source");
@@ -90,9 +83,9 @@ class PreserveTychoBuildIntegrationTest {
 
 		// 4. Build it for real.
 		int timeoutMinutes = Integer.getInteger("emf.tychoItTimeoutMinutes", 12);
-		BuildResult build = runMaven(mvn, reactor, timeoutMinutes);
+		ProcessRunner.Result build = TychoItSupport.runMavenVerify(reactor, timeoutMinutes);
 		assertEquals(0, build.exitCode,
-				"the preserve+Tycho reactor must build (mvn clean verify). Tail:\n" + tail(build.output, 60));
+				"the preserve+Tycho reactor must build (mvn clean verify). Tail:\n" + ProcessRunner.tail(build.output, 60));
 		assertTrue(build.output.contains("BUILD SUCCESS"), "Maven reports BUILD SUCCESS");
 
 		// 5. The generated bundles are produced, and the migration bundle compiled its evolution builder
@@ -106,56 +99,6 @@ class PreserveTychoBuildIntegrationTest {
 	}
 
 	// ---- helpers ---------------------------------------------------------------------------------------
-
-	/** Runs {@code mvn -B -e -f <reactor>/pom.xml clean verify}, inheriting the environment (proxy/CA). */
-	private static BuildResult runMaven(String mvn, Path reactor, int timeoutMinutes) throws Exception {
-		List<String> cmd = Arrays.asList(mvn, "-B", "-e", "-f", reactor.resolve("pom.xml").toString(),
-				"clean", "verify");
-		ProcessBuilder pb = new ProcessBuilder(cmd).directory(reactor.toFile()).redirectErrorStream(true);
-		Process process;
-		try {
-			process = pb.start();
-		} catch (Exception e) {
-			assumeTrue(false, "could not launch '" + mvn + "' (set -Demf.mvn): " + e);
-			throw new IllegalStateException(e); // unreachable
-		}
-		StringBuilder out = new StringBuilder();
-		Thread reader = new Thread(() -> {
-			try (BufferedReader r = new BufferedReader(
-					new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-				for (String line; (line = r.readLine()) != null;) {
-					synchronized (out) {
-						out.append(line).append('\n');
-					}
-				}
-			} catch (Exception ignored) {
-				// stream closed on process exit
-			}
-		});
-		reader.setDaemon(true);
-		reader.start();
-		if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
-			process.destroyForcibly();
-			reader.join(2000);
-			synchronized (out) {
-				fail("mvn timed out after " + timeoutMinutes + " min. Tail:\n" + tail(out.toString(), 60));
-			}
-		}
-		reader.join(5000);
-		synchronized (out) {
-			return new BuildResult(process.exitValue(), out.toString());
-		}
-	}
-
-	private static final class BuildResult {
-		final int exitCode;
-		final String output;
-
-		BuildResult(int exitCode, String output) {
-			this.exitCode = exitCode;
-			this.output = output;
-		}
-	}
 
 	/** Writes a minimal, valid OSGi bundle jar (manifest only) with the given symbolic name + version. */
 	private static void writeLivingBundle(Path jar, String bsn, String version) throws Exception {
@@ -190,16 +133,6 @@ class PreserveTychoBuildIntegrationTest {
 			}
 		}
 		return false;
-	}
-
-	private static String tail(String text, int lines) {
-		String[] all = text.split("\n");
-		int from = Math.max(0, all.length - lines);
-		StringBuilder sb = new StringBuilder();
-		for (int i = from; i < all.length; i++) {
-			sb.append(all[i]).append('\n');
-		}
-		return sb.toString();
 	}
 
 	private static void writeString(Path file, String content) throws Exception {

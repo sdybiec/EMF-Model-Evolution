@@ -1,15 +1,12 @@
 package com.humanfactor.emf.emodel.manager.test.journey;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -18,6 +15,7 @@ import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.ProcessRunner;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 
@@ -111,8 +109,8 @@ public class SplitPdeMigrationJourneyTest extends JourneyTestBase {
 				RELENG + "/" + MODEL + ".target"));
 
 		int timeoutMinutes = Integer.getInteger("emf.tychoItTimeoutMinutes", 15);
-		BuildResult build = runMaven(mvn, reactor, timeoutMinutes);
-		assertEquals("the native-PDE split must build (mvn clean verify). Tail:\n" + tail(build.output, 80),
+		ProcessRunner.Result build = runMaven(mvn, reactor, timeoutMinutes);
+		assertEquals("the native-PDE split must build (mvn clean verify). Tail:\n" + ProcessRunner.tail(build.output, 80),
 				0, build.exitCode);
 		assertTrue("Maven reports BUILD SUCCESS", build.output.contains("BUILD SUCCESS"));
 
@@ -133,9 +131,9 @@ public class SplitPdeMigrationJourneyTest extends JourneyTestBase {
 		Files.createDirectories(inDir);
 		Files.write(inDir.resolve("demo-instance.demo"), v1Instance().getBytes(StandardCharsets.UTF_8));
 
-		BuildResult migrate = runBatchUpgradeCli(builtJars, inDir, outDir, work, timeoutMinutes);
+		ProcessRunner.Result migrate = runBatchUpgradeCli(builtJars, inDir, outDir, work, timeoutMinutes);
 		assertEquals("the batch upgrade against the native-PDE-built bundles must succeed. Tail:\n"
-				+ tail(migrate.output, 80), 0, migrate.exitCode);
+				+ ProcessRunner.tail(migrate.output, 80), 0, migrate.exitCode);
 
 		// 7. The upgraded instance came back at the terminal version.
 		List<Path> outputs = walkFiles(outDir).stream()
@@ -213,13 +211,13 @@ public class SplitPdeMigrationJourneyTest extends JourneyTestBase {
 
 	// ---- process helpers (mirror SplitTychoMigrationJourneyTest) ----------------------------------------
 
-	private static BuildResult runMaven(String mvn, Path reactor, int timeoutMinutes) throws Exception {
-		return runProcess(new ArrayList<String>(Arrays.asList(
+	private static ProcessRunner.Result runMaven(String mvn, Path reactor, int timeoutMinutes) throws Exception {
+		return ProcessRunner.run(new ArrayList<String>(Arrays.asList(
 				mvn, "-B", "-e", "-f", reactor.resolve("pom.xml").toString(), "clean", "verify")),
 				reactor, timeoutMinutes);
 	}
 
-	private static BuildResult runBatchUpgradeCli(List<Path> builtJars, Path inDir, Path outDir, Path cwd,
+	private static ProcessRunner.Result runBatchUpgradeCli(List<Path> builtJars, Path inDir, Path outDir, Path cwd,
 			int timeoutMinutes) throws Exception {
 		return forkMain(builtJars, "com.humanfactor.emf.upgrade.BatchUpgradeCli",
 				new String[] { "--configurer", CONFIGURER, "--input", inDir.toAbsolutePath().toString(),
@@ -227,7 +225,7 @@ public class SplitPdeMigrationJourneyTest extends JourneyTestBase {
 				cwd, timeoutMinutes);
 	}
 
-	private static BuildResult forkMain(List<Path> builtJars, String mainClass, String[] args, Path dir,
+	private static ProcessRunner.Result forkMain(List<Path> builtJars, String mainClass, String[] args, Path dir,
 			int timeoutMinutes) throws Exception {
 		StringBuilder cp = new StringBuilder(InProcessBuild.runtimeClasspath());
 		for (Path jar : builtJars) {
@@ -236,48 +234,7 @@ public class SplitPdeMigrationJourneyTest extends JourneyTestBase {
 		String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
 		List<String> cmd = new ArrayList<String>(Arrays.asList(javaBin, "-cp", cp.toString(), mainClass));
 		cmd.addAll(Arrays.asList(args));
-		return runProcess(cmd, dir, timeoutMinutes);
-	}
-
-	private static BuildResult runProcess(List<String> cmd, Path dir, int timeoutMinutes) throws Exception {
-		ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir.toFile()).redirectErrorStream(true);
-		Process process = pb.start();
-		StringBuilder out = new StringBuilder();
-		Thread reader = new Thread(() -> {
-			try (BufferedReader r = new BufferedReader(
-					new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-				for (String line; (line = r.readLine()) != null;) {
-					synchronized (out) {
-						out.append(line).append('\n');
-					}
-				}
-			} catch (Exception ignored) {
-				// stream closed on process exit
-			}
-		});
-		reader.setDaemon(true);
-		reader.start();
-		if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
-			process.destroyForcibly();
-			reader.join(2000);
-			synchronized (out) {
-				fail("process timed out after " + timeoutMinutes + " min. Tail:\n" + tail(out.toString(), 60));
-			}
-		}
-		reader.join(5000);
-		synchronized (out) {
-			return new BuildResult(process.exitValue(), out.toString());
-		}
-	}
-
-	private static final class BuildResult {
-		final int exitCode;
-		final String output;
-
-		BuildResult(int exitCode, String output) {
-			this.exitCode = exitCode;
-			this.output = output;
-		}
+		return ProcessRunner.run(cmd, dir, timeoutMinutes);
 	}
 
 	private static List<Path> jarsIn(Path dir) throws Exception {
@@ -296,16 +253,6 @@ public class SplitPdeMigrationJourneyTest extends JourneyTestBase {
 		try (Stream<Path> s = Files.walk(dir)) {
 			return s.filter(Files::isRegularFile).collect(Collectors.toList());
 		}
-	}
-
-	private static String tail(String text, int lines) {
-		String[] all = text.split("\n");
-		int from = Math.max(0, all.length - lines);
-		StringBuilder sb = new StringBuilder();
-		for (int i = from; i < all.length; i++) {
-			sb.append(all[i]).append('\n');
-		}
-		return sb.toString();
 	}
 
 	private static void write(Path file, String content) throws Exception {
