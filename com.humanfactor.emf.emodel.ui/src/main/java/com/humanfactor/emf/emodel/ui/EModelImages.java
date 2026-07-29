@@ -20,9 +20,13 @@ public final class EModelImages {
 
 	/** The banner for a wizard, by icon file name (e.g. {@code "wizard-adopt.svg"}), or {@code null}. */
 	public static ImageDescriptor wizardBanner(String fileName) {
+		return descriptor("icons/wizards/" + fileName);
+	}
+
+	/** The image at a bundle-relative path (e.g. {@code "icons/cambium-ovr.svg"}), or {@code null} if absent. */
+	public static ImageDescriptor descriptor(String bundlePath) {
 		try {
-			URL url = FileLocator.find(FrameworkUtil.getBundle(EModelImages.class),
-					new Path("icons/wizards/" + fileName), null);
+			URL url = FileLocator.find(FrameworkUtil.getBundle(EModelImages.class), new Path(bundlePath), null);
 			return url == null ? null : ImageDescriptor.createFromURL(url);
 		} catch (Exception e) {
 			return null;

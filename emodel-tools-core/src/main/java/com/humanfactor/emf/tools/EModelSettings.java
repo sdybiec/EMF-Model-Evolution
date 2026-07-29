@@ -98,6 +98,21 @@ public final class EModelSettings {
 		return values.get(key);
 	}
 
+	/**
+	 * True iff these settings name a model — a {@link #MODEL_NAME} and {@link #BASE_PACKAGE} are both
+	 * recorded — i.e. the project has been created or adopted as an EModel project. This is the single,
+	 * shared definition of "is an EModel project": the IDE's menu-gating property tester and its
+	 * project-label decorator both answer through here, so the visible mark and the available actions
+	 * never disagree.
+	 */
+	public boolean namesAModel() {
+		return isSet(get(MODEL_NAME)) && isSet(get(BASE_PACKAGE));
+	}
+
+	private static boolean isSet(String s) {
+		return s != null && !s.trim().isEmpty();
+	}
+
 	public EModelSettings set(String key, String value) {
 		if (value != null) {
 			values.put(key, value);

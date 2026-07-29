@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="8" height="8" role="img" aria-label="EModel project">
+  <title>EModel project (Cambium)</title>
+  <!-- Adoption badge: the Cambium growth-ring mark distilled to read as a corner overlay (~7px).
+       White halo lifts it off the base project icon; green disc + light inner ring echo the two rings. -->
+  <circle cx="4" cy="4" r="3.8" fill="#FFFFFF"/>
+  <circle cx="4" cy="4" r="3.2" fill="#2E9E7B"/>
+  <circle cx="4" cy="4" r="1.5" fill="none" stroke="#EAF5F0" stroke-width="0.9"/>
+</svg>

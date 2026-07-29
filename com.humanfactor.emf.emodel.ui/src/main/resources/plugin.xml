@@ -343,4 +343,21 @@
       </menuContribution>
    </extension>
 
+   <!-- The at-a-glance mark that a project has adopted the EModel framework: a Cambium badge overlaid on
+        the project icon (bottom-left, clear of the platform's error/warning overlays). -->
+   <extension point="org.eclipse.ui.decorators">
+      <decorator
+            id="com.humanfactor.emf.emodel.ui.projectDecorator"
+            label="%decorator.emodelProject.label"
+            state="true"
+            lightweight="true"
+            adaptable="true"
+            class="com.humanfactor.emf.emodel.ui.decorators.EModelProjectDecorator">
+         <description>%decorator.emodelProject.description</description>
+         <enablement>
+            <objectClass name="org.eclipse.core.resources.IProject"/>
+         </enablement>
+      </decorator>
+   </extension>
+
 </plugin>
