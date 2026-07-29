@@ -202,6 +202,32 @@ public final class TychoScaffold {
 				spec.getModelName() + " migration (copiers, migrators, evolution builder, PDE)");
 	}
 
+	/**
+	 * The runtime-adapter module's Tycho pom: {@code eclipse-plugin} packaging, no emodel plugin (the runtime
+	 * bundle carries only the generated facade + configurer, no model to run goals against). Tycho compiles it
+	 * against the target platform + the reactor's migration bundle it requires.
+	 */
+	static String runtimePom(EModelProjectSpec spec) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n");
+		sb.append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n");
+		sb.append("         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 "
+				+ "http://maven.apache.org/xsd/maven-4.0.0.xsd\">\n");
+		sb.append("  <modelVersion>4.0.0</modelVersion>\n\n");
+		sb.append("  <parent>\n");
+		sb.append("    <groupId>").append(spec.getGroupId()).append("</groupId>\n");
+		sb.append("    <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
+		sb.append("    <version>1.0.0-SNAPSHOT</version>\n");
+		sb.append("  </parent>\n\n");
+		sb.append("  <artifactId>").append(ProjectScaffold.runtimeArtifactId(spec)).append("</artifactId>\n");
+		sb.append("  <packaging>eclipse-plugin</packaging>\n\n");
+		sb.append("  <name>").append(spec.getModelName())
+				.append(" runtime adapter (batch-upgrade facade + configurer, PDE)</name>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
 	private static String childPom(EModelProjectSpec spec, String artifactId, String name) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");

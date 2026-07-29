@@ -1,15 +1,26 @@
 package com.humanfactor.emf.emodel.ui.commands;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IProjectDescription;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.ResourcesPlugin;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
+import com.humanfactor.emf.tools.EModelProjectSpec;
+import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
@@ -21,11 +32,12 @@ import com.humanfactor.emf.emodel.ui.EModelProjectContext;
  * {@code <Model>BatchUpgradeConfigurer}) from its {@code .settings}, threading the Strategy-B
  * {@code legacyNsUri} bridge. Used by both the command handler and the Lineage view action.
  *
- * <p><b>Where it writes.</b> For a <b>native-PDE split</b> the adapter is the consumer-facing seam, so it goes
- * in its own dedicated {@code <livingBsn>.runtime} plug-in (created + imported on first use) that requires the
- * migration bundle — keeping the migration bundle to migrators/copiers and the model bundles to schema. For a
- * Maven/Tycho split (one reactor, no separate-project convention) it goes in the migration module; for a single
- * project, in that project.
+ * <p><b>Where it writes.</b> For a <b>split</b> (any packaging) the adapter is the consumer-facing seam, so it
+ * goes in its own dedicated <b>runtime</b> project — a {@code <livingBsn>.runtime} PDE plug-in (native PDE) or a
+ * {@code runtime} reactor module (Maven/Tycho) — created + imported on first use and requiring/depending on the
+ * migration project. That keeps migration to migrators/copiers and the model bundles to schema. For a single
+ * project the adapter goes in that project. If a Maven/Tycho reactor can't be located (no parent {@code
+ * pom.xml}), it falls back to writing the adapter into the migration module.
  */
 public final class RuntimeAdapterGenerator {
 
@@ -47,23 +59,22 @@ public final class RuntimeAdapterGenerator {
 		Map<String, String> aliases = legacyAliases(s.get(EModelSettings.LEGACY_NS_URI));
 		String migOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
 		String migBase = ctx.setting(EModelSettings.MIGRATION_BASE_PACKAGE, base);
-		String builderFqn = migBase + ".builder." + model + "EvolutionBuilder";
-
-		if (isSet(migOutRel) && isNativePde(s)) {
-			// Native-PDE split: a dedicated runtime plug-in. The facade lives in its own <livingBsn>.runtime
-			// package (that bundle's own name), while MIGRATOR_PACKAGE + the evolution builder key off the
-			// migration bundle it requires.
-			RuntimeTarget rt = ensureRuntimeProject(ctx, migBase);
-			RuntimeAdapterScaffold.generate(model, rt.facadeBase, migBase, prefix, ext, builderFqn, rt.srcDir, false,
-					aliases);
-			rt.project.refreshLocal(IResource.DEPTH_INFINITE, null);
-			return;
-		}
 
 		if (isSet(migOutRel)) {
-			// Maven/Tycho split: the builder + migrators live in the MIGRATION module, so the adapter goes there
-			// (one reactor — no separate runtime project). Generating it in the model module would import a
-			// <base>.builder package the model module does not have.
+			// Split: a dedicated runtime project requiring the migration project. The facade lives in the runtime
+			// project's own package while MIGRATOR_PACKAGE + the evolution builder key off the migration project.
+			RuntimeTarget rt = ensureRuntimeTarget(ctx, model, base, migBase);
+			if (rt != null) {
+				String builderFqn = rt.migratorBase + ".builder." + model + "EvolutionBuilder";
+				RuntimeAdapterScaffold.generate(model, rt.facadeBase, rt.migratorBase, prefix, ext, builderFqn,
+						rt.srcDir, false, aliases);
+				rt.project.refreshLocal(IResource.DEPTH_INFINITE, null);
+				return;
+			}
+			// No locatable runtime target (e.g. a Maven/Tycho split with no reactor pom): keep the adapter in the
+			// migration module rather than fail. Generating it in the model module would import a <base>.builder
+			// package the model module does not have.
+			String builderFqn = migBase + ".builder." + model + "EvolutionBuilder";
 			Path migOutDir = ctx.root().resolve(migOutRel).normalize();
 			RuntimeAdapterScaffold.generate(model, migBase, prefix, ext, builderFqn, migOutDir, false, aliases);
 			IProject migProject = migrationProject(s);
@@ -78,8 +89,8 @@ public final class RuntimeAdapterGenerator {
 		}
 
 		// Single project: the builder is in this project under <base>.builder.
-		String singleBuilderFqn = base + ".builder." + model + "EvolutionBuilder";
-		RuntimeAdapterScaffold.generate(model, base, prefix, ext, singleBuilderFqn, ctx.outputDir(), false, aliases);
+		String builderFqn = base + ".builder." + model + "EvolutionBuilder";
+		RuntimeAdapterScaffold.generate(model, base, prefix, ext, builderFqn, ctx.outputDir(), false, aliases);
 		// PDE: the generated <Model>Upgrade facade imports the framework bundles (EModelUpgrades,
 		// EModelEvolutionUtil, the evolution builder) — ensure they are on Require-Bundle so it resolves
 		// even when generate-runtime is run without a prior adopt. No-op for a Maven project.
@@ -88,53 +99,119 @@ public final class RuntimeAdapterGenerator {
 	}
 
 	/**
-	 * The project {@link #generate} writes into — resolved (and, for a native-PDE split, <b>created</b>) up
-	 * front so callers can snapshot it for the undo history: the dedicated {@code .runtime} plug-in for a
-	 * native-PDE split, the migration project for a Maven/Tycho split, else {@code modelProject}. Snapshotting
-	 * the model project instead would capture nothing (the adapter is written elsewhere), so Undo would fall
-	 * through to the previous command (e.g. the Freeze and Bump) and leave the adapter behind. Creating the
-	 * runtime plug-in here (a structural, one-time action like Split Project) means the subsequent facade write
-	 * inside the undoable operation is what Undo takes back.
+	 * The project {@link #generate} writes into — resolved (and, for a split, <b>created</b>) up front so callers
+	 * can snapshot it for the undo history: the dedicated runtime project for a split (the {@code .runtime}
+	 * plug-in or {@code runtime} module), else {@code modelProject}. Snapshotting the model project instead would
+	 * capture nothing (the adapter is written elsewhere), so Undo would fall through to the previous command (e.g.
+	 * the Freeze and Bump) and leave the adapter behind. Creating the runtime project here (a structural, one-time
+	 * action like Split Project) means the subsequent facade write inside the undoable operation is what Undo
+	 * takes back.
 	 */
 	public static IProject prepareTargetProject(IProject modelProject) throws Exception {
 		EModelProjectContext ctx = EModelProjectContext.of(modelProject);
 		EModelSettings s = ctx.settings();
-		if (s.get(EModelSettings.MODEL_NAME) == null || s.get(EModelSettings.BASE_PACKAGE) == null) {
+		String model = s.get(EModelSettings.MODEL_NAME);
+		String base = s.get(EModelSettings.BASE_PACKAGE);
+		if (model == null || base == null || !isSet(s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY))) {
 			return modelProject;
 		}
-		String migOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
-		if (isSet(migOutRel) && isNativePde(s)) {
-			return ensureRuntimeProject(ctx, ctx.setting(EModelSettings.MIGRATION_BASE_PACKAGE,
-					s.get(EModelSettings.BASE_PACKAGE))).project;
+		RuntimeTarget rt = ensureRuntimeTarget(ctx, model, base, ctx.setting(EModelSettings.MIGRATION_BASE_PACKAGE, base));
+		if (rt != null) {
+			return rt.project;
 		}
-		if (isSet(migOutRel)) {
-			IProject mig = migrationProject(s);
-			if (mig != null) {
-				return mig;
-			}
-		}
-		return modelProject;
+		IProject mig = migrationProject(s);
+		return mig != null ? mig : modelProject;
 	}
 
 	/**
-	 * Ensures the dedicated {@code <livingBsn>.runtime} PDE plug-in exists (envelope written + imported into the
-	 * workspace), records its name on the model project's settings, and returns where the facade goes. The
-	 * envelope write is non-destructive, so re-running only refreshes the generated Java.
+	 * Ensures the split's dedicated runtime project exists (envelope written + imported), records its name on the
+	 * model project's settings, and returns where the facade goes. Native PDE → a standalone {@code
+	 * <livingBsn>.runtime} plug-in whose facade sits in its own package (migrators keyed off the migration
+	 * bundle). Maven/Tycho → a {@code runtime} reactor module (spliced into the parent pom), sharing the model's
+	 * base package with migration. Returns {@code null} for a Maven/Tycho split whose reactor pom can't be found,
+	 * so the caller falls back to the migration module. Non-destructive; a re-run only refreshes the facade.
 	 */
-	private static RuntimeTarget ensureRuntimeProject(EModelProjectContext ctx, String migBase) throws Exception {
-		String livingBsn = ctx.project().getName();
-		String runtimeBsn = livingBsn + ".runtime";
-		Path runtimeRoot = ctx.root().getParent().resolve(runtimeBsn);
-		String migBsn = ctx.setting(EModelSettings.MIGRATION_PROJECT_NAME, migBase);
-		ProjectScaffold.writeRuntimeBundleEnvelope(runtimeRoot, runtimeBsn, migBsn, livingBsn);
-		IProject runtimeProject = importProjectAt(runtimeRoot);
-		if (!runtimeBsn.equals(ctx.settings().get(EModelSettings.RUNTIME_PROJECT_NAME))) {
-			ctx.settings().set(EModelSettings.RUNTIME_PROJECT_NAME, runtimeBsn);
-			ctx.saveSettings();
-			ctx.refresh();
+	private static RuntimeTarget ensureRuntimeTarget(EModelProjectContext ctx, String model, String base,
+			String migBase) throws Exception {
+		if (isNativePde(ctx.settings())) {
+			String livingBsn = ctx.project().getName();
+			String runtimeBsn = livingBsn + ".runtime";
+			Path runtimeRoot = ctx.root().getParent().resolve(runtimeBsn);
+			String migBsn = ctx.setting(EModelSettings.MIGRATION_PROJECT_NAME, migBase);
+			ProjectScaffold.writeRuntimeBundleEnvelope(runtimeRoot, runtimeBsn, migBsn, livingBsn);
+			IProject runtimeProject = importProjectAt(runtimeRoot);
+			recordRuntimeProjectName(ctx, runtimeProject.getName());
+			// facadeBase = livingBsn -> the facade lands in <livingBsn>.runtime, matching the runtime bundle's name.
+			return new RuntimeTarget(runtimeProject, runtimeRoot.resolve("src"), livingBsn, migBase);
 		}
-		// facadeBase = livingBsn -> the facade lands in <livingBsn>.runtime, matching the runtime bundle's name.
-		return new RuntimeTarget(runtimeProject, runtimeRoot.resolve("src"), livingBsn);
+
+		// Maven/Tycho reactor module (sibling of ../migration, under the reactor's parent pom).
+		Path reactorRoot = ctx.root().getParent();
+		if (reactorRoot == null) {
+			return null;
+		}
+		Path reactorPom = reactorRoot.resolve("pom.xml");
+		if (!Files.isRegularFile(reactorPom)) {
+			return null;
+		}
+		EModelProjectSpec spec = reconstructSpec(ctx, reactorRoot, reactorPom);
+		Path runtimeRoot = reactorRoot.resolve("runtime");
+		ProjectScaffold.writeRuntimeModuleEnvelope(spec, runtimeRoot);
+		// Join the module to the reactor build (idempotent; leaves the pom untouched if already listed).
+		String pom = new String(Files.readAllBytes(reactorPom), StandardCharsets.UTF_8);
+		String updated = ProjectScaffold.withModule(pom, "runtime");
+		if (!updated.equals(pom)) {
+			Files.write(reactorPom, updated.getBytes(StandardCharsets.UTF_8));
+			refreshIfInWorkspace(reactorRoot);
+		}
+		IProject runtimeProject = importProjectAt(runtimeRoot);
+		recordRuntimeProjectName(ctx, runtimeProject.getName());
+		// Maven/Tycho share one base package across modules, so the facade and its migrators both key off base.
+		return new RuntimeTarget(runtimeProject, runtimeRoot.resolve("src/main/java"), base, base);
+	}
+
+	/**
+	 * Rebuilds the minimum {@link EModelProjectSpec} the runtime-module renderers need: reactor coordinates +
+	 * emodel version read from the parent pom, model identity from settings, and the packaging style detected
+	 * from whether the migration module carries an OSGi manifest (Tycho {@code eclipse-plugin}) or not (Maven jar).
+	 */
+	private static EModelProjectSpec reconstructSpec(EModelProjectContext ctx, Path reactorRoot, Path reactorPom) {
+		EModelSettings s = ctx.settings();
+		String[] coords = readReactorCoordinates(reactorPom); // groupId, artifactId, emodelVersion
+		boolean tycho = Files.isRegularFile(reactorRoot.resolve("migration/META-INF/MANIFEST.MF"));
+		EModelProjectSpec spec = new EModelProjectSpec()
+				.setGroupId(firstNonBlank(coords[0], "com.example"))
+				.setArtifactId(firstNonBlank(coords[1], ctx.project().getName()))
+				.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
+				.setModelName(s.get(EModelSettings.MODEL_NAME))
+				.setNsUriBase(firstNonBlank(s.get(EModelSettings.NS_URI_BASE), "http://www.example.com"))
+				.setHost(ctx.host())
+				.setModelFileBaseName(firstNonBlank(s.get(EModelSettings.MODEL_FILE_BASE_NAME),
+						s.get(EModelSettings.MODEL_NAME).toLowerCase()))
+				.setSplit(true)
+				.setPackaging(tycho ? PackagingStyle.TYCHO : PackagingStyle.MAVEN);
+		if (isSet(coords[2])) {
+			spec.setEmodelVersion(coords[2]);
+		}
+		return spec;
+	}
+
+	/** Reads groupId (own, else parent), artifactId, and the {@code emodelVersion} property from a reactor pom. */
+	private static String[] readReactorCoordinates(Path pom) {
+		String[] coords = new String[3];
+		try {
+			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+			factory.setNamespaceAware(false);
+			Document doc = factory.newDocumentBuilder().parse(pom.toFile());
+			Element project = doc.getDocumentElement();
+			coords[0] = firstNonBlank(childText(project, "groupId"), parentChildText(project, "groupId"));
+			coords[1] = childText(project, "artifactId");
+			Element props = firstChildElement(project, "properties");
+			coords[2] = props != null ? childText(props, "emodelVersion") : null;
+		} catch (Exception ignored) {
+			// unreadable pom — the caller's firstNonBlank fallbacks apply
+		}
+		return coords;
 	}
 
 	/** Loads a project's {@code .project} at {@code projectDir} and creates/opens it in the workspace if absent. */
@@ -151,6 +228,28 @@ public final class RuntimeAdapterGenerator {
 			project.open(null);
 		}
 		return project;
+	}
+
+	private static void recordRuntimeProjectName(EModelProjectContext ctx, String name) throws Exception {
+		if (!name.equals(ctx.settings().get(EModelSettings.RUNTIME_PROJECT_NAME))) {
+			ctx.settings().set(EModelSettings.RUNTIME_PROJECT_NAME, name);
+			ctx.saveSettings();
+			ctx.refresh();
+		}
+	}
+
+	/** Refreshes the workspace project whose location is {@code dir}, if one is open there (best effort). */
+	private static void refreshIfInWorkspace(Path dir) {
+		try {
+			for (IProject p : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
+				if (p.isOpen() && p.getLocation() != null && p.getLocation().toFile().toPath().equals(dir)) {
+					p.refreshLocal(IResource.DEPTH_INFINITE, null);
+					return;
+				}
+			}
+		} catch (Exception ignored) {
+			// a refresh failure is not fatal — the on-disk pom edit still stands
+		}
 	}
 
 	private static IProject migrationProject(EModelSettings s) {
@@ -171,6 +270,31 @@ public final class RuntimeAdapterGenerator {
 		return value != null && !value.trim().isEmpty();
 	}
 
+	private static String firstNonBlank(String a, String b) {
+		return isSet(a) ? a : b;
+	}
+
+	// --- tiny DOM helpers (namespace-unaware, matching the pom parsing style used elsewhere in the UI) ---
+
+	private static Element firstChildElement(Element parent, String name) {
+		for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+			if (n instanceof Element && name.equals(n.getNodeName())) {
+				return (Element) n;
+			}
+		}
+		return null;
+	}
+
+	private static String childText(Element parent, String name) {
+		Element child = firstChildElement(parent, name);
+		return child == null ? null : child.getTextContent().trim();
+	}
+
+	private static String parentChildText(Element project, String name) {
+		Element parent = firstChildElement(project, "parent");
+		return parent == null ? null : childText(parent, name);
+	}
+
 	private static Map<String, String> legacyAliases(String spec) {
 		Map<String, String> aliases = new LinkedHashMap<String, String>();
 		if (spec != null && !spec.trim().isEmpty()) {
@@ -186,11 +310,13 @@ public final class RuntimeAdapterGenerator {
 		final IProject project;
 		final Path srcDir;
 		final String facadeBase;
+		final String migratorBase;
 
-		RuntimeTarget(IProject project, Path srcDir, String facadeBase) {
+		RuntimeTarget(IProject project, Path srcDir, String facadeBase, String migratorBase) {
 			this.project = project;
 			this.srcDir = srcDir;
 			this.facadeBase = facadeBase;
+			this.migratorBase = migratorBase;
 		}
 	}
 }

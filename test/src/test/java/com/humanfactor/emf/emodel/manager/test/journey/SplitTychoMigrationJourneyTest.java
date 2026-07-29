@@ -116,9 +116,17 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 				.setMigrationPluginXml(migrationPluginXml)
 				.setCopierStyle(CopierStyle.REFLECTIVE));
 
-		// 3. Generate the runtime batch-upgrade seam (facade + BatchUpgradeConfigurer) into the migration module.
+		// 3. Generate the runtime batch-upgrade seam (facade + BatchUpgradeConfigurer) into a DEDICATED runtime
+		//    module (eclipse-plugin requiring the migration bundle), and splice it into the reactor — mirroring
+		//    what Create Runtime Adapter does in the IDE for a Maven/Tycho split.
+		Path runtimeModule = reactor.resolve("runtime");
+		ProjectScaffold.writeRuntimeModuleEnvelope(spec, runtimeModule);
 		RuntimeAdapterScaffold.generate("Demo", "com.example.demo", V1, "demo",
-				"com.example.demo.builder.DemoEvolutionBuilder", migrationOutDir, false);
+				"com.example.demo.builder.DemoEvolutionBuilder", runtimeModule.resolve("src/main/java"), false);
+		Path reactorPom = reactor.resolve("pom.xml");
+		java.nio.file.Files.write(reactorPom, ProjectScaffold.withModule(
+				new String(java.nio.file.Files.readAllBytes(reactorPom), java.nio.charset.StandardCharsets.UTF_8),
+				"runtime").getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
 		// 4. Build the whole reactor for real against the framework p2 site.
 		int timeoutMinutes = Integer.getInteger("emf.tychoItTimeoutMinutes", 15);
@@ -129,10 +137,10 @@ public class SplitTychoMigrationJourneyTest extends TestCase {
 
 		// 5. Collect the built bundle jars (one per module's target/).
 		List<Path> builtJars = new ArrayList<Path>();
-		for (String module : new String[] { "model", "legacy", "migration" }) {
+		for (String module : new String[] { "model", "legacy", "migration", "runtime" }) {
 			builtJars.addAll(jarsIn(reactor.resolve(module).resolve("target")));
 		}
-		assertTrue("the reactor produced bundle jars (found " + builtJars + ")", builtJars.size() >= 3);
+		assertTrue("the reactor produced bundle jars (found " + builtJars + ")", builtJars.size() >= 4);
 
 		// 6. Persist a v1.0.0 instance, then run the framework's standalone BatchUpgradeCli against the BUILT
 		//    bundle jars to upgrade it to the terminal version.

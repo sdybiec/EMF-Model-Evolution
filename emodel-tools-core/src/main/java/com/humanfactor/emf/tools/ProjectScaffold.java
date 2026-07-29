@@ -564,6 +564,11 @@ public final class ProjectScaffold {
 		return spec.isPde() ? livingBsn(spec) + ".migration" : spec.getArtifactId() + "-migration";
 	}
 
+	/** Option B: the runtime adapter module's BSN/artifactId — {@code <livingBsn>.runtime} (PDE) or {@code <project>-runtime}. */
+	static String runtimeArtifactId(EModelProjectSpec spec) {
+		return spec.isPde() ? livingBsn(spec) + ".runtime" : spec.getArtifactId() + "-runtime";
+	}
+
 	/**
 	 * The Java base package the migration project's scaffold code lives under: the migration bundle's own
 	 * name for a native-PDE split (packages track the BSN, e.g. {@code
@@ -1336,6 +1341,78 @@ public final class ProjectScaffold {
 		sb.append("  </dependencies>\n");
 		sb.append("</project>\n");
 		return sb.toString();
+	}
+
+	/**
+	 * The Maven (jar) runtime-adapter module's pom: depends on the migration module (for the evolution builder
+	 * + migrators the facade wires) and the framework runtime. Mirrors {@link #renderMigrationPom} but keeps the
+	 * runtime bundle a thin consumer-facing layer over migration.
+	 */
+	static String renderRuntimePom(EModelProjectSpec spec) {
+		StringBuilder sb = new StringBuilder();
+		splitChildHeader(sb, spec, runtimeArtifactId(spec), "jar",
+				spec.getModelName() + " runtime adapter (batch-upgrade facade + configurer)");
+		sb.append("  <dependencies>\n");
+		dep(sb, spec.getGroupId(), migrationArtifactId(spec), "1.0.0-SNAPSHOT", null);
+		dep(sb, "com.humanfactor.emf", "emodel", "${emodelVersion}", null);
+		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder", "${emodelVersion}", null);
+		dep(sb, "com.humanfactor.emf", "com.humanfactor.emf.emodel.evolutionbuilder.projectmap", "${emodelVersion}",
+				null);
+		sb.append("  </dependencies>\n");
+		sb.append("</project>\n");
+		return sb.toString();
+	}
+
+	/**
+	 * Writes the envelope of a dedicated runtime-adapter MODULE in a Maven/Tycho split reactor at {@code
+	 * runtimeRoot} — the sibling of the migration module holding the generated {@code <Model>Upgrade} facade +
+	 * configurer. Mirrors the migration module's envelope: a Tycho {@code eclipse-plugin} (pom + MANIFEST
+	 * requiring the migration bundle + {@code build.properties}/{@code .project}/{@code .classpath}) or a plain
+	 * Maven jar (pom + m2e {@code .project}/{@code .classpath}), plus the Maven-layout source folders. The facade
+	 * sources are written separately under {@code src/main/java}. Non-destructive; returns the files written.
+	 */
+	public static List<Path> writeRuntimeModuleEnvelope(EModelProjectSpec spec, Path runtimeRoot) throws IOException {
+		List<Path> written = new ArrayList<Path>();
+		String runtimeBsn = runtimeArtifactId(spec);
+		if (spec.isTycho()) {
+			write(runtimeRoot.resolve("pom.xml"), TychoScaffold.runtimePom(spec), written);
+			write(runtimeRoot.resolve("META-INF/MANIFEST.MF"),
+					TychoScaffold.runtimeManifest(runtimeBsn, migrationArtifactId(spec), spec.getBasePackage()),
+					written);
+			write(runtimeRoot.resolve("build.properties"), TychoScaffold.buildProperties(), written);
+			write(runtimeRoot.resolve(".project"), TychoScaffold.dotProjectPde("runtime", false), written);
+			write(runtimeRoot.resolve(".classpath"), TychoScaffold.dotClasspathPde(), written);
+		} else {
+			write(runtimeRoot.resolve("pom.xml"), renderRuntimePom(spec), written);
+			write(runtimeRoot.resolve(".project"), renderDotProject("runtime", true, false), written);
+			write(runtimeRoot.resolve(".classpath"), renderDotClasspath(), written);
+		}
+		write(runtimeRoot.resolve(RESOURCES_PREFS_PATH), renderResourcesPrefs(), written);
+		Files.createDirectories(runtimeRoot.resolve("src/main/java"));
+		Files.createDirectories(runtimeRoot.resolve("src/main/resources"));
+		return written;
+	}
+
+	/**
+	 * Returns {@code reactorPomXml} with a {@code <module>moduleName</module>} added to its {@code <modules>}
+	 * block, so a runtime module created after the split joins the reactor build. Idempotent: if the module is
+	 * already listed (or there is no {@code <modules>} block), the text is returned unchanged. A minimal string
+	 * splice that preserves the surrounding pom exactly.
+	 */
+	public static String withModule(String reactorPomXml, String moduleName) {
+		if (reactorPomXml == null) {
+			return null;
+		}
+		String entry = "<module>" + moduleName + "</module>";
+		int close = reactorPomXml.indexOf("</modules>");
+		if (close < 0 || reactorPomXml.substring(0, close).contains(entry)) {
+			return reactorPomXml; // no reactor modules block, or already listed
+		}
+		// Indent the new entry to match the line that opens </modules>.
+		int lineStart = reactorPomXml.lastIndexOf('\n', close - 1) + 1;
+		String indent = reactorPomXml.substring(lineStart, close).replaceAll("\\S.*$", "");
+		String insertion = indent + "  " + entry + "\n" + indent;
+		return reactorPomXml.substring(0, close) + insertion + reactorPomXml.substring(close);
 	}
 
 	/** The shared preamble of a split child pom: header, parent, artifactId, packaging, name. */
