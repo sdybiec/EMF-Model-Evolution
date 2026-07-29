@@ -90,7 +90,7 @@ public class NewMigratorWizard extends EModelWizardBase {
 					// the migrator's source/target nsURIs match the corpus. Null (green-field) keeps the default.
 					.setNsUriSegment(s.get(EModelSettings.NS_URI_SEGMENT));
 			if (autoDetectRenames) {
-				applyDetectedRenames(spec, s, source, target, renameMatcher);
+				applyDetectedRenames(spec, source, target, renameMatcher);
 			}
 			if (monitor.isCanceled()) {
 				throw new InterruptedException();
@@ -139,10 +139,10 @@ public class NewMigratorWizard extends EModelWizardBase {
 	 * Takes the source/target versions and matcher name as values (captured on the UI thread), since it
 	 * runs on the forked worker thread where reading the page's SWT widgets would be illegal.
 	 */
-	private void applyDetectedRenames(MigratorSpec spec, EModelSettings s, String source, String target,
+	private void applyDetectedRenames(MigratorSpec spec, String source, String target,
 			String renameMatcher) throws Exception {
 		String segment = context().corpusSegment();
-		String base = s.get(EModelSettings.MODEL_FILE_BASE_NAME);
+		String base = context().modelFileBaseName();
 		String host = context().host();
 		Path srcEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, segment,
 				source, base);
@@ -290,7 +290,7 @@ class MigratorPage extends WizardPage {
 		}
 		try {
 			String segment = context.corpusSegment();
-			String base = context.setting(EModelSettings.MODEL_FILE_BASE_NAME, "");
+			String base = context.modelFileBaseName();
 			Path se = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), segment, src, base);
 			Path te = ModelDiscovery.findVersionEcore(context.modelDir(), context.host(), segment, tgt, base);
 			if (se == null || te == null) {

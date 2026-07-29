@@ -55,7 +55,7 @@ public final class RuntimeAdapterGenerator {
 		// The nsURI prefix keys off the corpus segment, which for a brown-field adopt is not the model name
 		// (e.g. the EMF sample's nsURI segment is 'extlibrary', its model name 'EXTLibrary').
 		String prefix = ctx.setting(EModelSettings.NS_URI_BASE, "") + "/" + ctx.corpusSegment();
-		String ext = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
+		String ext = ctx.modelFileBaseName();
 		Map<String, String> aliases = LegacyAliases.parse(s.get(EModelSettings.LEGACY_NS_URI));
 		String migOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
 		// One derivation each — the migration base package the builder/migrators live under and the builder FQN
@@ -233,8 +233,7 @@ public final class RuntimeAdapterGenerator {
 				.setModelName(s.get(EModelSettings.MODEL_NAME))
 				.setNsUriBase(firstNonBlank(s.get(EModelSettings.NS_URI_BASE), "http://www.example.com"))
 				.setHost(ctx.host())
-				.setModelFileBaseName(firstNonBlank(s.get(EModelSettings.MODEL_FILE_BASE_NAME),
-						s.get(EModelSettings.MODEL_NAME).toLowerCase()))
+				.setModelFileBaseName(ctx.modelFileBaseName())
 				.setSplit(true)
 				.setPackaging(tycho ? PackagingStyle.TYCHO : PackagingStyle.MAVEN);
 		if (isSet(coords[2])) {

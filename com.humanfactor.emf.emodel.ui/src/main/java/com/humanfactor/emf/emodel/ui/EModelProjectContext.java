@@ -78,6 +78,16 @@ public final class EModelProjectContext {
 	}
 
 	/**
+	 * The model-file base name — the {@code <base>.ecore}/{@code <base>.evolution}/{@code .<ext>} stem: the
+	 * recorded {@code MODEL_FILE_BASE_NAME}, else the model name lower-cased. The one home for the default
+	 * that Write Evolution, the runtime adapter, the migration-test generator, split, and Lineage each derived
+	 * inline.
+	 */
+	public String modelFileBaseName() {
+		return SplitLayout.modelFileBaseName(settings);
+	}
+
+	/**
 	 * The Java source root the generated copier/migrator/runtime code lives under. Honors the persisted
 	 * {@code OUTPUT_DIRECTORY} when its {@code basePackage} folder exists, otherwise detects the project's
 	 * real source folder — {@code src} (or {@code src-gen}) for a PDE plug-in, {@code src/main/java} for
@@ -201,8 +211,7 @@ public final class EModelProjectContext {
 	 * facade runs off a different project's classpath).
 	 */
 	public File evolutionResourceFile() {
-		String model = settings.get(EModelSettings.MODEL_NAME);
-		String fileBase = setting(EModelSettings.MODEL_FILE_BASE_NAME, model == null ? "" : model.toLowerCase());
+		String fileBase = modelFileBaseName();
 		String resourceDir = ProjectLayout
 				.resolveResourceDirectory(setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"));
 		String rel = (resourceDir.isEmpty() ? "" : resourceDir + "/") + fileBase + ".evolution";

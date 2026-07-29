@@ -502,13 +502,12 @@ public class LineageView extends ViewPart {
 		}
 		try {
 			EModelProjectContext ctx = EModelProjectContext.of(project);
-			String model = ctx.setting(EModelSettings.MODEL_NAME, "");
 			// The configurer lives in the split's dedicated runtime project (under its own package for native
 			// PDE) — resolve where + how it's named, so the preflight + launch address the right project.
 			RuntimeAdapterGenerator.RuntimeCoordinates coords = RuntimeAdapterGenerator.coordinates(project);
 			String defaultConfigurer = coords.configurerFqn();
 			IProject classpathProject = coords.classpathProject;
-			String defaultExt = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
+			String defaultExt = ctx.modelFileBaseName();
 			BatchUpgradeDialog dialog = new BatchUpgradeDialog(getSite().getShell(), defaultConfigurer, defaultExt);
 			if (dialog.open() == org.eclipse.jface.window.Window.OK) {
 				String configurer = dialog.configurer();

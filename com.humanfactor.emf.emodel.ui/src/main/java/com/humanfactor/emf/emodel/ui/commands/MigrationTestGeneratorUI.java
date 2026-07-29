@@ -72,7 +72,7 @@ public final class MigrationTestGeneratorUI {
 		if (model == null) {
 			return versions;
 		}
-		String base = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
+		String base = ctx.modelFileBaseName();
 		for (String v : ModelDiscovery.findVersions(ctx.modelDir(), ctx.host(), model)) {
 			if (ModelDiscovery.findVersionEcore(ctx.modelDir(), ctx.host(), model, v, base) != null) {
 				try {
@@ -93,7 +93,7 @@ public final class MigrationTestGeneratorUI {
 		if (model == null || base == null) {
 			throw new IllegalStateException("Project has no EModel settings — adopt or create it first.");
 		}
-		String ext = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
+		String ext = ctx.modelFileBaseName();
 		Path source = ModelDiscovery.findVersionEcore(ctx.modelDir(), ctx.host(), model, from.toString(), ext);
 		Path target = ModelDiscovery.findVersionEcore(ctx.modelDir(), ctx.host(), model, to.toString(), ext);
 		return new MigrationTestGenerator.Spec().setModelName(model).setSourceVersion(from).setTargetVersion(to)

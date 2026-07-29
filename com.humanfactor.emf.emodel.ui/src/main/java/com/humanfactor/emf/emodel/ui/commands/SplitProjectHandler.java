@@ -107,7 +107,7 @@ public class SplitProjectHandler extends AbstractHandler {
 		// Preflight: a fresh-reactor Split separates an evolved LIVE-MODEL project (a version-free tip Ecore at
 		// the corpus root plus frozen <host>/<Model>/<version>/ snapshots). A plain single-version model has
 		// nothing to move out — but preserve-original accepts it (empty siblings), so only gate the fresh path.
-		String baseName = firstNonBlank(settings.get(EModelSettings.MODEL_FILE_BASE_NAME), modelName.toLowerCase());
+		String baseName = ctx.modelFileBaseName();
 		if (!preserveOriginal && !LegacySplitExtractEngine.isSplittable(ctx.root(), ctx.host(), modelName, baseName)) {
 			String modelDir = ProjectLayout.detectModelDirectoryForTip(ctx.root(), baseName, null);
 			boolean hasTip = ctx.root().resolve(modelDir).resolve(baseName + ".ecore").toFile().isFile();
@@ -160,8 +160,7 @@ public class SplitProjectHandler extends AbstractHandler {
 				.setModelName(modelName)
 				.setNsUriBase(firstNonBlank(settings.get(EModelSettings.NS_URI_BASE), "http://www.example.com"))
 				.setHost(ctx.host())
-				.setModelFileBaseName(firstNonBlank(settings.get(EModelSettings.MODEL_FILE_BASE_NAME),
-						modelName.toLowerCase()))
+				.setModelFileBaseName(ctx.modelFileBaseName())
 				.setEmodelVersion(firstNonBlank(coords[2], toolingFrameworkVersion()))
 				.setLivingProjectName(project.getName())
 				.setPackaging(style);
