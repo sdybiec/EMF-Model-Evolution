@@ -53,6 +53,10 @@ flowchart TD
     SPLIT --> SHIP
 ```
 
+In the IDE, the **`Cambium: Start Here`** front door enacts this top fork — it routes to the right
+wizard with these defaults pre-selected (see the [Eclipse tooling](EModel-Eclipse-Tooling.md)). To
+verify it in a running Eclipse, follow the [Start Here Smoke Test](Start-Here-Smoke-Test.md).
+
 ## The paths
 
 ### GF-1 · Start a new evolvable model *(once per model)*
