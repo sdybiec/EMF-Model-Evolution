@@ -17,7 +17,6 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.wizard.WizardPage;
-import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
@@ -26,8 +25,6 @@ import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.WorkspaceUri;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
-import com.humanfactor.emf.emodel.ui.EModelStatus;
-import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.emodel.ui.codegen.ModelCodeGenerator;
 import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
@@ -59,13 +56,6 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 
 	@Override
 	public boolean performFinish() {
-		if (context() == null) {
-			return false;
-		}
-		if (context().setting(EModelSettings.MODEL_NAME, "").isEmpty()) {
-			page.setErrorMessage(Messages.error_noSettings);
-			return false;
-		}
 		// Read every widget value here, on the UI thread. EngineProgress.run forks a worker thread for the
 		// engine, and any SWT widget access off the UI thread throws "Invalid thread access".
 		String livingEcoreRel = page.livingEcore();
@@ -77,8 +67,8 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 		// Codegen errors are collected (not thrown) so the freeze — which already succeeded — is not rolled
 		// back by a downstream generation problem; they are surfaced as a warning after the operation.
 		final java.util.List<String> codegenErrors = new java.util.ArrayList<String>();
-		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_freeze,
-				Messages.freeze_windowTitle, monitor -> {
+		if (!runFinish(page, Messages.progress_freeze, Messages.freeze_windowTitle, Messages.freeze_error_failed,
+				monitor -> {
 			EModelSettings s = context().settings();
 			Path root = context().root();
 			Path livingEcore = root.resolve(livingEcoreRel);
@@ -186,14 +176,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 				// no post-hoc manifest reconcile needed. Bring the freshly-generated .java into the project.
 				ResourcesPlugin.getWorkspace().getRoot().refreshLocal(IResource.DEPTH_INFINITE, monitor);
 			}
-		});
-		if (t instanceof InterruptedException) {
-			return false;
-		}
-		if (t != null) {
-			String message = NLS.bind(Messages.freeze_error_failed, EModelStatus.describe(t));
-			EModelStatus.log(message, t);
-			page.setErrorMessage(message);
+		})) {
 			return false;
 		}
 		// The freeze succeeded; if generating the frozen model code hit errors, warn (don't fail the freeze).

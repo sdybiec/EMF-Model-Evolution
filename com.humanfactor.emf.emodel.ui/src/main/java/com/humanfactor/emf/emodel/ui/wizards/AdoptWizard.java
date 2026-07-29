@@ -22,8 +22,6 @@ import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
-import com.humanfactor.emf.emodel.ui.EModelStatus;
-import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.emodel.ui.nature.EModelNature;
 
@@ -68,8 +66,8 @@ public class AdoptWizard extends EModelWizardBase {
 		String outputFolder = page.outputFolder();
 		String modelFolder = page.modelFolder();
 		String[] warnNsUri = { null };
-		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_adopt,
-				Messages.adopt_windowTitle, monitor -> {
+		if (!runOutcome(page, context().project(), Messages.progress_adopt, Messages.adopt_windowTitle,
+				Messages.adopt_error_failed, monitor -> {
 			Path ecore = context().root().resolve(livingEcoreRel);
 			Path genmodel = ecore.resolveSibling(livingEcoreRel
 					.substring(livingEcoreRel.lastIndexOf('/') + 1).replaceAll("\\.ecore$", ".genmodel"));
@@ -140,14 +138,7 @@ public class AdoptWizard extends EModelWizardBase {
 			if (legacyNsUri != null) {
 				warnNsUri[0] = facts.getNsURI();
 			}
-		});
-		if (t instanceof InterruptedException) {
-			return false;
-		}
-		if (t != null) {
-			String message = NLS.bind(Messages.adopt_error_failed, EModelStatus.describe(t));
-			EModelStatus.log(message, t);
-			page.setErrorMessage(message);
+		})) {
 			return false;
 		}
 		if (warnNsUri[0] != null) {

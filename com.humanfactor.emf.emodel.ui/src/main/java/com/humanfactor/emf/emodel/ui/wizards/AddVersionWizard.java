@@ -11,7 +11,6 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
-import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.VersionScaffold;
@@ -19,8 +18,6 @@ import com.humanfactor.emf.tools.VersionSpec;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
-import com.humanfactor.emf.emodel.ui.EModelStatus;
-import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
 
 /**
@@ -44,20 +41,13 @@ public class AddVersionWizard extends EModelWizardBase {
 
 	@Override
 	public boolean performFinish() {
-		if (context() == null) {
-			return false;
-		}
-		if (context().setting(EModelSettings.MODEL_NAME, "").isEmpty()) {
-			page.setErrorMessage(Messages.error_noSettings);
-			return false;
-		}
 		// Read widget values on the UI thread; EngineProgress.run forks a worker thread, where any SWT
 		// widget access throws "Invalid thread access".
 		String version = page.version();
 		boolean generated = page.generated();
 		boolean[] nothingWritten = { false };
-		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_addVersion,
-				Messages.addVersion_windowTitle, monitor -> {
+		if (!runFinish(page, Messages.progress_addVersion, Messages.addVersion_windowTitle,
+				Messages.addVersion_error_failed, monitor -> {
 			EModelSettings s = context().settings();
 			VersionSpec spec = new VersionSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
@@ -69,14 +59,7 @@ public class AddVersionWizard extends EModelWizardBase {
 			List<Path> written = VersionScaffold.generate(spec, context().modelDir(), false);
 			context().refresh();
 			nothingWritten[0] = written.isEmpty();
-		});
-		if (t instanceof InterruptedException) {
-			return false;
-		}
-		if (t != null) {
-			String message = NLS.bind(Messages.addVersion_error_failed, EModelStatus.describe(t));
-			EModelStatus.log(message, t);
-			page.setErrorMessage(message);
+		})) {
 			return false;
 		}
 		if (nothingWritten[0]) {

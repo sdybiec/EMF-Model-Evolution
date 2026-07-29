@@ -25,8 +25,6 @@ import com.humanfactor.emf.tools.SchemaDelta;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
-import com.humanfactor.emf.emodel.ui.EModelStatus;
-import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
 
@@ -55,10 +53,6 @@ public class NewMigratorWizard extends EModelWizardBase {
 		if (context() == null) {
 			return false;
 		}
-		if (context().setting(EModelSettings.MODEL_NAME, "").isEmpty()) {
-			page.setErrorMessage(Messages.error_noSettings);
-			return false;
-		}
 		// Read every widget value on the UI thread; EngineProgress.run forks a worker thread, where any SWT
 		// widget access throws "Invalid thread access".
 		String source = page.source();
@@ -75,8 +69,8 @@ public class NewMigratorWizard extends EModelWizardBase {
 		IProject migProject = context().migrationProject();
 		boolean split = migProject != null && context().isSplit();
 		IProject undoTarget = split ? migProject : context().project();
-		Throwable t = EngineProgress.runUndoable(getContainer(), undoTarget, Messages.progress_migrator,
-				Messages.migrator_windowTitle, monitor -> {
+		if (!runFinish(page, undoTarget, Messages.progress_migrator, Messages.migrator_windowTitle,
+				Messages.migrator_error_failed, monitor -> {
 			EModelProjectContext ctx = context();
 			EModelSettings s = ctx.settings();
 			MigratorSpec spec = new MigratorSpec()
@@ -117,14 +111,7 @@ public class NewMigratorWizard extends EModelWizardBase {
 				migProject.refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, null);
 			}
 			nothingChanged[0] = written.isEmpty() && !wired;
-		});
-		if (t instanceof InterruptedException) {
-			return false;
-		}
-		if (t != null) {
-			String message = NLS.bind(Messages.migrator_error_failed, EModelStatus.describe(t));
-			EModelStatus.log(message, t);
-			page.setErrorMessage(message);
+		})) {
 			return false;
 		}
 		if (nothingChanged[0]) {
