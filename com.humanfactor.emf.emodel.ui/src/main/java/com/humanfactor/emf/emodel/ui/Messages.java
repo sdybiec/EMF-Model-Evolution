@@ -19,6 +19,8 @@ public final class Messages extends NLS {
 	// Shared.
 	/** Generic dialog title for the plug-in's information/error dialogs. */
 	public static String dialogTitle;
+	/** Project-label decorator suffix showing the lineage tip version; {@code {0}} is the version. */
+	public static String decorator_tipSuffix;
 	/** Validation shown when an authoring wizard is opened without an EModel project selected. */
 	public static String validate_selectEModelProject;
 	/** Shown when an action needs an EModel project but the selected project has no {@code .settings}. */

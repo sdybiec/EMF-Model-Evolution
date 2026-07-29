@@ -2,11 +2,12 @@
 
 # Project Decorator — Smoke Test
 
-A short manual checklist for the **EModel-project label decorator**: the Cambium badge overlaid on a
-project's icon when it has adopted the framework. Decoration is drawn by a running Eclipse and keyed off
-live workspace events, so a headless build cannot exercise it — verify it in a target IDE after installing
-the p2 site. The *predicate* it decorates by (`EModelSettings.namesAModel()`) is unit-tested headless; this
-checklist covers the visual + liveness half.
+A short manual checklist for the **EModel-project label decorator**: the Cambium badge (plus a
+`[Cambium · v<tip>]` suffix naming the latest lineage version) overlaid on a project when it has adopted
+the framework. Decoration is drawn by a running Eclipse and keyed off live workspace events, so a headless
+build cannot exercise it — verify it in a target IDE after installing the p2 site. The predicates it
+decorates by (`EModelSettings.namesAModel()` and `LineageOverviewEngine.tipVersion`) are unit-tested
+headless; this checklist covers the visual + liveness half.
 
 **Est. time:** ~5 min. **Pass criterion:** every ☐ below observed as written.
 
@@ -22,8 +23,9 @@ checklist covers the visual + liveness half.
 - ☐ In the **Project/Package Explorer**, the non-EModel project shows **no** Cambium badge.
 - ☐ Provision an EModel project (e.g. **File ▸ New ▸ Example… ▸ Cambium Examples ▸ Extended Library Model
   Example**, or the New EModel Project wizard). When it appears, its project icon carries a small **Cambium
-  badge in the bottom-left corner**.
-- ☐ The badge is **only** on the project node — its child folders/files are undecorated.
+  badge in the bottom-left corner**, and its label ends with a **`[Cambium · v<tip>]`** suffix naming the
+  latest version (e.g. `[Cambium · v1.1.0]` for the Extended Library example).
+- ☐ The badge and suffix are **only** on the project node — its child folders/files are undecorated.
 - ☐ The badge does **not** overlap or replace the project's own error/warning marker overlay: introduce a
   problem (or note the example's builder markers) → the error/warning decoration sits **bottom-right**, the
   Cambium badge **bottom-left**; both are visible.
@@ -37,6 +39,9 @@ checklist covers the visual + liveness half.
 - ☐ **Edit ▸ Undo** / restore the file → the **badge reappears**.
 - ☐ **Close** the project (right-click ▸ Close Project) → the closed project shows no badge; **Open** it
   again → the badge returns.
+- ☐ **Cut a new version** (Cambium ▸ Freeze and Bump, or Add Version) so a higher version appears in the
+  corpus → the **`[Cambium · v<tip>]` suffix updates to the new tip** (e.g. `v1.1.0` → `v1.2.0`) without a
+  restart or manual refresh.
 
 ## C · It honors the platform Label Decorations toggle
 
@@ -60,7 +65,10 @@ checklist covers the visual + liveness half.
   (check the **Error Log** view); confirm the decorator is listed and checked under Label Decorations.
 - Badge on the wrong projects, or disagreeing with the Configure menu → the shared
   `EModelProjects.isEModelProject` / `EModelSettings.namesAModel` predicate.
-- Badge goes stale (doesn't clear/reappear until a manual refresh or restart) → the decorator's workspace
-  resource listener (the `.settings`/open/close delta handling), not the predicate.
+- Badge or suffix goes stale (doesn't clear/reappear/re-version until a manual refresh or restart) → the
+  decorator's workspace resource listener (the `.settings`/`.ecore`/open/close delta handling), not the
+  predicate.
+- Wrong or missing version suffix → the `LineageOverviewEngine.tipVersion` scan / the per-project tip
+  cache and its eviction on `.ecore` add/remove.
 - Badge collides with the error/warning overlay → the `IDecoration.BOTTOM_LEFT` quadrant in
   `EModelProjectDecorator`.

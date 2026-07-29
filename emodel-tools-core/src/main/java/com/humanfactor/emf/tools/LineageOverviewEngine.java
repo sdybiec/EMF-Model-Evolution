@@ -104,6 +104,23 @@ public final class LineageOverviewEngine {
 	}
 
 	/**
+	 * The tip (latest) version string of the project's lineage, or {@code null} when the project names no
+	 * model or has no versioned corpus yet. A light directory-only scan (no Ecore parsing, no integrity or
+	 * status analysis) sharing {@link #build}'s corpus-location derivation — cheap enough for the label
+	 * decorator to call for its {@code [Cambium · v<tip>]} suffix.
+	 */
+	public static String tipVersion(Path projectRoot, EModelSettings settings) throws IOException {
+		if (settings == null || !settings.namesAModel()) {
+			return null;
+		}
+		String host = hostOf(settings);
+		String segment = SplitLayout.corpusSegment(settings);
+		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host);
+		List<String> versions = ModelDiscovery.findVersions(modelDir, host, segment);
+		return versions.isEmpty() ? null : versions.get(versions.size() - 1);
+	}
+
+	/**
 	 * @return the overview, or {@code null} when {@code settings} name no model (not an EModel project).
 	 */
 	public static Overview build(Path projectRoot, EModelSettings settings) throws IOException {

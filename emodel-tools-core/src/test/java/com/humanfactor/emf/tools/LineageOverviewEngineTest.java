@@ -97,6 +97,22 @@ class LineageOverviewEngineTest {
 	}
 
 	@Test
+	void tipVersionIsTheLatestOfTheCorpus(@TempDir Path root) throws Exception {
+		// The label decorator's [Cambium · v<tip>] suffix source: the highest version, by version order.
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		ecore(base.resolve("1.1.0"), "http://acme.com/Widget/1.1.0");
+		assertEquals("2.0.0", LineageOverviewEngine.tipVersion(root, settings()), "the latest version wins");
+	}
+
+	@Test
+	void tipVersionIsNullWhenNoModelOrNoCorpus(@TempDir Path root) throws Exception {
+		assertNull(LineageOverviewEngine.tipVersion(root, new EModelSettings()), "not an EModel project");
+		assertNull(LineageOverviewEngine.tipVersion(root, settings()), "named model but no versioned corpus yet");
+	}
+
+	@Test
 	void singleVersionHasNoSteps(@TempDir Path root) throws Exception {
 		ecore(root.resolve("model/acme.com/Widget/1.0.0"), "http://acme.com/Widget/1.0.0");
 		Overview overview = LineageOverviewEngine.build(root, settings());
