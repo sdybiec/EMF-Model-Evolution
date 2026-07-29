@@ -164,6 +164,11 @@ public final class EModelProjectContext {
 		return existingProject(settings.get(EModelSettings.MIGRATION_PROJECT_NAME));
 	}
 
+	/** The legacy sibling project (by recorded {@code LEGACY_PROJECT_NAME}), or {@code null} if absent. */
+	public IProject legacyProject() {
+		return existingProject(settings.get(EModelSettings.LEGACY_PROJECT_NAME));
+	}
+
 	/**
 	 * The {@code plugin.xml} inside {@code target} at this project's packaging layout — the bundle root for a
 	 * native PDE plug-in, {@code src/main/resources} for a Maven/Tycho module. Used to register a migrator

@@ -102,8 +102,8 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					.setNewVersion(newVersion)
 					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
 					// Native-PDE split: the migration code lands under the migration bundle's own package (its
-					// BSN). Absent (Maven/Tycho splits, single-project) -> defaults to basePackage.
-					.setMigrationBasePackage(s.get(EModelSettings.MIGRATION_BASE_PACKAGE))
+					// BSN); Maven/Tycho splits + single-project share the base package. One shared derivation.
+					.setMigrationBasePackage(context().migrationBasePackage())
 					.setLivingEcore(livingEcore)
 					.setLivingGenmodel(Files.isRegularFile(genmodel) ? genmodel : null)
 					.setModelDirectory(modelDirectory)
@@ -132,26 +132,20 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 					// The migrator class lives in the MIGRATION bundle, so its emodel_migrator extension must go
 					// in that bundle's plugin.xml — an extension can only load a class from its own bundle. The
 					// living bundle keeps the terminal emodel_evolution wiring (its plugin.xml, set above, gets
-					// only the uri bump). Resolve the migration project by name (its name is its BSN).
-					boolean nativePde = "src".equals(context().setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java"));
-					String migrationProject = s.get(EModelSettings.MIGRATION_PROJECT_NAME);
-					IProject migProj = isSet(migrationProject)
-							? ResourcesPlugin.getWorkspace().getRoot().getProject(migrationProject) : null;
-					if (migProj != null && migProj.exists() && migProj.getLocation() != null) {
-						migrationPluginXml = migProj.getLocation().toFile().toPath()
-								.resolve(nativePde ? "plugin.xml" : "src/main/resources/plugin.xml");
+					// only the uri bump). Resolve the sibling projects + their plugin.xml at the packaging layout
+					// via the shared EModelProjectContext derivations.
+					IProject migProj = context().migrationProject();
+					if (migProj != null) {
+						migrationPluginXml = context().pluginXmlIn(migProj);
 						spec.setMigrationPluginXml(migrationPluginXml);
 					}
 					// The frozen version's ecore ships in the LEGACY bundle, so its dynamic_package must be
 					// declared in that bundle's plugin.xml for the standalone classpath scan; the engine also
 					// advances the living bundle's tip declaration to the new version (and keeps native-PDE
 					// bin.includes in step so the file ships).
-					String legacyProject = s.get(EModelSettings.LEGACY_PROJECT_NAME);
-					IProject legProj = isSet(legacyProject)
-							? ResourcesPlugin.getWorkspace().getRoot().getProject(legacyProject) : null;
-					if (legProj != null && legProj.exists() && legProj.getLocation() != null) {
-						spec.setLegacyPluginXml(legProj.getLocation().toFile().toPath()
-								.resolve(nativePde ? "plugin.xml" : "src/main/resources/plugin.xml"));
+					IProject legProj = context().legacyProject();
+					if (legProj != null) {
+						spec.setLegacyPluginXml(context().pluginXmlIn(legProj));
 					}
 				}
 			}
