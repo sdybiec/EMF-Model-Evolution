@@ -11,6 +11,7 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
+import com.humanfactor.emf.tools.LegacyAliases;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
@@ -137,23 +138,11 @@ public class GenerateRuntimeMojo extends AbstractScaffoldMojo {
 
 	/** Parses {@code legacyNsUri=version[,legacyNsUri=version...]} into an ordered map (empty if blank). */
 	private Map<String, String> parseLegacyAliases(String spec) throws MojoFailureException {
-		Map<String, String> aliases = new LinkedHashMap<String, String>();
-		if (spec == null || spec.trim().isEmpty()) {
-			return aliases;
+		try {
+			return LegacyAliases.parse(spec);
+		} catch (IllegalArgumentException e) {
+			throw new MojoFailureException("Malformed -Demf.legacyNsUri: " + e.getMessage(), e);
 		}
-		for (String pair : spec.split(",")) {
-			String trimmed = pair.trim();
-			if (trimmed.isEmpty()) {
-				continue;
-			}
-			int eq = trimmed.lastIndexOf('=');
-			if (eq <= 0 || eq == trimmed.length() - 1) {
-				throw new MojoFailureException("Malformed -Demf.legacyNsUri entry '" + trimmed
-						+ "'; expected legacyNsUri=version (e.g. http://acme.com/foo=1.0.0).");
-			}
-			aliases.put(trimmed.substring(0, eq).trim(), trimmed.substring(eq + 1).trim());
-		}
-		return aliases;
 	}
 
 	private void reportNextSteps(String model, String builderFqn) {

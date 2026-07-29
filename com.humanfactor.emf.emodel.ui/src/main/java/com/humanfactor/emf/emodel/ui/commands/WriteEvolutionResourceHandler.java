@@ -4,9 +4,7 @@ import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.resources.IProject;
-import org.eclipse.core.resources.IResource;
 import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.handlers.HandlerUtil;
 
@@ -14,6 +12,7 @@ import com.humanfactor.emf.tools.EModelSettings;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
+import com.humanfactor.emf.emodel.ui.SelectionProjects;
 
 /**
  * Command handler for <b>Write Evolution Resource</b>: re-emits a portable {@code <model>.evolution}
@@ -27,7 +26,7 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 
 	public Object execute(ExecutionEvent event) throws ExecutionException {
 		Shell shell = HandlerUtil.getActiveShell(event);
-		IProject project = selectedProject(event);
+		IProject project = SelectionProjects.fromEvent(event);
 		if (project == null) {
 			return null;
 		}
@@ -74,20 +73,4 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 		return null;
 	}
 
-	private IProject selectedProject(ExecutionEvent event) {
-		Object sel = HandlerUtil.getCurrentSelection(event);
-		if (sel instanceof IStructuredSelection) {
-			Object first = ((IStructuredSelection) sel).getFirstElement();
-			if (first instanceof IResource) {
-				return ((IResource) first).getProject();
-			}
-			if (first instanceof org.eclipse.core.runtime.IAdaptable) {
-				IResource res = ((org.eclipse.core.runtime.IAdaptable) first).getAdapter(IResource.class);
-				if (res != null) {
-					return res.getProject();
-				}
-			}
-		}
-		return null;
-	}
 }

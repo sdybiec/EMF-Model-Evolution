@@ -62,6 +62,7 @@ import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.Version;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.SelectionProjects;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
@@ -135,7 +136,7 @@ public class LineageView extends ViewPart {
 				if (linkWithEditor || workspaceWide) {
 					return;
 				}
-				IProject project = projectOf(selection);
+				IProject project = SelectionProjects.fromSelection(selection);
 				if (project != null && !project.equals(currentProject)) {
 					currentProject = project;
 					refresh();
@@ -713,22 +714,6 @@ public class LineageView extends ViewPart {
 		}
 		Object[] roots = ((LineageContentProvider) viewer.getContentProvider()).roots();
 		return roots.length > 0 ? (ProjectOverview) roots[0] : null;
-	}
-
-	private static IProject projectOf(org.eclipse.jface.viewers.ISelection selection) {
-		if (selection instanceof IStructuredSelection) {
-			Object first = ((IStructuredSelection) selection).getFirstElement();
-			if (first instanceof IResource) {
-				return ((IResource) first).getProject();
-			}
-			if (first instanceof org.eclipse.core.runtime.IAdaptable) {
-				IResource res = ((org.eclipse.core.runtime.IAdaptable) first).getAdapter(IResource.class);
-				if (res != null) {
-					return res.getProject();
-				}
-			}
-		}
-		return null;
 	}
 
 	private static IProject projectOfEditor(IEditorPart editor) {

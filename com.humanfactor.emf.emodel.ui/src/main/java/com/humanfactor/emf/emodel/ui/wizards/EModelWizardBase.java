@@ -1,13 +1,13 @@
 package com.humanfactor.emf.emodel.ui.wizards;
 
 import org.eclipse.core.resources.IProject;
-import org.eclipse.core.resources.IResource;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.wizard.Wizard;
 import org.eclipse.ui.INewWizard;
 import org.eclipse.ui.IWorkbench;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.SelectionProjects;
 
 /**
  * Shared plumbing for the EModel authoring wizards launched on a project: it resolves the selected
@@ -19,7 +19,7 @@ public abstract class EModelWizardBase extends Wizard implements INewWizard {
 	private EModelProjectContext context;
 
 	public void init(IWorkbench workbench, IStructuredSelection selection) {
-		IProject project = projectOf(selection);
+		IProject project = SelectionProjects.fromSelection(selection);
 		if (project != null) {
 			try {
 				context = EModelProjectContext.of(project);
@@ -47,20 +47,4 @@ public abstract class EModelWizardBase extends Wizard implements INewWizard {
 		project.setDescription(desc, null);
 	}
 
-	private static IProject projectOf(IStructuredSelection selection) {
-		if (selection == null || selection.isEmpty()) {
-			return null;
-		}
-		Object first = selection.getFirstElement();
-		if (first instanceof IResource) {
-			return ((IResource) first).getProject();
-		}
-		if (first instanceof org.eclipse.core.runtime.IAdaptable) {
-			IResource res = ((org.eclipse.core.runtime.IAdaptable) first).getAdapter(IResource.class);
-			if (res != null) {
-				return res.getProject();
-			}
-		}
-		return null;
-	}
 }

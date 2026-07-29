@@ -15,9 +15,7 @@ import org.eclipse.core.resources.IProjectDescription;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.ResourcesPlugin;
-import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.widgets.DirectoryDialog;
 import org.eclipse.swt.widgets.Shell;
@@ -34,6 +32,7 @@ import com.humanfactor.emf.tools.ProjectLayout;
 import com.humanfactor.emf.tools.SplitLayout;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
+import com.humanfactor.emf.emodel.ui.SelectionProjects;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
 
@@ -48,7 +47,7 @@ public class SplitProjectHandler extends AbstractHandler {
 
 	public Object execute(ExecutionEvent event) throws ExecutionException {
 		Shell shell = HandlerUtil.getActiveShell(event);
-		IProject project = selectedProject(event);
+		IProject project = SelectionProjects.fromEvent(event);
 		if (project == null) {
 			return null;
 		}
@@ -374,20 +373,4 @@ public class SplitProjectHandler extends AbstractHandler {
 		return isSet(a) ? a.trim() : b;
 	}
 
-	private IProject selectedProject(ExecutionEvent event) {
-		Object sel = HandlerUtil.getCurrentSelection(event);
-		if (sel instanceof IStructuredSelection) {
-			Object first = ((IStructuredSelection) sel).getFirstElement();
-			if (first instanceof IResource) {
-				return ((IResource) first).getProject();
-			}
-			if (first instanceof IAdaptable) {
-				IResource res = ((IAdaptable) first).getAdapter(IResource.class);
-				if (res != null) {
-					return res.getProject();
-				}
-			}
-		}
-		return null;
-	}
 }

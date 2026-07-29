@@ -11,6 +11,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.LegacyAliases;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 import com.humanfactor.emf.tools.ScaffoldException;
@@ -135,7 +136,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 				"Base Java package of the generated model (e.g. com.acme.model)");
 
 		getLog().info("adopt: detected model '" + resolvedModel + "'");
-		getLog().info("  nsURI            " + facts.getNsURI() + (isVersionFree(facts) ? "  (version-free)" : ""));
+		getLog().info("  nsURI            " + facts.getNsURI() + (AdoptionScaffold.isVersionFree(facts.getNsURI()) ? "  (version-free)" : ""));
 		getLog().info("  base package     " + resolvedBase);
 		getLog().info("  model file base  " + facts.getModelFileBaseName() + "   generated: " + facts.isGenerated());
 		if (!facts.getReferencedEcoreFiles().isEmpty()) {
@@ -147,8 +148,8 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		// Generate the missing authoring artifacts: the base copier and the evolution builder.
 		// A version-free tip (Strategy A keeps the original nsURI) is declared at the baseline version so
 		// it is still a versioned EModel in the evolution; a versioned nsURI is scanned as usual.
-		boolean versionFreeBaseline = isVersionFree(facts);
-		String versionPrefix = versionFreeBaseline ? stripTrailingSlash(facts.getNsURI()) : facts.getNsUriBase();
+		boolean versionFreeBaseline = AdoptionScaffold.isVersionFree(facts.getNsURI());
+		String versionPrefix = AdoptionScaffold.versionPrefix(facts.getNsURI(), facts.getNsUriBase());
 		String resolvedProject = (projectName != null && !projectName.trim().isEmpty()) ? projectName.trim()
 				: AdoptionScaffold.lastSegment(versionPrefix);
 		try {
@@ -187,7 +188,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 
 	/** Best-effort baseline freeze; works when the living nsURI already carries its version. */
 	private void freezeBaseline(String model, String base, ModelFacts facts) {
-		if (isVersionFree(facts)) {
+		if (AdoptionScaffold.isVersionFree(facts.getNsURI())) {
 			getLog().info("  baseline freeze skipped: the living nsURI is version-free, so its snapshot version "
 					+ "cannot be derived. Declare a versioned identity first (runtime-adoption increment), or run "
 					+ "freeze-and-bump to cut the first real version.");
@@ -207,21 +208,6 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		}
 	}
 
-	private static String stripTrailingSlash(String s) {
-		return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
-	}
-
-	private boolean isVersionFree(ModelFacts facts) {
-		String nsUri = facts.getNsURI();
-		String trimmed = nsUri.endsWith("/") ? nsUri.substring(0, nsUri.length() - 1) : nsUri;
-		String last = trimmed.substring(trimmed.lastIndexOf('/') + 1);
-		try {
-			Version.parse(last);
-			return false;
-		} catch (ScaffoldException e) {
-			return true;
-		}
-	}
 
 	private void reportConfigAndNextSteps(String model, String base, ModelFacts facts, Version baseline,
 			String legacyNsUri) {
@@ -235,7 +221,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		getLog().info("      <nsUriBase>" + facts.getNsUriBase() + "</nsUriBase>");
 		// Brown-field: when the nsURI segment (packageId) is not the model name, record it so new-migrator /
 		// freeze-and-bump reconstruct <base>/<segment>/<version> rather than assuming the model name.
-		String versionPrefix = isVersionFree(facts) ? stripTrailingSlash(facts.getNsURI()) : facts.getNsUriBase();
+		String versionPrefix = AdoptionScaffold.versionPrefix(facts.getNsURI(), facts.getNsUriBase());
 		String nsUriSegment = AdoptionScaffold.lastSegment(versionPrefix);
 		if (!nsUriSegment.equals(model)) {
 			getLog().info("      <nsUriSegment>" + nsUriSegment + "</nsUriSegment>");
@@ -246,7 +232,7 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 		getLog().info("");
 		String runtimeStep = "mvn emodel:generate-runtime -Demf.livingEcore=" + facts.getEcoreFileName();
 		if (legacyNsUri != null) {
-			runtimeStep += " -Demf.legacyNsUri=" + legacyNsUri + "=" + baseline;
+			runtimeStep += " -Demf.legacyNsUri=" + LegacyAliases.format(legacyNsUri, String.valueOf(baseline));
 		}
 		getLog().info("Next:");
 		if (legacyNsUri != null) {

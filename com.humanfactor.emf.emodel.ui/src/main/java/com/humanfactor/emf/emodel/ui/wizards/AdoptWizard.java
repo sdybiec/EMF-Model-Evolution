@@ -16,6 +16,7 @@ import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.LegacyAliases;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 
@@ -86,9 +87,8 @@ public class AdoptWizard extends EModelWizardBase {
 				}
 			}
 
-			boolean versionFreeBaseline = isVersionFree(facts.getNsURI());
-			String versionPrefix = versionFreeBaseline
-					? stripSlash(facts.getNsURI()) : facts.getNsUriBase();
+			boolean versionFreeBaseline = AdoptionScaffold.isVersionFree(facts.getNsURI());
+			String versionPrefix = AdoptionScaffold.versionPrefix(facts.getNsURI(), facts.getNsUriBase());
 			String model = facts.getModelName();
 			String base = facts.getBasePackage();
 			String project = enteredProject.isEmpty() ? AdoptionScaffold.lastSegment(versionPrefix)
@@ -127,7 +127,7 @@ public class AdoptWizard extends EModelWizardBase {
 				s.set(EModelSettings.MODEL_DIRECTORY, modelFolder);
 			}
 			if (legacyNsUri != null) {
-				s.set(EModelSettings.LEGACY_NS_URI, legacyNsUri + "=" + baseline);
+				s.set(EModelSettings.LEGACY_NS_URI, LegacyAliases.format(legacyNsUri, baseline));
 			}
 			context().saveSettings();
 			addNature(context().project(), EModelNature.NATURE_ID);
@@ -156,15 +156,6 @@ public class AdoptWizard extends EModelWizardBase {
 		return true;
 	}
 
-	private static boolean isVersionFree(String nsUri) {
-		String t = stripSlash(nsUri);
-		String last = t.substring(t.lastIndexOf('/') + 1);
-		return !last.matches("\\d+\\.\\d+\\.\\d+");
-	}
-
-	private static String stripSlash(String s) {
-		return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
-	}
 }
 
 class AdoptPage extends WizardPage {

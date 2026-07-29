@@ -4,7 +4,6 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -23,6 +22,7 @@ import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectScaffold;
+import com.humanfactor.emf.tools.LegacyAliases;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
@@ -56,7 +56,7 @@ public final class RuntimeAdapterGenerator {
 		// (e.g. the EMF sample's nsURI segment is 'extlibrary', its model name 'EXTLibrary').
 		String prefix = ctx.setting(EModelSettings.NS_URI_BASE, "") + "/" + ctx.corpusSegment();
 		String ext = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
-		Map<String, String> aliases = legacyAliases(s.get(EModelSettings.LEGACY_NS_URI));
+		Map<String, String> aliases = LegacyAliases.parse(s.get(EModelSettings.LEGACY_NS_URI));
 		String migOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
 		// One derivation each — the migration base package the builder/migrators live under and the builder FQN
 		// the facade imports — shared with every consumer via EModelProjectContext/SplitLayout.
@@ -326,17 +326,6 @@ public final class RuntimeAdapterGenerator {
 	private static String parentChildText(Element project, String name) {
 		Element parent = firstChildElement(project, "parent");
 		return parent == null ? null : childText(parent, name);
-	}
-
-	private static Map<String, String> legacyAliases(String spec) {
-		Map<String, String> aliases = new LinkedHashMap<String, String>();
-		if (spec != null && !spec.trim().isEmpty()) {
-			int eq = spec.lastIndexOf('=');
-			if (eq > 0 && eq < spec.length() - 1) {
-				aliases.put(spec.substring(0, eq).trim(), spec.substring(eq + 1).trim());
-			}
-		}
-		return aliases;
 	}
 
 	private static final class RuntimeTarget {

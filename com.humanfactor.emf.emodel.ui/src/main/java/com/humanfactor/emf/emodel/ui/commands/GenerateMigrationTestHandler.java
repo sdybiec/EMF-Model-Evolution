@@ -7,14 +7,12 @@ import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.resources.IProject;
-import org.eclipse.core.resources.IResource;
 import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.handlers.HandlerUtil;
 
 import com.humanfactor.emf.emodel.ui.Messages;
+import com.humanfactor.emf.emodel.ui.SelectionProjects;
 
 /**
  * Command handler for <b>Generate Migration Tests</b>: scaffolds a delta-driven functional round-trip
@@ -26,7 +24,7 @@ import com.humanfactor.emf.emodel.ui.Messages;
 public class GenerateMigrationTestHandler extends AbstractHandler {
 
 	public Object execute(ExecutionEvent event) throws ExecutionException {
-		IProject project = selectedProject(event);
+		IProject project = SelectionProjects.fromEvent(event);
 		if (project == null) {
 			return null;
 		}
@@ -47,20 +45,4 @@ public class GenerateMigrationTestHandler extends AbstractHandler {
 		return PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
 	}
 
-	private IProject selectedProject(ExecutionEvent event) {
-		Object sel = HandlerUtil.getCurrentSelection(event);
-		if (sel instanceof IStructuredSelection) {
-			Object first = ((IStructuredSelection) sel).getFirstElement();
-			if (first instanceof IResource) {
-				return ((IResource) first).getProject();
-			}
-			if (first instanceof org.eclipse.core.runtime.IAdaptable) {
-				IResource res = ((org.eclipse.core.runtime.IAdaptable) first).getAdapter(IResource.class);
-				if (res != null) {
-					return res.getProject();
-				}
-			}
-		}
-		return null;
-	}
 }
