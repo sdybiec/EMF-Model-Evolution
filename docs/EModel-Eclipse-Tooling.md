@@ -13,6 +13,7 @@ architecture and the phase plan, this page is "what you get and how to install i
 |---|---|
 | **EModel project nature + builder** | marks a project EModel-managed; on each build runs the checks (lineage integrity with the brown-field baseline exemption, per-step migrator/coverage/stub, version-free-baseline hint, a **stale `.evolution` snapshot** check for read-mode projects, and a **stale/missing terminal `uri`** check for projects that register migrators in `plugin.xml`) and reports **Problem markers** at configurable severities |
 | **Quick-fixes** | on those markers: open the New-Migrator wizard for a missing step, open the step's copier, **Generate the migration test** for an untested step, **Re-version (Strategy B)** for a version-free baseline, explain an integrity violation |
+| **Start Here** front door | *File ▸ New ▸ … ▸ Cambium ▸ Start Here* — one page asks "what do you want to do?" and routes to the right wizard (new model / adopt / evolve) with the paved defaults pre-selected (Maven packaging, a dynamic model, and Adopt's recommended Strategy B); two info choices point consumers and bulk-upgraders at the right action. The enacted top fork of the [Golden Paths](GOLDEN-PATHS.md) decision tree; each wizard stays independently launchable |
 | **New EModel Project** wizard | scaffolds a compilable, EModel-managed project (initial Ecore [+ genmodel], base copier, evolution builder, pom, `.settings`, `.project`). A **"populate a runnable example"** option instead seeds a small worked example — a `<Model>` containing `Item`s, a second version that adds `Item.quantity`, and the generated migrator for the step — a dynamic model that compiles with no codegen and lands mid-workflow (the copier's `TODO` and missing test are builder quick-fixes) |
 | **Adopt (Add EModel Evolution)** wizard | onboards an existing model — the Strategy **A (keep)** / **B (reversion)** baseline decision, additive scaffold, and the nsURI rewrite + settings for B |
 | **Add Version / New Migrator / Freeze-and-Bump** wizards | the authoring steps; New Migrator previews the live schema delta. New Migrator and Freeze-and-Bump can optionally **register the migrator in `plugin.xml`** (adding the `<migrator>` element and bumping the `emodel_evolution` terminal `uri`) — the same wiring the Maven goals do with `-Demf.pluginXml` |
@@ -53,6 +54,9 @@ Then **Help ▸ Install New Software… ▸ Add… ▸ Local…**, point at
 **Cambium (EModel Tooling)** (install into your authoring Eclipse) and **Cambium (EModel Runtime)** (the framework bundles
 a scaffolded project runs against — add to a project's target platform; needs the EMF runtime and the
 `org.slf4j` API plus an SLF4J backend, e.g. from Eclipse Orbit). See [`releng/README.md`](../releng/README.md).
+
+After installing, the [Start Here Smoke Test](Start-Here-Smoke-Test.md) checklist walks the front door's
+routing, paved defaults, and info choices in a running IDE.
 
 ## How it relates to the Maven goals
 
