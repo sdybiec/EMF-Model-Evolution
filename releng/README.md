@@ -78,8 +78,9 @@ The update site is then `releng/com.humanfactor.emf.emodel.repository/target/rep
 Help ▸ Install New Software… ▸ Add… ▸ **Local…**, point at the `target/repository` folder (or host it
 and use its URL). Two categories appear:
 
-- **Cambium (EModel Tooling)** — install into the Eclipse you author in. Requires an Eclipse with the
-  **EMF SDK** (the Ecore/GenModel editors + codegen the tooling reuses).
+- **Cambium (EModel Tooling)** — install into the Eclipse you author in. Requires **Eclipse 2025-06+**
+  (for SVG icon rendering — see below) with the **EMF SDK** (the Ecore/GenModel editors + codegen the
+  tooling reuses).
 - **Cambium (EModel Runtime)** — add to a **project's target platform** so a scaffolded project compiles/runs
   against the framework. Requires the **EMF runtime** and the **`org.slf4j`** API (e.g. from Eclipse
   Orbit) plus an SLF4J backend on that target — see *The SLF4J prerequisite* above.
@@ -87,11 +88,24 @@ and use its URL). Two categories appear:
 You don't need the runtime feature to run the tooling, and you don't need the tooling to consume the
 runtime — install whichever a given target needs.
 
-## PNG icon fallbacks (older Eclipse)
+> **Keep "Contact all update sites…" checked.** The tooling's icons are SVG, which SWT renders only with
+> the `org.eclipse.swt.svg` fragment (first shipped in **Eclipse 2025-06 / SWT 3.130.0**, and not part of
+> the base SDK). The Tooling feature *requires* that fragment, so leave **"Contact all update sites during
+> install to find required software"** checked in the install wizard — that lets p2 pull the fragment (and
+> its JSVG dependency) from your Eclipse release repo. Without it the install fails on the missing
+> requirement; on an Eclipse older than 2025-06 the fragment does not exist and SWT throws *"Unsupported or
+> unrecognized format"* on the icons (use the PNG fallback below for those).
+>
+> **Upgrading an existing install:** the feature version does not change on every rebuild, so p2 may treat
+> a same-version feature as already installed and skip it — leaving an older copy (without the `swt.svg`
+> requirement) in place. **Uninstall the current Cambium (EModel Tooling) feature first** (or install into
+> a clean Eclipse) so the new requirement resolves and the fragment is pulled in.
 
-The plug-in ships **SVG** icons (view + wizards) and SVG wizard banners, which recent Eclipse renders
-natively. If you target an older Eclipse without SVG image support, generate PNG fallbacks **before**
-the Tycho build:
+## PNG icon fallbacks (Eclipse older than 2025-06)
+
+The plug-in ships **SVG** icons (view + wizards) and SVG wizard banners, which Eclipse 2025-06+ renders
+via the `org.eclipse.swt.svg` fragment the feature requires (see the install note above). If you must
+target an **older Eclipse** without that fragment, generate PNG fallbacks **before** the Tycho build:
 
 ```bash
 releng/rasterize-icons.sh          # writes a .png next to each .svg (16/32/64 for icons, 144 for banners)

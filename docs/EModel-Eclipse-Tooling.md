@@ -62,6 +62,19 @@ Then **Help ▸ Install New Software… ▸ Add… ▸ Local…**, point at
 a scaffolded project runs against — add to a project's target platform; needs the EMF runtime and the
 `org.slf4j` API plus an SLF4J backend, e.g. from Eclipse Orbit). See [`releng/README.md`](../releng/README.md).
 
+> **Eclipse 2025-06+ required, and keep "Contact all update sites…" checked.** The tooling's icons are
+> SVG, which SWT renders only with the `org.eclipse.swt.svg` fragment (first shipped in 2025-06; see
+> [Requirements](#requirements)). The feature *requires* it, so leave **"Contact all update sites during
+> install to find required software"** checked in the install wizard — that lets p2 pull the fragment (and
+> its JSVG dependency) from the Eclipse release repo. Without it the install fails on the missing
+> requirement; on an Eclipse older than 2025-06 the fragment does not exist and SWT throws *"Unsupported or
+> unrecognized format"* on the icons.
+>
+> **Upgrading an existing install:** the feature version does not change on every rebuild, so p2 may treat
+> a same-version feature as already installed and skip it — leaving an older copy (without the `swt.svg`
+> requirement) in place. **Uninstall the current Cambium (EModel Tooling) feature first** (or install into
+> a clean Eclipse) so the new requirement resolves and the fragment is pulled in.
+
 After installing, the [Start Here Smoke Test](Start-Here-Smoke-Test.md) checklist walks the front door's
 routing, paved defaults, and info choices in a running IDE, and the
 [Project Decorator Smoke Test](Project-Decorator-Smoke-Test.md) checks the adoption badge.
