@@ -23,10 +23,36 @@ architecture and the phase plan, this page is "what you get and how to install i
 | **Generate Migration Tests** | scaffolds a delta-driven functional round-trip test (plus a sample source-version fixture) for every lineage step that lacks one — the same `new-migration-test` engine; already-tested steps are skipped, so it is safe to re-run after each add-version; the builder's `missing-test` marker offers per-step generation as a quick-fix |
 | **Lineage view** | an SWT dashboard: a **sortable, filterable table** — each step's `from -> to`, target `nsURI`, status badge (`OK`/`STUB`/`GAP`/`MISSING`), and **test coverage** — plus the integrity summary. Double-click a step to open its target Ecore; **right-click** for *Open Copier / Open Migrator / Reveal in Explorer*. The view menu toggles **Link with Editor** and a **workspace-wide** mode (all EModel projects at once). Toolbar for the wizards, generate-runtime, generate-migration-tests, batch-upgrade, and export as **Mermaid** or **SVG** |
 | **Batch-upgrade launch** | a launch type running `BatchUpgradeCli` on the project's runtime classpath (input/output/configurer dialog) |
-| **`.ecore` popup actions** | right-click a model file in the Package Explorer for **Cambium: Add EModel Evolution…** and **Cambium: Freeze and Bump…** — they open the wizard scoped to that file's project with the Ecore field pre-filled, so you act where the schema lives |
+| **Cambium context submenu** | one consolidated **Cambium ▸** submenu on the Package/Project Explorer right-click — the single home for the context actions, so it reads the same whether you select a `.ecore` or an EModel project. It appears only in a Cambium context and shows the section that fits the selection: on a **`.ecore`** the on-ramp (**Add EModel Evolution…**, **Freeze and Bump…**, wizard pre-filled with that model); on an **EModel project** the whole-corpus **Generate** group + the structural **Split**; and always a **Show Lineage View** bridge to the workflow home base (see the *Where do I find each action?* map below) |
 | **Cambium preferences** | *Window ▸ Preferences ▸ Cambium* sets the defaults the wizards seed from — the `nsURI` base + host for new projects, the default rename matcher, and whether/where migrators are wired into `plugin.xml` — plus the **per-check severity** each builder check reports at (`Default / Error / Warning / Info / Ignore`, one combo per check). Changing a severity re-runs the checks on your EModel projects |
 | **Cambium project properties** | *Project ▸ Properties ▸ Cambium* (on an EModel project) overrides the workspace severities **per project**, writing `severity.<category>` into that project's `.settings`. **Inherit** clears the override (workspace default, then built-in, applies); a project override always wins over the workspace preference |
 | **Getting-started cheat sheet** | *Help ▸ Cheat Sheets… ▸ Cambium* walks adopt → add version → migrator → runtime adapter → migration tests, launching each wizard/command inline; the wizard pages also carry **F1** context help |
+
+### Where do I find each action?
+
+Actions are anchored to the object they act on, so you look in one predictable place per object. The
+context actions all live under the single **Cambium ▸** submenu (right-click); the per-step and
+whole-lineage actions live in the **Lineage view**; project creation lives under **File ▸ New**.
+
+| Action | Primary home | Also reachable from |
+|---|---|---|
+| Add EModel Evolution (Adopt) | Right-click a `.ecore` ▸ **Cambium** | New ▸ wizard; Lineage toolbar |
+| Freeze and Bump | Right-click a `.ecore` ▸ **Cambium** | New ▸ wizard; Lineage toolbar |
+| Generate Model Code | Right-click an EModel project ▸ **Cambium** | — |
+| Generate Runtime Adapter | Right-click an EModel project ▸ **Cambium** | Lineage toolbar |
+| Generate Migration Tests | Right-click an EModel project ▸ **Cambium** | Lineage toolbar; marker quick-fix |
+| Write Evolution Resource | Right-click an EModel project ▸ **Cambium** | — |
+| Split into Living/Legacy/Migration | Right-click an EModel project ▸ **Cambium** | — |
+| Add Version | **Lineage view** toolbar | New ▸ wizard |
+| New Migrator | **Lineage view** toolbar | New ▸ wizard; marker quick-fix |
+| Batch Upgrade | **Lineage view** toolbar | — |
+| Export Mermaid / SVG | **Lineage view** toolbar | — |
+| Open Copier / Open Migrator / Reveal | **Lineage view** (right-click a step) | — |
+| New project / Start Here / examples | **File ▸ New ▸ … ▸ Cambium** | — |
+
+The **Cambium ▸** submenu shows only the section that fits your selection (the `.ecore` on-ramp, or the
+project's whole-corpus actions) and always offers **Show Lineage View** as a bridge to that hub. An action
+whose preconditions aren't met explains why when invoked, rather than silently disabling.
 
 Long-running actions (generation, the EMF Compare matcher, project creation) run off the UI thread with
 a **progress dialog** instead of freezing the workbench; where a step boundary allows it, the dialog's

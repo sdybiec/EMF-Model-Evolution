@@ -198,6 +198,25 @@
             </iterate>
          </with>
       </definition>
+      <!-- A single .ecore model file is selected (the adopt / freeze on-ramp, on any .ecore). -->
+      <definition id="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile">
+         <with variable="selection">
+            <count value="1"/>
+            <iterate>
+               <adapt type="org.eclipse.core.resources.IFile">
+                  <test property="org.eclipse.core.resources.extension" value="ecore"/>
+               </adapt>
+            </iterate>
+         </with>
+      </definition>
+      <!-- Anything Cambium can act on: an EModel project OR a .ecore model file. Gates the single
+           consolidated "Cambium" submenu so it appears in exactly one, consistent place. -->
+      <definition id="com.humanfactor.emf.emodel.ui.selectionIsCambiumContext">
+         <or>
+            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile"/>
+         </or>
+      </definition>
    </extension>
 
    <!-- Generate the runtime upgrade adapter for the selected EModel project. -->
@@ -245,36 +264,8 @@
             commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
             class="com.humanfactor.emf.emodel.ui.wizards.EcoreContextHandlers$FreezeFromEcore"/>
    </extension>
-   <extension point="org.eclipse.ui.menus">
-      <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions">
-         <command commandId="com.humanfactor.emf.emodel.ui.adoptFromEcore"
-               label="%command.adoptFromEcore.label" style="push">
-            <visibleWhen checkEnabled="false">
-               <with variable="selection">
-                  <count value="1"/>
-                  <iterate>
-                     <adapt type="org.eclipse.core.resources.IFile">
-                        <test property="org.eclipse.core.resources.extension" value="ecore"/>
-                     </adapt>
-                  </iterate>
-               </with>
-            </visibleWhen>
-         </command>
-         <command commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
-               label="%command.freezeFromEcore.label" style="push">
-            <visibleWhen checkEnabled="false">
-               <with variable="selection">
-                  <count value="1"/>
-                  <iterate>
-                     <adapt type="org.eclipse.core.resources.IFile">
-                        <test property="org.eclipse.core.resources.extension" value="ecore"/>
-                     </adapt>
-                  </iterate>
-               </with>
-            </visibleWhen>
-         </command>
-      </menuContribution>
-   </extension>
+   <!-- The .ecore on-ramp actions (adopt / freeze) are contributed by the single consolidated "Cambium"
+        submenu below, so they live in the same place as the project actions. -->
 
    <!-- Re-emit a portable <model>.evolution snapshot for scan-free read-mode. -->
    <extension point="org.eclipse.ui.commands">
@@ -315,30 +306,87 @@
             commandId="com.humanfactor.emf.emodel.ui.splitProject"
             class="com.humanfactor.emf.emodel.ui.commands.SplitProjectHandler"/>
    </extension>
-   <!-- Group the five project-level Cambium actions under one "Cambium" submenu in the project's
-        Configure context menu, rather than five flat top-level items. The submenu (and thus all its
-        actions) shows only for an EModel project; the authoring/generation actions come first, then a
-        separator before the structural Split. -->
+   <!-- The single, consolidated "Cambium" submenu. One home for every Cambium action, contributed to the
+        resource context menu so it reads the same whether you right-click a .ecore or an EModel project
+        (rather than the old split between the .ecore popup and the project Configure menu). The submenu
+        appears only in a Cambium context (a .ecore or an EModel project); within it, each action is
+        anchored to the object it acts on, and its section shows for that object:
+          - a .ecore (the on-ramp): Add EModel Evolution, Freeze and Bump;
+          - an EModel project (whole-corpus work): the Generate group, then the structural Split;
+          - always: a bridge to the Lineage view, the workflow's home base (Add Version / New Migrator /
+            Batch Upgrade / exports live there).
+        Actions whose preconditions are not met explain why from their handler when invoked (e.g. Split
+        needs a multi-version lineage), rather than silently disabling. -->
    <extension point="org.eclipse.ui.menus">
-      <menuContribution locationURI="popup:org.eclipse.ui.projectConfigure">
+      <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions">
          <menu
-               id="com.humanfactor.emf.emodel.ui.projectConfigureMenu"
+               id="com.humanfactor.emf.emodel.ui.cambiumMenu"
                label="%menu.cambium.label"
                icon="icons/cambium16.svg">
             <visibleWhen checkEnabled="false">
-               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsCambiumContext"/>
             </visibleWhen>
+
+            <!-- On-ramp: act on the selected .ecore. -->
+            <command commandId="com.humanfactor.emf.emodel.ui.adoptFromEcore"
+                  label="%command.adoptFromEcore.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile"/>
+               </visibleWhen>
+            </command>
+            <command commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
+                  label="%command.freezeFromEcore.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEcoreFile"/>
+               </visibleWhen>
+            </command>
+
+            <separator name="com.humanfactor.emf.emodel.ui.generateGroup" visible="true"/>
+
+            <!-- Whole-corpus generation: act on the selected EModel project. -->
             <command commandId="com.humanfactor.emf.emodel.ui.generateModelCode"
-                  label="%command.generateModelCode.label" style="push"/>
+                  label="%command.generateModelCode.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
             <command commandId="com.humanfactor.emf.emodel.ui.generateRuntimeAdapter"
-                  label="%command.generateRuntimeAdapter.label" style="push"/>
-            <command commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
-                  label="%command.writeEvolutionResource.label" style="push"/>
+                  label="%command.generateRuntimeAdapter.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
             <command commandId="com.humanfactor.emf.emodel.ui.generateMigrationTest"
-                  label="%command.generateMigrationTest.label" style="push"/>
+                  label="%command.generateMigrationTest.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
+            <command commandId="com.humanfactor.emf.emodel.ui.writeEvolutionResource"
+                  label="%command.writeEvolutionResource.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
+
             <separator name="com.humanfactor.emf.emodel.ui.structuralGroup" visible="true"/>
+
             <command commandId="com.humanfactor.emf.emodel.ui.splitProject"
-                  label="%command.splitProject.label" style="push"/>
+                  label="%command.splitProject.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
+
+            <separator name="com.humanfactor.emf.emodel.ui.hubGroup" visible="true"/>
+
+            <!-- The workflow home base: open the Lineage view (Add Version / New Migrator / Batch Upgrade
+                 / exports live there). Always offered from a Cambium context. -->
+            <command commandId="org.eclipse.ui.views.showView"
+                  label="%command.showLineage.label" style="push">
+               <parameter name="org.eclipse.ui.views.showView.viewId"
+                     value="com.humanfactor.emf.emodel.ui.lineageView"/>
+            </command>
          </menu>
       </menuContribution>
    </extension>
