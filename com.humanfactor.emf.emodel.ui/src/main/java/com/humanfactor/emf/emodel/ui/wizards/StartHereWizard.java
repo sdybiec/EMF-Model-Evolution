@@ -17,6 +17,8 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.ui.INewWizard;
 import org.eclipse.ui.IWorkbench;
 
+import com.humanfactor.emf.tools.EModelProjectSpec;
+
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.Messages;
 
@@ -79,9 +81,13 @@ class StartHerePage extends WizardSelectionPage {
 		Composite root = new Composite(parent, SWT.NONE);
 		root.setLayout(new GridLayout(1, false));
 
-		// Green-field: a brand-new evolvable model (the selection is irrelevant here).
-		addChoice(root, Messages.startHere_new_label, Messages.startHere_new_blurb,
-				node(() -> initNewWizard(new NewEModelProjectWizard())));
+		// Green-field: a brand-new evolvable model (the selection is irrelevant here), paving Maven packaging.
+		addChoice(root, Messages.startHere_new_label, Messages.startHere_new_blurb, node(() -> {
+			NewEModelProjectWizard w = new NewEModelProjectWizard();
+			w.init(workbench, selection);
+			w.setRecommendedPackaging(EModelProjectSpec.PackagingStyle.MAVEN);
+			return w;
+		}));
 
 		// Brown-field: adopt an existing EMF model, pre-picking the recommended Strategy B (reversion).
 		addChoice(root, Messages.startHere_adopt_label, Messages.startHere_adopt_blurb, node(() -> {

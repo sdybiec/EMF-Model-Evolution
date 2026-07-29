@@ -32,6 +32,7 @@ import com.humanfactor.emf.emodel.ui.nature.EModelNature;
 public class NewEModelProjectWizard extends Wizard implements INewWizard {
 
 	private NewEModelProjectWizardPage page;
+	private EModelProjectSpec.PackagingStyle recommendedPackaging = EModelProjectSpec.PackagingStyle.MAVEN;
 
 	public NewEModelProjectWizard() {
 		setWindowTitle(Messages.newProject_windowTitle);
@@ -42,9 +43,17 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 		// No selection context needed.
 	}
 
+	/**
+	 * Pre-selects the packaging (the paved default) — used by the Start Here front door. Defaults to Maven,
+	 * so a standalone launch is unchanged; the user can still switch on the page.
+	 */
+	public void setRecommendedPackaging(EModelProjectSpec.PackagingStyle packaging) {
+		this.recommendedPackaging = packaging;
+	}
+
 	@Override
 	public void addPages() {
-		page = new NewEModelProjectWizardPage();
+		page = new NewEModelProjectWizardPage(recommendedPackaging);
 		addPage(page);
 	}
 

@@ -43,10 +43,24 @@ public class NewEModelProjectWizardPage extends WizardPage {
 			EModelProjectSpec.PackagingStyle.MAVEN, EModelProjectSpec.PackagingStyle.TYCHO,
 			EModelProjectSpec.PackagingStyle.PDE };
 
-	protected NewEModelProjectWizardPage() {
+	/** The pre-selected packaging (the paved default) — its index into {@link #PACKAGING_STYLES}. */
+	private final int recommendedPackagingIndex;
+
+	protected NewEModelProjectWizardPage(EModelProjectSpec.PackagingStyle recommendedPackaging) {
 		super("newEModelProject");
+		this.recommendedPackagingIndex = packagingIndex(recommendedPackaging);
 		setTitle(Messages.newProject_pageTitle);
 		setDescription(Messages.newProject_pageDescription);
+	}
+
+	/** The dropdown index of {@code style} (Maven if unrecognised, so the combo always has a valid default). */
+	private static int packagingIndex(EModelProjectSpec.PackagingStyle style) {
+		for (int i = 0; i < PACKAGING_STYLES.length; i++) {
+			if (PACKAGING_STYLES[i] == style) {
+				return i;
+			}
+		}
+		return 0;
 	}
 
 	public void createControl(Composite parent) {
@@ -79,7 +93,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 		new Label(root, SWT.NONE).setText("Packaging");
 		packaging = new Combo(root, SWT.READ_ONLY);
 		packaging.setItems(PACKAGING_LABELS);
-		packaging.select(0);
+		packaging.select(recommendedPackagingIndex);
 		packaging.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		packaging.setEnabled(false);
 
@@ -90,7 +104,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 			if (example.getSelection()) {
 				generated.setSelection(false);
 				split.setSelection(false);
-				packaging.select(0);
+				packaging.select(recommendedPackagingIndex);
 			}
 			generated.setEnabled(!example.getSelection());
 			split.setEnabled(!example.getSelection());
@@ -100,7 +114,7 @@ public class NewEModelProjectWizardPage extends WizardPage {
 			if (split.getSelection()) {
 				example.setSelection(false);
 			} else {
-				packaging.select(0);
+				packaging.select(recommendedPackagingIndex);
 			}
 			example.setEnabled(!split.getSelection());
 			packaging.setEnabled(split.getSelection()); // packaging choice only applies to a split reactor
