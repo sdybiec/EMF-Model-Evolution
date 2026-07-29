@@ -81,11 +81,13 @@ class StartHerePage extends WizardSelectionPage {
 		Composite root = new Composite(parent, SWT.NONE);
 		root.setLayout(new GridLayout(1, false));
 
-		// Green-field: a brand-new evolvable model (the selection is irrelevant here), paving Maven packaging.
+		// Green-field: a brand-new evolvable model (the selection is irrelevant here), paving the defaults —
+		// Maven packaging and a dynamic (.ecore-only) model.
 		addChoice(root, Messages.startHere_new_label, Messages.startHere_new_blurb, node(() -> {
 			NewEModelProjectWizard w = new NewEModelProjectWizard();
 			w.init(workbench, selection);
 			w.setRecommendedPackaging(EModelProjectSpec.PackagingStyle.MAVEN);
+			w.setRecommendGenerated(false);
 			return w;
 		}));
 

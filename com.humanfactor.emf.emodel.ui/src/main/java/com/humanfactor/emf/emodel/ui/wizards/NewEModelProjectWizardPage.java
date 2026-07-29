@@ -46,9 +46,14 @@ public class NewEModelProjectWizardPage extends WizardPage {
 	/** The pre-selected packaging (the paved default) — its index into {@link #PACKAGING_STYLES}. */
 	private final int recommendedPackagingIndex;
 
-	protected NewEModelProjectWizardPage(EModelProjectSpec.PackagingStyle recommendedPackaging) {
+	/** Whether the generated-model box starts checked (the paved default is dynamic — {@code false}). */
+	private final boolean recommendGenerated;
+
+	protected NewEModelProjectWizardPage(EModelProjectSpec.PackagingStyle recommendedPackaging,
+			boolean recommendGenerated) {
 		super("newEModelProject");
 		this.recommendedPackagingIndex = packagingIndex(recommendedPackaging);
+		this.recommendGenerated = recommendGenerated;
 		setTitle(Messages.newProject_pageTitle);
 		setDescription(Messages.newProject_pageDescription);
 	}
@@ -80,6 +85,8 @@ public class NewEModelProjectWizardPage extends WizardPage {
 		new Label(root, SWT.NONE).setText(Messages.newProject_field_generatedModel);
 		generated = new Button(root, SWT.CHECK);
 		generated.setText(Messages.newProject_check_genmodel);
+		// The paved default is a dynamic (.ecore-only, no codegen) model; the front door sets this.
+		generated.setSelection(recommendGenerated);
 
 		new Label(root, SWT.NONE).setText(Messages.newProject_field_example);
 		example = new Button(root, SWT.CHECK);

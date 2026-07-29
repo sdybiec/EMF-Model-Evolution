@@ -33,6 +33,7 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 
 	private NewEModelProjectWizardPage page;
 	private EModelProjectSpec.PackagingStyle recommendedPackaging = EModelProjectSpec.PackagingStyle.MAVEN;
+	private boolean recommendGenerated;
 
 	public NewEModelProjectWizard() {
 		setWindowTitle(Messages.newProject_windowTitle);
@@ -51,9 +52,17 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 		this.recommendedPackaging = packaging;
 	}
 
+	/**
+	 * Pre-checks the generated-model box — used by the Start Here front door. Defaults to {@code false}
+	 * (dynamic, the paved default), so a standalone launch is unchanged; the user can still switch it.
+	 */
+	public void setRecommendGenerated(boolean generated) {
+		this.recommendGenerated = generated;
+	}
+
 	@Override
 	public void addPages() {
-		page = new NewEModelProjectWizardPage(recommendedPackaging);
+		page = new NewEModelProjectWizardPage(recommendedPackaging, recommendGenerated);
 		addPage(page);
 	}
 
