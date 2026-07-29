@@ -3,6 +3,7 @@ package com.humanfactor.emf.emodel.ui.wizards;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.eclipse.core.resources.IProject;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -67,14 +68,23 @@ public class NewMigratorWizard extends EModelWizardBase {
 		boolean wirePluginXml = page.wirePluginXml();
 		String pluginXmlPath = page.pluginXmlPath();
 		boolean[] nothingChanged = { false };
-		Throwable t = EngineProgress.runUndoable(getContainer(), context().project(), Messages.progress_migrator,
+		// Option B split routing (mirrors Freeze and Bump): the copier/migrator + their plugin.xml registration
+		// belong in the MIGRATION project, under its base package — not this living project. Undo must snapshot
+		// wherever the files land, so resolve the target project up front. All via the shared EModelProjectContext
+		// derivations, so new-migrator, freeze-and-bump and Open Copier/Migrator agree on the location.
+		IProject migProject = context().migrationProject();
+		boolean split = migProject != null && context().isSplit();
+		IProject undoTarget = split ? migProject : context().project();
+		Throwable t = EngineProgress.runUndoable(getContainer(), undoTarget, Messages.progress_migrator,
 				Messages.migrator_windowTitle, monitor -> {
-			EModelSettings s = context().settings();
+			EModelProjectContext ctx = context();
+			EModelSettings s = ctx.settings();
 			MigratorSpec spec = new MigratorSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))
 					.setSourceVersion(source)
 					.setTargetVersion(target)
-					.setBasePackage(s.get(EModelSettings.BASE_PACKAGE))
+					// On a split the migrator lives in the migration bundle under its package; else the shared base.
+					.setBasePackage(split ? ctx.migrationBasePackage() : s.get(EModelSettings.BASE_PACKAGE))
 					.setNsUriBase(s.get(EModelSettings.NS_URI_BASE))
 					// Brown-field: the nsURI segment (packageId) is not the model name; adopt recorded it so
 					// the migrator's source/target nsURIs match the corpus. Null (green-field) keeps the default.
@@ -85,18 +95,27 @@ public class NewMigratorWizard extends EModelWizardBase {
 			if (monitor.isCanceled()) {
 				throw new InterruptedException();
 			}
-			List<Path> written = MigratorScaffold.generate(spec, context().outputDir(), false);
+			List<Path> written = MigratorScaffold.generate(spec, split ? ctx.copierOutputDir() : ctx.outputDir(), false);
 			boolean wired = false;
 			if (wirePluginXml) {
-				Path pluginXml = context().root().resolve(pluginXmlPath);
+				// The emodel_migrator extension must go in the bundle that owns the migrator class: the migration
+				// bundle's plugin.xml on a split, else this project's (the user-chosen path).
+				Path pluginXml = split ? ctx.pluginXmlIn(migProject) : ctx.root().resolve(pluginXmlPath);
 				EvolutionWiringEngine.Result wiring = EvolutionWiringEngine.wire(pluginXml,
 						EvolutionWiringEngine.wiringSpecFor(spec));
 				wired = wiring.isChanged();
-				// PDE: ship the model folder + the wired plugin.xml in the bundle (no-op for Maven).
-				PdeBuildProperties.ensure(context().root(),
-						context().setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"), pluginXmlPath);
+				// PDE: ship the wired plugin.xml in the bundle (the migration bundle has no model/ corpus).
+				if (split) {
+					PdeBuildProperties.ensure(pluginXml.getParent(), null, pluginXml.getFileName().toString());
+				} else {
+					PdeBuildProperties.ensure(ctx.root(),
+							ctx.setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"), pluginXmlPath);
+				}
 			}
-			context().refresh();
+			ctx.refresh();
+			if (split) {
+				migProject.refreshLocal(org.eclipse.core.resources.IResource.DEPTH_INFINITE, null);
+			}
 			nothingChanged[0] = written.isEmpty() && !wired;
 		});
 		if (t instanceof InterruptedException) {

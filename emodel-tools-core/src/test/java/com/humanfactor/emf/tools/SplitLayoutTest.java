@@ -79,6 +79,22 @@ class SplitLayoutTest {
 	}
 
 	@Test
+	void copierDirectoryPointsAtTheMigrationModuleOnASplitSoWriteAndOpenAgree(@TempDir Path root) throws Exception {
+		// The copier/migrator directory (where freeze-and-bump writes, new-migrator writes, and Open Copier reads)
+		// resolves to the migration module on a split — relative to the living project's root.
+		Path living = root.resolve("org.eclipse.emf.examples.library");
+		EModelSettings split = nativePdeSplit();
+		assertEquals(root.resolve("org.eclipse.emf.examples.library.migration/src").normalize(),
+				SplitLayout.copierDirectory(living, split, split.get(EModelSettings.BASE_PACKAGE)),
+				"split -> the migration module's source root");
+
+		// A copier's Java file is then <copierDir>/<migrationPkg>/... — the one location the three actions share.
+		String pkg = new MigratorSpec().setBasePackage(SplitLayout.migrationBasePackage(split)).getCopierPackage();
+		assertTrue(pkg.startsWith("org.eclipse.emf.examples.library.migration"),
+				"the copier package is under the migration bundle: " + pkg);
+	}
+
+	@Test
 	void isSplitPresentGatesOnTheModulesEXISTINGNotJustTheSettings(@TempDir Path root) throws Exception {
 		// A preserve-original split records the sibling module dirs in the (untouched) living project's
 		// settings, relative to its root.

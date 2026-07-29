@@ -339,8 +339,10 @@ public class LineageView extends ViewPart {
 		try {
 			EModelProjectContext ctx = EModelProjectContext.of(projectOf(step));
 			String model = ctx.setting(EModelSettings.MODEL_NAME, "");
-			String basePackage = ctx.setting(EModelSettings.BASE_PACKAGE, "");
-			if (model.isEmpty() || basePackage.isEmpty()) {
+			// Copiers/migrators live in the migration project (under its base package) on a split — the same
+			// location freeze-and-bump / new-migrator write to, via the shared EModelProjectContext derivations.
+			String basePackage = ctx.migrationBasePackage();
+			if (model.isEmpty() || basePackage == null || basePackage.isEmpty()) {
 				return null;
 			}
 			MigratorSpec spec = new MigratorSpec().setModelName(model).setSourceVersion(step.getFrom())
@@ -348,8 +350,11 @@ public class LineageView extends ViewPart {
 			String suffix = Version.parse(step.getFrom()).classSuffix();
 			String pkg = copier ? spec.getCopierPackage() : spec.getMigratorPackage();
 			String cls = (copier ? spec.getCopierClassPrefix() : spec.getMigratorClassPrefix()) + suffix;
-			String outputRel = ctx.setting(EModelSettings.OUTPUT_DIRECTORY, "src/main/java");
-			return projectOf(step).getFile(outputRel + "/" + pkg.replace('.', '/') + "/" + cls + ".java");
+			// copierOutputDir() is absolute (the migration project's src on a split), so resolve the file by
+			// workspace location — it may live in a sibling project, not the one the step belongs to.
+			java.nio.file.Path javaFile = ctx.copierOutputDir().resolve(pkg.replace('.', '/') + "/" + cls + ".java");
+			return ResourcesPlugin.getWorkspace().getRoot()
+					.getFileForLocation(new org.eclipse.core.runtime.Path(javaFile.toString()));
 		} catch (Exception e) {
 			return null;
 		}

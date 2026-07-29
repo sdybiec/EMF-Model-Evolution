@@ -164,6 +164,20 @@ public final class EModelProjectContext {
 		return existingProject(settings.get(EModelSettings.MIGRATION_PROJECT_NAME));
 	}
 
+	/**
+	 * The {@code plugin.xml} inside {@code target} at this project's packaging layout — the bundle root for a
+	 * native PDE plug-in, {@code src/main/resources} for a Maven/Tycho module. Used to register a migrator
+	 * extension in the bundle that actually owns the migrator class (an extension can only load a class from its
+	 * own bundle). {@code null} if {@code target} has no on-disk location.
+	 */
+	public Path pluginXmlIn(IProject target) {
+		if (target == null || target.getLocation() == null) {
+			return null;
+		}
+		Path targetRoot = target.getLocation().toFile().toPath();
+		return targetRoot.resolve(isNativePde() ? "plugin.xml" : "src/main/resources/plugin.xml");
+	}
+
 	/** The dedicated runtime sibling project (by recorded {@code RUNTIME_PROJECT_NAME}), or {@code null}. */
 	public IProject runtimeProject() {
 		return existingProject(settings.get(EModelSettings.RUNTIME_PROJECT_NAME));
