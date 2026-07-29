@@ -13,6 +13,7 @@ backs both a Maven toolchain and an Eclipse plug-in.
 
 | You want to… | Read |
 |---|---|
+| **Find your path** (start here — decision tree + paved journeys) | [**Golden Paths**](docs/GOLDEN-PATHS.md) |
 | Get productive fast (goals, archetype, flow) | [Developer On-Ramp](docs/EModel-Developer-On-Ramp.md) |
 | Learn the framework end to end | [Tutorial](docs/EModel-Tutorial.md) · [Live-Model Tutorial](docs/EModel-Live-Model-Tutorial.md) |
 | Load & upgrade instances at runtime | [Runtime Integration — SE](docs/EModel-Runtime-Integration-SE-Tutorial.md) · [Eclipse](docs/EModel-Runtime-Integration-Eclipse-Tutorial.md) |
