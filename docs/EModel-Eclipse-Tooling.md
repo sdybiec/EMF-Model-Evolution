@@ -48,8 +48,8 @@ anywhere, **Quick Access** (`Ctrl+3` / `⌘+3`) finds any Cambium command by nam
 | Split into Living/Legacy/Migration | Right-click an EModel project ▸ **Cambium** | Lineage view menu |
 | Add Version | **Lineage view** toolbar | New ▸ wizard |
 | New Migrator | **Lineage view** toolbar | New ▸ wizard; marker quick-fix |
-| Batch Upgrade | **Lineage view** toolbar | — |
-| Export Mermaid / SVG | **Lineage view** toolbar | — |
+| Batch Upgrade | **Lineage view** toolbar | Quick Access (command) |
+| Export Mermaid / SVG | **Lineage view** toolbar | Quick Access (command) |
 | Open Copier / Open Migrator / Reveal | **Lineage view** (right-click a step) | — |
 | New project / Start Here / examples | **File ▸ New ▸ … ▸ Cambium** | — |
 

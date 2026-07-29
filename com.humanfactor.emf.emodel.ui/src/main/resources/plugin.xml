@@ -312,6 +312,35 @@
             commandId="com.humanfactor.emf.emodel.ui.splitProject"
             class="com.humanfactor.emf.emodel.ui.commands.SplitProjectHandler"/>
    </extension>
+
+   <!-- Standalone commands for the actions the Lineage view hosts (Batch Upgrade + exports), so they are
+        findable by name in Quick Access. Handlers resolve the selected EModel project and delegate to the
+        same helpers the view uses. -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="com.humanfactor.emf.emodel.ui.batchUpgradeCommand"
+            name="%command.batchUpgrade.name"
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
+      <command
+            id="com.humanfactor.emf.emodel.ui.exportMermaid"
+            name="%command.exportMermaid.name"
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
+      <command
+            id="com.humanfactor.emf.emodel.ui.exportSvg"
+            name="%command.exportSvg.name"
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
+   </extension>
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.batchUpgradeCommand"
+            class="com.humanfactor.emf.emodel.ui.commands.BatchUpgradeCommandHandler"/>
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.exportMermaid"
+            class="com.humanfactor.emf.emodel.ui.commands.LineageExportHandlers$ExportMermaid"/>
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.exportSvg"
+            class="com.humanfactor.emf.emodel.ui.commands.LineageExportHandlers$ExportSvg"/>
+   </extension>
    <!-- The single, consolidated "Cambium" submenu. One home for every Cambium action, contributed to the
         resource context menu so it reads the same whether you right-click a .ecore or an EModel project
         (rather than the old split between the .ecore popup and the project Configure menu). The submenu

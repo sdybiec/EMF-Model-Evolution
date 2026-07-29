@@ -1,7 +1,6 @@
 package com.humanfactor.emf.emodel.ui.views;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,11 +54,9 @@ import org.eclipse.ui.part.ViewPart;
 import org.eclipse.ui.wizards.newresource.BasicNewResourceWizard;
 
 import com.humanfactor.emf.tools.EModelSettings;
-import com.humanfactor.emf.tools.LineageDocEngine;
 import com.humanfactor.emf.tools.LineageOverviewEngine;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
-import com.humanfactor.emf.tools.LineageSvgEngine;
 import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.Version;
 
@@ -69,8 +66,8 @@ import com.humanfactor.emf.emodel.ui.SelectionProjects;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.EngineProgress;
 import com.humanfactor.emf.emodel.ui.Messages;
-import com.humanfactor.emf.emodel.ui.commands.BatchUpgradeDialog;
-import com.humanfactor.emf.emodel.ui.commands.BatchUpgradeLauncher;
+import com.humanfactor.emf.emodel.ui.commands.BatchUpgradeUI;
+import com.humanfactor.emf.emodel.ui.commands.LineageExportUI;
 import com.humanfactor.emf.emodel.ui.commands.MigrationTestGeneratorUI;
 import com.humanfactor.emf.emodel.ui.commands.RuntimeAdapterGenerator;
 import com.humanfactor.emf.emodel.ui.wizards.AddVersionWizard;
@@ -577,123 +574,20 @@ public class LineageView extends ViewPart {
 	}
 
 	private void batchUpgrade() {
-		IProject project = targetProject();
-		if (project == null) {
-			return;
-		}
-		try {
-			EModelProjectContext ctx = EModelProjectContext.of(project);
-			// The configurer lives in the split's dedicated runtime project (under its own package for native
-			// PDE) — resolve where + how it's named, so the preflight + launch address the right project.
-			RuntimeAdapterGenerator.RuntimeCoordinates coords = RuntimeAdapterGenerator.coordinates(project);
-			String defaultConfigurer = coords.configurerFqn();
-			IProject classpathProject = coords.classpathProject;
-			String defaultExt = ctx.modelFileBaseName();
-			BatchUpgradeDialog dialog = new BatchUpgradeDialog(getSite().getShell(), defaultConfigurer, defaultExt);
-			if (dialog.open() == org.eclipse.jface.window.Window.OK) {
-				String configurer = dialog.configurer();
-				// Preflight the configurer the launched CLI will load, so a "not generated yet" case is caught
-				// with a fixable dialog instead of a console-only failure (mirrors Write Evolution).
-				if (com.humanfactor.emf.emodel.ui.commands.JdtTypeCheck.missing(classpathProject, configurer)) {
-					offerToGenerateConfigurer(project, configurer, defaultConfigurer);
-					return;
-				}
-				BatchUpgradeLauncher.launch(classpathProject, configurer, dialog.input(), dialog.output(),
-						dialog.ext(), dialog.strict());
-			}
-		} catch (Exception e) {
-			EModelStatus.error(NLS.bind(Messages.lineage_error_batchUpgrade, e.getMessage()), e);
-		}
-	}
-
-	/**
-	 * The configurer the Batch Upgrade would load is not on the classpath. If it is the default (generatable)
-	 * {@code <Model>BatchUpgradeConfigurer}, offer to generate the runtime adapter; otherwise (a custom class)
-	 * explain that it was not found. Either way the launch is not run — the developer fixes the cause first.
-	 */
-	private void offerToGenerateConfigurer(IProject project, String configurer, String defaultConfigurer) {
-		org.eclipse.swt.widgets.Shell shell = getSite().getShell();
-		if (!configurer.isEmpty() && configurer.equals(defaultConfigurer)) {
-			if (org.eclipse.jface.dialogs.MessageDialog.openQuestion(shell, "Cambium: Batch Upgrade",
-					"The batch-upgrade configurer\n    " + configurer + "\nhas not been generated, so Batch Upgrade "
-							+ "cannot run yet.\n\nGenerate the runtime adapter now? (You will then need to build the "
-							+ "project before running Batch Upgrade.)")) {
-				try {
-					IProject undoTarget = RuntimeAdapterGenerator.prepareTargetProject(project);
-					Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), undoTarget,
-							Messages.progress_generateRuntimeAdapter, Messages.progress_generateRuntimeAdapter,
-							monitor -> RuntimeAdapterGenerator.generate(project));
-					if (t != null && !(t instanceof InterruptedException)) {
-						EModelStatus.error("Could not generate the runtime adapter: " + EModelStatus.describe(t), t);
-						return;
-					}
-					org.eclipse.jface.dialogs.MessageDialog.openInformation(shell, "Cambium: Batch Upgrade",
-							"Generated the runtime adapter (" + configurer + ").\n\nBuild the project, then run Batch "
-									+ "Upgrade again.");
-				} catch (Exception e) {
-					EModelStatus.error("Could not generate the runtime adapter: " + EModelStatus.describe(e), e);
-				}
-			}
-		} else {
-			org.eclipse.jface.dialogs.MessageDialog.openError(shell, "Cambium: Batch Upgrade",
-					"The configurer\n    " + configurer + "\nwas not found on the project's classpath. Generate the "
-							+ "runtime adapter (its default is " + defaultConfigurer + "), or correct the class name, "
-							+ "then run Batch Upgrade again.");
-		}
+		BatchUpgradeUI.run(getSite().getShell(), targetProject());
 	}
 
 	private void exportMermaid() {
 		ProjectOverview selected = firstOverview();
-		if (selected == null) {
-			return;
+		if (selected != null) {
+			LineageExportUI.exportMermaid(getSite().getPage(), selected.project);
 		}
-		export(selected, "-Lineage.generated.md", Messages.progress_exportMermaid, Messages.lineage_error_mermaid,
-				o -> LineageDocEngine.generate(o.getModelName(), o.getOrderedEcores()));
 	}
 
 	private void exportSvg() {
 		ProjectOverview selected = firstOverview();
-		if (selected == null) {
-			return;
-		}
-		export(selected, "-Lineage.generated.svg", Messages.progress_exportSvg, Messages.lineage_error_svg,
-				LineageSvgEngine::generate);
-	}
-
-	/** Renders an overview to a document, possibly throwing a checked exception (unlike {@code Function}). */
-	@FunctionalInterface
-	private interface OverviewRenderer {
-		String render(Overview overview) throws Exception;
-	}
-
-	private void export(ProjectOverview selected, String suffix, String task, String errorKey,
-			OverviewRenderer renderer) {
-		IProject project = selected.project;
-		Overview overview = selected.overview;
-		java.util.concurrent.atomic.AtomicReference<IFile> fileRef = new java.util.concurrent.atomic.AtomicReference<>();
-		Throwable t = EngineProgress.runUndoable(PlatformUI.getWorkbench().getProgressService(), project, task, task,
-				monitor -> {
-			String doc = renderer.render(overview);
-			IFile file = project.getFile(overview.getModelName() + suffix);
-			byte[] bytes = doc.getBytes(StandardCharsets.UTF_8);
-			if (file.exists()) {
-				file.setContents(new java.io.ByteArrayInputStream(bytes), true, true, null);
-			} else {
-				file.create(new java.io.ByteArrayInputStream(bytes), true, null);
-			}
-			fileRef.set(file);
-		});
-		if (t instanceof InterruptedException) {
-			return;
-		}
-		if (t != null) {
-			EModelStatus.error(NLS.bind(errorKey, EModelStatus.describe(t)), t);
-			return;
-		}
-		try {
-			IDE.openEditor(getSite().getPage(), fileRef.get());
-		} catch (Exception e) {
-			// the file was written; failing to open it is non-fatal
+		if (selected != null) {
+			LineageExportUI.exportSvg(getSite().getPage(), selected.project);
 		}
 	}
 
