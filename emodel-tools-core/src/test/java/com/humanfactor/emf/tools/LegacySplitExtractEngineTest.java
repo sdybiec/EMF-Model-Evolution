@@ -374,6 +374,44 @@ class LegacySplitExtractEngineTest {
 				"the living settings still name the legacy sibling after the re-split");
 	}
 
+	@Test
+	void nativePdeExtractCarriesPluginPropertiesAndListsItInBinIncludes(@TempDir Path root) throws Exception {
+		// A brown-field source whose plugin.xml uses %-externalized strings is backed by a plugin.properties.
+		Path source = root.resolve("source");
+		String mdl = "model";
+		write(source.resolve(mdl + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n");
+		write(source.resolve(mdl + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
+		write(source.resolve("plugin.xml"), "<?xml version=\"1.0\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package name=\"%_UI_Library\" uri=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\" class=\"x.Y\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+		write(source.resolve("plugin.properties"), "_UI_Library = Extended Library\n");
+		String java = "src/org/eclipse/emf/examples";
+		write(source.resolve(java + "/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
+		write(source.resolve(java + "/extlibrary100/Book.java"), "package org.eclipse.emf.examples.extlibrary100;\n");
+		write(source.resolve(java + "/upgrade/BaseEXTLibraryVersionCopier.java"), "package org.eclipse.emf.examples.upgrade;\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId("org.eclipse.emf.examples")
+				.setArtifactId("org.eclipse.emf.examples.library").setBasePackage("org.eclipse.emf.examples")
+				.setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library").setHost("").setModelFileBaseName("extlibrary")
+				.setPackaging(EModelProjectSpec.PackagingStyle.PDE);
+
+		Path target = root.resolve("target");
+		LegacySplitExtractEngine.extract(source, spec, target,
+				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+
+		Path legacy = target.resolve("org.eclipse.emf.examples.library.legacy");
+		assertTrue(Files.isRegularFile(legacy.resolve("plugin.xml")), "the legacy version registration ships a plugin.xml");
+		assertTrue(Files.isRegularFile(legacy.resolve("plugin.properties")),
+				"the %-key plugin.xml's plugin.properties is carried into the legacy bundle");
+		String buildProps = new String(Files.readAllBytes(legacy.resolve("build.properties")), StandardCharsets.UTF_8);
+		assertTrue(buildProps.contains("plugin.xml"), "bin.includes lists plugin.xml:\n" + buildProps);
+		assertTrue(buildProps.contains("plugin.properties"), "bin.includes lists plugin.properties:\n" + buildProps);
+	}
+
 	private static void deleteRecursively(Path dir) throws Exception {
 		if (!Files.exists(dir)) {
 			return;

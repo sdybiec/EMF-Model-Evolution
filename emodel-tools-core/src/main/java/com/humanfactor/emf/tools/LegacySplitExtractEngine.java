@@ -384,6 +384,12 @@ public final class LegacySplitExtractEngine {
 		writeModuleEnvelope(legacyRoot, "legacy", spec, tycho, livingBundle, written);
 		writeModuleEnvelope(migrationRoot, "migration", spec, tycho, livingBundle, written);
 
+		// Now that each module's build.properties exists, register any plugin.xml (+ carried plugin.properties)
+		// the plugin.xml split (step 2) wrote into that module's bin.includes.
+		wirePluginResourcesIntoBinIncludes(preserve ? null : modelRoot, moduleResourceDir);
+		wirePluginResourcesIntoBinIncludes(legacyRoot, moduleResourceDir);
+		wirePluginResourcesIntoBinIncludes(migrationRoot, moduleResourceDir);
+
 		// The reactor root. Maven/Tycho: a parent pom (aggregating all three, or just the two siblings when
 		// preserving) + a reactor .project. Native PDE: NO pom/reactor — the plug-ins are standalone
 		// projects, so only a shared self-contained .target is written. A standard reactor aggregates all
@@ -588,13 +594,17 @@ public final class LegacySplitExtractEngine {
 		if (!Files.isRegularFile(srcPluginXml)) {
 			return;
 		}
+		// A source plugin.xml that uses %-externalized strings is backed by a plugin.properties beside it; the
+		// split must carry that localization file into every module that receives a slice of the plugin.xml,
+		// else PDE flags "an entry for plugin.properties is required" and the % keys do not resolve.
+		Path srcPluginProperties = resolveResource(sourceRoot, srcResourceDir, "plugin.properties");
 		Document doc;
 		try {
 			doc = parseXml(srcPluginXml);
 		} catch (Exception unparseable) {
 			Path dest = resolveResource(legacyRoot, moduleResourceDir, "plugin.xml");
 			copyFile(srcPluginXml, dest, written);
-			ensurePluginXmlShipped(dest);
+			shipPluginXml(dest, srcPluginProperties, written);
 			return;
 		}
 		List<Element> living = new ArrayList<Element>();
@@ -623,17 +633,17 @@ public final class LegacySplitExtractEngine {
 		if (livingRoot != null && !living.isEmpty()) {
 			Path dest = resolveResource(livingRoot, moduleResourceDir, "plugin.xml");
 			writePluginXml(living, dest, written);
-			ensurePluginXmlShipped(dest);
+			shipPluginXml(dest, srcPluginProperties, written);
 		}
 		if (!legacy.isEmpty()) {
 			Path dest = resolveResource(legacyRoot, moduleResourceDir, "plugin.xml");
 			writePluginXml(legacy, dest, written);
-			ensurePluginXmlShipped(dest);
+			shipPluginXml(dest, srcPluginProperties, written);
 		}
 		if (!migration.isEmpty()) {
 			Path dest = resolveResource(migrationRoot, moduleResourceDir, "plugin.xml");
 			writePluginXml(migration, dest, written);
-			ensurePluginXmlShipped(dest);
+			shipPluginXml(dest, srcPluginProperties, written);
 		}
 		if (livingRoot != null && evolutionLocation != null && !evolutionLocation.isEmpty()) {
 			Path srcEvo = resolveResource(sourceRoot, srcResourceDir, evolutionLocation);
@@ -659,17 +669,45 @@ public final class LegacySplitExtractEngine {
 	}
 
 	/**
-	 * Ensures a just-written module {@code plugin.xml} is shipped by its bundle: for a native-PDE bundle (its
-	 * {@code plugin.xml} sits at the bundle root, beside {@code build.properties}) it adds {@code plugin.xml} to
-	 * {@code bin.includes}. A no-op for Maven/Tycho (the {@code plugin.xml} is under {@code src/main/resources},
-	 * which has no {@code build.properties} — it ships via the resources copy) and when {@code build.properties}
-	 * is absent.
+	 * Ships a just-written module {@code plugin.xml} (and, when the source bundle is localized, its
+	 * {@code plugin.properties}) with its bundle. For a native-PDE bundle (its {@code plugin.xml} sits at the
+	 * bundle root, beside {@code build.properties}) it adds both to {@code bin.includes}; for Maven/Tycho
+	 * (the files live under {@code src/main/resources}, which has no {@code build.properties}) they ship via
+	 * the resources copy, so only the file copy matters. Carrying {@code plugin.properties} keeps a
+	 * {@code plugin.xml} that uses {@code %}-externalized strings resolvable — else PDE flags "an entry for
+	 * plugin.properties is required in bin.includes" and the keys do not resolve at runtime.
 	 */
-	private static void ensurePluginXmlShipped(Path pluginXml) throws IOException {
-		if (pluginXml != null && pluginXml.getParent() != null) {
-			BuildPropertiesEngine.ensureBinIncludes(pluginXml.getParent().resolve("build.properties"),
-					java.util.Collections.singletonList("plugin.xml"));
+	private static void shipPluginXml(Path pluginXml, Path srcPluginProperties, List<Path> written)
+			throws IOException {
+		if (pluginXml != null && pluginXml.getParent() != null && srcPluginProperties != null
+				&& Files.isRegularFile(srcPluginProperties)) {
+			copyFile(srcPluginProperties, pluginXml.getParent().resolve("plugin.properties"), written);
 		}
+		// bin.includes for the plugin.xml/plugin.properties is applied by the post-pass in extract(), AFTER the
+		// module build.properties is written (splitPluginXml runs before it, so an edit here would no-op).
+	}
+
+	/**
+	 * Adds a module's {@code plugin.xml} (and its {@code plugin.properties}, if carried) to that module's
+	 * {@code bin.includes}. Run after the module envelopes are written, so the {@code build.properties} the
+	 * edit targets exists. A no-op for a module with no {@code plugin.xml}, and for Maven/Tycho (no
+	 * bundle-root {@code build.properties}).
+	 */
+	private static void wirePluginResourcesIntoBinIncludes(Path moduleRoot, String moduleResourceDir)
+			throws IOException {
+		if (moduleRoot == null) {
+			return;
+		}
+		Path pluginXml = resolveResource(moduleRoot, moduleResourceDir, "plugin.xml");
+		if (!Files.isRegularFile(pluginXml)) {
+			return;
+		}
+		List<String> entries = new ArrayList<String>();
+		entries.add("plugin.xml");
+		if (Files.isRegularFile(pluginXml.getParent().resolve("plugin.properties"))) {
+			entries.add("plugin.properties");
+		}
+		BuildPropertiesEngine.ensureBinIncludes(pluginXml.getParent().resolve("build.properties"), entries);
 	}
 
 	/** Writes a {@code plugin.xml} carrying {@code extensions} (imported from their source doc), or nothing
