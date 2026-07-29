@@ -9,7 +9,6 @@ package com.humanfactor.emf.tools;
  */
 public final class EvolutionWiringSpec {
 
-	private String migratorId;
 	private String migratorClass;
 	private String sourcePackageUri;
 	private String targetPackageUri;
@@ -17,16 +16,6 @@ public final class EvolutionWiringSpec {
 	private boolean bumpTerminalUri = true;
 	private String dynamicPackageId;
 	private String dynamicPackageLocation;
-
-	/** The {@code <migrator id="...">} — a stable, unique id. */
-	public String getMigratorId() {
-		return migratorId;
-	}
-
-	public EvolutionWiringSpec setMigratorId(String migratorId) {
-		this.migratorId = migratorId;
-		return this;
-	}
 
 	/** Fully-qualified migrator class ({@code <migrator migrator="...">}). */
 	public String getMigratorClass() {

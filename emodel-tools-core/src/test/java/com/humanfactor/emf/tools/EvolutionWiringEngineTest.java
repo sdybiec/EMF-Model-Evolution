@@ -31,7 +31,6 @@ class EvolutionWiringEngineTest {
 			+ "   <extension\n"
 			+ "         point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
 			+ "      <migrator\n"
-			+ "            id=\"…test.library_migratorV2_2_0\"\n"
 			+ "            migrator=\"….migrator.LibraryMigratorV2_2_0\"\n"
 			+ "            source-package-uri=\"" + NS + "2.2.0\"\n"
 			+ "            target-package-uri=\"" + NS + "2.3.0\">\n"
@@ -41,7 +40,6 @@ class EvolutionWiringEngineTest {
 
 	private EvolutionWiringSpec step(String source, String target) {
 		return new EvolutionWiringSpec()
-				.setMigratorId("com.acme.library_migratorV" + source.replace('.', '_'))
 				.setMigratorClass("com.acme.migrator.LibraryMigratorV" + source.replace('.', '_'))
 				.setSourcePackageUri(NS + source)
 				.setTargetPackageUri(NS + target);
@@ -139,7 +137,6 @@ class EvolutionWiringEngineTest {
 		assertEquals(migrator.nsUriFor("2.3.0"), wiring.getSourcePackageUri());
 		assertEquals(migrator.nsUriFor("2.4.0"), wiring.getTargetPackageUri());
 		assertEquals("library.evolution", wiring.getEvolutionLocation());
-		assertTrue(wiring.getMigratorId().endsWith("library_migratorV2_3_0"), wiring.getMigratorId());
 		assertTrue(wiring.getMigratorClass().contains(".migrator."), wiring.getMigratorClass());
 		// The derived wiring registers cleanly against a fresh plugin.xml.
 		assertEquals(migrator.nsUriFor("2.3.0"), wiring.getSourcePackageUri());

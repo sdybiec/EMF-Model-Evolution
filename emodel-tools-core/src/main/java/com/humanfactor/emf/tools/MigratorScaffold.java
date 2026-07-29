@@ -318,6 +318,7 @@ public final class MigratorScaffold {
 			sb.append(" * classes for typed accessors instead of reflective eGet/eSet.\n");
 		}
 		sb.append(" */\n");
+		sb.append(unusedLocalsSuppression(spec));
 		sb.append("public class ").append(copierClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
 		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
 		sb.append(renderConstructor(spec, copierClass));
@@ -595,6 +596,16 @@ public final class MigratorScaffold {
 		return content.substring(0, eol + 1) + statement + "\n" + content.substring(eol + 1);
 	}
 
+	/**
+	 * A class-level {@code @SuppressWarnings("unused")} for a type-safe copier stub. Such a stub declares
+	 * typed {@code source}/{@code target} casts as a convenience for the developer to fill the hook in with,
+	 * so they are deliberately unused until then — the suppression keeps a freshly generated, unedited copier
+	 * warning-clean. Empty for a reflective (non-generated) copier, which declares no such locals.
+	 */
+	private static String unusedLocalsSuppression(MigratorSpec spec) {
+		return (spec.isGeneratedSource() || spec.isGeneratedTarget()) ? "@SuppressWarnings(\"unused\")\n" : "";
+	}
+
 	/** Typed cast declarations ({@code source}/{@code target}) for whichever side is generated. */
 	private static String typedCasts(MigratorSpec spec, String rootClass, String targetFqn, String sourceParam,
 			String targetParam) {
@@ -685,6 +696,7 @@ public final class MigratorScaffold {
 		sb.append(" * getTargetEPackage (redirect a moved or nested target package — see the corpus\n");
 		sb.append(" * V2_1_0 / V2_1_5 copiers).\n");
 		sb.append(" */\n");
+		sb.append(unusedLocalsSuppression(spec));
 		sb.append("public class ").append(copierClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
 		sb.append("\tprivate static final long serialVersionUID = 1L;\n\n");
 		sb.append(renderConstructor(spec, copierClass));

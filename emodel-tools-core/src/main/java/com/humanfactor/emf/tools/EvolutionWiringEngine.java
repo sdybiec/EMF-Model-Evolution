@@ -110,9 +110,7 @@ public final class EvolutionWiringEngine {
 	public static EvolutionWiringSpec wiringSpecFor(MigratorSpec spec) throws ScaffoldException {
 		String suffix = Version.parse(spec.getSourceVersion()).classSuffix();
 		String migratorClass = spec.getMigratorPackage() + "." + spec.getMigratorClassPrefix() + suffix;
-		String migratorId = spec.getBasePackage() + "." + spec.getModelName().toLowerCase() + "_migrator" + suffix;
 		return new EvolutionWiringSpec()
-				.setMigratorId(migratorId)
 				.setMigratorClass(migratorClass)
 				.setSourcePackageUri(spec.nsUriFor(spec.getSourceVersion()))
 				.setTargetPackageUri(spec.nsUriFor(spec.getTargetVersion()))
@@ -159,9 +157,6 @@ public final class EvolutionWiringEngine {
 		}
 		if (isBlank(spec.getSourcePackageUri()) || isBlank(spec.getTargetPackageUri())) {
 			throw new ScaffoldException("sourcePackageUri and targetPackageUri are required");
-		}
-		if (isBlank(spec.getMigratorId())) {
-			throw new ScaffoldException("migratorId is required");
 		}
 
 		boolean created = !Files.exists(pluginXml);
@@ -352,7 +347,6 @@ public final class EvolutionWiringEngine {
 
 	private static String migratorElement(EvolutionWiringSpec spec) {
 		return "      <migrator\n"
-				+ "            id=\"" + spec.getMigratorId() + "\"\n"
 				+ "            migrator=\"" + spec.getMigratorClass() + "\"\n"
 				+ "            source-package-uri=\"" + spec.getSourcePackageUri() + "\"\n"
 				+ "            target-package-uri=\"" + spec.getTargetPackageUri() + "\">\n"
