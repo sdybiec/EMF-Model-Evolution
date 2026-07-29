@@ -497,19 +497,22 @@ public class LineageView extends ViewPart {
 		try {
 			EModelProjectContext ctx = EModelProjectContext.of(project);
 			String model = ctx.setting(EModelSettings.MODEL_NAME, "");
-			String base = ctx.setting(EModelSettings.BASE_PACKAGE, "");
-			String defaultConfigurer = base.isEmpty() ? "" : base + ".runtime." + model + "BatchUpgradeConfigurer";
+			// The configurer lives in the split's dedicated runtime project (under its own package for native
+			// PDE) — resolve where + how it's named, so the preflight + launch address the right project.
+			RuntimeAdapterGenerator.RuntimeCoordinates coords = RuntimeAdapterGenerator.coordinates(project);
+			String defaultConfigurer = coords.configurerFqn(model);
+			IProject classpathProject = coords.classpathProject;
 			String defaultExt = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
 			BatchUpgradeDialog dialog = new BatchUpgradeDialog(getSite().getShell(), defaultConfigurer, defaultExt);
 			if (dialog.open() == org.eclipse.jface.window.Window.OK) {
 				String configurer = dialog.configurer();
 				// Preflight the configurer the launched CLI will load, so a "not generated yet" case is caught
 				// with a fixable dialog instead of a console-only failure (mirrors Write Evolution).
-				if (com.humanfactor.emf.emodel.ui.commands.JdtTypeCheck.missing(project, configurer)) {
+				if (com.humanfactor.emf.emodel.ui.commands.JdtTypeCheck.missing(classpathProject, configurer)) {
 					offerToGenerateConfigurer(project, configurer, defaultConfigurer);
 					return;
 				}
-				BatchUpgradeLauncher.launch(project, configurer, dialog.input(), dialog.output(),
+				BatchUpgradeLauncher.launch(classpathProject, configurer, dialog.input(), dialog.output(),
 						dialog.ext(), dialog.strict());
 			}
 		} catch (Exception e) {

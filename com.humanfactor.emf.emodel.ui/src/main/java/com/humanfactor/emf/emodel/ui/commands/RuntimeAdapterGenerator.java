@@ -124,6 +124,57 @@ public final class RuntimeAdapterGenerator {
 	}
 
 	/**
+	 * Where the generated runtime adapter lives + how consumer actions (Write Evolution, Batch Upgrade) address
+	 * it, kept in one place so they stay in step with {@link #generate}. {@code classpathProject} is the project
+	 * whose runtime classpath hosts the facade — the dedicated runtime project for a split (once generated), else
+	 * the model project (also the pre-generation fallback, so the "not generated yet" preflight still fires
+	 * there). {@code facadeBase} is the package the facade sits under: the runtime bundle's own name for a
+	 * native-PDE split, else the shared base package.
+	 */
+	public static final class RuntimeCoordinates {
+		public final IProject classpathProject;
+		public final String facadeBase;
+
+		RuntimeCoordinates(IProject classpathProject, String facadeBase) {
+			this.classpathProject = classpathProject;
+			this.facadeBase = facadeBase == null ? "" : facadeBase;
+		}
+
+		/** The generated {@code <facadeBase>.runtime.<Model>Upgrade} facade FQN (empty if the base is unknown). */
+		public String facadeFqn(String model) {
+			return facadeBase.isEmpty() ? "" : facadeBase + ".runtime." + model + "Upgrade";
+		}
+
+		/** The generated {@code <facadeBase>.runtime.<Model>BatchUpgradeConfigurer} FQN (empty if base unknown). */
+		public String configurerFqn(String model) {
+			return facadeBase.isEmpty() ? "" : facadeBase + ".runtime." + model + "BatchUpgradeConfigurer";
+		}
+	}
+
+	/**
+	 * Resolves the runtime adapter's {@link RuntimeCoordinates} for a model project without creating anything —
+	 * the read-only counterpart of {@link #generate}. Consumers use it to preflight (is the facade on the
+	 * classpath?) and to launch against the right project with the right FQN.
+	 */
+	public static RuntimeCoordinates coordinates(IProject modelProject) throws Exception {
+		EModelProjectContext ctx = EModelProjectContext.of(modelProject);
+		EModelSettings s = ctx.settings();
+		boolean split = isSet(s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY));
+		String facadeBase = (split && isNativePde(s)) ? modelProject.getName() : s.get(EModelSettings.BASE_PACKAGE);
+		IProject classpathProject = modelProject;
+		if (split) {
+			String rpName = s.get(EModelSettings.RUNTIME_PROJECT_NAME);
+			if (isSet(rpName)) {
+				IProject rp = ResourcesPlugin.getWorkspace().getRoot().getProject(rpName);
+				if (rp != null && rp.exists() && rp.isOpen()) {
+					classpathProject = rp;
+				}
+			}
+		}
+		return new RuntimeCoordinates(classpathProject, facadeBase);
+	}
+
+	/**
 	 * Ensures the split's dedicated runtime project exists (envelope written + imported), records its name on the
 	 * model project's settings, and returns where the facade goes. Native PDE → a standalone {@code
 	 * <livingBsn>.runtime} plug-in whose facade sits in its own package (migrators keyed off the migration
