@@ -6,6 +6,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.core.commands.Command;
+import org.eclipse.core.commands.ParameterizedCommand;
+import org.eclipse.core.expressions.EvaluationContext;
+import org.eclipse.core.expressions.IEvaluationContext;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
@@ -30,12 +34,14 @@ import org.eclipse.jface.viewers.ViewerFilter;
 import org.eclipse.jface.wizard.WizardDialog;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.StackLayout;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Link;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.Tree;
@@ -45,9 +51,12 @@ import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IPartListener2;
 import org.eclipse.ui.ISelectionListener;
 import org.eclipse.ui.ISharedImages;
+import org.eclipse.ui.ISources;
 import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.IWorkbenchPartReference;
 import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.commands.ICommandService;
+import org.eclipse.ui.handlers.IHandlerService;
 import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.part.ViewPart;
 import org.eclipse.ui.wizards.newresource.BasicNewResourceWizard;
@@ -75,6 +84,7 @@ import com.humanfactor.emf.emodel.ui.wizards.AdoptWizard;
 import com.humanfactor.emf.emodel.ui.wizards.EModelWizardBase;
 import com.humanfactor.emf.emodel.ui.wizards.FreezeAndBumpWizard;
 import com.humanfactor.emf.emodel.ui.wizards.NewMigratorWizard;
+import com.humanfactor.emf.emodel.ui.wizards.StartHereWizard;
 
 /**
  * The EModel <b>Lineage view</b>: a native-SWT status dashboard for the selected project (or the whole
@@ -88,6 +98,10 @@ public class LineageView extends ViewPart {
 
 	public static final String VIEW_ID = "com.humanfactor.emf.emodel.ui.lineageView";
 
+	private Composite root;
+	private StackLayout stack;
+	private Composite content;
+	private Composite emptyPage;
 	private TreeViewer viewer;
 	private Text filterText;
 	private IProject currentProject;
@@ -101,14 +115,21 @@ public class LineageView extends ViewPart {
 
 	@Override
 	public void createPartControl(Composite parent) {
-		Composite root = new Composite(parent, SWT.NONE);
+		// A stack: the lineage table (content) when there is something to show, otherwise a getting-started
+		// hint (emptyPage). refresh() picks the top control, so opening the view as the workflow home base
+		// greets you with what to do next rather than a blank grid.
+		root = new Composite(parent, SWT.NONE);
+		stack = new StackLayout();
+		root.setLayout(stack);
+
+		content = new Composite(root, SWT.NONE);
 		GridLayout layout = new GridLayout(1, false);
 		layout.marginWidth = 0;
 		layout.marginHeight = 0;
 		layout.verticalSpacing = 2;
-		root.setLayout(layout);
+		content.setLayout(layout);
 
-		filterText = new Text(root, SWT.SEARCH | SWT.ICON_SEARCH | SWT.ICON_CANCEL | SWT.BORDER);
+		filterText = new Text(content, SWT.SEARCH | SWT.ICON_SEARCH | SWT.ICON_CANCEL | SWT.BORDER);
 		filterText.setMessage(Messages.lineage_filter_message);
 		filterText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		filterText.addModifyListener(e -> {
@@ -116,7 +137,7 @@ public class LineageView extends ViewPart {
 			viewer.expandAll();
 		});
 
-		viewer = new TreeViewer(root, SWT.SINGLE | SWT.FULL_SELECTION | SWT.H_SCROLL | SWT.V_SCROLL | SWT.BORDER);
+		viewer = new TreeViewer(content, SWT.SINGLE | SWT.FULL_SELECTION | SWT.H_SCROLL | SWT.V_SCROLL | SWT.BORDER);
 		viewer.getTree().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 		viewer.getTree().setHeaderVisible(true);
 		viewer.getTree().setLinesVisible(true);
@@ -148,8 +169,40 @@ public class LineageView extends ViewPart {
 		partListener = new EditorLinkListener();
 		getSite().getWorkbenchWindow().getPartService().addPartListener(partListener);
 
+		emptyPage = createEmptyPage(root);
+		stack.topControl = content;
+
 		buildToolbar();
 		buildViewMenu();
+		refresh();
+	}
+
+	/** The getting-started page shown when there is no lineage to display — the view's home-base greeting. */
+	private Composite createEmptyPage(Composite parent) {
+		Composite page = new Composite(parent, SWT.NONE);
+		GridLayout gl = new GridLayout(1, false);
+		gl.marginWidth = 24;
+		gl.marginHeight = 24;
+		page.setLayout(gl);
+		Link hint = new Link(page, SWT.WRAP);
+		hint.setText(Messages.lineage_empty_hint);
+		GridData gd = new GridData(SWT.FILL, SWT.TOP, true, false);
+		gd.widthHint = 420;
+		hint.setLayoutData(gd);
+		hint.addSelectionListener(new SelectionAdapter() {
+			@Override
+			public void widgetSelected(SelectionEvent e) {
+				openStartHere();
+			}
+		});
+		return page;
+	}
+
+	/** Open the Start Here front door (from the empty-state link) — create or adopt a model, then refresh. */
+	private void openStartHere() {
+		StartHereWizard wizard = new StartHereWizard();
+		wizard.init(PlatformUI.getWorkbench(), StructuredSelection.EMPTY);
+		new WizardDialog(getSite().getShell(), wizard).open();
 		refresh();
 	}
 
@@ -284,6 +337,43 @@ public class LineageView extends ViewPart {
 		};
 		menu.add(link);
 		menu.add(wide);
+
+		// The whole-project actions that also live in the Cambium context submenu — hosted here too so the
+		// view is the complete workflow home base. They run the same commands (no logic duplicated), scoped
+		// to the view's target project.
+		menu.add(new org.eclipse.jface.action.Separator());
+		menu.add(action(Messages.lineage_action_generateModelCode, ISharedImages.IMG_OBJ_ELEMENT,
+				() -> runProjectCommand("com.humanfactor.emf.emodel.ui.generateModelCode")));
+		menu.add(action(Messages.lineage_action_writeEvolutionResource, ISharedImages.IMG_OBJ_ELEMENT,
+				() -> runProjectCommand("com.humanfactor.emf.emodel.ui.writeEvolutionResource")));
+		menu.add(action(Messages.lineage_action_split, ISharedImages.IMG_OBJ_FOLDER,
+				() -> runProjectCommand("com.humanfactor.emf.emodel.ui.splitProject")));
+	}
+
+	/**
+	 * Run one of the project-scoped Cambium commands against the view's {@link #targetProject()}, reusing the
+	 * command's existing handler by supplying that project as the selection in a snapshot evaluation context
+	 * (so the handler's {@code HandlerUtil.getCurrentSelection} resolves to it). Keeps a single implementation
+	 * shared with the context-menu contribution.
+	 */
+	private void runProjectCommand(String commandId) {
+		IProject project = targetProject();
+		if (project == null) {
+			return;
+		}
+		try {
+			IHandlerService handlers = getSite().getService(IHandlerService.class);
+			ICommandService commands = getSite().getService(ICommandService.class);
+			Command command = commands.getCommand(commandId);
+			IEvaluationContext context = new EvaluationContext(handlers.createContextSnapshot(false), project);
+			StructuredSelection selection = new StructuredSelection(project);
+			context.addVariable(ISources.ACTIVE_CURRENT_SELECTION_NAME, selection);
+			context.addVariable(ISources.ACTIVE_MENU_SELECTION_NAME, selection);
+			handlers.executeCommandInContext(new ParameterizedCommand(command, null), null, context);
+			refresh();
+		} catch (Exception e) {
+			EModelStatus.error(EModelStatus.describe(e), e);
+		}
 	}
 
 	private Action action(String text, String sharedImageId, Runnable body) {
@@ -410,6 +500,10 @@ public class LineageView extends ViewPart {
 		if (viewer != null && !viewer.getControl().isDisposed()) {
 			viewer.setInput(input);
 			viewer.expandAll();
+		}
+		if (stack != null && root != null && !root.isDisposed()) {
+			stack.topControl = input.isEmpty() ? emptyPage : content;
+			root.layout();
 		}
 	}
 

@@ -198,6 +198,11 @@ public final class Messages extends NLS {
 
 	// Lineage view.
 	public static String lineage_partName;
+	/** Getting-started text on the view's empty state; contains a {@code <a>} link opening Start Here. */
+	public static String lineage_empty_hint;
+	public static String lineage_action_generateModelCode;
+	public static String lineage_action_writeEvolutionResource;
+	public static String lineage_action_split;
 	public static String lineage_partName_project;
 	public static String lineage_action_refresh;
 	public static String lineage_action_addVersion;
