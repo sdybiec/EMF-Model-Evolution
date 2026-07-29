@@ -59,13 +59,28 @@ public final class SplitLayout {
 	 * The corpus (model) directory to scan for versions: the legacy project's corpus on a split (resolved
 	 * from the living project's root), else this project's persisted/detected model directory.
 	 */
-	public static Path corpusDirectory(Path projectRoot, EModelSettings settings, String host, String modelName) {
+	public static Path corpusDirectory(Path projectRoot, EModelSettings settings, String host) {
 		String legacy = settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY);
 		if (notBlank(legacy)) {
 			return projectRoot.resolve(legacy.trim()).normalize();
 		}
-		return projectRoot.resolve(ProjectLayout.detectModelDirectory(projectRoot, host, modelName,
+		// Detect off the corpus SEGMENT (the nsURI packageId), not the model name — they differ for a
+		// brown-field adopt (e.g. segment {@code extlibrary} vs model {@code EXTLibrary}), and the versioned
+		// Ecores live under <host>/<segment>/, so keying off the model name would miss the corpus.
+		return projectRoot.resolve(ProjectLayout.detectModelDirectory(projectRoot, host, corpusSegment(settings),
 				settings.get(EModelSettings.MODEL_DIRECTORY)));
+	}
+
+	/**
+	 * The corpus directory segment (the framework's nsURI packageId) the versioned Ecores live under —
+	 * {@code <modelDir>/<host>/<segment>/<version>/}. It is the recorded {@link EModelSettings#NS_URI_SEGMENT}
+	 * (set by a brown-field adopt whose nsURI segment is not the model name — e.g. {@code extlibrary} vs {@code
+	 * EXTLibrary}), else the model name (green-field, where the two coincide). The one home for this rule so the
+	 * read engines and the UI resolve the same corpus.
+	 */
+	public static String corpusSegment(EModelSettings settings) {
+		String segment = settings.get(EModelSettings.NS_URI_SEGMENT);
+		return notBlank(segment) ? segment : settings.get(EModelSettings.MODEL_NAME);
 	}
 
 	/**

@@ -107,14 +107,17 @@ public final class ProjectCheckEngine {
 		// Option B split: check the frozen versions in the legacy project against the copiers/migrators in the
 		// migration project (redirect to those sibling roots). Otherwise detect the corpus/output dir on this
 		// project, honoring the persisted setting else the PDE/Maven convention.
-		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host, modelName);
+		// The corpus lives under the nsURI SEGMENT (packageId) — the model name green-field, but distinct for a
+		// brown-field adopt — so scan/resolve it by segment, not model name.
+		String segment = SplitLayout.corpusSegment(settings);
+		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host);
 		Path outputDir = SplitLayout.copierDirectory(projectRoot, settings, basePackage);
 
-		List<String> versionStrings = ModelDiscovery.findVersions(modelDir, host, modelName);
+		List<String> versionStrings = ModelDiscovery.findVersions(modelDir, host, segment);
 		List<Version> versions = new ArrayList<Version>();
 		List<Path> ecores = new ArrayList<Path>();
 		for (String v : versionStrings) {
-			Path ecore = ModelDiscovery.findVersionEcore(modelDir, host, modelName, v, base);
+			Path ecore = ModelDiscovery.findVersionEcore(modelDir, host, segment, v, base);
 			if (ecore != null) {
 				try {
 					versions.add(Version.parse(v));
@@ -150,7 +153,7 @@ public final class ProjectCheckEngine {
 					outputDir);
 			for (LineageStatusEngine.StepStatus step : status.getSteps()) {
 				String targetEcore = relativize(projectRoot,
-						ModelDiscovery.findVersionEcore(modelDir, host, modelName, step.getTo(), base));
+						ModelDiscovery.findVersionEcore(modelDir, host, segment, step.getTo(), base));
 				String copierPath = copierPath(projectRoot, outputDir, basePackage, modelName, step.getFrom());
 				String label = step.getFrom() + " -> " + step.getTo();
 				if (!step.isMigratorExists() || !step.isCopierExists()) {

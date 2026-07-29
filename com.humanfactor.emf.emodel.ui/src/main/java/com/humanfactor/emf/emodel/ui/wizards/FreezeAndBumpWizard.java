@@ -88,13 +88,13 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 			// Option B split routing: when the living project's settings name sibling legacy/migration projects
 			// (a living/legacy/migration split), freeze the snapshot into the LEGACY project's corpus and
 			// scaffold the copier/migrator into the MIGRATION project's source root — not back into the living
-			// project. The dirs are recorded relative to the living project's root. Absent (single-project) ->
-			// use the living project's own model/output dirs (the pre-split behaviour).
-			String legacyModelRel = s.get(EModelSettings.LEGACY_MODEL_DIRECTORY);
-			String migrationOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
-			boolean split = isSet(legacyModelRel) && isSet(migrationOutRel);
-			Path modelDirectory = split ? root.resolve(legacyModelRel).normalize() : context().modelDir();
-			Path outputDirectory = split ? root.resolve(migrationOutRel).normalize() : context().outputDir();
+			// project. Absent (single-project) -> this project's own model/output dirs (the pre-split behaviour).
+			// The split-aware roots come from the shared EModelProjectContext/SplitLayout derivations that
+			// Lineage/Check and the other authoring actions use, so freeze can't drift from them.
+			boolean split = isSet(s.get(EModelSettings.LEGACY_MODEL_DIRECTORY))
+					&& isSet(s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY));
+			Path modelDirectory = context().corpusInputDir();
+			Path outputDirectory = context().copierOutputDir();
 
 			FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
 					.setModelName(s.get(EModelSettings.MODEL_NAME))

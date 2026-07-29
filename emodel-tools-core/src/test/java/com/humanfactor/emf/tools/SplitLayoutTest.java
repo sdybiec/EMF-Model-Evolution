@@ -79,6 +79,21 @@ class SplitLayoutTest {
 	}
 
 	@Test
+	void corpusDirectoryDetectsOffTheNsUriSegmentNotTheModelName(@TempDir Path root) throws Exception {
+		// Brown-field: the nsURI segment (extlibrary) differs from the model name (EXTLibrary), and the corpus
+		// lives under the SEGMENT — so keying detection off the model name would miss it.
+		Files.createDirectories(root.resolve("model/acme.com/extlibrary"));
+		EModelSettings brownfield = new EModelSettings().set(EModelSettings.MODEL_NAME, "EXTLibrary")
+				.set(EModelSettings.NS_URI_SEGMENT, "extlibrary").set(EModelSettings.BASE_PACKAGE, "org.acme.lib");
+		assertEquals("extlibrary", SplitLayout.corpusSegment(brownfield));
+		assertEquals(root.resolve("model"), SplitLayout.corpusDirectory(root, brownfield, "acme.com"),
+				"corpus detected under the segment folder, not <model>/acme.com/EXTLibrary");
+
+		// Green-field: no NS_URI_SEGMENT recorded -> the segment IS the model name.
+		assertEquals("Widget", SplitLayout.corpusSegment(new EModelSettings().set(EModelSettings.MODEL_NAME, "Widget")));
+	}
+
+	@Test
 	void copierDirectoryPointsAtTheMigrationModuleOnASplitSoWriteAndOpenAgree(@TempDir Path root) throws Exception {
 		// The copier/migrator directory (where freeze-and-bump writes, new-migrator writes, and Open Copier reads)
 		// resolves to the migration module on a split — relative to the living project's root.

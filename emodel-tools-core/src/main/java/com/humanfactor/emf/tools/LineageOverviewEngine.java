@@ -118,16 +118,19 @@ public final class LineageOverviewEngine {
 		// migration project, so redirect the corpus/copier scan to those sibling roots when the split
 		// settings are present. Otherwise detect the corpus/output dir on this project (honoring the
 		// persisted setting, else the PDE/Maven convention).
-		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host, modelName);
+		// The corpus lives under the nsURI SEGMENT (packageId), which is the model name green-field but differs
+		// for a brown-field adopt — so scan/resolve the corpus by segment, not model name.
+		String segment = SplitLayout.corpusSegment(settings);
+		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host);
 		Path outputDir = SplitLayout.copierDirectory(projectRoot, settings, basePackage);
 		Path testDir = projectRoot.resolve(orDefault(settings.get(EModelSettings.TEST_OUTPUT_DIRECTORY),
 				"src/test/java"));
 
-		List<String> versionStrings = ModelDiscovery.findVersions(modelDir, host, modelName);
+		List<String> versionStrings = ModelDiscovery.findVersions(modelDir, host, segment);
 		List<Version> versions = new ArrayList<Version>();
 		List<Path> ecores = new ArrayList<Path>();
 		for (String v : versionStrings) {
-			Path ecore = ModelDiscovery.findVersionEcore(modelDir, host, modelName, v, base);
+			Path ecore = ModelDiscovery.findVersionEcore(modelDir, host, segment, v, base);
 			if (ecore != null) {
 				try {
 					versions.add(Version.parse(v));

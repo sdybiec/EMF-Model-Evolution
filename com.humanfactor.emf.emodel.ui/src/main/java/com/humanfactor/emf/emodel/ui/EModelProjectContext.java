@@ -74,8 +74,7 @@ public final class EModelProjectContext {
 	 * nsURI keeps a segment that is not the model name (e.g. {@code extlibrary.ecore} vs {@code EXTLibrary}).
 	 */
 	public String corpusSegment() {
-		String segment = settings.get(EModelSettings.NS_URI_SEGMENT);
-		return (segment != null && !segment.isEmpty()) ? segment : settings.get(EModelSettings.MODEL_NAME);
+		return SplitLayout.corpusSegment(settings);
 	}
 
 	/**
@@ -137,6 +136,14 @@ public final class EModelProjectContext {
 	/** The split-aware Java source root for copiers/migrators (the migration project's, else this project's). */
 	public Path copierOutputDir() {
 		return SplitLayout.copierDirectory(root, settings, settings.get(EModelSettings.BASE_PACKAGE));
+	}
+
+	/**
+	 * The split-aware corpus (model) input root: the legacy project's corpus on a split, else this project's own
+	 * detected model directory. Detected off the corpus segment, so it matches {@link #modelDir()} off-split.
+	 */
+	public Path corpusInputDir() {
+		return SplitLayout.corpusDirectory(root, settings, host());
 	}
 
 	/** The generated {@code <migrationBase>.builder.<Model>EvolutionBuilder} the runtime facade imports. */
