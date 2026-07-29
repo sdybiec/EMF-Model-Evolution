@@ -81,6 +81,62 @@ public final class SplitLayout {
 				settings.get(EModelSettings.OUTPUT_DIRECTORY)));
 	}
 
+	// ===================== generated-code package + FQN derivation =====================
+	// One home for the package/FQN rules so the generator and every consumer (Write Evolution, Batch Upgrade,
+	// Open Copier/Migrator) address generated code identically — the source of a recurring class of "wrong
+	// location" bugs when these were spelled out independently.
+
+	/**
+	 * Whether the project is a <b>native</b> Eclipse PDE plug-in (Java under {@code src}, no {@code pom.xml}),
+	 * as opposed to a Maven/Tycho module (Java under {@code src/main/java}). Keys off the persisted {@link
+	 * EModelSettings#OUTPUT_DIRECTORY} the scaffold records.
+	 */
+	public static boolean isNativePde(EModelSettings settings) {
+		return "src".equals(settings.get(EModelSettings.OUTPUT_DIRECTORY));
+	}
+
+	/**
+	 * The Java base package the migration project's scaffold code (copiers, migrators, evolution builder) lives
+	 * under: the persisted {@link EModelSettings#MIGRATION_BASE_PACKAGE} for a native-PDE split (where packages
+	 * track each bundle's name), else the shared {@link EModelSettings#BASE_PACKAGE}.
+	 */
+	public static String migrationBasePackage(EModelSettings settings) {
+		String migration = settings.get(EModelSettings.MIGRATION_BASE_PACKAGE);
+		return notBlank(migration) ? migration : settings.get(EModelSettings.BASE_PACKAGE);
+	}
+
+	/** The generated {@code <migrationBase>.builder.<Model>EvolutionBuilder} the runtime facade imports. */
+	public static String evolutionBuilderFqn(EModelSettings settings) {
+		return migrationBasePackage(settings) + ".builder." + settings.get(EModelSettings.MODEL_NAME)
+				+ "EvolutionBuilder";
+	}
+
+	/**
+	 * The package the generated runtime adapter (facade + configurer) sits under: the dedicated runtime
+	 * project's own name ({@code livingProjectName}) for a native-PDE split — where the facade lives in its own
+	 * {@code <livingBsn>.runtime} bundle — else the shared {@link EModelSettings#BASE_PACKAGE} (Maven/Tycho
+	 * split, whose runtime module shares the base package, and single projects). {@code livingProjectName} is
+	 * the model project's Eclipse name (its Bundle-SymbolicName for PDE).
+	 */
+	public static String runtimeFacadeBasePackage(EModelSettings settings, String livingProjectName) {
+		boolean migrationModule = notBlank(settings.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY));
+		return (migrationModule && isNativePde(settings)) ? livingProjectName
+				: settings.get(EModelSettings.BASE_PACKAGE);
+	}
+
+	/** The generated {@code <facadeBase>.runtime.<Model>Upgrade} facade FQN (empty if the base is unknown). */
+	public static String runtimeFacadeFqn(EModelSettings settings, String livingProjectName) {
+		String base = runtimeFacadeBasePackage(settings, livingProjectName);
+		return notBlank(base) ? base + ".runtime." + settings.get(EModelSettings.MODEL_NAME) + "Upgrade" : "";
+	}
+
+	/** The generated {@code <facadeBase>.runtime.<Model>BatchUpgradeConfigurer} FQN (empty if base unknown). */
+	public static String batchUpgradeConfigurerFqn(EModelSettings settings, String livingProjectName) {
+		String base = runtimeFacadeBasePackage(settings, livingProjectName);
+		return notBlank(base) ? base + ".runtime." + settings.get(EModelSettings.MODEL_NAME) + "BatchUpgradeConfigurer"
+				: "";
+	}
+
 	private static boolean notBlank(String s) {
 		return s != null && !s.trim().isEmpty();
 	}

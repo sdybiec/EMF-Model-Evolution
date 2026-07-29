@@ -1,5 +1,6 @@
 package com.humanfactor.emf.tools;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,72 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class SplitLayoutTest {
+
+	// ---- generated-code package + FQN derivation: one home, three project shapes ----
+
+	private static EModelSettings nativePdeSplit() {
+		// A native-PDE split records MIGRATION_BASE_PACKAGE (packages track each bundle's name) + OUTPUT_DIRECTORY=src.
+		return new EModelSettings().set(EModelSettings.MODEL_NAME, "EXTLibrary")
+				.set(EModelSettings.BASE_PACKAGE, "org.eclipse.emf.examples.library")
+				.set(EModelSettings.OUTPUT_DIRECTORY, "src")
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, "../org.eclipse.emf.examples.library.migration/src")
+				.set(EModelSettings.MIGRATION_BASE_PACKAGE, "org.eclipse.emf.examples.library.migration")
+				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, "../org.eclipse.emf.examples.library.legacy/model");
+	}
+
+	private static EModelSettings mavenSplit() {
+		// Maven/Tycho splits share the base package across modules — no MIGRATION_BASE_PACKAGE.
+		return new EModelSettings().set(EModelSettings.MODEL_NAME, "Demo")
+				.set(EModelSettings.BASE_PACKAGE, "com.example.demo")
+				.set(EModelSettings.OUTPUT_DIRECTORY, "src/main/java")
+				.set(EModelSettings.MIGRATION_OUTPUT_DIRECTORY, "../migration/src/main/java")
+				.set(EModelSettings.LEGACY_MODEL_DIRECTORY, "../legacy/src/main/resources/model");
+	}
+
+	private static EModelSettings single() {
+		return new EModelSettings().set(EModelSettings.MODEL_NAME, "Demo")
+				.set(EModelSettings.BASE_PACKAGE, "com.example.demo").set(EModelSettings.OUTPUT_DIRECTORY, "src");
+	}
+
+	@Test
+	void nativePdeIsDetectedFromTheSourceFolderSetting() {
+		assertTrue(SplitLayout.isNativePde(nativePdeSplit()), "OUTPUT_DIRECTORY=src -> native PDE");
+		assertFalse(SplitLayout.isNativePde(mavenSplit()), "src/main/java -> Maven/Tycho");
+	}
+
+	@Test
+	void migrationBasePackageAndBuilderFqnFollowTheMigrationBundleOnPde() {
+		assertEquals("org.eclipse.emf.examples.library.migration", SplitLayout.migrationBasePackage(nativePdeSplit()));
+		assertEquals("org.eclipse.emf.examples.library.migration.builder.EXTLibraryEvolutionBuilder",
+				SplitLayout.evolutionBuilderFqn(nativePdeSplit()));
+	}
+
+	@Test
+	void migrationBasePackageFallsBackToTheSharedBaseWhenNotAPdeSplit() {
+		assertEquals("com.example.demo", SplitLayout.migrationBasePackage(mavenSplit()));
+		assertEquals("com.example.demo.builder.DemoEvolutionBuilder", SplitLayout.evolutionBuilderFqn(mavenSplit()));
+		assertEquals("com.example.demo", SplitLayout.migrationBasePackage(single()));
+		assertEquals("com.example.demo.builder.DemoEvolutionBuilder", SplitLayout.evolutionBuilderFqn(single()));
+	}
+
+	@Test
+	void runtimeFacadeSitsInTheRuntimeBundlesOwnPackageOnlyForANativePdeSplit() {
+		// Native-PDE split: the facade lives in the dedicated runtime project (livingProjectName + .runtime).
+		String pdeProject = "org.eclipse.emf.examples.library";
+		assertEquals("org.eclipse.emf.examples.library.runtime.EXTLibraryUpgrade",
+				SplitLayout.runtimeFacadeFqn(nativePdeSplit(), pdeProject));
+		assertEquals("org.eclipse.emf.examples.library.runtime.EXTLibraryBatchUpgradeConfigurer",
+				SplitLayout.batchUpgradeConfigurerFqn(nativePdeSplit(), pdeProject));
+		// Maven/Tycho split + single: facade shares the base package (project name is irrelevant).
+		assertEquals("com.example.demo.runtime.DemoUpgrade", SplitLayout.runtimeFacadeFqn(mavenSplit(), "demo-model"));
+		assertEquals("com.example.demo.runtime.DemoUpgrade", SplitLayout.runtimeFacadeFqn(single(), "demo"));
+	}
+
+	@Test
+	void fqnDerivationIsBlankWhenTheBaseIsUnknown() {
+		assertEquals("", SplitLayout.runtimeFacadeFqn(new EModelSettings(), "x"));
+		assertEquals("", SplitLayout.batchUpgradeConfigurerFqn(new EModelSettings(), "x"));
+	}
 
 	@Test
 	void isSplitPresentGatesOnTheModulesEXISTINGNotJustTheSettings(@TempDir Path root) throws Exception {

@@ -44,7 +44,7 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 			// The facade lives in the split's dedicated runtime project (under that project's own package for a
 			// native-PDE split), not necessarily this model project — resolve where it is + how it's named.
 			RuntimeAdapterGenerator.RuntimeCoordinates coords = RuntimeAdapterGenerator.coordinates(project);
-			String facadeFqn = coords.facadeFqn(model);
+			String facadeFqn = coords.facadeFqn();
 			IProject classpathProject = coords.classpathProject;
 
 			// Preflight (the common, preventable failure): the CLI loads the generated <Model>Upgrade facade
@@ -63,16 +63,9 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 				return null;
 			}
 
-			String fileBase = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
-			// Write the .evolution at the project's own resource root (derived from the model folder), so
-			// a standard EMF/PDE plug-in gets it at its bundle root rather than a Maven src/main/resources.
-			String resourceDir = com.humanfactor.emf.tools.ProjectLayout.resolveResourceDirectory(
-					ctx.setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"));
-			String outputRel = (resourceDir.isEmpty() ? "" : resourceDir + "/") + fileBase + ".evolution";
-			// The .evolution belongs at THIS (the model) project's resource root, even when the facade runs off
-			// the separate runtime project's classpath — so resolve the output against the model project.
-			java.io.File output = new java.io.File(project.getLocation().toOSString(), outputRel);
-			WriteEvolutionLauncher.launch(classpathProject, facadeFqn, output);
+			// The .evolution belongs at THIS (the model) project's resource root — one shared derivation
+			// (EModelProjectContext), so it stays put even when the facade runs off the runtime project's classpath.
+			WriteEvolutionLauncher.launch(classpathProject, facadeFqn, ctx.evolutionResourceFile());
 		} catch (Exception e) {
 			// Show it — a handler that throws ExecutionException is only logged, so the command would
 			// otherwise look like it did nothing.

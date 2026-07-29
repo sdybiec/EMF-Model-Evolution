@@ -10,6 +10,7 @@ import org.eclipse.core.resources.IResource;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectLayout;
+import com.humanfactor.emf.tools.SplitLayout;
 
 /**
  * Adapts an {@code IProject} to what the engines need: its on-disk root {@link Path} and its
@@ -112,6 +113,82 @@ public final class EModelProjectContext {
 			return h;
 		}
 		return ProjectLayout.corpusHost(setting(EModelSettings.NS_URI_BASE, ""));
+	}
+
+	// ===================== split-aware generated-code locations (delegating to SplitLayout) =====================
+	// One home for "which project/package/FQN does generated code use", so the generator and every consumer
+	// stay in step — the fix for a recurring class of "wrong location" regressions.
+
+	/** Whether this project is a native Eclipse PDE plug-in (Java under {@code src}) vs a Maven/Tycho module. */
+	public boolean isNativePde() {
+		return SplitLayout.isNativePde(settings);
+	}
+
+	/** Whether this project's settings describe an Option B living/legacy/migration split. */
+	public boolean isSplit() {
+		return SplitLayout.isSplit(settings);
+	}
+
+	/** The base package the migration project's copiers/migrators/evolution builder live under. */
+	public String migrationBasePackage() {
+		return SplitLayout.migrationBasePackage(settings);
+	}
+
+	/** The split-aware Java source root for copiers/migrators (the migration project's, else this project's). */
+	public Path copierOutputDir() {
+		return SplitLayout.copierDirectory(root, settings, settings.get(EModelSettings.BASE_PACKAGE));
+	}
+
+	/** The generated {@code <migrationBase>.builder.<Model>EvolutionBuilder} the runtime facade imports. */
+	public String evolutionBuilderFqn() {
+		return SplitLayout.evolutionBuilderFqn(settings);
+	}
+
+	/** The package the generated runtime adapter sits under (the runtime bundle's own name for a native-PDE split). */
+	public String runtimeFacadeBasePackage() {
+		return SplitLayout.runtimeFacadeBasePackage(settings, project.getName());
+	}
+
+	/** The generated {@code <facadeBase>.runtime.<Model>Upgrade} facade FQN (empty if the base is unknown). */
+	public String runtimeFacadeFqn() {
+		return SplitLayout.runtimeFacadeFqn(settings, project.getName());
+	}
+
+	/** The generated {@code <facadeBase>.runtime.<Model>BatchUpgradeConfigurer} FQN (empty if base unknown). */
+	public String batchUpgradeConfigurerFqn() {
+		return SplitLayout.batchUpgradeConfigurerFqn(settings, project.getName());
+	}
+
+	/** The migration sibling project (by recorded {@code MIGRATION_PROJECT_NAME}), or {@code null} if absent. */
+	public IProject migrationProject() {
+		return existingProject(settings.get(EModelSettings.MIGRATION_PROJECT_NAME));
+	}
+
+	/** The dedicated runtime sibling project (by recorded {@code RUNTIME_PROJECT_NAME}), or {@code null}. */
+	public IProject runtimeProject() {
+		return existingProject(settings.get(EModelSettings.RUNTIME_PROJECT_NAME));
+	}
+
+	/**
+	 * The {@code <model>.evolution} snapshot's absolute file at THIS (the model) project's resource root — the
+	 * one place that path is derived, so Write Evolution never recomputes it (and so it stays put even when the
+	 * facade runs off a different project's classpath).
+	 */
+	public File evolutionResourceFile() {
+		String model = settings.get(EModelSettings.MODEL_NAME);
+		String fileBase = setting(EModelSettings.MODEL_FILE_BASE_NAME, model == null ? "" : model.toLowerCase());
+		String resourceDir = ProjectLayout
+				.resolveResourceDirectory(setting(EModelSettings.MODEL_DIRECTORY, "src/main/resources/model"));
+		String rel = (resourceDir.isEmpty() ? "" : resourceDir + "/") + fileBase + ".evolution";
+		return new File(root.toFile(), rel);
+	}
+
+	private IProject existingProject(String name) {
+		if (name == null || name.trim().isEmpty()) {
+			return null;
+		}
+		IProject p = project.getWorkspace().getRoot().getProject(name);
+		return (p != null && p.exists() && p.getLocation() != null) ? p : null;
 	}
 
 	public void refresh() throws Exception {

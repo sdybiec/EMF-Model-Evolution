@@ -58,14 +58,16 @@ public final class RuntimeAdapterGenerator {
 		String ext = ctx.setting(EModelSettings.MODEL_FILE_BASE_NAME, model.toLowerCase());
 		Map<String, String> aliases = legacyAliases(s.get(EModelSettings.LEGACY_NS_URI));
 		String migOutRel = s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY);
-		String migBase = ctx.setting(EModelSettings.MIGRATION_BASE_PACKAGE, base);
+		// One derivation each — the migration base package the builder/migrators live under and the builder FQN
+		// the facade imports — shared with every consumer via EModelProjectContext/SplitLayout.
+		String migBase = ctx.migrationBasePackage();
+		String builderFqn = ctx.evolutionBuilderFqn();
 
 		if (isSet(migOutRel)) {
 			// Split: a dedicated runtime project requiring the migration project. The facade lives in the runtime
 			// project's own package while MIGRATOR_PACKAGE + the evolution builder key off the migration project.
-			RuntimeTarget rt = ensureRuntimeTarget(ctx, model, base, migBase);
+			RuntimeTarget rt = ensureRuntimeTarget(ctx);
 			if (rt != null) {
-				String builderFqn = rt.migratorBase + ".builder." + model + "EvolutionBuilder";
 				RuntimeAdapterScaffold.generate(model, rt.facadeBase, rt.migratorBase, prefix, ext, builderFqn,
 						rt.srcDir, false, aliases);
 				rt.project.refreshLocal(IResource.DEPTH_INFINITE, null);
@@ -74,10 +76,9 @@ public final class RuntimeAdapterGenerator {
 			// No locatable runtime target (e.g. a Maven/Tycho split with no reactor pom): keep the adapter in the
 			// migration module rather than fail. Generating it in the model module would import a <base>.builder
 			// package the model module does not have.
-			String builderFqn = migBase + ".builder." + model + "EvolutionBuilder";
 			Path migOutDir = ctx.root().resolve(migOutRel).normalize();
 			RuntimeAdapterScaffold.generate(model, migBase, prefix, ext, builderFqn, migOutDir, false, aliases);
-			IProject migProject = migrationProject(s);
+			IProject migProject = ctx.migrationProject();
 			if (migProject != null) {
 				com.humanfactor.emf.emodel.ui.wizards.PdeManifest
 						.ensureFrameworkRequireBundle(migProject.getLocation().toFile().toPath());
@@ -88,8 +89,7 @@ public final class RuntimeAdapterGenerator {
 			return;
 		}
 
-		// Single project: the builder is in this project under <base>.builder.
-		String builderFqn = base + ".builder." + model + "EvolutionBuilder";
+		// Single project: the builder is in this project under <base>.builder (ctx.evolutionBuilderFqn()).
 		RuntimeAdapterScaffold.generate(model, base, prefix, ext, builderFqn, ctx.outputDir(), false, aliases);
 		// PDE: the generated <Model>Upgrade facade imports the framework bundles (EModelUpgrades,
 		// EModelEvolutionUtil, the evolution builder) — ensure they are on Require-Bundle so it resolves
@@ -115,11 +115,11 @@ public final class RuntimeAdapterGenerator {
 		if (model == null || base == null || !isSet(s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY))) {
 			return modelProject;
 		}
-		RuntimeTarget rt = ensureRuntimeTarget(ctx, model, base, ctx.setting(EModelSettings.MIGRATION_BASE_PACKAGE, base));
+		RuntimeTarget rt = ensureRuntimeTarget(ctx);
 		if (rt != null) {
 			return rt.project;
 		}
-		IProject mig = migrationProject(s);
+		IProject mig = ctx.migrationProject();
 		return mig != null ? mig : modelProject;
 	}
 
@@ -133,45 +133,38 @@ public final class RuntimeAdapterGenerator {
 	 */
 	public static final class RuntimeCoordinates {
 		public final IProject classpathProject;
-		public final String facadeBase;
+		private final String facadeFqn;
+		private final String configurerFqn;
 
-		RuntimeCoordinates(IProject classpathProject, String facadeBase) {
+		RuntimeCoordinates(IProject classpathProject, String facadeFqn, String configurerFqn) {
 			this.classpathProject = classpathProject;
-			this.facadeBase = facadeBase == null ? "" : facadeBase;
+			this.facadeFqn = facadeFqn == null ? "" : facadeFqn;
+			this.configurerFqn = configurerFqn == null ? "" : configurerFqn;
 		}
 
 		/** The generated {@code <facadeBase>.runtime.<Model>Upgrade} facade FQN (empty if the base is unknown). */
-		public String facadeFqn(String model) {
-			return facadeBase.isEmpty() ? "" : facadeBase + ".runtime." + model + "Upgrade";
+		public String facadeFqn() {
+			return facadeFqn;
 		}
 
 		/** The generated {@code <facadeBase>.runtime.<Model>BatchUpgradeConfigurer} FQN (empty if base unknown). */
-		public String configurerFqn(String model) {
-			return facadeBase.isEmpty() ? "" : facadeBase + ".runtime." + model + "BatchUpgradeConfigurer";
+		public String configurerFqn() {
+			return configurerFqn;
 		}
 	}
 
 	/**
 	 * Resolves the runtime adapter's {@link RuntimeCoordinates} for a model project without creating anything —
 	 * the read-only counterpart of {@link #generate}. Consumers use it to preflight (is the facade on the
-	 * classpath?) and to launch against the right project with the right FQN.
+	 * classpath?) and to launch against the right project with the right FQN. Both the FQNs and the runtime
+	 * project come from the shared {@link EModelProjectContext}/{@code SplitLayout} derivations, so they cannot
+	 * drift from where {@link #generate} actually writes.
 	 */
 	public static RuntimeCoordinates coordinates(IProject modelProject) throws Exception {
 		EModelProjectContext ctx = EModelProjectContext.of(modelProject);
-		EModelSettings s = ctx.settings();
-		boolean split = isSet(s.get(EModelSettings.MIGRATION_OUTPUT_DIRECTORY));
-		String facadeBase = (split && isNativePde(s)) ? modelProject.getName() : s.get(EModelSettings.BASE_PACKAGE);
-		IProject classpathProject = modelProject;
-		if (split) {
-			String rpName = s.get(EModelSettings.RUNTIME_PROJECT_NAME);
-			if (isSet(rpName)) {
-				IProject rp = ResourcesPlugin.getWorkspace().getRoot().getProject(rpName);
-				if (rp != null && rp.exists() && rp.isOpen()) {
-					classpathProject = rp;
-				}
-			}
-		}
-		return new RuntimeCoordinates(classpathProject, facadeBase);
+		IProject runtimeProject = ctx.runtimeProject();
+		return new RuntimeCoordinates(runtimeProject != null ? runtimeProject : modelProject, ctx.runtimeFacadeFqn(),
+				ctx.batchUpgradeConfigurerFqn());
 	}
 
 	/**
@@ -182,18 +175,21 @@ public final class RuntimeAdapterGenerator {
 	 * base package with migration. Returns {@code null} for a Maven/Tycho split whose reactor pom can't be found,
 	 * so the caller falls back to the migration module. Non-destructive; a re-run only refreshes the facade.
 	 */
-	private static RuntimeTarget ensureRuntimeTarget(EModelProjectContext ctx, String model, String base,
-			String migBase) throws Exception {
-		if (isNativePde(ctx.settings())) {
+	private static RuntimeTarget ensureRuntimeTarget(EModelProjectContext ctx) throws Exception {
+		// facadeBase + migratorBase come from the shared derivations coordinates() also reads, so the WRITER
+		// (here) and the READER (coordinates) can never address the facade differently.
+		String facadeBase = ctx.runtimeFacadeBasePackage();
+		String migBase = ctx.migrationBasePackage();
+		if (ctx.isNativePde()) {
 			String livingBsn = ctx.project().getName();
 			String runtimeBsn = livingBsn + ".runtime";
 			Path runtimeRoot = ctx.root().getParent().resolve(runtimeBsn);
 			String migBsn = ctx.setting(EModelSettings.MIGRATION_PROJECT_NAME, migBase);
-			ProjectScaffold.writeRuntimeBundleEnvelope(runtimeRoot, runtimeBsn, migBsn, livingBsn);
+			ProjectScaffold.writeRuntimeBundleEnvelope(runtimeRoot, runtimeBsn, migBsn, facadeBase);
 			IProject runtimeProject = importProjectAt(runtimeRoot);
 			recordRuntimeProjectName(ctx, runtimeProject.getName());
 			// facadeBase = livingBsn -> the facade lands in <livingBsn>.runtime, matching the runtime bundle's name.
-			return new RuntimeTarget(runtimeProject, runtimeRoot.resolve("src"), livingBsn, migBase);
+			return new RuntimeTarget(runtimeProject, runtimeRoot.resolve("src"), facadeBase, migBase);
 		}
 
 		// Maven/Tycho reactor module (sibling of ../migration, under the reactor's parent pom).
@@ -218,7 +214,7 @@ public final class RuntimeAdapterGenerator {
 		IProject runtimeProject = importProjectAt(runtimeRoot);
 		recordRuntimeProjectName(ctx, runtimeProject.getName());
 		// Maven/Tycho share one base package across modules, so the facade and its migrators both key off base.
-		return new RuntimeTarget(runtimeProject, runtimeRoot.resolve("src/main/java"), base, base);
+		return new RuntimeTarget(runtimeProject, runtimeRoot.resolve("src/main/java"), facadeBase, migBase);
 	}
 
 	/**
@@ -301,20 +297,6 @@ public final class RuntimeAdapterGenerator {
 		} catch (Exception ignored) {
 			// a refresh failure is not fatal — the on-disk pom edit still stands
 		}
-	}
-
-	private static IProject migrationProject(EModelSettings s) {
-		String name = s.get(EModelSettings.MIGRATION_PROJECT_NAME);
-		if (!isSet(name)) {
-			return null;
-		}
-		IProject mig = ResourcesPlugin.getWorkspace().getRoot().getProject(name);
-		return (mig != null && mig.exists() && mig.getLocation() != null) ? mig : null;
-	}
-
-	/** A native-PDE project keeps its Java under {@code src} (Maven/Tycho use {@code src/main/java}). */
-	private static boolean isNativePde(EModelSettings s) {
-		return "src".equals(s.get(EModelSettings.OUTPUT_DIRECTORY));
 	}
 
 	private static boolean isSet(String value) {
