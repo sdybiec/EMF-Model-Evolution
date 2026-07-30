@@ -129,6 +129,61 @@ class LineageImporterTest {
 				"<?xml version=\"1.0\"?>\n<plugin>\n</plugin>\n"));
 	}
 
+	// ---- identity-from-spec: supply the facts a bundle cannot yield ----------------------------------
+
+	/** A living bundle with ONLY a generated tip — no dynamic id, no migrator, no terminal — so the model name
+	 *  cannot be recovered from it. This is the exact shape that blocked driving the engine from the model. */
+	private static final String TIP_ONLY_LIVING = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+			+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+			+ "    <package uri=\"http://acme.com/Widget/2.0.0\" class=\"com.acme.model.widget.WidgetPackage\""
+			+ " genModel=\"model/widget.genmodel\"/>\n"
+			+ "  </extension>\n</plugin>\n";
+
+	@Test
+	void importWithoutIdentityCannotRecoverTheModelNameFromATipOnlyBundle() {
+		assertThrows(ScaffoldException.class, () -> LineageImporter.fromSingleProject(TIP_ONLY_LIVING),
+				"a generated tip alone yields no case-sensitive model name");
+	}
+
+	@Test
+	void suppliedIdentityLetsTheModelNamelessBundleImport() throws Exception {
+		Lineage l = LineageImporter.fromSingleProject(
+				LineageIdentity.builder().modelName("Widget").build(), TIP_ONLY_LIVING);
+		assertEquals("2.0.0", l.livingVersion().number().toString());
+		assertEquals(Kind.GENERATED, l.livingVersion().kind());
+		// modelName came from the caller; basePackage/root/prefix were still recovered from the tip's class.
+		assertEquals("com.acme.model.widget.WidgetPackage", l.generatedClassFqn(l.livingVersion()));
+		assertEquals("Widget-2.0.0", l.dynamicExtensionId(l.livingVersion()), "the supplied (case-correct) model name is used");
+	}
+
+	@Test
+	void suppliedIdentityOverridesEvenARecoverableFact() throws Exception {
+		// The bundle CAN yield "EXTLibrary" from its dynamic id, but the caller's identity wins.
+		String legacy = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension id=\"EXTLibrary-1.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "    <resource location=\"model/library/extlibrary.ecore/1.0.0/extlibrary.ecore\" uri=\"" + NS + "1.0.0\"/>\n"
+				+ "  </extension>\n</plugin>\n";
+		Lineage l = LineageImporter.fromSingleProject(
+				LineageIdentity.builder().modelName("Renamed").build(), legacy);
+		assertEquals("Renamed-1.0.0", l.dynamicExtensionId(l.versions().get(0)), "the caller's model name overrides the recovered one");
+	}
+
+	@Test
+	void importWithIdentityStillRoundTripsAConsistentProject() throws Exception {
+		// Supplying the same identity the project already implies must not change the reconstruction.
+		Lineage original = Lineage.builder()
+				.base("http://acme.com").segment("Widget").modelName("Widget").basePackage("com.acme.model")
+				.rootPackageName("widget").genPackagePrefix("Widget").fileBaseName("widget")
+				.topology(Topology.SINGLE_PROJECT)
+				.version("1.0.0", Kind.DYNAMIC, Status.FROZEN)
+				.version("2.0.0", Kind.GENERATED, Status.LIVING)
+				.step("1.0.0", "2.0.0").build();
+		String xml = PluginXmlRenderer.render(original.pluginXmlModel(Role.MODEL));
+		Lineage imported = LineageImporter.fromSingleProject(
+				LineageIdentity.builder().modelName("Widget").basePackage("com.acme.model").build(), xml);
+		assertEquals(original.pluginXmlModel(Role.MODEL), imported.pluginXmlModel(Role.MODEL));
+	}
+
 	@Test
 	void aTerminalLessImportPromotesTheHighestVersionToLiving() throws Exception {
 		// Two dynamic versions at versioned corpus locations, no terminal — the highest becomes the tip.

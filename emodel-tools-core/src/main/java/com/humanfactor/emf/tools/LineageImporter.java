@@ -40,13 +40,30 @@ public final class LineageImporter {
 
 	/** Reconstructs a single-project lineage from one {@code plugin.xml}'s content. */
 	public static Lineage fromSingleProject(String pluginXml) throws ScaffoldException {
-		return reconstruct(List.of(parseOrEmpty(pluginXml)), Topology.SINGLE_PROJECT);
+		return fromSingleProject(LineageIdentity.NONE, pluginXml);
 	}
 
 	/** Reconstructs a split lineage by merging the living / legacy / migration bundles' {@code plugin.xml}s. */
 	public static Lineage fromSplit(String livingXml, String legacyXml, String migrationXml) throws ScaffoldException {
+		return fromSplit(LineageIdentity.NONE, livingXml, legacyXml, migrationXml);
+	}
+
+	/**
+	 * Reconstructs a single-project lineage, taking the caller-supplied {@code identity} for any fact it
+	 * provides (a null field falls back to reconstruction from the {@code plugin.xml}).
+	 */
+	public static Lineage fromSingleProject(LineageIdentity identity, String pluginXml) throws ScaffoldException {
+		return reconstruct(List.of(parseOrEmpty(pluginXml)), Topology.SINGLE_PROJECT, identity);
+	}
+
+	/**
+	 * Reconstructs a split lineage from the three bundles, taking the caller-supplied {@code identity} for any
+	 * fact it provides — chiefly the case-sensitive {@code modelName} a living bundle may not be able to supply.
+	 */
+	public static Lineage fromSplit(LineageIdentity identity, String livingXml, String legacyXml, String migrationXml)
+			throws ScaffoldException {
 		return reconstruct(List.of(parseOrEmpty(livingXml), parseOrEmpty(legacyXml), parseOrEmpty(migrationXml)),
-				Topology.SPLIT);
+				Topology.SPLIT, identity);
 	}
 
 	/** Parses {@code plugin.xml} content, treating blank/absent content as an empty (no-declarations) model. */
@@ -68,7 +85,8 @@ public final class LineageImporter {
 
 	// --- core reconstruction ---------------------------------------------------------------------------
 
-	private static Lineage reconstruct(List<PluginXmlModel> models, Topology topology) throws ScaffoldException {
+	private static Lineage reconstruct(List<PluginXmlModel> models, Topology topology, LineageIdentity id)
+			throws ScaffoldException {
 		List<GeneratedPackage> generated = new ArrayList<GeneratedPackage>();
 		List<DynamicPackage> dynamic = new ArrayList<DynamicPackage>();
 		List<PluginXmlModel.Migrator> migrators = new ArrayList<PluginXmlModel.Migrator>();
@@ -85,11 +103,11 @@ public final class LineageImporter {
 			throw new ScaffoldException("no generated_package or dynamic_package declarations to reconstruct a lineage from");
 		}
 
-		// Identity from any nsURI: base + segment are shared by every version of one model.
+		// Identity from any nsURI: base + segment are shared by every version of one model (unless overridden).
 		String anyNsUri = !generated.isEmpty() ? generated.get(0).nsUri() : dynamic.get(0).nsUri();
 		PackageCoordinate anyCoord = PackageCoordinate.parse(anyNsUri);
-		String base = anyCoord.base();
-		String segment = anyCoord.segment();
+		String base = or(id.base(), anyCoord.base());
+		String segment = or(id.segment(), anyCoord.segment());
 
 		// The living tip: the version the terminal names, else the one shipped at a flat (non-corpus) location,
 		// else the highest version.
@@ -112,9 +130,13 @@ public final class LineageImporter {
 		GeneratedPackage livingGenerated = findByNsUri(generated, livingNsUri);
 		ClassParts tip = livingGenerated != null ? parseGeneratedClass(livingGenerated.className()) : null;
 
-		// modelName / migrationBasePackage from a dynamic id or a migrator class (both preserve case).
-		String modelName = deriveModelName(dynamic, migrators, models);
-		String migrationBasePackage = migrators.isEmpty() ? null : migrationBasePackageOf(migrators.get(0).migratorClass());
+		// migrationBasePackage from a migrator class (preserves case). modelName from the supplied identity when
+		// present — else from a dynamic id or migrator class; the derivation is only attempted when NOT supplied,
+		// so a bundle that cannot yield the model name (a generated tip with no dynamic id / migrator) is fine as
+		// long as the caller provides it (the identity-from-spec fix).
+		String migrationBasePackage = or(id.migrationBasePackage(),
+				migrators.isEmpty() ? null : migrationBasePackageOf(migrators.get(0).migratorClass()));
+		String modelName = id.modelName() != null ? id.modelName() : deriveModelName(dynamic, migrators, models);
 
 		// fileBaseName + extension from any ecore/genmodel resource location.
 		FileParts file = fileParts(generated, dynamic);
@@ -122,11 +144,11 @@ public final class LineageImporter {
 		Lineage.Builder b = Lineage.builder()
 				.base(base).segment(segment)
 				.modelName(modelName)
-				.basePackage(tip != null ? tip.basePackage : migrationBasePackage)
+				.basePackage(or(id.basePackage(), tip != null ? tip.basePackage : migrationBasePackage))
 				.migrationBasePackage(migrationBasePackage)
-				.rootPackageName(tip != null ? tip.ecorePackageName : null)
-				.genPackagePrefix(tip != null ? tip.prefix : null)
-				.fileBaseName(file.baseName).fileExtension(file.extension)
+				.rootPackageName(or(id.rootPackageName(), tip != null ? tip.ecorePackageName : null))
+				.genPackagePrefix(or(id.genPackagePrefix(), tip != null ? tip.prefix : null))
+				.fileBaseName(or(id.fileBaseName(), file.baseName)).fileExtension(or(id.fileExtension(), file.extension))
 				.topology(topology);
 		for (Lineage.ModelVersion v : sortedByVersion(byVersion.values())) {
 			b.version(v.number().toString(), v.kind(), v.status());
@@ -135,6 +157,11 @@ public final class LineageImporter {
 			b.step(versionOf(mig.sourcePackageUri()).toString(), versionOf(mig.targetPackageUri()).toString());
 		}
 		return b.build();
+	}
+
+	/** The override when present, else the reconstructed fallback. */
+	private static String or(String override, String reconstructed) {
+		return override != null ? override : reconstructed;
 	}
 
 	private static void putVersion(Map<String, Lineage.ModelVersion> byVersion, String nsUri, Kind kind,
