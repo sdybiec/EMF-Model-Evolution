@@ -31,17 +31,6 @@ public final class TychoScaffold {
 	/** The p2 feature-group IU that pulls the whole framework runtime (the {@code releng/} runtime feature). */
 	static final String RUNTIME_FEATURE_IU = "com.humanfactor.emf.emodel.runtime.feature.feature.group";
 
-	/** The framework bundles the generated copier / evolution builder import (as {@code Require-Bundle}). */
-	static final List<String> FRAMEWORK_BUNDLES = java.util.Arrays.asList(
-			"com.humanfactor.emf.emodel",
-			"com.humanfactor.emf.emodel.evolutionbuilder",
-			"com.humanfactor.emf.emodel.evolutionbuilder.projectmap");
-
-	/** The EMF bundles the frozen Ecores / generated code need. */
-	static final List<String> EMF_BUNDLES = java.util.Arrays.asList(
-			"org.eclipse.emf.ecore",
-			"org.eclipse.emf.ecore.xmi");
-
 	private TychoScaffold() {
 	}
 
@@ -278,20 +267,14 @@ public final class TychoScaffold {
 	 * generated — a dynamic (.ecore-only) tip has no generated package to export.
 	 */
 	static String modelManifest(EModelProjectSpec spec) {
-		List<String> require = new java.util.ArrayList<String>(FRAMEWORK_BUNDLES);
-		require.addAll(EMF_BUNDLES);
-		List<String> export = spec.isGenerated()
-				? java.util.Collections.singletonList(spec.getBasePackage() + "." + spec.getModelName().toLowerCase())
-				: java.util.Collections.<String>emptyList();
-		return manifest(ProjectScaffold.modelArtifactId(spec), require, export);
+		BundleDependencies.Requirements r = BundleDependencies.model(spec);
+		return manifest(ProjectScaffold.modelArtifactId(spec), r.requireBundle(), r.exportPackage());
 	}
 
 	/** The legacy bundle's manifest: needs the core framework + EMF (it ships frozen Ecores + generated code). */
 	static String legacyManifest(EModelProjectSpec spec) {
-		List<String> require = new java.util.ArrayList<String>();
-		require.add("com.humanfactor.emf.emodel");
-		require.addAll(EMF_BUNDLES);
-		return manifest(ProjectScaffold.legacyArtifactId(spec), require, java.util.Collections.<String>emptyList());
+		BundleDependencies.Requirements r = BundleDependencies.legacy();
+		return manifest(ProjectScaffold.legacyArtifactId(spec), r.requireBundle(), r.exportPackage());
 	}
 
 	/**
@@ -310,12 +293,8 @@ public final class TychoScaffold {
 	 * project's package tracks its Bundle-SymbolicName), else the shared {@code basePackage}.
 	 */
 	static String migrationManifest(EModelProjectSpec spec, String livingBundle, String builderPackageBase) {
-		List<String> require = new java.util.ArrayList<String>(FRAMEWORK_BUNDLES);
-		require.addAll(EMF_BUNDLES);
-		require.add(livingBundle);
-		require.add(ProjectScaffold.legacyArtifactId(spec));
-		return manifest(ProjectScaffold.migrationArtifactId(spec), require,
-				java.util.Collections.singletonList(builderPackageBase + ".builder"));
+		BundleDependencies.Requirements r = BundleDependencies.migration(spec, livingBundle, builderPackageBase);
+		return manifest(ProjectScaffold.migrationArtifactId(spec), r.requireBundle(), r.exportPackage());
 	}
 
 	/**
@@ -325,10 +304,8 @@ public final class TychoScaffold {
 	 * .builder} package), and exports its own {@code facadeBasePackage.runtime} package for consumers.
 	 */
 	static String runtimeManifest(String runtimeBsn, String migrationBundle, String facadeBasePackage) {
-		List<String> require = new java.util.ArrayList<String>(FRAMEWORK_BUNDLES);
-		require.addAll(EMF_BUNDLES);
-		require.add(migrationBundle);
-		return manifest(runtimeBsn, require, java.util.Collections.singletonList(facadeBasePackage + ".runtime"));
+		BundleDependencies.Requirements r = BundleDependencies.runtime(migrationBundle, facadeBasePackage);
+		return manifest(runtimeBsn, r.requireBundle(), r.exportPackage());
 	}
 
 	/**

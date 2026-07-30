@@ -563,12 +563,23 @@ heuristic remains only as the fallback for a spec with no declared packaging, so
 while a packaging-aware caller no longer guesses. With that, every packaging <em>location</em> decision in the
 generation layer flows through `BundleLayout`.
 
-### 14.8 What remains
+### 14.8 The bundle-dependency content model (§8, the content half)
 
-- **Finish routing packaging branchers through `BundleLayout`**, then extend the §14.5 reconcile plan to
-  `build.properties` / `MANIFEST.MF`. The layout half of a bundle's *managed set* (is `plugin.xml` in
-  `bin.includes`) now has a home; the *content* half (which framework `Require-Bundle`s the generated code
-  needs, which `Export-Package`s a bundle emits) is a bundle-dependency fact still to be modeled.
+`BundleDependencies` is the counterpart to `BundleLayout`: where the layout owns *where* a bundle's files
+live, this owns *what a bundle depends on and exposes* — the `Require-Bundle` the generated code needs and the
+`Export-Package` a bundle provides, per role (`model` / `legacy` / `migration` / `runtime`). The framework and
+EMF bundle sets that were embedded in the manifest scaffold now live here as the single source, and
+`TychoScaffold`'s four per-role manifests render from these `Requirements` (byte-equivalent — the scaffold +
+extract tests pin the manifests). With this, both halves of a bundle's *managed set* are modeled: the layout
+half (is `plugin.xml` in `bin.includes`, in `BundleLayout`) and the content half (require/export, here).
+
+### 14.9 What remains
+
+- **Extend the §14.5 reconcile plan to `build.properties` / `MANIFEST.MF`.** Both halves of the managed set are
+  now modeled (`BundleLayout` + `BundleDependencies`), so the desired content of each is computable. The gap is
+  a bridge: `LineagePlan` reconciles from a `Lineage` (imported from `plugin.xml`), but the content half is
+  keyed on the *project spec* (base package, model name, sibling bundle BSNs, generated-ness) that a `Lineage`
+  does not carry — so a full-project reconcile needs the spec alongside the lineage.
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
 - **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.
