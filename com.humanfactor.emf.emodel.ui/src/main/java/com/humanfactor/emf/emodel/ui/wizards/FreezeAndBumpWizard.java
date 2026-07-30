@@ -22,7 +22,11 @@ import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 
+import org.eclipse.osgi.util.NLS;
+
+import com.humanfactor.emf.emodel.ui.EModelCommands;
 import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.WorkspaceUri;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.Messages;
@@ -62,6 +66,7 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 		String newVersion = page.newVersion();
 		boolean repoint = page.repoint();
 		boolean generateCode = page.generateFrozenCode();
+		boolean writeEvolution = page.writeEvolution();
 		boolean wirePluginXml = page.wirePluginXml();
 		String pluginXmlPath = page.pluginXmlPath();
 		// Codegen errors are collected (not thrown) so the freeze — which already succeeded — is not rolled
@@ -186,8 +191,23 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 							+ "Run Cambium: Generate Model Code on the legacy project once its dependencies "
 							+ "resolve.\n\n" + String.join("\n\n", codegenErrors));
 		}
+		// Re-emit the <model>.evolution snapshot the bumped terminal uri now points at, so the reference the
+		// plugin.xml declares resolves (no dangling "referenced resource cannot be found") and the committed
+		// snapshot stays current. Reuses the standalone Write Evolution command — same facade preflight, so it
+		// degrades gracefully (offers to generate the runtime adapter) when the facade isn't built yet. Kept
+		// out of the worker block above: it launches a JVM and must run on the UI thread after the refresh.
+		if (writeEvolution) {
+			try {
+				EModelCommands.runOnProject(context().project(), WRITE_EVOLUTION_COMMAND_ID);
+			} catch (Exception e) {
+				// Best-effort: the freeze already succeeded; a snapshot problem is reported by the command itself.
+				EModelStatus.error(NLS.bind(Messages.freeze_writeEvolution_error, EModelStatus.describe(e)), e);
+			}
+		}
 		return true;
 	}
+
+	private static final String WRITE_EVOLUTION_COMMAND_ID = "com.humanfactor.emf.emodel.ui.writeEvolutionResource";
 
 	private static boolean isSet(String value) {
 		return value != null && !value.trim().isEmpty();
@@ -202,6 +222,7 @@ class FreezeAndBumpPage extends WizardPage {
 	private Text newVersion;
 	private Button repoint;
 	private Button generateCode;
+	private Button writeEvolution;
 	private Button wirePluginXml;
 	private Text pluginXmlPath;
 	private boolean noEcoreCandidate;
@@ -260,6 +281,16 @@ class FreezeAndBumpPage extends WizardPage {
 		generateCode.setSelection(true);
 		generateCode.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
 
+		// After the freeze bumps the terminal evolution uri, re-emit the <model>.evolution snapshot so the
+		// resource the plugin.xml now points at exists (no dangling "referenced resource cannot be found") and
+		// the committed snapshot stays current with the wiring. On by default; launches the same Write Evolution
+		// run the standalone action does (with its facade preflight), so it degrades gracefully when the runtime
+		// facade has not been generated/built yet.
+		writeEvolution = new Button(root, SWT.CHECK);
+		writeEvolution.setText(Messages.freeze_field_writeEvolution);
+		writeEvolution.setSelection(true);
+		writeEvolution.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false, 2, 1));
+
 		wirePluginXml = new Button(root, SWT.CHECK);
 		wirePluginXml.setText(Messages.check_registerMigrator);
 		wirePluginXml.setSelection(CambiumPreferences.wirePluginXml());
@@ -317,6 +348,10 @@ class FreezeAndBumpPage extends WizardPage {
 
 	boolean generateFrozenCode() {
 		return generateCode != null && generateCode.getSelection();
+	}
+
+	boolean writeEvolution() {
+		return writeEvolution != null && writeEvolution.getSelection();
 	}
 
 	boolean wirePluginXml() {
