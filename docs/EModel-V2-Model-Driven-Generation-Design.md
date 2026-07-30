@@ -1,0 +1,361 @@
+# EModel Design: A Model-Driven v2 for Project & Configuration Generation
+
+The framework's **runtime** (the five bundles that discover a lineage and walk instances between
+versions) is sound. The strain is in the **authoring/generation layer** — the engines that scaffold
+projects and edit `plugin.xml`, `MANIFEST.MF`, `build.properties`, and genmodels as a lineage evolves.
+That layer has grown organically: each new capability (brownfield adopt, the living/legacy/migration
+split, native-PDE vs Maven/Tycho packaging, generated-vs-dynamic frozen versions) was added by
+patching the existing imperative engines, and a steady stream of bugs has surfaced during ordinary
+evolution steps — almost all of them the *same* structural defect wearing different clothes.
+
+This document names that defect, then lays out options for a v2 whose generation layer is driven by an
+explicit data model with defined developer flows, so it can be reliable, testable, and maintainable.
+
+It is a **generation-layer** redesign, not a runtime rewrite. For the runtime and module map see the
+[Architecture & Module Map](EModel-Architecture.md); for the split this must model see the
+[Living/Legacy Split Design](EModel-Living-Legacy-Split-Design.md); for runtime discovery see the
+[Registry Evolution & Discovery Spec](EModel-Registry-Evolution-Discovery-Spec.md); for vocabulary see
+the [Glossary](EModel-Glossary.md).
+
+---
+
+## 1. Symptom catalog — the bugs are one bug
+
+Every generation-layer defect we have chased reduces to two failure modes. A representative sample:
+
+| Symptom | Where it lived | Underlying failure mode |
+|---|---|---|
+| `.evolution` had empty `packageEvolutions` for a brownfield model | `URISegmentMetadataExtractor` offsets vs. the packageId segment | **Re-derivation** (identity computed two ways that disagreed) |
+| `plugin.xml` accumulated blank lines / reordered attributes | `EvolutionWiringEngine`, `LegacySplitExtractEngine.writePluginXml` (DOM round-trip) | **Imperative patching** (serialize a mutated DOM in place) |
+| A generated tip got a spurious `dynamic_package@3.0.0` (two EModels) | `wireSplitDynamicPackages` retargeting a dynamic package for a generated tip | **Imperative patching** (edits not aware of each other) |
+| An older frozen version (`1.0.0`) vanished from the legacy bundle | `wireSplitDynamicPackages` registered only the outgoing version | **No model** (nothing enumerated "every version this bundle ships") |
+| Generated-frozen versions registered as `dynamic_package` → "both dynamic and generated" at scan | `registerFrozenCorpusVersions` | **Re-derivation** (generation kind decided differently than the runtime reads it) |
+| A whole verification run was meaningless because it used a stale installed jar | test module resolving `emodel-tools-core` from `~/.m2` | **Read/write split** (two builds of the same rules) |
+
+The pattern is unmistakable:
+
+- **Re-derivation.** The same facts — `base / host / segment / version` of an nsURI, the packageId,
+  the generated class FQN, whether a version is generated or dynamic — are recomputed independently in
+  `NsUri.parse` (in `FreezeAndBumpEngine`), `AdoptionScaffold.nsUriVersionPrefixOf`, `ProjectLayout.corpusHost`,
+  `URISegmentMetadataExtractor(0, 5, 6, "http")` (hard-coded segment offsets), and again on the runtime
+  read side in `PackageDescriptor`. When two derivations disagree, a version silently disappears or
+  doubles.
+- **Imperative patching.** `plugin.xml` is mutated in place by ~8 operations across
+  `EvolutionWiringEngine` (`wire`, `wireTerminalUri`, `declareDynamicPackage`, `declareGeneratedPackage`,
+  `retargetLivingDynamicPackage`, `advanceLivingGeneratedPackage`) and `LegacySplitExtractEngine`, each
+  with its own idempotency key (`source-package-uri`, `contentTypeIdentifier`, `<package uri>`) and its
+  own serializer (regex replace vs. DOM transform vs. hand-written header). Keeping N independent edits
+  mutually consistent is the source of the whitespace, ordering, and double-registration bugs.
+
+A telling admission already in the code: the class comment on `EvolutionWiringEngine` explains it
+exists because "the migrator list and the code-side evolution builder drift apart." That drift is the
+disease, not a quirk to patch around.
+
+---
+
+## 2. Root cause
+
+> There is no single, authoritative representation of a lineage's state. Facts are derived on demand at
+> each call site, and artifacts are produced by mutating files toward an *implicit* end-state rather
+> than projecting them from an *explicit* one.
+
+Three consequences follow directly:
+
+1. **No invariant enforcement.** The relationships that must hold across artifacts —
+   `generated_package/@class == basePackage + versionedPackageName(root) + prefix + "Package"`, the
+   migrator's Java package `==` the migration bundle BSN, the frozen genmodel's `modelDirectory` `==`
+   the legacy project — are enforced by scattered string concatenation. Nothing checks them; the
+   runtime scan discovers the violation later.
+2. **Order sensitivity.** `freeze → split → freeze` is a sequence of in-place mutations. Each step
+   assumes the file shape the previous step left. Reordering or re-running is unsafe in general.
+3. **Read/write asymmetry.** The write side (scaffolds) *constructs* configuration; the read side
+   (`PluginEPackageEvolutionBuilder`, project checks) *re-parses and re-derives* it. They are two
+   implementations of one contract and can drift — the scaffold can emit something the scan cannot
+   discover, or vice versa.
+
+---
+
+## 3. Design thesis for v2
+
+> **One canonical model of the lineage. Every artifact is a pure projection of it. Operations transform
+> the model; a single reconcile step renders all artifacts to match. The runtime reads the same model.**
+
+Concretely, four principles:
+
+1. **Single source of truth** — a serialized *lineage manifest* is the authority; files are derived.
+2. **Render, don't patch** — artifacts are produced by pure functions `render(model) → bytes`;
+   idempotency is a property of purity, not per-edit bookkeeping.
+3. **Desired-state + reconcile** — operations compute a new model; reconcile diffs desired files
+   against disk and writes. Dry-run and idempotency come for free.
+4. **Invariants as code** — cross-artifact relationships are validators over the model, checked after
+   every operation and on demand.
+
+---
+
+## 4. The data model
+
+A single value type per model, serialized alongside the project (e.g. `model/<name>.lineage.json`, or
+folded into the existing `.evolution`). It is hand-authorable and reviewable, and it is the input to
+both generation and the runtime.
+
+### 4.1 Entities
+
+```
+Lineage
+├── identity: PackageCoordinateScheme      # how nsURIs are built/parsed for THIS model (once)
+│   ├── base            e.g. http://acme.com   (or authority-less http:///org/.../extlibrary.ecore)
+│   ├── host            corpus grouping dir (authority, or derived last path segment)
+│   ├── segment         packageId segment  e.g. "Widget" | "extlibrary.ecore"
+│   ├── modelName                              e.g. "Widget" | "EXTLibrary"
+│   ├── basePackage                            e.g. "com.acme.model"
+│   └── fileBaseName / fileExtension
+├── packaging: PDE | MAVEN | TYCHO
+├── topology: SINGLE_PROJECT | LIVING_LEGACY_MIGRATION_SPLIT
+├── bundles: [Bundle]
+├── versions: [Version]
+└── steps: [Step]                          # the migrators
+
+Version
+├── number: 1.0.0                          # nsURI is DERIVED, never stored twice
+├── kind: GENERATED | DYNAMIC
+├── status: LIVING | FROZEN                 # exactly one LIVING (the tip)
+├── bundleRef                               # which Bundle owns its schema/code
+├── ecorePath / genmodelPath (relative)     # corpus location, DERIVED from status+identity
+└── (derived) nsURI, generatedClassFqn, corpusDir, versionedPackageName
+
+Step  (migrator)
+├── source → target (Version refs)
+├── scenario: ADDITIVE | RENAME | TYPE_RELOCATION | ...
+├── copierStyle: TYPE_SAFE | REFLECTIVE
+├── bundleRef                               # migration bundle
+└── renames: [old → new]
+
+Bundle
+├── symbolicName / role: MODEL | LIVING | LEGACY | MIGRATION
+├── layout: (from packaging) where plugin.xml, build.properties, ecores, java live
+└── (derived) the set of extensions it must declare
+```
+
+Everything marked **(derived)** is computed by pure functions from stored fields — it is never a
+second stored copy that can drift.
+
+### 4.2 The one identity type
+
+All URI/version reasoning moves into a single immutable `PackageCoordinate` (base, host, segment,
+version) with a matching `PackageCoordinateScheme` that knows how to `parse(nsURI)` and `format(...)`
+for a given model — including the brownfield case where the segment (`extlibrary.ecore`) differs from
+the model name (`EXTLibrary`) and the authority is empty. This retires:
+
+- `NsUri.parse` inside `FreezeAndBumpEngine`,
+- `AdoptionScaffold.nsUriVersionPrefixOf`,
+- `ProjectLayout.corpusHost`,
+- the hard-coded `URISegmentMetadataExtractor(0, 5, 6, "http")` segment offsets on the runtime side.
+
+The runtime `MetadataExtractor` becomes a thin adapter over the *same* scheme, so read and write can no
+longer disagree about where the version segment is.
+
+### 4.3 Derivation rules (defined once)
+
+| Derived value | Rule |
+|---|---|
+| `nsURI(version)` | `scheme.format(base, segment, version.number)` |
+| `versionedPackageName` | `identifier(rootName).toLowerCase() + version.compact()` → `widget230` |
+| `generatedClassFqn` | `basePackage + "." + ecorePackageName + "." + prefix + "Package"` |
+| `corpusDir(version)` | LIVING → `model/`; FROZEN → `model/<host>/<segment>/<version>/` |
+| `migratorClassFqn` | `migrationBasePackage + ".migrator." + prefix + "MigratorV" + source.classSuffix()` |
+| `evolutionLocation` | `modelName.toLowerCase() + ".evolution"` |
+
+These already exist as one-off helpers scattered across `FreezeAndBumpEngine`, `MigratorScaffold`,
+`EvolutionWiringEngine`, and `MigratorSpec`. v2 gathers them onto the model as the *only* place they
+live.
+
+---
+
+## 5. Projections — render, don't patch
+
+Each artifact becomes a pure function of the model. No in-place edits; the framework **owns** the file
+(or an explicitly delimited managed region of it) and re-renders it wholesale.
+
+| Artifact | Projection | Replaces |
+|---|---|---|
+| `plugin.xml` (per bundle) | `renderPluginXml(bundle, lineage)` — emits every `generated_package` / `dynamic_package` / `content_parser` / `emodel_migrator` / `emodel_evolution` the bundle owns, in canonical order | all of `EvolutionWiringEngine` + `LegacySplitExtractEngine.writePluginXml` |
+| `MANIFEST.MF` | `renderManifest(bundle, lineage)` — BSN, exports, BREE | `ManifestEngine` edit methods |
+| `build.properties` | `renderBuildProperties(bundle, packaging)` — `bin.includes`, `jre.compilation.profile` | `BuildPropertiesEngine` edit methods |
+| genmodel `modelDirectory` / `modelPluginID` / `complianceLevel` | stamped from the owning bundle | `setGenModelAttribute`, `retargetModelDirectory` |
+| `.evolution` | projected from the model (or scan-built and **validated** against it) | today's scan-only assembly |
+
+**Idempotency becomes free.** Re-rendering the same model yields byte-identical output; there is no
+`contentTypeIdentifier`-keyed "have I already added this?" logic to get wrong, and no DOM round-trip to
+reflow whitespace.
+
+**Ownership boundary.** Files developers also edit (chiefly the genmodel and hand-written Java) use a
+*managed region* — marker-delimited — so framework re-renders never clobber hand edits and hand edits
+never confuse the framework. Fully-generated files (`plugin.xml`, `build.properties`) are framework-owned.
+
+---
+
+## 6. Operations & the reconcile flow
+
+Authoring operations stop touching files directly. Each is a **pure transformation of the model**:
+
+```
+adopt(existing project)      → Lineage (initial)
+freeze(lineage)              → lineage'  (tip's status LIVING→FROZEN, new schema captured)
+bump(lineage, newVersion)    → lineage'  (new LIVING version, nsURI advanced)
+split(lineage)               → lineage'  (topology → LIVING_LEGACY_MIGRATION, bundles re-roled)
+newStep(lineage, src, tgt)   → lineage'  (a Step added)
+```
+
+Then one **reconcile** step does all I/O:
+
+```
+reconcile(lineage, projectRoot):
+    desired = { path → render(path, lineage) for every projected artifact }
+    actual  = read(projectRoot)
+    plan    = diff(desired, actual)          # create / update / delete
+    apply(plan)                              # or print, for --dry-run
+```
+
+This is the Terraform `plan`/`apply` model. Benefits that directly kill this session's bug classes:
+
+- **Order independence** — the end-state is explicit; steps compose by editing the model, and reconcile
+  reaches the same files regardless of sequence.
+- **Dry-run** — `plan` shows exactly which files change before anything is written.
+- **Deletion is handled** — a version leaving a bundle removes its declarations, because the desired set
+  no longer contains them. (The "outgoing version left dangling" and "stale exports" fixes become
+  automatic.)
+- **A trivial test surface** — assert on the model and on `desired` without running the OSGi/standalone
+  runtime at all.
+
+---
+
+## 7. Invariants as first-class validators
+
+Encode the cross-artifact rules as checks over the model, run after every operation and exposed as a
+standalone `emodel doctor` (and as an Eclipse builder that raises markers):
+
+- Exactly one `LIVING` version; its nsURI matches the living ecore on disk.
+- Every `GENERATED` version's `generatedClassFqn` resolves to a class in its owning bundle.
+- Every `Step.source`/`target` names an existing version; steps form a connected chain to the tip.
+- A `GENERATED` version is never also declared `DYNAMIC` (the "both" defect, caught at author time).
+- Each frozen version's `corpusDir` on disk matches its derived location.
+- Migrator class package `==` migration bundle BSN.
+
+Most defects this session were invariant violations found *late* by the runtime scan with an opaque
+symptom. As model validators they fail at authoring time with a precise message and a fix hint —
+reusing the existing marker/quick-fix machinery in the Eclipse tooling.
+
+---
+
+## 8. Collapsing the combinatorial surface
+
+Two axes multiply today's complexity; v2 factors each behind one seam.
+
+- **Packaging (`PDE` / `MAVEN` / `TYCHO`).** A single `BundleLayout` strategy maps `(bundle, packaging)
+  → file locations` (where `plugin.xml`, `build.properties`, ecores, and Java live, and whether
+  `plugin.xml` must be listed in `bin.includes`). Renderers ask the layout for a path; no engine ever
+  branches on packaging again. This replaces the packaging conditionals now sprinkled through
+  `ProjectScaffold`, `TychoScaffold`, `PdeScaffold`, `FreezeAndBumpEngine.ensurePluginXmlShipped`, and
+  `LegacySplitExtractEngine`.
+- **Runtime (`standalone` / `Eclipse`).** Both consume the *same* extension-set projection. The
+  standalone `PluginEPackageEvolutionBuilder` and the Eclipse platform registry stop being two ways to
+  interpret `plugin.xml`; they read one model (or one canonically-rendered `plugin.xml`) via the shared
+  `PackageCoordinateScheme`.
+
+Per-operation flags that are really *state* — generated-vs-dynamic frozen, preserve-original — become
+**model attributes** decided once (`Version.kind`, a topology choice) instead of booleans threaded
+through call sites.
+
+---
+
+## 9. Developer flows as explicit transitions
+
+Today a developer sequences mojos/wizards by hand (`adopt`, `freeze-and-bump`, `split`, `new-migrator`)
+and an out-of-order step fails silently or corrupts state. v2 models the flows as named transitions
+with pre/postconditions over `Version.status` — effectively a small state machine:
+
+```
+(no lineage) --adopt--> BASELINE --bump--> EVOLVING --freeze--> ... 
+BASELINE|EVOLVING --split--> SPLIT (topology change; bundles re-roled)
+```
+
+The tooling can then refuse an illegal transition (e.g. `split` before a baseline exists), and each
+flow is independently testable as `model → model`. See
+[GOLDEN-PATHS.md](GOLDEN-PATHS.md) for the flows this must cover and
+[Developer-Journey-Test-Coverage-Plan.md](Developer-Journey-Test-Coverage-Plan.md) for the journeys.
+
+---
+
+## 10. Test architecture
+
+The model-driven shape enables the tests this codebase currently can't have cheaply:
+
+- **Golden-file tests** on `render(path, model)` from fixed models — fast, deterministic, byte-exact, no
+  `java.class.path` manipulation. Most of today's headless scan harnesses collapse into these.
+- **Property tests** on `PackageCoordinateScheme.parse ∘ format` round-tripping (green-field and
+  brownfield/authority-less), which would have caught the segment-offset bug directly.
+- **Model-transformation tests** — `freeze`, `bump`, `split` as `model → model`, asserting on structure,
+  no file I/O.
+- **One end-to-end journey per flow**, still driven by the model, as the acceptance gate.
+- **Fix the module boundary** so the test module builds against the reactor, not the installed jar —
+  the stale-jar trap that silently invalidated a full verification run this session.
+
+---
+
+## 11. Migration path — strangler, not big-bang
+
+A rewrite is unnecessary and risky. Introduce the model *behind* the existing engines and hollow them
+out incrementally, keeping the current test corpus as the acceptance gate throughout.
+
+1. **Extract the identity type.** Land `PackageCoordinate` / `PackageCoordinateScheme`; route
+   `NsUri.parse`, `nsUriVersionPrefixOf`, `corpusHost`, and the runtime `URISegmentMetadataExtractor`
+   through it. Pure refactor, no behavior change, immediate consistency win.
+2. **Introduce the model + renderers, shadowed.** Build the `Lineage` model and `renderPluginXml`. Have
+   the existing engines *also* produce the model and assert the renderer's output equals what they
+   emit (a differential test). This proves the renderer before it's load-bearing.
+3. **Flip `plugin.xml` to render-don't-patch.** Delete `EvolutionWiringEngine`'s in-place edits; the
+   engines mutate the model and call `renderPluginXml`. Retire the whitespace/idempotency machinery.
+4. **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
+5. **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model.
+6. **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
+   remove the read-side re-derivation.
+7. **Add validators + `doctor`**, wired to the Eclipse markers.
+
+Each step is shippable and independently valuable; the framework is never broken between steps.
+
+---
+
+## 12. Options summary & recommendation
+
+The pieces above are separable. Ranked by leverage:
+
+| # | Option | Effort | Payoff | Notes |
+|---|---|---|---|---|
+| 1 | Canonical lineage model (§4) | High | **Foundational** | Enables 3, 4, 6, 7 |
+| 2 | Render-don't-patch projections (§5) | Med | **High** | Kills the largest bug class outright |
+| 3 | Desired-state + reconcile (§6) | Med | High | Falls out of 1+2; gives dry-run, deletion, idempotency |
+| 4 | Invariants + `doctor` (§7) | Low–Med | High | Moves failures left; reuses marker/quick-fix machinery |
+| 5 | `BundleLayout` / one runtime projection (§8) | Med | Med | Removes the packaging/runtime combinatorics |
+| 6 | Golden-file + property test architecture (§10) | Low | High | Cheap once 1+2 exist; fixes the stale-jar trap |
+| 7 | Flows as explicit transitions (§9) | Low–Med | Med | Guards illegal sequences |
+
+**Recommendation.** Options **1 + 2** are the core and directly answer the two things this codebase is
+missing — an underlying data model and pure generation. **3, 4, 6** fall out of them almost for free;
+**5 and 7** are high-value follow-ons. Pursue them via the strangler path in §11 so value ships
+continuously and the existing acceptance tests stay green throughout.
+
+---
+
+## 13. Open questions / constraints to decide
+
+1. **Manifest home** — a new `*.lineage.json`, or extend the existing `.evolution` (which the runtime
+   already loads) so there is one file, not two?
+2. **`emodel-tools-core` stays JDK-only** (no EMF/Maven/Eclipse deps) — the model, renderers, and
+   scheme must respect that boundary, as the current engines do.
+3. **Backward compatibility** — v2 must `adopt` an *already-generated* v1 project by reconstructing the
+   model from its existing files (an importer), so existing lineages migrate without a re-scaffold.
+4. **Managed-region vs. full-ownership** per file type — decide which artifacts the framework fully
+   owns and which carry a delimited managed block (genmodel is the hard case).
+5. **Primary surface** — is Maven/CLI or Eclipse the reference driver for the reconcile flow? Both must
+   work, but one should be the canonical harness the others delegate to.
+```
