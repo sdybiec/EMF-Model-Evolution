@@ -326,7 +326,10 @@ out incrementally, keeping the current test corpus as the acceptance gate throug
    uses — a canonical single-step reconcile, not an in-place patch — so they are already render-don't-patch.
    The one cross-goal drift they could still cause (a later reconcile rewriting a hand-named migrator) is
    closed by the `MigratorStep` class override. See §14.)*
-4. ○ **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
+4. ◑ **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
+   *(`build.properties` done: `BuildPropertiesModel` + `BuildPropertiesRenderer` render/reconcile it, and
+   both the PDE scaffold and `BuildPropertiesEngine` render from them — see §14.4. `MANIFEST.MF` and
+   genmodel stamping remain.)*
 5. ○ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(`LineagePlan` /
    `PluginXmlDiff` already provide the plan/diff for `plugin.xml`; not yet wired to a `--dry-run` CLI.)*
 6. ○ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
@@ -446,8 +449,27 @@ This is why the `new-migrator` / `reconcile-migrator` goals need no rewrite: `Ev
 is already a canonical single-step reconcile (§11.3 note), and the only way it could feed drift into a
 later reconcile is now sealed at the model.
 
-### 14.4 What remains
+### 14.4 build.properties as a projection (§11.4, first non-plugin.xml artifact)
 
-- **§11.4–7** — `MANIFEST.MF` / `build.properties` / genmodel projections, a `--dry-run` reconcile CLI
-  over `LineagePlan`, pointing the runtime `URISegmentMetadataExtractor` at the shared identity, and the
-  validators / `doctor` — all not yet started.
+`build.properties` now has the same model + renderer shape `plugin.xml` does:
+
+- `BuildPropertiesModel` — a bundle's managed content: the `source..` / `output..` compile roots, the
+  `bin.includes` entries it must ship, and an optional `jre.compilation.profile`.
+- `BuildPropertiesRenderer.render` (green-field) and `.reconcile(existing, model)`. Unlike `plugin.xml`
+  (whose managed extension points are stripped and re-emitted wholesale), `build.properties` is reconciled
+  **additively** — a developer's own `bin.includes` entries (icons, `about.html`, schemas) are legitimate,
+  so the renderer unions the managed entries in and preserves the rest. This is the right ownership call
+  for this file (§5's boundary is per-file, not all-or-nothing).
+- Both surfaces render from the model: the PDE scaffold's three `build.properties` producers call
+  `render`, and `BuildPropertiesEngine` is now a thin file-I/O adapter over `reconcile` (its public
+  `ensureBinIncludes` / `ensureJreCompilationProfile` and `Result` are unchanged, so every caller and the
+  Eclipse UI are unaffected). Byte-equivalence held on the existing engine + scaffold tests; new
+  `BuildPropertiesRendererTest` covers render, additive union, foreign-entry preservation, slash-insensitive
+  idempotency, and the jre profile.
+
+### 14.5 What remains
+
+- **§11.4 tail** — `MANIFEST.MF` and genmodel `modelDirectory` / `modelPluginID` / `complianceLevel`
+  stamping (the last two artifacts still edited imperatively by `ManifestEngine` / `setGenModelAttribute`).
+- **§11.5–7** — a `--dry-run` reconcile CLI over `LineagePlan`, pointing the runtime
+  `URISegmentMetadataExtractor` at the shared identity, and the validators / `doctor` — all not yet started.

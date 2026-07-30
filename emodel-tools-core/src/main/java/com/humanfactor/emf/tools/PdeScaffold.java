@@ -68,10 +68,8 @@ public final class PdeScaffold {
 	 * generated facade + configurer, no Ecores.
 	 */
 	static String runtimeBuildProperties() {
-		return "source.. = src/\n"
-				+ "output.. = bin/\n"
-				+ "bin.includes = META-INF/,\\\n"
-				+ "               .\n";
+		return BuildPropertiesRenderer.render(new BuildPropertiesModel("src/", "bin/",
+				java.util.Arrays.asList("META-INF/", "."), null));
 	}
 
 	/**
@@ -81,11 +79,8 @@ public final class PdeScaffold {
 	 * as {@code freeze-and-bump} wires versions.
 	 */
 	static String buildProperties() {
-		return "source.. = src/\n"
-				+ "output.. = bin/\n"
-				+ "bin.includes = META-INF/,\\\n"
-				+ "               .,\\\n"
-				+ "               model/\n";
+		return BuildPropertiesRenderer.render(new BuildPropertiesModel("src/", "bin/",
+				java.util.Arrays.asList("META-INF/", ".", "model/"), null));
 	}
 
 	// ===================== PDE .project / .classpath (no m2e) =====================
@@ -219,7 +214,8 @@ public final class PdeScaffold {
 
 	/** The feature project's {@code build.properties} (ships {@code feature.xml}). */
 	static String featureBuildProperties() {
-		return "bin.includes = feature.xml\n";
+		return BuildPropertiesRenderer.render(
+				new BuildPropertiesModel(null, null, java.util.Arrays.asList("feature.xml"), null));
 	}
 
 	/** The feature project's {@code .project}: the PDE feature nature + builder. */
