@@ -1,13 +1,6 @@
 package com.humanfactor.emf.tools.maven;
 
 import java.io.File;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.net.MalformedURLException;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.util.ArrayList;
-import java.util.List;
 
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -40,8 +33,6 @@ import org.apache.maven.project.MavenProject;
 		requiresDependencyResolution = ResolutionScope.RUNTIME, defaultPhase = LifecyclePhase.NONE)
 public class WriteEvolutionMojo extends AbstractMojo {
 
-	private static final String CLI_CLASS = "com.humanfactor.emf.upgrade.WriteEvolutionCli";
-
 	@Parameter(defaultValue = "${project}", readonly = true, required = true)
 	private MavenProject project;
 
@@ -65,57 +56,18 @@ public class WriteEvolutionMojo extends AbstractMojo {
 				throw new MojoFailureException("Provide -Demf.facade=<Model>Upgrade-FQN, or both "
 						+ "-Demf.modelName and -Demf.basePackage to derive it.");
 			}
-			facadeFqn = basePackage + ".runtime." + modelName + "Upgrade";
+			facadeFqn = WriteEvolutionRunner.deriveFacade(basePackage, modelName);
 		}
 
-		String[] argv = { "--facade", facadeFqn, "--output", output.getAbsolutePath() };
-		int exitCode = runCli(argv);
-		if (exitCode != 0) {
-			throw new MojoFailureException("write-evolution failed (exit " + exitCode + "); see the log above.");
-		}
-	}
-
-	private int runCli(String[] argv) throws MojoExecutionException {
-		ClassLoader child = buildProjectClassLoader();
-		Thread current = Thread.currentThread();
-		ClassLoader saved = current.getContextClassLoader();
-		current.setContextClassLoader(child);
 		try {
-			Class<?> cli = child.loadClass(CLI_CLASS);
-			Method execute = cli.getMethod("execute", String[].class, java.io.PrintStream.class);
-			Object result = execute.invoke(null, argv, System.out);
-			return ((Integer) result).intValue();
-		} catch (ClassNotFoundException e) {
-			throw new MojoExecutionException("Could not find " + CLI_CLASS + " on the project's runtime classpath. "
-					+ "Add a dependency on the emodel runtime to the project running this goal.", e);
-		} catch (NoSuchMethodException e) {
-			throw new MojoExecutionException("Incompatible " + CLI_CLASS + " (no execute(String[],PrintStream)); "
-					+ "the project's emodel version is older than this plugin expects.", e);
-		} catch (InvocationTargetException e) {
-			Throwable cause = (e.getCause() != null) ? e.getCause() : e;
-			throw new MojoExecutionException("write-evolution failed: " + cause, cause);
-		} catch (IllegalAccessException e) {
-			throw new MojoExecutionException("Could not invoke " + CLI_CLASS + ".execute", e);
-		} finally {
-			current.setContextClassLoader(saved);
-		}
-	}
-
-	private ClassLoader buildProjectClassLoader() throws MojoExecutionException {
-		List<String> elements;
-		try {
-			elements = project.getRuntimeClasspathElements();
-		} catch (org.apache.maven.artifact.DependencyResolutionRequiredException e) {
-			throw new MojoExecutionException("Could not resolve the project's runtime classpath", e);
-		}
-		List<URL> urls = new ArrayList<URL>();
-		for (String element : elements) {
-			try {
-				urls.add(new File(element).toURI().toURL());
-			} catch (MalformedURLException e) {
-				throw new MojoExecutionException("Bad classpath element: " + element, e);
+			int exitCode = WriteEvolutionRunner.run(project, facadeFqn, output);
+			if (exitCode != 0) {
+				throw new MojoFailureException("write-evolution failed (exit " + exitCode + "); see the log above.");
 			}
+		} catch (WriteEvolutionRunner.NotRunnableException e) {
+			// The standalone goal treats "not runnable" as a hard failure — the user asked to write it now.
+			throw new MojoExecutionException("write-evolution could not run: " + e.getMessage()
+					+ ". Add a dependency on the emodel runtime and build the project first.", e);
 		}
-		return new URLClassLoader(urls.toArray(new URL[0]), ClassLoader.getSystemClassLoader().getParent());
 	}
 }

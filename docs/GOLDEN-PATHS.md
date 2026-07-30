@@ -87,6 +87,10 @@ mvn emodel:freeze-and-bump -Demf.newVersion=1.1.0
 mvn emodel:status                     # confirm the step is badged OK
 ```
 
+- After freezing, the goal also re-emits the `<model>.evolution` snapshot the bumped terminal `uri`
+  now points at (over the project's runtime classpath) — best-effort, so a standalone run or an
+  unbuilt project just logs guidance and skips; disable with `-Demf.writeEvolution=false`. It reflects
+  the current build output, so build between the freeze and relying on the snapshot.
 - **IDE:** `Cambium: Freeze and Bump`, then the **Cambium Lineage** view.
 - **Additive change → you're done** (the name-matching copier copies everything by name).
 - **Non-additive change →** fill the copier's hooks; `emodel:new-migrator`/`Cambium: New Migrator`

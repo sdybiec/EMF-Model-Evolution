@@ -4,10 +4,13 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.apache.maven.project.MavenProject;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
 import com.humanfactor.emf.tools.CopierStyle;
@@ -38,8 +41,16 @@ import com.humanfactor.emf.tools.ScaffoldException;
  *     -Demf.livingGenmodel=src/main/resources/model/widget.genmodel
  * }</pre>
  */
-@Mojo(name = "freeze-and-bump", requiresProject = false, threadSafe = true)
+@Mojo(name = "freeze-and-bump", requiresProject = false, threadSafe = true,
+		requiresDependencyResolution = ResolutionScope.RUNTIME)
 public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
+
+	/**
+	 * The project (when run inside one) — needed to chain {@code write-evolution} over its runtime classpath.
+	 * {@code null} for a standalone {@code requiresProject=false} invocation, where the snapshot step is skipped.
+	 */
+	@Parameter(defaultValue = "${project}", readonly = true)
+	private MavenProject project;
 
 	/** Model name, e.g. {@code Widget}. Prompted if omitted. */
 	@Parameter(property = "emf.modelName")
@@ -157,6 +168,29 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	@Parameter(property = "emf.legacyPluginXml")
 	private File legacyPluginXml;
 
+	/**
+	 * After freezing, re-emit the {@code <model>.evolution} snapshot the bumped terminal {@code uri} now points
+	 * at (default {@code true}), so read-mode has a current lineage and the plugin.xml reference is not left
+	 * dangling. Chained best-effort — like the Eclipse Freeze-and-Bump wizard: it runs {@code write-evolution}
+	 * over the project's runtime classpath and, when that isn't ready (a standalone run, or the project not yet
+	 * built / no generated facade), logs guidance and skips rather than failing the freeze. It reflects the
+	 * <b>current build output</b>, so run a build between the freeze and relying on the snapshot.
+	 */
+	@Parameter(property = "emf.writeEvolution", defaultValue = "true")
+	private boolean writeEvolution;
+
+	/** The generated {@code <Model>Upgrade} facade FQN for the chained snapshot; derived from modelName+basePackage if omitted. */
+	@Parameter(property = "emf.facade")
+	private String facade;
+
+	/**
+	 * Where the chained snapshot is written. Defaults to {@code <model>.evolution} at the resource root (the
+	 * parent of {@code modelDirectory}, e.g. {@code src/main/resources}) — the bundle-relative location the
+	 * {@code emodel_evolution} extension points at.
+	 */
+	@Parameter(property = "emf.evolutionOutput")
+	private File evolutionOutput;
+
 	@Component
 	private BuildContext buildContext;
 
@@ -228,6 +262,43 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 			throw new MojoFailureException(e.getMessage(), e);
 		} catch (IOException e) {
 			throw new MojoFailureException("freeze-and-bump failed: " + e.getMessage(), e);
+		}
+
+		// Chain the evolution snapshot (best-effort): the freeze already succeeded, so a snapshot problem never
+		// rolls it back. Mirrors the Eclipse wizard — it degrades gracefully when the runtime classpath / facade
+		// isn't ready (standalone run, or project not built).
+		if (writeEvolution) {
+			chainWriteEvolution();
+		}
+	}
+
+	/** Re-emit the {@code <model>.evolution} snapshot over the project's runtime classpath; never fails the freeze. */
+	private void chainWriteEvolution() {
+		String facadeFqn = (facade != null && !facade.isEmpty())
+				? facade
+				: WriteEvolutionRunner.deriveFacade(basePackage, modelName);
+		File resourceRoot = modelDirectory.getParentFile();
+		File out = evolutionOutput != null ? evolutionOutput
+				: new File(resourceRoot != null ? resourceRoot : new File("."),
+						modelName.toLowerCase() + ".evolution");
+		try {
+			int exitCode = WriteEvolutionRunner.run(project, facadeFqn, out);
+			if (exitCode == 0) {
+				getLog().info("  wrote the evolution snapshot: " + out);
+				if (buildContext != null) {
+					buildContext.refresh(out);
+				}
+			} else {
+				getLog().warn("  write-evolution reported exit " + exitCode + "; the freeze is unaffected. "
+						+ "See the log above, then re-run write-evolution.");
+			}
+		} catch (WriteEvolutionRunner.NotRunnableException e) {
+			getLog().info("  skipped writing the evolution snapshot (" + e.getMessage() + "). Build the project, "
+					+ "then run: mvn com.humanfactor.emf:emodel-maven-plugin:write-evolution -Demf.modelName="
+					+ modelName + " -Demf.basePackage=" + basePackage + " -Demf.output=" + out);
+		} catch (MojoExecutionException e) {
+			getLog().warn("  writing the evolution snapshot failed (" + e.getMessage() + "); the freeze is "
+					+ "unaffected. Re-run write-evolution once resolved.");
 		}
 	}
 
