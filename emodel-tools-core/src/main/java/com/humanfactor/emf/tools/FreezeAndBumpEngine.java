@@ -309,27 +309,17 @@ public final class FreezeAndBumpEngine {
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());
 
-		// 4. Optionally register the migrator + bump the terminal uri in plugin.xml — the same wiring
-		//    the new-migrator/reconcile-migrator goals do with -Demf.pluginXml.
-		EvolutionWiringEngine.Result pluginXmlWiring = wirePluginXml(spec, migratorSpec);
+		// 4. Reconcile the plugin.xml wiring from the model. A split routes the migrator to the MIGRATION bundle
+		//    (its class lives there) while the LIVING/LEGACY bundles are reconciled from the post-bump model below;
+		//    a single project reconciles its one bundle (tip + migrators + terminal) here in one pass. The LIVING
+		//    bundle is reconciled first so the LEGACY reconcile can import the advanced tip (its generated class
+		//    carries the identity a frozen generated_package's class is derived from).
+		EvolutionWiringEngine.Result pluginXmlWiring = wirePluginXml(spec, migratorSpec, oldNsUri, newNsUri,
+				newVersion, primary.fileName);
 
-		// A split routes the migrator to its own bundle, so the LIVING bundle holds only the tip and the LEGACY
-		// bundle the frozen versions; both plugin.xmls are pure projections of the post-bump model — reconcile
-		// them from it rather than imperatively advancing/declaring each registration. A single project keeps the
-		// imperative path below (its one bundle also holds the frozen versions, which the LIVING projection does
-		// not model). The LIVING bundle is reconciled first so the LEGACY reconcile can import the advanced tip
-		// (its generated class carries the identity a frozen generated_package's class is derived from).
-		boolean splitLiving = spec.getPluginXml() != null && spec.getMigrationPluginXml() != null;
-
-		if (splitLiving) {
+		if (spec.getPluginXml() != null && spec.getMigrationPluginXml() != null) {
+			// Split: reconcile the LIVING bundle (its tip package + terminal) from the post-bump model.
 			reconcileLivingBundleFromModel(spec, oldNsUri, newNsUri, newVersion, primary.fileName);
-		} else if (spec.getPluginXml() != null && newNsUri != null) {
-			// 4b-gen (single project). A GENERATED living model registers its tip via an
-			//     org.eclipse.emf.ecore.generated_package; the bump advanced the tip, so advance that
-			//     registration's uri too (its class + genModel are the tip's, unchanged). Otherwise it stays pinned
-			//     to the initial version and the scan reports the tip as a dynamic-only package (no generated
-			//     descriptor for it in the .evolution). No-op for a dynamic model.
-			EvolutionWiringEngine.advanceLivingGeneratedPackage(spec.getPluginXml(), oldNsUri, newNsUri);
 		}
 
 		// 4b. Split standalone discovery: reconcile the LEGACY bundle's frozen-version registrations from the
@@ -351,21 +341,22 @@ public final class FreezeAndBumpEngine {
 	 * new-migrator}/{@code reconcile-migrator} goals do). For a <b>split</b> (the spec's {@code
 	 * migrationPluginXml} is set), the {@code <migrator>} declaration goes into the MIGRATION bundle's
 	 * plugin.xml — where its class lives, since an extension can only load a class from its own bundle. The
-	 * LIVING bundle (its tip package + terminal) is reconciled from the model in {@link
-	 * #reconcileLivingBundleFromModel} instead, so this method no longer touches it. For a single project both
-	 * the migrator and terminal go to {@code pluginXml}. Returns the migrator wiring (the primary result), or
-	 * {@code null} when no plugin.xml is configured.
+	 * LIVING and LEGACY bundles are reconciled from the model elsewhere ({@link #reconcileLivingBundleFromModel},
+	 * {@link #reconcileLegacyBundleFromModel}), so this method does not touch them. For a <b>single project</b>
+	 * the one bundle holds everything (tip + migrators + terminal); it is reconciled from the model in one pass
+	 * by {@link #reconcileModelBundleFromModel}. Returns the wiring result (the primary result), or {@code null}
+	 * when no plugin.xml is configured.
 	 */
-	private static EvolutionWiringEngine.Result wirePluginXml(FreezeAndBumpSpec spec, MigratorSpec migratorSpec)
-			throws ScaffoldException, IOException {
+	private static EvolutionWiringEngine.Result wirePluginXml(FreezeAndBumpSpec spec, MigratorSpec migratorSpec,
+			String oldNsUri, String newNsUri, Version newVersion, String fileName) throws ScaffoldException, IOException {
 		if (spec.getMigrationPluginXml() != null) {
-			// Split: the migrator goes to the MIGRATION bundle (its class lives there). The LIVING bundle (tip
-			// package + terminal) is reconciled from the model in reconcileLivingBundleFromModel, not here.
+			// Split: the migrator goes to the MIGRATION bundle (its class lives there). The LIVING/LEGACY bundles
+			// are reconciled from the model in their own passes, not here.
 			return EvolutionWiringEngine.wire(spec.getMigrationPluginXml(),
 					EvolutionWiringEngine.wiringSpecFor(migratorSpec).setBumpTerminalUri(false));
 		}
 		if (spec.getPluginXml() != null) {
-			return EvolutionWiringEngine.wire(spec.getPluginXml(), EvolutionWiringEngine.wiringSpecFor(migratorSpec));
+			return reconcileModelBundleFromModel(spec, oldNsUri, newNsUri, newVersion, fileName);
 		}
 		return null;
 	}
@@ -471,6 +462,93 @@ public final class FreezeAndBumpEngine {
 			Files.createDirectories(livingPluginXml.getParent());
 		}
 		Files.write(livingPluginXml, reconciled.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * Reconciles a <b>single-project</b> bundle's {@code plugin.xml} from the canonical model in one pass — the
+	 * whole bundle (the advanced tip package, every migrator step, the {@code emodel_evolution} terminal) is a
+	 * pure projection of the post-bump {@link Lineage}, replacing the former two overlapping passes ({@code wire}
+	 * for the migrator + terminal and {@code advanceLivingGeneratedPackage} for the generated tip). The current
+	 * bundle is imported (with the spec's identity), {@link Lineage#bump bumped}, and the {@code MODEL} projection
+	 * reconciled back, preserving any foreign extensions.
+	 *
+	 * <p>The just-frozen outgoing tip is frozen as {@link Lineage.Kind#NONE}: in a single project the frozen
+	 * snapshot travels in the bundle's own corpus and is discovered by the runtime scan, so it must <em>not</em>
+	 * be declared as a package (declaring it would double-register the version — the "duplicate EModel" defect).
+	 * Only the advanced tip is declared. A freshly created (empty) plugin.xml has no tip to import, so the tip is
+	 * modelled as {@code NONE} too and the projection is just the migrator + terminal.
+	 *
+	 * <p>Returns an {@link EvolutionWiringEngine.Result} synthesised from the before→after {@link PluginXmlDiff},
+	 * so callers see the same migrator-state / terminal-bump / changed reporting the {@code wire} path gave.
+	 */
+	private static EvolutionWiringEngine.Result reconcileModelBundleFromModel(FreezeAndBumpSpec spec,
+			String oldNsUri, String newNsUri, Version newVersion, String fileName)
+			throws ScaffoldException, IOException {
+		Path pluginXml = spec.getPluginXml();
+		boolean created = !Files.isRegularFile(pluginXml);
+		String content = created ? "" : new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
+		PluginXmlModel before = content.trim().isEmpty()
+				? new PluginXmlModel(List.of(), List.of(), List.of(), null)
+				: PluginXmlModel.parse(content);
+
+		LineageIdentity identity = LineageIdentity.builder()
+				.modelName(spec.getModelName())
+				.basePackage(spec.getBasePackage())
+				.migrationBasePackage(spec.getMigrationBasePackage())
+				.build();
+
+		boolean tipDeclared = !before.generatedPackages().isEmpty() || !before.dynamicPackages().isEmpty()
+				|| before.terminal() != null;
+		Lineage model;
+		if (tipDeclared) {
+			model = LineageImporter.fromSingleProject(identity, content).bump(newVersion.toString(), Lineage.Kind.NONE);
+		} else {
+			// Nothing to import (a freshly created / empty plugin.xml): the tip is undeclared (its EPackage
+			// discovered by the scan). Model the outgoing and new tips as NONE with the freeze's step, so the
+			// projection is just the migrator + terminal.
+			PackageCoordinate coord = PackageCoordinate.parse(newNsUri);
+			String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+			String ext = fileName.contains(".") ? fileName.substring(fileName.lastIndexOf('.') + 1) : "ecore";
+			String oldV = PackageCoordinate.parse(oldNsUri).version().toString();
+			model = Lineage.builder()
+					.base(coord.base()).segment(coord.segment()).modelName(spec.getModelName())
+					.basePackage(spec.getBasePackage()).fileBaseName(baseName).fileExtension(ext)
+					.topology(Lineage.Topology.SINGLE_PROJECT)
+					.version(oldV, Lineage.Kind.NONE, Lineage.Status.FROZEN)
+					.version(newVersion.toString(), Lineage.Kind.NONE, Lineage.Status.LIVING)
+					.step(oldV, newVersion.toString())
+					.build();
+		}
+
+		PluginXmlModel after = model.pluginXmlModel(Lineage.Role.MODEL);
+		String reconciled = content.trim().isEmpty()
+				? PluginXmlRenderer.render(after)
+				: PluginXmlRenderer.reconcile(content, after);
+		if (pluginXml.getParent() != null) {
+			Files.createDirectories(pluginXml.getParent());
+		}
+		if (created || !reconciled.equals(content)) {
+			Files.write(pluginXml, reconciled.getBytes(StandardCharsets.UTF_8));
+		}
+		return singleProjectWiringResult(created, before, after);
+	}
+
+	/**
+	 * Synthesises the {@link EvolutionWiringEngine.Result} for a single-project model reconcile from the
+	 * before→after {@link PluginXmlDiff}, so the freeze-and-bump reports the same migrator-state / terminal-bump /
+	 * changed signals the {@code wire} path did.
+	 */
+	private static EvolutionWiringEngine.Result singleProjectWiringResult(boolean created, PluginXmlModel before,
+			PluginXmlModel after) {
+		PluginXmlDiff diff = PluginXmlDiff.between(before, after);
+		EvolutionWiringEngine.MigratorState migratorState = !diff.addedMigrators().isEmpty()
+				? EvolutionWiringEngine.MigratorState.ADDED
+				: after.migrators().isEmpty() ? EvolutionWiringEngine.MigratorState.NONE
+						: EvolutionWiringEngine.MigratorState.ALREADY_PRESENT;
+		String previous = before.terminal() != null ? before.terminal().nsUri() : null;
+		String next = after.terminal() != null ? after.terminal().nsUri() : null;
+		return new EvolutionWiringEngine.Result(created, migratorState, diff.terminalChanged(), previous, next,
+				!diff.addedDynamic().isEmpty());
 	}
 
 	/**
