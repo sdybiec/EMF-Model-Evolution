@@ -283,4 +283,91 @@ public class BrownfieldSplitScanDiscoveryTest extends JourneyTestBase {
 			System.setProperty("java.class.path", savedClassPath);
 		}
 	}
+
+	/**
+	 * The same journey under the GENERATED-frozen choice ({@code frozenGenmodelModelDirectory} set — codegen emits
+	 * each frozen version's types into the legacy bundle). Every version, frozen and tip, is registered as a
+	 * generated_package, so the real scan yields a generated descriptor for each of {1.0.0, 2.0.0, 3.0.0} — none
+	 * as dynamic. The scan reads the genmodel path + declared uri, so it needs no compiled generated classes.
+	 */
+	public void testGeneratedFrozenPipelineScanYieldsGeneratedDescriptorForEveryVersion() throws Exception {
+		String base = "org.eclipse.emf.examples";
+		String genmodel = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<genmodel:GenModel xmi:version=\"2.0\" "
+				+ "xmlns:xmi=\"http://www.omg.org/XMI\" xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\" "
+				+ "modelDirectory=\"/" + LIVING + "/src\" modelName=\"Extlibrary\">\n  <genPackages prefix=\"Extlibrary\" "
+				+ "basePackage=\"" + base + "\" ecorePackage=\"extlibrary.ecore#/\"/>\n</genmodel:GenModel>\n";
+		Path living = work.resolve(LIVING);
+		w(living.resolve("model/extlibrary.ecore"), ecore("extlibrary", "1.0.0"));
+		w(living.resolve("model/extlibrary.genmodel"), genmodel);
+		w(living.resolve("src/org/eclipse/emf/examples/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
+		w(living.resolve(".project"), "<projectDescription><name>" + LIVING + "</name></projectDescription>\n");
+		w(living.resolve("META-INF/MANIFEST.MF"), "Manifest-Version: 1.0\nBundle-SymbolicName: " + LIVING + "\n");
+		w(living.resolve("plugin.xml"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"" + PREFIX + "/1.0.0\" class=\"" + base + ".extlibrary.ExtlibraryPackage\" genModel=\"model/extlibrary.genmodel\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + PREFIX + "/1.0.0\" location=\"extlibrary.evolution\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+
+		FreezeAndBumpEngine.run(new FreezeAndBumpSpec().setModelName("EXTLibrary").setNewVersion("2.0.0")
+				.setBasePackage(base).setCopierStyle(CopierStyle.REFLECTIVE)
+				.setLivingEcore(living.resolve("model/extlibrary.ecore"))
+				.setLivingGenmodel(living.resolve("model/extlibrary.genmodel"))
+				.setModelDirectory(living.resolve("model")).setOutputDirectory(living.resolve("src"))
+				.setPluginXml(living.resolve("plugin.xml")));
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId(base).setArtifactId(LIVING)
+				.setBasePackage(base).setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase(PREFIX).setHost("").setModelFileBaseName("extlibrary").setLivingProjectName(LIVING);
+		Path target = work.resolve("target");
+		LegacySplitExtractEngine.extract(living, spec, target,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true)
+						.setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+		Path legacy = target.resolve(LEGACY);
+		Path migration = target.resolve("org.eclipse.emf.examples.library.migration");
+
+		FreezeAndBumpEngine.run(new FreezeAndBumpSpec().setModelName("EXTLibrary").setNewVersion("3.0.0")
+				.setBasePackage(base).setMigrationBasePackage("org.eclipse.emf.examples.library.migration")
+				.setCopierStyle(CopierStyle.REFLECTIVE)
+				.setLivingEcore(living.resolve("model/extlibrary.ecore"))
+				.setLivingGenmodel(living.resolve("model/extlibrary.genmodel"))
+				.setModelDirectory(legacy.resolve("model")).setOutputDirectory(migration.resolve("src"))
+				.setPluginXml(living.resolve("plugin.xml"))
+				.setLegacyPluginXml(legacy.resolve("plugin.xml"))
+				.setMigrationPluginXml(migration.resolve("plugin.xml"))
+				.setFrozenGenmodelModelDirectory("/" + LEGACY + "/src"));
+
+		// The legacy frozen versions are generated_package (version-stamped class), NOT dynamic_package.
+		String legacyXml = new String(Files.readAllBytes(legacy.resolve("plugin.xml")), StandardCharsets.UTF_8);
+		assertTrue("legacy 1.0.0 is a generated_package with its version-stamped class:\n" + legacyXml,
+				legacyXml.contains("class=\"" + base + ".extlibrary100.ExtlibraryPackage\""));
+		assertTrue("legacy 2.0.0 is a generated_package with its version-stamped class:\n" + legacyXml,
+				legacyXml.contains("class=\"" + base + ".extlibrary200.ExtlibraryPackage\""));
+		assertFalse("no dynamic_package for the generated-frozen versions:\n" + legacyXml, legacyXml.contains("dynamic_package"));
+
+		// The real scan yields a GENERATED descriptor for every version {1.0.0, 2.0.0, 3.0.0}.
+		Files.createDirectories(living.resolve("bin"));
+		Files.createDirectories(legacy.resolve("bin"));
+		List<String> projectNames = Arrays.asList(LIVING, LEGACY);
+		String savedClassPath = System.getProperty("java.class.path");
+		try {
+			System.setProperty("java.class.path", savedClassPath + java.io.File.pathSeparator
+					+ living.resolve("bin") + java.io.File.pathSeparator + legacy.resolve("bin"));
+			List<GeneratedEPackageDescriptor> generated = new PluginEPackageEvolutionBuilder(projectNames,
+					new URISegmentMetadataExtractor(0, 5, 6, "http"), "extlibrary.ecore").buildGeneratedEPackageDescriptors();
+			boolean g100 = false, g200 = false, g300 = false;
+			for (GeneratedEPackageDescriptor d : generated) {
+				if ((PREFIX + "/1.0.0").equals(d.getNsURI())) g100 = true;
+				if ((PREFIX + "/2.0.0").equals(d.getNsURI())) g200 = true;
+				if ((PREFIX + "/3.0.0").equals(d.getNsURI())) g300 = true;
+			}
+			assertTrue("the scan yields a generated descriptor for the frozen 1.0.0", g100);
+			assertTrue("the scan yields a generated descriptor for the frozen 2.0.0", g200);
+			assertTrue("the scan yields a generated descriptor for the living tip 3.0.0", g300);
+		} finally {
+			System.setProperty("java.class.path", savedClassPath);
+		}
+	}
 }
