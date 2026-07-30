@@ -124,14 +124,12 @@ public class PluginEPackageEvolutionBuilder extends BatchEPackageEvolutionBuilde
 			throw new EPackageEvolutionFactoryException(e);
 		}
 		if (!actualNsURI.equals(composedNsURI.toString())) {
-			// throw new
-			// EPackageEvolutionFactoryException("Actual NS URI must be the same composed NS URI. '"
-			// + actualNsURI + "' does not match '" + composedNsURI +
-			// "' for ecore file URI '"
-			// + ecoreFileURI.path() + "'");
-			logger.warn("Actual NS URI must be the same composed NS URI. '" + actualNsURI
-					+ "' does not match '" + composedNsURI + "' for ecore file URI '" + ecoreNsURI.path()
-					+ "'");
+			// The composed nsURI is a best-effort reconstruction from scheme+host + version + packageId, so it
+			// cannot round-trip an nsURI whose packageId sits several path segments deep under an empty authority
+			// (e.g. a brown-field http:///.../extlibrary.ecore/1.0.0). The actual nsURI is authoritative and used
+			// below regardless, so this is a debug diagnostic, not a warning — it fires on legitimate nsURIs.
+			logger.debug("Composed nsURI '" + composedNsURI + "' does not reconstruct the actual nsURI '"
+					+ actualNsURI + "' (using the actual) for ecore file URI '" + ecoreNsURI.path() + "'");
 		}
 
 		descriptor.setNsURI(actualNsURI);
