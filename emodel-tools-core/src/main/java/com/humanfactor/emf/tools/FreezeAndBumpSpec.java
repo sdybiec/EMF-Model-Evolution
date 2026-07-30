@@ -39,6 +39,7 @@ public final class FreezeAndBumpSpec {
 	private Path pluginXml;   // optional: register the migrator + bump terminal uri here
 	private Path migrationPluginXml;   // optional (split): the migrator goes here; pluginXml gets only the terminal bump
 	private Path legacyPluginXml;   // optional (split): the just-frozen version's dynamic_package is declared here
+	private EModelProjectSpec.PackagingStyle packaging;   // optional: how a wired plugin.xml ships (else a layout heuristic)
 
 	public String getModelName() {
 		return modelName;
@@ -306,6 +307,21 @@ public final class FreezeAndBumpSpec {
 
 	public FreezeAndBumpSpec setLegacyPluginXml(Path legacyPluginXml) {
 		this.legacyPluginXml = legacyPluginXml;
+		return this;
+	}
+
+	/**
+	 * The bundle packaging, used to decide how a wired {@code plugin.xml} ships (native PDE lists it in {@code
+	 * bin.includes}; Maven/Tycho ship it via the resources copy) — see {@link BundleLayout}. Optional: when {@code
+	 * null} the engine falls back to a layout heuristic (a {@code build.properties} sitting beside the {@code
+	 * plugin.xml} marks a native-PDE bundle).
+	 */
+	public EModelProjectSpec.PackagingStyle getPackaging() {
+		return packaging;
+	}
+
+	public FreezeAndBumpSpec setPackaging(EModelProjectSpec.PackagingStyle packaging) {
+		this.packaging = packaging;
 		return this;
 	}
 }

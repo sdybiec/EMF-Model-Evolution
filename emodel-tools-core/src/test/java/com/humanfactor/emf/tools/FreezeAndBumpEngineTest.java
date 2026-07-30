@@ -228,6 +228,39 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void declaredMavenPackagingSuppressesTheBinIncludesEntryTheLayoutHeuristicWouldAdd(@TempDir Path root)
+			throws Exception {
+		// A build.properties happens to sit beside the plugin.xml — the case the layout heuristic misreads as
+		// native PDE (and would add plugin.xml to bin.includes). Declaring Maven packaging tells the engine to
+		// leave it alone: Maven/Tycho ship plugin.xml via the resources copy, not via bin.includes.
+		Path pluginXml = root.resolve("plugin.xml");
+		Path buildProps = write(root.resolve("build.properties"), "bin.includes = META-INF/,\\\n               .\n");
+
+		FreezeAndBumpEngine.run(spec(root).setPluginXml(pluginXml)
+				.setPackaging(EModelProjectSpec.PackagingStyle.MAVEN));
+
+		assertFalse(read(buildProps).contains("plugin.xml"),
+				"declared Maven packaging suppresses the PDE bin.includes entry:\n" + read(buildProps));
+	}
+
+	@Test
+	void declaredPdePackagingListsPluginXmlInBinIncludes(@TempDir Path root) throws Exception {
+		Path pluginXml = root.resolve("plugin.xml");
+		Path buildProps = write(root.resolve("build.properties"), "bin.includes = META-INF/,\\\n               .\n");
+
+		FreezeAndBumpEngine.run(spec(root).setPluginXml(pluginXml)
+				.setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+
+		assertTrue(read(buildProps).contains("plugin.xml"),
+				"declared PDE packaging lists plugin.xml in bin.includes:\n" + read(buildProps));
+	}
+
+	private static Path write(Path file, String content) throws Exception {
+		Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+		return file;
+	}
+
+	@Test
 	void leavesPluginXmlUntouchedByDefault(@TempDir Path root) throws Exception {
 		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
 		assertNull(result.getPluginXmlWiring(), "no plugin.xml wiring when none requested");

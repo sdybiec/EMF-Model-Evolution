@@ -553,10 +553,15 @@ and what it does not: it owns <em>file locations</em>. The branches that survive
 `spec.isTycho()` are <em>build-system / bundle-identity</em> decisions — which reactor to write (PDE
 releng+feature vs a Tycho reactor vs a plain pom), which envelope templates to render, and the BSN / artifactId
 naming convention. Those are packaging facts the spec legitimately answers; folding them into a
-location-mapping type would misscope it. The one location-guessing wart left is
-`FreezeAndBumpEngine.ensurePluginXmlShipped`, which infers "native PDE" from a `build.properties` sitting beside
-the `plugin.xml` — a heuristic, because `FreezeAndBumpSpec` carries no packaging; threading packaging to it (so
-it too can ask `BundleLayout`) is the last follow-on.
+location-mapping type would misscope it.
+
+<p>The one location-guessing wart — `FreezeAndBumpEngine.ensurePluginXmlShipped` inferring "native PDE" from a
+`build.properties` beside the `plugin.xml` — is now closed: `FreezeAndBumpSpec` carries an optional
+`packaging`, and when it is set the engine asks `BundleLayout.pluginXmlShippedViaBinIncludes()` outright
+(the `emodel:freeze-and-bump` goal exposes it as `-Demf.packaging`). The build.properties-beside-plugin.xml
+heuristic remains only as the fallback for a spec with no declared packaging, so old call sites are unchanged
+while a packaging-aware caller no longer guesses. With that, every packaging <em>location</em> decision in the
+generation layer flows through `BundleLayout`.
 
 ### 14.8 What remains
 

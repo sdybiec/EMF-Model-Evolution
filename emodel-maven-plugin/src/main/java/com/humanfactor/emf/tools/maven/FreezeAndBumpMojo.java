@@ -14,6 +14,7 @@ import org.apache.maven.project.MavenProject;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
 import com.humanfactor.emf.tools.CopierStyle;
+import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.MigrationScenario;
@@ -169,6 +170,15 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 	private File legacyPluginXml;
 
 	/**
+	 * Optional: the bundle packaging ({@code PDE} | {@code MAVEN} | {@code TYCHO}), used to decide how a wired
+	 * {@code plugin.xml} ships — native PDE lists it in {@code bin.includes}; Maven/Tycho ship it via the
+	 * resources copy. When omitted the engine infers it from the layout (a {@code build.properties} beside the
+	 * {@code plugin.xml} marks a native-PDE bundle).
+	 */
+	@Parameter(property = "emf.packaging")
+	private String packaging;
+
+	/**
 	 * After freezing, re-emit the {@code <model>.evolution} snapshot the bumped terminal {@code uri} now points
 	 * at (default {@code true}), so read-mode has a current lineage and the plugin.xml reference is not left
 	 * dangling. Chained best-effort — like the Eclipse Freeze-and-Bump wizard: it runs {@code write-evolution}
@@ -211,6 +221,16 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 			throw new MojoFailureException(e.getMessage(), e);
 		}
 
+		EModelProjectSpec.PackagingStyle packagingStyle = null;
+		if (packaging != null && !packaging.trim().isEmpty()) {
+			try {
+				packagingStyle = EModelProjectSpec.PackagingStyle.valueOf(
+						packaging.trim().toUpperCase(java.util.Locale.ROOT));
+			} catch (IllegalArgumentException e) {
+				throw new MojoFailureException("Unknown -Demf.packaging '" + packaging + "'. Use PDE, MAVEN, or TYCHO.");
+			}
+		}
+
 		FreezeAndBumpSpec spec = new FreezeAndBumpSpec()
 				.setModelName(modelName)
 				.setNewVersion(newVersion)
@@ -228,7 +248,8 @@ public class FreezeAndBumpMojo extends AbstractScaffoldMojo {
 				.setFrozenGenmodelComplianceLevel(frozenGenmodelComplianceLevel)
 				.setPluginXml(pluginXml == null ? null : pluginXml.toPath())
 				.setMigrationPluginXml(migrationPluginXml == null ? null : migrationPluginXml.toPath())
-				.setLegacyPluginXml(legacyPluginXml == null ? null : legacyPluginXml.toPath());
+				.setLegacyPluginXml(legacyPluginXml == null ? null : legacyPluginXml.toPath())
+				.setPackaging(packagingStyle);
 		if (additionalEcores != null && !additionalEcores.trim().isEmpty()) {
 			for (String path : additionalEcores.split(",")) {
 				if (!path.trim().isEmpty()) {

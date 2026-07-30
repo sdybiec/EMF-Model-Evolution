@@ -322,7 +322,7 @@ public final class FreezeAndBumpEngine {
 		// 4c. Native PDE ships plugin.xml only if bin.includes lists it. Keep each wired bundle's build.properties
 		//     in step — a no-op for Maven/Tycho (their plugin.xml sits under src/main/resources, which has no
 		//     build.properties, and ships via the resources copy) and when the file is absent.
-		ensurePluginXmlShipped(spec.getPluginXml(), spec.getMigrationPluginXml(), spec.getLegacyPluginXml());
+		ensurePluginXmlShipped(spec, spec.getPluginXml(), spec.getMigrationPluginXml(), spec.getLegacyPluginXml());
 
 		return new Result(oldVersion.toString(), frozenFiles, spec.getLivingEcore(), bumpApplied, migratorFiles,
 				repointedCopier, pluginXmlWiring);
@@ -668,13 +668,18 @@ public final class FreezeAndBumpEngine {
 	}
 
 	/**
-	 * Ensures each wired {@code plugin.xml} is actually shipped by its bundle: for a native-PDE bundle (whose
-	 * {@code plugin.xml} sits at the bundle root, beside {@code build.properties}) it adds {@code plugin.xml} to
-	 * {@code bin.includes}. A no-op for Maven/Tycho (the {@code plugin.xml} is under {@code src/main/resources},
-	 * which has no {@code build.properties} — it ships via the resources copy) and when {@code build.properties}
-	 * is absent ({@link BuildPropertiesEngine#ensureBinIncludes} does not create it).
+	 * Ensures each wired {@code plugin.xml} is actually shipped by its bundle: a native-PDE bundle (whose {@code
+	 * plugin.xml} sits at the bundle root, beside {@code build.properties}) lists it in {@code bin.includes};
+	 * Maven/Tycho ship it via the resources copy and need no such entry. When the spec declares its {@link
+	 * FreezeAndBumpSpec#getPackaging() packaging}, {@link BundleLayout} answers which case this is; otherwise the
+	 * engine falls back to the layout heuristic — only a native-PDE bundle has a {@code build.properties} beside
+	 * its {@code plugin.xml}, and {@link BuildPropertiesEngine#ensureBinIncludes} is a no-op when that file is
+	 * absent — so a Maven/Tycho bundle is left alone either way.
 	 */
-	private static void ensurePluginXmlShipped(Path... pluginXmls) throws IOException {
+	private static void ensurePluginXmlShipped(FreezeAndBumpSpec spec, Path... pluginXmls) throws IOException {
+		if (spec.getPackaging() != null && !BundleLayout.of(spec.getPackaging()).pluginXmlShippedViaBinIncludes()) {
+			return; // Maven/Tycho: plugin.xml ships via the resources copy, nothing to add
+		}
 		for (Path pluginXml : pluginXmls) {
 			if (pluginXml != null && pluginXml.getParent() != null) {
 				BuildPropertiesEngine.ensureBinIncludes(pluginXml.getParent().resolve("build.properties"),
