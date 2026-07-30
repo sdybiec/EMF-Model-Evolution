@@ -112,6 +112,62 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void generatedSplitRegistersEveryFrozenVersionInLegacyAndNoDynamicForTheGeneratedTip(@TempDir Path root)
+			throws Exception {
+		// The reported .evolution defects on a GENERATED split, after freezing 2.3.0 -> 2.4.0:
+		//   (1) a spurious dynamic_package was declared for the generated tip (duplicating the version the
+		//       generated_package already registers, so the tip resolved to two EModels), and
+		//   (2) an OLDER frozen version already sitting in the legacy corpus (frozen by an earlier single-project
+		//       bump, before the split existed) was never registered, so it vanished from the .evolution.
+		Path livingPluginXml = root.resolve("living/plugin.xml");
+		Files.createDirectories(livingPluginXml.getParent());
+		Files.write(livingPluginXml, ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"http://www.humanfactor.com/Library/2.3.0\" class=\"com.acme.model.library.LibraryPackage\""
+				+ " genModel=\"model/library.genmodel\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource location=\"library.evolution\" uri=\"http://www.humanfactor.com/Library/2.3.0\"/>\n"
+				+ "  </extension>\n</plugin>\n").getBytes(StandardCharsets.UTF_8));
+
+		// An OLDER version already frozen into the legacy corpus (as a prior single-project bump would leave it),
+		// travelling with the corpus into the legacy bundle but never yet registered anywhere.
+		Path legacyModelDir = root.resolve("legacy/model");
+		Path olderFrozen = legacyModelDir.resolve("www.humanfactor.com/Library/1.9.0/library.ecore");
+		Files.createDirectories(olderFrozen.getParent());
+		Files.write(olderFrozen, LIVING_ECORE.replace("Library/2.3.0", "Library/1.9.0").replace("name=\"library\"",
+				"name=\"library190\"").getBytes(StandardCharsets.UTF_8));
+
+		Path legacyPluginXml = root.resolve("legacy/plugin.xml");
+		Path migrationPluginXml = root.resolve("migration/plugin.xml");
+		FreezeAndBumpEngine.run(spec(root)
+				.setPluginXml(livingPluginXml)
+				.setModelDirectory(legacyModelDir)
+				.setLegacyPluginXml(legacyPluginXml)
+				.setMigrationPluginXml(migrationPluginXml)
+				.setCopierStyle(CopierStyle.REFLECTIVE)); // 2.3.0 -> 2.4.0
+
+		// Living bundle: the generated tip advanced to 2.4.0 and is registered ONLY as a generated_package — no
+		// dynamic_package for it (that was the duplicate-EModel bug).
+		String living = read(livingPluginXml);
+		assertTrue(living.contains("<package uri=\"http://www.humanfactor.com/Library/2.4.0\""),
+				"the generated tip advanced to 2.4.0:\n" + living);
+		assertFalse(living.contains("dynamic_package"),
+				"the generated tip is NOT also declared as a dynamic_package:\n" + living);
+
+		// Legacy bundle: BOTH the older pre-split frozen version and the just-frozen outgoing version are declared.
+		String legacy = read(legacyPluginXml);
+		assertTrue(legacy.contains("contentTypeIdentifier=\"http://www.humanfactor.com/Library/1.9.0\""),
+				"the older frozen 1.9.0 is registered in the legacy bundle:\n" + legacy);
+		assertTrue(legacy.contains("contentTypeIdentifier=\"http://www.humanfactor.com/Library/2.3.0\""),
+				"the just-frozen outgoing 2.3.0 is registered in the legacy bundle:\n" + legacy);
+		assertTrue(legacy.contains("location=\"model/www.humanfactor.com/Library/1.9.0/library.ecore\""),
+				"1.9.0 points at its versioned corpus location:\n" + legacy);
+		assertTrue(legacy.contains("location=\"model/www.humanfactor.com/Library/2.3.0/library.ecore\""),
+				"2.3.0 points at its versioned corpus location:\n" + legacy);
+	}
+
+	@Test
 	void leavesPluginXmlUntouchedByDefault(@TempDir Path root) throws Exception {
 		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
 		assertNull(result.getPluginXmlWiring(), "no plugin.xml wiring when none requested");

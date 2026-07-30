@@ -380,15 +380,56 @@ public final class FreezeAndBumpEngine {
 		if (spec.getLegacyPluginXml() == null || spec.getModelDirectory() == null) {
 			return;
 		}
-		String legacyLocation = spec.getModelDirectory().getFileName() + "/" + parsed.host + "/" + parsed.segment
-				+ "/" + oldVersion + "/" + fileName;
-		EvolutionWiringEngine.declareDynamicPackage(spec.getLegacyPluginXml(),
-				spec.getModelName() + "-" + oldVersion, legacyLocation, oldNsUri);
+		// Register EVERY frozen version the legacy corpus ships — not just the just-frozen outgoing one. Earlier
+		// versions were frozen before the split (a single-project freeze registers no dynamic_package, since there
+		// is no legacy bundle yet) and travelled here with the corpus; registering only the outgoing version would
+		// leave those older ones out of the .evolution entirely (the reported "no v1.0.0 descriptor" symptom).
+		registerFrozenCorpusVersions(spec.getLegacyPluginXml(), spec.getModelDirectory(), spec.getModelName());
 		if (spec.getPluginXml() != null) {
-			// The living ecore ships flat under its resources' model folder (e.g. model/<file>.ecore).
-			String livingLocation = spec.getLivingEcore().getParent().getFileName() + "/" + fileName;
-			EvolutionWiringEngine.retargetLivingDynamicPackage(spec.getPluginXml(),
-					spec.getModelName() + "-" + newVersion, livingLocation, oldNsUri, newNsUri);
+			// The living tip. A GENERATED tip carries its own generated_package (advanced in place by the bump —
+			// see step 4b-gen), so declaring a dynamic_package for it too would register the tip version twice and
+			// leave a spurious dynamic descriptor in the .evolution; only a DYNAMIC tip is retargeted here.
+			String livingContent = Files.isRegularFile(spec.getPluginXml())
+					? new String(Files.readAllBytes(spec.getPluginXml()), StandardCharsets.UTF_8) : "";
+			if (!EvolutionWiringEngine.registersGeneratedPackage(livingContent, oldNsUri)) {
+				// The living ecore ships flat under its resources' model folder (e.g. model/<file>.ecore).
+				String livingLocation = spec.getLivingEcore().getParent().getFileName() + "/" + fileName;
+				EvolutionWiringEngine.retargetLivingDynamicPackage(spec.getPluginXml(),
+						spec.getModelName() + "-" + newVersion, livingLocation, oldNsUri, newNsUri);
+			}
+		}
+	}
+
+	/**
+	 * Declares a {@code dynamic_package} for every frozen Ecore under {@code corpusRoot} (the legacy bundle's
+	 * model directory, laid out {@code <host>/<Segment>/<version>/<file>.ecore}), keyed off each Ecore's own
+	 * nsURI, at the jar-relative {@code <corpus-dir>/<host>/<Segment>/<version>/<file>.ecore} location. Idempotent
+	 * (each declaration keys on its content type), so re-running — or a later freeze adding a newer frozen version
+	 * — only ever adds the missing ones. Ecores are visited in sorted path order for a stable file.
+	 */
+	private static void registerFrozenCorpusVersions(Path legacyPluginXml, Path corpusRoot, String modelName)
+			throws ScaffoldException, IOException {
+		if (!Files.isDirectory(corpusRoot)) {
+			return;
+		}
+		List<Path> ecores = new ArrayList<Path>();
+		try (java.util.stream.Stream<Path> walk = Files.walk(corpusRoot)) {
+			walk.filter(Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().endsWith(".ecore"))
+					.forEach(ecores::add);
+		}
+		Collections.sort(ecores);
+		for (Path ecore : ecores) {
+			String nsUri = parse(new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8))
+					.getDocumentElement().getAttribute("nsURI");
+			if (nsUri.isEmpty()) {
+				continue;
+			}
+			NsUri parsed = NsUri.parse(nsUri);
+			String location = corpusRoot.getFileName() + "/"
+					+ corpusRoot.relativize(ecore).toString().replace('\\', '/');
+			EvolutionWiringEngine.declareDynamicPackage(legacyPluginXml,
+					modelName + "-" + parsed.version, location, nsUri);
 		}
 	}
 

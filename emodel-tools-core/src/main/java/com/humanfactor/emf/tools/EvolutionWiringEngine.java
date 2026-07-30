@@ -22,6 +22,7 @@ public final class EvolutionWiringEngine {
 	static final String MIGRATOR_POINT = "com.humanfactor.emf.emodel.emodel_migrator";
 	static final String EVOLUTION_POINT = "com.humanfactor.emf.emodel.emodel_evolution";
 	static final String DYNAMIC_PACKAGE_POINT = "org.eclipse.emf.ecore.dynamic_package";
+	static final String GENERATED_PACKAGE_POINT = "org.eclipse.emf.ecore.generated_package";
 	static final String CONTENT_PARSER_POINT = "org.eclipse.emf.ecore.content_parser";
 
 	private static final String SKELETON = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -139,6 +140,24 @@ public final class EvolutionWiringEngine {
 	/** Whether this {@code plugin.xml} registers migrators via the {@code emodel_migrator} extension. */
 	public static boolean registersMigrators(String pluginXmlContent) {
 		return pluginXmlContent.indexOf(MIGRATOR_POINT) >= 0;
+	}
+
+	/**
+	 * Whether this {@code plugin.xml} registers {@code nsUri} as a <b>generated</b> package — an {@code
+	 * org.eclipse.emf.ecore.generated_package} extension whose {@code <package uri="…">} equals {@code nsUri}. A
+	 * generated tip carries its own {@code generated_package} (which the bump advances in place), so it must NOT
+	 * also be declared as a {@code dynamic_package}; the two descriptors would resolve the same version twice and
+	 * the {@code .evolution} would carry a spurious dynamic descriptor for the generated tip. Matched on {@code
+	 * <package>} (generated) specifically, so a {@code <resource uri="…">} (a dynamic_package) does not count.
+	 */
+	public static boolean registersGeneratedPackage(String pluginXmlContent, String nsUri) {
+		if (pluginXmlContent == null || nsUri == null || nsUri.isEmpty()
+				|| pluginXmlContent.indexOf(GENERATED_PACKAGE_POINT) < 0) {
+			return false;
+		}
+		return java.util.regex.Pattern
+				.compile("<package\\b[^>]*\\buri=\"" + java.util.regex.Pattern.quote(nsUri) + "\"")
+				.matcher(pluginXmlContent).find();
 	}
 
 	/**
