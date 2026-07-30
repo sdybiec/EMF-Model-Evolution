@@ -58,6 +58,33 @@ public final class ManifestEngine {
 	 * adding only the missing ones (idempotent — an existing entry with a version range or directives
 	 * still counts). Returns {@code present=false} without writing when {@code manifest} does not exist.
 	 */
+	/**
+	 * The value of a manifest {@code header} (continuation lines unfolded, value trimmed), or {@code null}
+	 * when the manifest or header is absent. JDK-only; no {@code java.util.jar.Manifest} (which would reflow
+	 * the whole file).
+	 */
+	public static String header(Path manifest, String name) throws IOException {
+		if (manifest == null || !Files.isRegularFile(manifest) || name == null || name.isEmpty()) {
+			return null;
+		}
+		List<String> lines = new ArrayList<String>();
+		for (String line : new String(Files.readAllBytes(manifest), StandardCharsets.UTF_8).split("\n", -1)) {
+			lines.add(line.endsWith("\r") ? line.substring(0, line.length() - 1) : line);
+		}
+		for (int i = 0; i < lines.size(); i++) {
+			if (lines.get(i).regionMatches(true, 0, name + ":", 0, name.length() + 1)) {
+				StringBuilder value = new StringBuilder(lines.get(i).substring(lines.get(i).indexOf(':') + 1));
+				int end = i + 1;
+				while (end < lines.size() && lines.get(end).startsWith(" ")) {
+					value.append(lines.get(end).substring(1));
+					end++;
+				}
+				return value.toString().trim();
+			}
+		}
+		return null;
+	}
+
 	public static Result ensureRequireBundle(Path manifest, List<String> bundleSymbolicNames) throws IOException {
 		if (manifest == null || !Files.isRegularFile(manifest)) {
 			return new Result(false, new ArrayList<String>());

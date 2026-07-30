@@ -456,6 +456,15 @@ public final class LegacySplitExtractEngine {
 					deleteRecursively(frozenCorpus);
 				}
 			}
+			// Normalize the preserved original's build.properties: give it a jre.compilation.profile matching
+			// its BREE, so PDE stops flagging "no jre.compilation.profile build entry" against the project's
+			// Java compliance preferences. No-op for a Maven original (no build.properties / manifest).
+			String bree = ManifestEngine.header(sourceRoot.resolve("META-INF/MANIFEST.MF"),
+					"Bundle-RequiredExecutionEnvironment");
+			if (bree != null && !bree.isEmpty()) {
+				BuildPropertiesEngine.ensureJreCompilationProfile(sourceRoot.resolve("build.properties"),
+						bree.split(",")[0].trim());
+			}
 			// Clear any now-stale Export-Package entries for the deleted packages from the living bundle's
 			// MANIFEST.MF, so PDE does not flag exports of packages that no longer exist (no-op for a Maven
 			// living project, which has no MANIFEST.MF).

@@ -59,6 +59,33 @@ public final class BuildPropertiesEngine {
 	 * adding only the missing ones (idempotent; a trailing {@code /} is ignored when comparing). Returns
 	 * {@code present=false} without writing when {@code buildProperties} does not exist.
 	 */
+	/**
+	 * Adds a {@code jre.compilation.profile = <profile>} entry when absent, so a bundle with Java compliance
+	 * preferences and a {@code Bundle-RequiredExecutionEnvironment} does not draw PDE's "no
+	 * jre.compilation.profile build entry" warning. No-op when the file is absent, the profile is blank, or
+	 * such an entry is already present. Returns {@code true} when it added the entry.
+	 */
+	public static boolean ensureJreCompilationProfile(Path buildProperties, String profile) throws IOException {
+		if (buildProperties == null || !Files.isRegularFile(buildProperties) || profile == null
+				|| profile.trim().isEmpty()) {
+			return false;
+		}
+		String content = new String(Files.readAllBytes(buildProperties), StandardCharsets.UTF_8);
+		for (String line : content.split("\n", -1)) {
+			if (line.replaceFirst("^\\s+", "").matches("jre\\.compilation\\.profile\\s*[=:].*")) {
+				return false; // already present
+			}
+		}
+		String nl = content.contains("\r\n") ? "\r\n" : "\n";
+		StringBuilder sb = new StringBuilder(content);
+		if (content.length() > 0 && !content.endsWith("\n")) {
+			sb.append(nl);
+		}
+		sb.append("jre.compilation.profile = ").append(profile.trim()).append(nl);
+		Files.write(buildProperties, sb.toString().getBytes(StandardCharsets.UTF_8));
+		return true;
+	}
+
 	public static Result ensureBinIncludes(Path buildProperties, List<String> entries) throws IOException {
 		if (buildProperties == null || !Files.isRegularFile(buildProperties)) {
 			return new Result(false, new ArrayList<String>());

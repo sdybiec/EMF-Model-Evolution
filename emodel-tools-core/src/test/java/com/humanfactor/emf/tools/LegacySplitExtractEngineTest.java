@@ -535,6 +535,37 @@ class LegacySplitExtractEngineTest {
 				"the living tip's own generated package is kept");
 	}
 
+	@Test
+	void preserveSplitAddsJreCompilationProfileToTheOriginalBuildProperties(@TempDir Path root) throws Exception {
+		Path source = root.resolve("source");
+		String mdl = "model";
+		write(source.resolve(mdl + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n");
+		write(source.resolve(mdl + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
+		write(source.resolve("src/org/eclipse/emf/examples/extlibrary/Book.java"),
+				"package org.eclipse.emf.examples.extlibrary;\n");
+		// A PDE original with a BREE header but no jre.compilation.profile — exactly the case PDE flags.
+		write(source.resolve("META-INF/MANIFEST.MF"), "Manifest-Version: 1.0\n"
+				+ "Bundle-SymbolicName: org.eclipse.emf.examples.library\n"
+				+ "Bundle-RequiredExecutionEnvironment: JavaSE-17\n");
+		write(source.resolve("build.properties"),
+				"source.. = src/\noutput.. = bin/\nbin.includes = META-INF/,.\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId("org.eclipse.emf.examples")
+				.setArtifactId("org.eclipse.emf.examples.library").setBasePackage("org.eclipse.emf.examples")
+				.setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library").setHost("").setModelFileBaseName("extlibrary");
+
+		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"),
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		String buildProps = read(source, "build.properties");
+		assertTrue(buildProps.contains("jre.compilation.profile = JavaSE-17"),
+				"the preserved original's build.properties gains a jre.compilation.profile matching its BREE:\n"
+						+ buildProps);
+	}
+
 	private static void deleteRecursively(Path dir) throws Exception {
 		if (!Files.exists(dir)) {
 			return;
