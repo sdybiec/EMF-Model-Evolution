@@ -21,6 +21,7 @@ public class CambiumPreferenceInitializer extends AbstractPreferenceInitializer 
 		d.put(CambiumPreferences.RENAME_MATCHER, CambiumPreferences.DEF_RENAME_MATCHER);
 		d.putBoolean(CambiumPreferences.WIRE_PLUGIN_XML, CambiumPreferences.DEF_WIRE_PLUGIN_XML);
 		d.put(CambiumPreferences.PLUGIN_XML_PATH, CambiumPreferences.DEF_PLUGIN_XML_PATH);
+		d.put(CambiumPreferences.FREEZE_BUMP_INCREMENT, CambiumPreferences.DEF_FREEZE_BUMP_INCREMENT);
 		for (String category : ProjectCheckEngine.CATEGORIES) {
 			d.put(CambiumPreferences.SEVERITY_PREFIX + category, CambiumPreferences.SEV_DEFAULT);
 		}

@@ -57,6 +57,10 @@ public class CambiumPreferencePage extends FieldEditorPreferencePage implements 
 				getFieldEditorParent()));
 		addField(new StringFieldEditor(CambiumPreferences.PLUGIN_XML_PATH, Messages.pref_pluginXmlPath,
 				getFieldEditorParent()));
+		addField(new RadioGroupFieldEditor(CambiumPreferences.FREEZE_BUMP_INCREMENT, Messages.pref_freezeBumpIncrement,
+				2, new String[][] { { Messages.pref_increment_major, CambiumPreferences.INCREMENT_MAJOR },
+						{ Messages.pref_increment_minor, CambiumPreferences.INCREMENT_MINOR } },
+				getFieldEditorParent(), true));
 
 		String[][] severities = {
 				{ Messages.pref_severity_default, CambiumPreferences.SEV_DEFAULT },

@@ -63,6 +63,9 @@ public final class Messages extends NLS {
 	public static String pref_renameMatcher;
 	public static String pref_wirePluginXml;
 	public static String pref_pluginXmlPath;
+	public static String pref_freezeBumpIncrement;
+	public static String pref_increment_major;
+	public static String pref_increment_minor;
 	public static String pref_severity_default;
 	public static String pref_severity_error;
 	public static String pref_severity_warning;

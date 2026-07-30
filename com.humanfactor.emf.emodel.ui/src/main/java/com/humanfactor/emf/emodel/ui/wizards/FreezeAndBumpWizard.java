@@ -21,11 +21,14 @@ import org.eclipse.jface.wizard.WizardPage;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.ScaffoldException;
+import com.humanfactor.emf.tools.Version;
 
 import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.emodel.ui.EModelCommands;
 import com.humanfactor.emf.emodel.ui.EModelImages;
+import com.humanfactor.emf.emodel.ui.EModelProjects;
 import com.humanfactor.emf.emodel.ui.EModelStatus;
 import com.humanfactor.emf.emodel.ui.WorkspaceUri;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
@@ -266,7 +269,7 @@ class FreezeAndBumpPage extends WizardPage {
 		new Label(root, SWT.NONE).setText(Messages.field_newVersion);
 		newVersion = new Text(root, SWT.BORDER);
 		newVersion.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-		newVersion.setText("2.0.0");
+		newVersion.setText(nextVersion());
 		newVersion.addModifyListener(e -> validate());
 
 		new Label(root, SWT.NONE).setText(Messages.freeze_field_repoint);
@@ -340,6 +343,27 @@ class FreezeAndBumpPage extends WizardPage {
 
 	String newVersion() {
 		return newVersion.getText().trim();
+	}
+
+	/**
+	 * The version to seed the field with: the living model's current tip advanced by one segment — major or
+	 * minor per the {@code Freeze and Bump increments the} preference (e.g. tip {@code 2.0.0} &rarr; {@code
+	 * 3.0.0} major / {@code 2.1.0} minor). Falls back to {@code 2.0.0} when no tip version is resolvable (a
+	 * brand-new project with no versioned tip yet) or the preference/tip is unparseable.
+	 */
+	private String nextVersion() {
+		String tip = context == null ? null : EModelProjects.tipVersion(context.project());
+		if (tip != null) {
+			try {
+				Version current = Version.parse(tip);
+				return CambiumPreferences.INCREMENT_MINOR.equals(CambiumPreferences.freezeBumpIncrement())
+						? current.nextMinor().toString()
+						: current.nextMajor().toString();
+			} catch (ScaffoldException malformed) {
+				// fall through to the default
+			}
+		}
+		return "2.0.0";
 	}
 
 	boolean repoint() {

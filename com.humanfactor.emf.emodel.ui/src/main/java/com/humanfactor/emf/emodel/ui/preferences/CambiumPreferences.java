@@ -22,6 +22,8 @@ public final class CambiumPreferences {
 	public static final String RENAME_MATCHER = "renameMatcher";
 	public static final String WIRE_PLUGIN_XML = "wirePluginXml";
 	public static final String PLUGIN_XML_PATH = "pluginXmlPath";
+	/** Which segment Freeze-and-Bump advances when it seeds the new version: {@code major} or {@code minor}. */
+	public static final String FREEZE_BUMP_INCREMENT = "freezeBumpIncrement";
 
 	/** Prefix for the per-check severity keys — {@code severity.<category>}, matching the settings key. */
 	public static final String SEVERITY_PREFIX = "severity.";
@@ -33,6 +35,10 @@ public final class CambiumPreferences {
 	static final String DEF_RENAME_MATCHER = "heuristic";
 	static final boolean DEF_WIRE_PLUGIN_XML = true;
 	static final String DEF_PLUGIN_XML_PATH = "plugin.xml";
+	/** {@code major} matches EMF-style breaking evolution — the conservative default for a schema change. */
+	public static final String INCREMENT_MAJOR = "major";
+	public static final String INCREMENT_MINOR = "minor";
+	static final String DEF_FREEZE_BUMP_INCREMENT = INCREMENT_MAJOR;
 
 	private CambiumPreferences() {
 	}
@@ -57,6 +63,14 @@ public final class CambiumPreferences {
 	public static String pluginXmlPath() {
 		String p = Platform.getPreferencesService().getString(NODE, PLUGIN_XML_PATH, DEF_PLUGIN_XML_PATH, null);
 		return p == null || p.trim().isEmpty() ? DEF_PLUGIN_XML_PATH : p.trim();
+	}
+
+	/** Which segment Freeze-and-Bump advances for its seeded new version: {@link #INCREMENT_MAJOR} (default) or
+	 *  {@link #INCREMENT_MINOR}. */
+	public static String freezeBumpIncrement() {
+		String v = Platform.getPreferencesService().getString(NODE, FREEZE_BUMP_INCREMENT, DEF_FREEZE_BUMP_INCREMENT,
+				null);
+		return INCREMENT_MINOR.equals(v) ? INCREMENT_MINOR : INCREMENT_MAJOR;
 	}
 
 	/**

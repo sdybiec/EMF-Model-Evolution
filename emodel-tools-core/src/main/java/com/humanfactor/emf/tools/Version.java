@@ -41,6 +41,16 @@ public final class Version implements Comparable<Version> {
 		return "V" + major + "_" + minor + "_" + patch;
 	}
 
+	/** The next <b>major</b> version — major incremented, minor and patch reset ({@code 2.1.5} → {@code 3.0.0}). */
+	public Version nextMajor() {
+		return new Version(major + 1, 0, 0);
+	}
+
+	/** The next <b>minor</b> version — minor incremented, patch reset ({@code 2.1.5} → {@code 2.2.0}). */
+	public Version nextMinor() {
+		return new Version(major, minor + 1, 0);
+	}
+
 	/**
 	 * The digits-only form {@code "215"} for {@code 2.1.5}, as used in the corpus
 	 * Ecore package name ({@code library215}). Concatenation matches the corpus
