@@ -18,6 +18,7 @@ import javax.xml.transform.stream.StreamResult;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 /**
@@ -827,17 +828,27 @@ public final class LegacySplitExtractEngine {
 		}
 		try {
 			Document out = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
-			out.appendChild(out.createProcessingInstruction("eclipse", "version=\"3.0\""));
 			Element plugin = out.createElement("plugin");
 			out.appendChild(plugin);
 			for (Element ext : extensions) {
 				plugin.appendChild(out.importNode(ext, true));
 			}
-			Files.createDirectories(dest.getParent());
+			// The imported extensions carry the SOURCE file's indentation as whitespace-only text nodes; left in,
+			// the indenting transformer re-indents on top of them and the file accumulates blank/space-only lines
+			// on every edit. Strip them so the transformer produces clean, single-spaced indentation.
+			stripWhitespaceOnlyTextNodes(plugin);
 			Transformer transformer = TransformerFactory.newInstance().newTransformer();
+			// Serialize only the <plugin> body; write the declaration + eclipse PI by hand so the header matches
+			// the hand-written skeleton (each on its own line) rather than the transformer's run-together form.
+			transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
 			transformer.setOutputProperty(OutputKeys.INDENT, "yes");
-			transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
-			transformer.transform(new DOMSource(out), new StreamResult(dest.toFile()));
+			transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "3");
+			java.io.StringWriter body = new java.io.StringWriter();
+			transformer.transform(new DOMSource(plugin), new StreamResult(body));
+			String content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n"
+					+ (body.toString().endsWith("\n") ? body.toString() : body.toString() + "\n");
+			Files.createDirectories(dest.getParent());
+			Files.write(dest, content.getBytes(StandardCharsets.UTF_8));
 			written.add(dest.toAbsolutePath());
 		} catch (Exception e) {
 			throw new IOException("could not write " + dest + ": " + e.getMessage(), e);
@@ -858,6 +869,19 @@ public final class LegacySplitExtractEngine {
 			writeString(srcPluginXml,
 					"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n<plugin>\n</plugin>\n",
 					written);
+		}
+	}
+
+	/** Removes whitespace-only text nodes (the source's indentation) recursively, so re-indentation is clean. */
+	private static void stripWhitespaceOnlyTextNodes(Node node) {
+		NodeList children = node.getChildNodes();
+		for (int i = children.getLength() - 1; i >= 0; i--) {
+			Node child = children.item(i);
+			if (child.getNodeType() == Node.TEXT_NODE && child.getNodeValue().trim().isEmpty()) {
+				node.removeChild(child);
+			} else if (child.getNodeType() == Node.ELEMENT_NODE) {
+				stripWhitespaceOnlyTextNodes(child);
+			}
 		}
 	}
 

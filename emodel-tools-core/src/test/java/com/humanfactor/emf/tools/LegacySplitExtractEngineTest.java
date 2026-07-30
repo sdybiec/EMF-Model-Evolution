@@ -692,6 +692,34 @@ class LegacySplitExtractEngineTest {
 				"the model name is NOT appended as an extra nsURI segment");
 	}
 
+	@Test
+	void splitWritesCleanlyFormattedPluginXmlWithNoBlankLines(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+		LegacySplitExtractEngine.extract(source, spec(), target);
+
+		// The DOM writer used to re-indent on top of the source's whitespace text nodes, leaving blank /
+		// space-only lines that accumulate on every edit. Every split plugin.xml must now be clean.
+		for (String rel : new String[] { "legacy/src/main/resources/plugin.xml",
+				"migration/src/main/resources/plugin.xml", "model/src/main/resources/plugin.xml" }) {
+			Path p = target.resolve(rel);
+			if (!Files.exists(p)) {
+				continue;
+			}
+			String xml = read(target, rel);
+			for (String line : xml.split("\n", -1)) {
+				assertTrue(line.isEmpty() || !line.trim().isEmpty(),
+						"no space-only lines in " + rel + ":\n" + xml);
+			}
+			// A single trailing newline, no run of blank lines.
+			assertFalse(xml.contains("\n\n\n"), "no runs of blank lines in " + rel + ":\n" + xml);
+			// The header is on its own lines (declaration, then the eclipse PI, then <plugin>).
+			assertTrue(xml.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n<plugin>"),
+					"clean header in " + rel + ":\n" + xml);
+			assertFalse(xml.contains("standalone="), "no standalone attribute in " + rel);
+		}
+	}
+
 	private static void deleteRecursively(Path dir) throws Exception {
 		if (!Files.exists(dir)) {
 			return;
