@@ -391,6 +391,14 @@ public final class LegacySplitExtractEngine {
 		wirePluginResourcesIntoBinIncludes(legacyRoot, moduleResourceDir);
 		wirePluginResourcesIntoBinIncludes(migrationRoot, moduleResourceDir);
 
+		// Export the legacy bundle's frozen generated packages. The migration bundle requires the legacy bundle
+		// and its cross-version copier references the frozen types (e.g. Book v1.0.0); if the legacy bundle
+		// exports nothing, JDT flags "the type is not API (restriction on required project ...)". Scan the code
+		// actually copied into the legacy module (subpackages .impl/.util included) so the export set matches
+		// exactly what is there. No-op for a Maven legacy module (no MANIFEST.MF).
+		ManifestEngine.ensureExportPackage(legacyRoot.resolve("META-INF/MANIFEST.MF"),
+				javaPackagesUnder(legacyRoot.resolve(moduleJavaDir)));
+
 		// The reactor root. Maven/Tycho: a parent pom (aggregating all three, or just the two siblings when
 		// preserving) + a reactor .project. Native PDE: NO pom/reactor — the plug-ins are standalone
 		// projects, so only a shared self-contained .target is written. A standard reactor aggregates all
@@ -600,6 +608,33 @@ public final class LegacySplitExtractEngine {
 	/** A generated package is a frozen snapshot when its simple name ends in a version digit ({@code widget200}). */
 	private static boolean isVersionStamped(String packageName) {
 		return packageName.matches(".*[0-9]$");
+	}
+
+	/**
+	 * The dotted package names of every directory under {@code javaRoot} that directly contains a {@code .java}
+	 * file — the set to export from a module's manifest so a dependent bundle sees its types as API. Empty when
+	 * {@code javaRoot} is absent.
+	 */
+	private static List<String> javaPackagesUnder(Path javaRoot) throws IOException {
+		List<String> packages = new ArrayList<String>();
+		if (!Files.isDirectory(javaRoot)) {
+			return packages;
+		}
+		try (Stream<Path> walk = Files.walk(javaRoot)) {
+			for (Path dir : (Iterable<Path>) walk.filter(Files::isDirectory)::iterator) {
+				boolean hasJava;
+				try (Stream<Path> files = Files.list(dir)) {
+					hasJava = files.anyMatch(f -> f.getFileName().toString().endsWith(".java"));
+				}
+				if (hasJava) {
+					String rel = javaRoot.relativize(dir).toString().replace('\\', '/').replace('/', '.');
+					if (!rel.isEmpty()) {
+						packages.add(rel);
+					}
+				}
+			}
+		}
+		return packages;
 	}
 
 	private static Path resolveResource(Path root, String resourceDir, String fileName) {

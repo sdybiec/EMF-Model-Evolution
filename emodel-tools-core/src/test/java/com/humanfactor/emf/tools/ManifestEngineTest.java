@@ -136,6 +136,55 @@ class ManifestEngineTest {
 	}
 
 	@Test
+	void removeExportedPackagesAlsoStripsSubpackagesButNotSiblingPrefixes(@TempDir Path root) throws Exception {
+		Path mf = write(root.resolve("META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\r\n"
+				+ "Export-Package: org.eclipse.emf.examples.extlibrary,\r\n"
+				+ " org.eclipse.emf.examples.extlibrary100,\r\n"
+				+ " org.eclipse.emf.examples.extlibrary100.impl,\r\n"
+				+ " org.eclipse.emf.examples.extlibrary100.util\r\n");
+
+		java.util.List<String> removed = ManifestEngine.removeExportedPackages(mf,
+				Collections.singletonList("org.eclipse.emf.examples.extlibrary100"));
+		String out = read(mf);
+
+		assertTrue(removed.contains("org.eclipse.emf.examples.extlibrary100")
+				&& removed.contains("org.eclipse.emf.examples.extlibrary100.impl")
+				&& removed.contains("org.eclipse.emf.examples.extlibrary100.util"),
+				"the package and its subpackages are all reported removed: " + removed);
+		assertFalse(out.contains("extlibrary100"), "the version-stamped package + subpackages are gone");
+		assertTrue(out.contains("org.eclipse.emf.examples.extlibrary"),
+				"the sibling tip package (a prefix, not a subpackage) is kept:\n" + out);
+	}
+
+	@Test
+	void ensureExportPackageAddsMissingCreatesHeaderIsIdempotentAndNoOpsWhenAbsent(@TempDir Path root)
+			throws Exception {
+		// No header yet -> create it with all packages.
+		Path mf = write(root.resolve("META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\r\n"
+				+ "Bundle-SymbolicName: widgets.legacy;singleton:=true\r\n"
+				+ "Require-Bundle: org.eclipse.emf.ecore\r\n");
+		ManifestEngine.Result created = ManifestEngine.ensureExportPackage(mf,
+				Arrays.asList("com.acme.widget.widget100", "com.acme.widget.widget100.impl"));
+		String out = read(mf);
+		assertTrue(created.isChanged(), "the two packages were added");
+		assertTrue(out.contains("Export-Package: com.acme.widget.widget100")
+				&& out.contains("com.acme.widget.widget100.impl"), "both packages exported:\n" + out);
+		assertTrue(out.contains("Require-Bundle: org.eclipse.emf.ecore"), "the rest of the manifest is preserved");
+
+		// Re-invoking with an overlapping set adds only the missing one (idempotent).
+		ManifestEngine.Result again = ManifestEngine.ensureExportPackage(mf,
+				Arrays.asList("com.acme.widget.widget100", "com.acme.widget.widget100.util"));
+		assertEquals(Collections.singletonList("com.acme.widget.widget100.util"), again.getAdded(),
+				"only the genuinely new package is added");
+
+		// No MANIFEST.MF (a Maven module) -> present=false, no write.
+		assertFalse(ManifestEngine.ensureExportPackage(root.resolve("nope/MANIFEST.MF"),
+				Collections.singletonList("x")).isPresent(), "absent manifest reports not-present");
+	}
+
+	@Test
 	void removeExportedPackagesDropsTheHeaderWhenEmptyAndNoOpsWhenAbsent(@TempDir Path root) throws Exception {
 		Path mf = write(root.resolve("META-INF/MANIFEST.MF"),
 				"Manifest-Version: 1.0\r\n"

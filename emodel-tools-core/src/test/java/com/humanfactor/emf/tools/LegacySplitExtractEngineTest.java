@@ -566,6 +566,72 @@ class LegacySplitExtractEngineTest {
 						+ buildProps);
 	}
 
+	@Test
+	void splitExportsTheLegacyPackagesSoTheMigrationCopierSeesThemAsApi(@TempDir Path root) throws Exception {
+		// A version-stamped generated package with .impl/.util subpackages (the real EMF-generated shape).
+		Path source = singleProject(root.resolve("source"));
+		String java = "src/main/java/com/acme/widget";
+		write(source.resolve(java + "/widget100/impl/WidgetImpl.java"), "package com.acme.widget.widget100.impl;\n");
+		write(source.resolve(java + "/widget100/util/WidgetUtil.java"), "package com.acme.widget.widget100.util;\n");
+		Path target = root.resolve("target");
+
+		LegacySplitExtractEngine.extract(source, spec(), target,
+				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+
+		// The legacy bundle exports every frozen package it received — base + subpackages — so the migration
+		// bundle's copier (which requires legacy and references Book/Widget v1.0.0) does not draw an access
+		// restriction ("the type is not API (restriction on required project ...)").
+		String legacyManifest = read(target, "widgets.legacy/META-INF/MANIFEST.MF");
+		assertTrue(legacyManifest.contains("Export-Package:"), "the legacy manifest exports its packages:\n" + legacyManifest);
+		assertTrue(legacyManifest.contains("com.acme.widget.widget100"),
+				"the legacy manifest exports the frozen version-stamped package:\n" + legacyManifest);
+		assertTrue(legacyManifest.contains("com.acme.widget.widget100.impl")
+				&& legacyManifest.contains("com.acme.widget.widget100.util"),
+				"the legacy manifest exports the frozen package's .impl/.util subpackages:\n" + legacyManifest);
+	}
+
+	@Test
+	void preserveSplitStripsStaleSubpackageExportsFromTheOriginalManifest(@TempDir Path root) throws Exception {
+		Path source = root.resolve("source");
+		String mdl = "model";
+		write(source.resolve(mdl + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n");
+		write(source.resolve(mdl + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
+		write(source.resolve("src/org/eclipse/emf/examples/extlibrary/Library.java"),
+				"package org.eclipse.emf.examples.extlibrary;\n");
+		write(source.resolve("src/org/eclipse/emf/examples/extlibrary100/Book.java"),
+				"package org.eclipse.emf.examples.extlibrary100;\n");
+		write(source.resolve("src/org/eclipse/emf/examples/extlibrary100/impl/BookImpl.java"),
+				"package org.eclipse.emf.examples.extlibrary100.impl;\n");
+		write(source.resolve("src/org/eclipse/emf/examples/extlibrary100/util/ExtlibraryUtil.java"),
+				"package org.eclipse.emf.examples.extlibrary100.util;\n");
+		// The living manifest exports the tip AND the frozen version-stamped package + its subpackages.
+		write(source.resolve("META-INF/MANIFEST.MF"), "Manifest-Version: 1.0\n"
+				+ "Bundle-SymbolicName: org.eclipse.emf.examples.library\n"
+				+ "Export-Package: org.eclipse.emf.examples.extlibrary,\n"
+				+ " org.eclipse.emf.examples.extlibrary100,\n"
+				+ " org.eclipse.emf.examples.extlibrary100.impl,\n"
+				+ " org.eclipse.emf.examples.extlibrary100.util\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId("org.eclipse.emf.examples")
+				.setArtifactId("org.eclipse.emf.examples.library").setBasePackage("org.eclipse.emf.examples")
+				.setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library").setHost("").setModelFileBaseName("extlibrary");
+
+		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"),
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		String living = read(source, "META-INF/MANIFEST.MF");
+		assertTrue(living.contains("org.eclipse.emf.examples.extlibrary\n")
+				|| living.contains("org.eclipse.emf.examples.extlibrary,")
+				|| living.endsWith("org.eclipse.emf.examples.extlibrary"),
+				"the living tip package is still exported:\n" + living);
+		assertFalse(living.contains("extlibrary100"),
+				"the frozen version-stamped package and its .impl/.util subpackages are no longer exported "
+						+ "(their code was moved to the legacy bundle):\n" + living);
+	}
+
 	private static void deleteRecursively(Path dir) throws Exception {
 		if (!Files.exists(dir)) {
 			return;
