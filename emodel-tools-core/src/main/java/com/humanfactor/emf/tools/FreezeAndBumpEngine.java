@@ -158,8 +158,8 @@ public final class FreezeAndBumpEngine {
 		// the EMF sample's 'extlibrary.ecore', not 'EXTLibrary'). Either way the freeze target dir, the
 		// bumped nsURI, and the scaffolded migrator all key off this actual segment — never the modelName —
 		// so they stay consistent with the model the runtime scan discovers.
-		NsUri parsed = NsUri.parse(oldNsUri);
-		Version oldVersion = Version.parse(parsed.version);
+		PackageCoordinate parsed = PackageCoordinate.parse(oldNsUri);
+		Version oldVersion = parsed.version();
 		Version newVersion = null;
 		String newNsUri = null;
 		if (!spec.isFreezeOnly()) {
@@ -168,7 +168,7 @@ public final class FreezeAndBumpEngine {
 				throw new ScaffoldException("newVersion (" + newVersion + ") must exceed the living version ("
 						+ oldVersion + ") read from " + spec.getLivingEcore());
 			}
-			newNsUri = parsed.base + "/" + parsed.segment + "/" + newVersion;
+			newNsUri = parsed.withVersion(newVersion).nsUri();
 		}
 
 		List<Path> frozenFiles = new ArrayList<Path>();
@@ -287,8 +287,8 @@ public final class FreezeAndBumpEngine {
 				// The copier/migrator classes live under the migration package (its own BSN for a native-PDE
 				// split; = basePackage otherwise); the generated-type refs below stay on basePackage.
 				.setBasePackage(spec.getMigrationBasePackage())
-				.setNsUriBase(parsed.base)
-				.setNsUriSegment(parsed.segment)
+				.setNsUriBase(parsed.base())
+				.setNsUriSegment(parsed.segment())
 				.setScenario(spec.getScenario());
 		if (!spec.getCopierStyle().isReflective()) {
 			// Type-safe copier: cast the hook's objects to a concrete generated class. The class is a real
@@ -316,7 +316,7 @@ public final class FreezeAndBumpEngine {
 		// 4b. Split standalone discovery: register the frozen version's package in the LEGACY bundle (where its
 		//     ecore now ships) and advance the LIVING bundle's tip declaration to the new version — so the
 		//     framework's classpath scan finds every version's EPackage, not just the migrators.
-		wireSplitDynamicPackages(spec, parsed, oldNsUri, newNsUri, oldVersion, newVersion, primary.fileName);
+		wireSplitDynamicPackages(spec, oldNsUri, newNsUri, newVersion, primary.fileName);
 
 		// 4b-gen. A GENERATED living model registers its tip via an org.eclipse.emf.ecore.generated_package; the
 		//     bump advanced the tip, so advance that registration's uri too (its class + genModel are the tip's,
@@ -372,8 +372,8 @@ public final class FreezeAndBumpEngine {
 	 * {@code src/main/resources} to the jar root): the legacy corpus keeps its {@code <dir>/<host>/<Segment>/
 	 * <version>/} layout, the living tip is flat under its resources' {@code model/} folder.
 	 */
-	private static void wireSplitDynamicPackages(FreezeAndBumpSpec spec, NsUri parsed, String oldNsUri, String newNsUri,
-			Version oldVersion, Version newVersion, String fileName) throws ScaffoldException, IOException {
+	private static void wireSplitDynamicPackages(FreezeAndBumpSpec spec, String oldNsUri, String newNsUri,
+			Version newVersion, String fileName) throws ScaffoldException, IOException {
 		// A configured legacy bundle is the defining signal of the split: the outgoing version moves to its own
 		// bundle, so the living bundle holds ONLY the tip. Without it (single project) the plugin.xml accumulates
 		// every version via wire(), so leave it alone.
@@ -428,7 +428,7 @@ public final class FreezeAndBumpEngine {
 			if (nsUri.isEmpty()) {
 				continue;
 			}
-			NsUri parsed = NsUri.parse(nsUri);
+			PackageCoordinate parsed = PackageCoordinate.parse(nsUri);
 			String location = corpusRoot.getFileName() + "/"
 					+ corpusRoot.relativize(ecore).toString().replace('\\', '/');
 			// A generated-frozen version has a sibling genmodel (codegen emitted its types into legacy). Register
@@ -443,7 +443,7 @@ public final class FreezeAndBumpEngine {
 				EvolutionWiringEngine.declareGeneratedPackage(legacyPluginXml, nsUri, className, genModelLocation);
 			} else {
 				EvolutionWiringEngine.declareDynamicPackage(legacyPluginXml,
-						modelName + "-" + parsed.version, location, nsUri);
+						modelName + "-" + parsed.version(), location, nsUri);
 			}
 		}
 	}
@@ -529,8 +529,8 @@ public final class FreezeAndBumpEngine {
 	 * <p>Only the single-package dynamic case is handled; a generated model (a genmodel beside the tip)
 	 * or a multi-package model in this layout is refused with guidance, rather than silently mis-scaffolded.
 	 */
-	private static Result bumpVersionedCorpus(FreezeAndBumpSpec spec, String livingXml, String oldNsUri, NsUri parsed,
-			Version oldVersion, Version newVersion, String newNsUri, Frozen primary)
+	private static Result bumpVersionedCorpus(FreezeAndBumpSpec spec, String livingXml, String oldNsUri,
+			PackageCoordinate parsed, Version oldVersion, Version newVersion, String newNsUri, Frozen primary)
 			throws ScaffoldException, IOException {
 		if (!spec.getAdditionalEcores().isEmpty()) {
 			throw new ScaffoldException("freeze-and-bump on a versioned corpus (the selected Ecore already lives in "
@@ -545,7 +545,7 @@ public final class FreezeAndBumpEngine {
 		}
 
 		// Write the new version as a copy of the tip with the bumped nsURI (the developer edits it next).
-		Path newDir = spec.getModelDirectory().resolve(parsed.host).resolve(parsed.segment)
+		Path newDir = spec.getModelDirectory().resolve(parsed.host()).resolve(parsed.segment())
 				.resolve(newVersion.toString());
 		String newXml = livingXml.replace("nsURI=\"" + oldNsUri + "\"", "nsURI=\"" + newNsUri + "\"");
 		if (newXml.equals(livingXml)) {
@@ -563,8 +563,8 @@ public final class FreezeAndBumpEngine {
 				.setSourceVersion(oldVersion.toString())
 				.setTargetVersion(newVersion.toString())
 				.setBasePackage(spec.getMigrationBasePackage())
-				.setNsUriBase(parsed.base)
-				.setNsUriSegment(parsed.segment)
+				.setNsUriBase(parsed.base())
+				.setNsUriSegment(parsed.segment())
 				.setScenario(spec.getScenario());
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());
@@ -578,7 +578,7 @@ public final class FreezeAndBumpEngine {
 			// Also declare the new version's dynamic_package + content_parser, so the runtime scan
 			// discovers it — the same shape ProjectScaffold wrote for the earlier versions. The resource
 			// location mirrors that convention: <modelDir-name>/<host>/<Segment>/<version>/<file>.ecore.
-			String location = spec.getModelDirectory().getFileName() + "/" + parsed.host + "/" + parsed.segment
+			String location = spec.getModelDirectory().getFileName() + "/" + parsed.host() + "/" + parsed.segment()
 					+ "/" + newVersion + "/" + primary.fileName;
 			EvolutionWiringSpec wiringSpec = EvolutionWiringEngine.wiringSpecFor(migratorSpec)
 					.setDynamicPackageId(spec.getModelName() + "-" + newVersion)
@@ -634,43 +634,6 @@ public final class FreezeAndBumpEngine {
 		return copier.toAbsolutePath();
 	}
 
-	/** Parsed {@code <base>/<Segment>/<version>} nsURI (the last two path parts). */
-	private static final class NsUri {
-		final String base;
-		final String host;
-		final String segment;
-		final String version;
-
-		private NsUri(String base, String host, String segment, String version) {
-			this.base = base;
-			this.host = host;
-			this.segment = segment;
-			this.version = version;
-		}
-
-		static NsUri parse(String nsUri) throws ScaffoldException {
-			String trimmed = nsUri.endsWith("/") ? nsUri.substring(0, nsUri.length() - 1) : nsUri;
-			int lastSlash = trimmed.lastIndexOf('/');
-			int prevSlash = lastSlash <= 0 ? -1 : trimmed.lastIndexOf('/', lastSlash - 1);
-			if (prevSlash < 0) {
-				throw new ScaffoldException("nsURI '" + nsUri + "' does not match the expected "
-						+ "'<base>/<Segment>/<version>' shape");
-			}
-			String version = trimmed.substring(lastSlash + 1);
-			String segment = trimmed.substring(prevSlash + 1, lastSlash);
-			String base = trimmed.substring(0, prevSlash);
-			if (version.isEmpty() || segment.isEmpty()) {
-				throw new ScaffoldException("could not extract a segment/version from nsURI '" + nsUri + "'");
-			}
-			// host = the corpus grouping dir for the base (its authority, or — for an authority-less nsURI
-			// like the EMF sample's http:///org/.../library — the base's last path segment, so the frozen
-			// <segment>/<version>/ dirs do not collapse onto the model dir and collide with a living
-			// <segment>.ecore file there).
-			String host = ProjectLayout.corpusHost(base);
-			return new NsUri(base, host, segment, version);
-		}
-	}
-
 	/** A frozen package snapshot: its nsURI segment, version, source filename, and target dir. */
 	private static final class Frozen {
 		final String segment;
@@ -696,10 +659,10 @@ public final class FreezeAndBumpEngine {
 		if (nsUri.isEmpty()) {
 			throw new ScaffoldException("Ecore root EPackage is missing nsURI: " + ecore);
 		}
-		NsUri parsed = NsUri.parse(nsUri);
-		Version version = Version.parse(parsed.version);
-		Path dir = modelDir.resolve(parsed.host).resolve(parsed.segment).resolve(version.toString());
-		return new Frozen(parsed.segment, version.toString(), fileName(ecore), dir);
+		PackageCoordinate parsed = PackageCoordinate.parse(nsUri);
+		String version = parsed.version().toString();
+		Path dir = modelDir.resolve(parsed.host()).resolve(parsed.segment()).resolve(version);
+		return new Frozen(parsed.segment(), version, fileName(ecore), dir);
 	}
 
 	/**

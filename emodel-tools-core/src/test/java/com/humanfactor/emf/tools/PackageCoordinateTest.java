@@ -104,7 +104,8 @@ class PackageCoordinateTest {
 		assertNotEquals(a, c);
 	}
 
-	// ---- DIFFERENTIAL: proves it faithfully consolidates the existing scattered helpers ---------------
+	// ---- DELEGATION GUARDS: the old helpers now route through PackageCoordinate; these pin that ---------
+	// (they proved equivalence before the callers were switched, and now guard against a divergent re-inline)
 
 	@Test
 	void hostOfMatchesProjectLayoutCorpusHost() {

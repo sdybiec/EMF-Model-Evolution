@@ -117,21 +117,7 @@ public final class ProjectLayout {
 	 * file that already lives there (which would fail directory creation on any OS).
 	 */
 	public static String corpusHost(String nsUriBase) {
-		if (nsUriBase == null) {
-			return "";
-		}
-		String noScheme = nsUriBase.replaceFirst("^[a-zA-Z][a-zA-Z0-9+.-]*://", "");
-		int slash = noScheme.indexOf('/');
-		String authority = slash < 0 ? noScheme : noScheme.substring(0, slash);
-		if (!authority.isEmpty()) {
-			return authority;
-		}
-		String path = slash < 0 ? "" : noScheme.substring(slash + 1);
-		while (path.endsWith("/")) {
-			path = path.substring(0, path.length() - 1);
-		}
-		int last = path.lastIndexOf('/');
-		return last < 0 ? path : path.substring(last + 1);
+		return PackageCoordinate.hostOf(nsUriBase);
 	}
 
 	/**

@@ -387,12 +387,7 @@ public final class AdoptionScaffold {
 	 * that disagreed with {@code Version.parse} on 2-part or qualifier'd versions).
 	 */
 	public static boolean isVersionFree(String nsUri) {
-		try {
-			Version.parse(lastSegment(nsUri));
-			return false;
-		} catch (ScaffoldException notAVersion) {
-			return true;
-		}
+		return PackageCoordinate.isVersionFree(nsUri);
 	}
 
 	/**
@@ -411,12 +406,7 @@ public final class AdoptionScaffold {
 	 * {@code extlibrary.ecore} is the runtime {@code packageId}, not the model name {@code EXTLibrary}).
 	 */
 	public static String nsUriVersionPrefixOf(String nsUri) {
-		String trimmed = stripTrailingSlash(nsUri);
-		if (trimmed == null || trimmed.isEmpty() || isVersionFree(trimmed)) {
-			return trimmed; // no trailing version segment to strip
-		}
-		int slash = trimmed.lastIndexOf('/');
-		return slash < 0 ? trimmed : trimmed.substring(0, slash);
+		return PackageCoordinate.versionPrefixOf(nsUri);
 	}
 
 	/**
