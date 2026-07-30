@@ -124,9 +124,46 @@ class LineageImporterTest {
 	}
 
 	@Test
-	void importRejectsAPluginXmlWithNoPackageDeclarations() {
+	void importRejectsAPluginXmlWithNoDeclarationsAtAll() {
+		// No packages AND no terminal — nothing to reconstruct from.
 		assertThrows(ScaffoldException.class, () -> LineageImporter.fromSingleProject(
 				"<?xml version=\"1.0\"?>\n<plugin>\n</plugin>\n"));
+	}
+
+	@Test
+	void importsATerminalOnlyLivingBundleAsANoneKindTip() throws Exception {
+		// A living bundle with ONLY an emodel_evolution terminal — no generated_package/dynamic_package for the
+		// tip (its EPackage discovered by the scan). This shape previously threw; it is now modelled as a
+		// NONE-kind living version and round-trips to just the terminal.
+		String living = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + NS + "3.0.0\" location=\"extlibrary.evolution\"/>\n"
+				+ "  </extension>\n</plugin>\n";
+		Lineage l = LineageImporter.fromSingleProject(LineageIdentity.builder().modelName("EXTLibrary").build(), living);
+
+		assertEquals("3.0.0", l.livingVersion().number().toString());
+		assertEquals(Kind.NONE, l.livingVersion().kind(), "a terminal-only tip has no package kind");
+		PluginXmlModel projected = l.pluginXmlModel(Role.MODEL);
+		assertTrue(projected.generatedPackages().isEmpty() && projected.dynamicPackages().isEmpty(),
+				"a NONE tip projects no package");
+		assertEquals(NS + "3.0.0", projected.terminal().nsUri(), "only the terminal");
+		assertEquals(projected, PluginXmlModel.parse(PluginXmlRenderer.render(projected)), "round-trips");
+	}
+
+	@Test
+	void aTerminalAtTheTipCoexistsWithFrozenPackageVersions() throws Exception {
+		// terminal@3.0.0 (no package) + a frozen dynamic 1.0.0: the tip is NONE-living, 1.0.0 is dynamic-frozen.
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension id=\"EXTLibrary-1.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "    <resource location=\"model/library/extlibrary.ecore/1.0.0/extlibrary.ecore\" uri=\"" + NS + "1.0.0\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + NS + "3.0.0\" location=\"extlibrary.evolution\"/>\n"
+				+ "  </extension>\n</plugin>\n";
+		Lineage l = LineageImporter.fromSingleProject(LineageIdentity.builder().modelName("EXTLibrary").build(), xml);
+		assertEquals(2, l.versions().size());
+		assertEquals(Kind.NONE, l.livingVersion().kind());
+		assertEquals("3.0.0", l.livingVersion().number().toString());
 	}
 
 	// ---- identity-from-spec: supply the facts a bundle cannot yield ----------------------------------

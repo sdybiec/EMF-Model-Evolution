@@ -33,8 +33,13 @@ public final class Lineage {
 	/** Whether the model lives in one project or the living/legacy/migration split. */
 	public enum Topology { SINGLE_PROJECT, SPLIT }
 
-	/** Whether a version resolves to generated Java classes or a dynamic (data-only) EPackage. */
-	public enum Kind { GENERATED, DYNAMIC }
+	/**
+	 * How a version's EPackage is provided: {@link #GENERATED} (a Java class), {@link #DYNAMIC} (a data-only
+	 * Ecore), or {@link #NONE} — declared by no package extension at all, its EPackage discovered by the runtime
+	 * scan (or, for a tip, present only via the {@code emodel_evolution} terminal). A {@code NONE} version
+	 * projects no {@code generated_package}/{@code dynamic_package}.
+	 */
+	public enum Kind { GENERATED, DYNAMIC, NONE }
 
 	/** Whether a version is the current tip or a frozen snapshot. */
 	public enum Status { LIVING, FROZEN }
@@ -190,9 +195,11 @@ public final class Lineage {
 			}
 			if (v.kind() == Kind.GENERATED) {
 				generated.add(new GeneratedPackage(nsUri(v.number()), generatedClassFqn(v), genmodelLocation(v)));
-			} else {
+			} else if (v.kind() == Kind.DYNAMIC) {
 				dynamic.add(new DynamicPackage(dynamicExtensionId(v), ecoreLocation(v), nsUri(v.number())));
 			}
+			// Kind.NONE: no package declaration — the version appears only via the terminal (if living) or a
+			// migrator; its EPackage is discovered by the runtime scan.
 		}
 
 		List<Migrator> migrators = new ArrayList<Migrator>();

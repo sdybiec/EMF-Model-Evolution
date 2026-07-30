@@ -99,12 +99,14 @@ public final class LineageImporter {
 				terminalNsUri = m.terminal().nsUri();
 			}
 		}
-		if (generated.isEmpty() && dynamic.isEmpty()) {
-			throw new ScaffoldException("no generated_package or dynamic_package declarations to reconstruct a lineage from");
+		if (generated.isEmpty() && dynamic.isEmpty() && terminalNsUri == null) {
+			throw new ScaffoldException("nothing to reconstruct a lineage from: no generated_package, dynamic_package, "
+					+ "or emodel_evolution terminal");
 		}
 
-		// Identity from any nsURI: base + segment are shared by every version of one model (unless overridden).
-		String anyNsUri = !generated.isEmpty() ? generated.get(0).nsUri() : dynamic.get(0).nsUri();
+		// Identity from any declared nsURI (a terminal alone suffices): base + segment are shared by every version.
+		String anyNsUri = !generated.isEmpty() ? generated.get(0).nsUri()
+				: !dynamic.isEmpty() ? dynamic.get(0).nsUri() : terminalNsUri;
 		PackageCoordinate anyCoord = PackageCoordinate.parse(anyNsUri);
 		String base = or(id.base(), anyCoord.base());
 		String segment = or(id.segment(), anyCoord.segment());
@@ -123,6 +125,13 @@ public final class LineageImporter {
 		}
 		for (GeneratedPackage g : generated) {
 			putVersion(byVersion, g.nsUri(), Kind.GENERATED, livingNsUri);
+		}
+		// The terminal names a version that has no package declaration (a terminal-only tip — its EPackage is
+		// discovered by the scan, or it is not yet registered). Record it as a NONE-kind living version so the
+		// bundle round-trips (project → terminal only) instead of being rejected for having no packages.
+		if (terminalNsUri != null && !byVersion.containsKey(versionOf(terminalNsUri).toString())) {
+			Version tv = versionOf(terminalNsUri);
+			byVersion.put(tv.toString(), new Lineage.ModelVersion(tv, Kind.NONE, Status.LIVING));
 		}
 
 		// basePackage / rootPackageName / genPackagePrefix from the LIVING generated tip (the only place the
