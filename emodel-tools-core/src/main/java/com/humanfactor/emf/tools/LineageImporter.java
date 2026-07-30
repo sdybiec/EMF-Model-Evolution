@@ -96,13 +96,15 @@ public final class LineageImporter {
 		String livingNsUri = terminalNsUri != null ? terminalNsUri
 				: flatLocationNsUri(generated, dynamic, base, segment);
 
-		// Versions, keyed + de-duplicated by their version number.
+		// Versions, keyed + de-duplicated by their version number. Dynamics first, then generated, so a version
+		// mistakenly declared as BOTH (the "both dynamic and generated" defect) resolves to generated — the
+		// correct survivor — and a plan can then flag the redundant dynamic declaration for removal.
 		Map<String, Lineage.ModelVersion> byVersion = new LinkedHashMap<String, Lineage.ModelVersion>();
-		for (GeneratedPackage g : generated) {
-			putVersion(byVersion, g.nsUri(), Kind.GENERATED, livingNsUri);
-		}
 		for (DynamicPackage d : dynamic) {
 			putVersion(byVersion, d.nsUri(), Kind.DYNAMIC, livingNsUri);
+		}
+		for (GeneratedPackage g : generated) {
+			putVersion(byVersion, g.nsUri(), Kind.GENERATED, livingNsUri);
 		}
 
 		// basePackage / rootPackageName / genPackagePrefix from the LIVING generated tip (the only place the
