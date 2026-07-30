@@ -404,6 +404,22 @@ public final class AdoptionScaffold {
 	}
 
 	/**
+	 * The version prefix of a concrete nsURI, derived <b>from the nsURI itself</b>: the nsURI minus a trailing
+	 * version segment (kept as-is when the last segment is not a version). Convention-independent — unlike
+	 * {@code <nsUriBase>/<modelName>}, it is correct when the nsURI's package segment differs from the model
+	 * name (brown-field, e.g. {@code …/extlibrary.ecore/2.0.0} → {@code …/extlibrary.ecore}, whose last segment
+	 * {@code extlibrary.ecore} is the runtime {@code packageId}, not the model name {@code EXTLibrary}).
+	 */
+	public static String nsUriVersionPrefixOf(String nsUri) {
+		String trimmed = stripTrailingSlash(nsUri);
+		if (trimmed == null || trimmed.isEmpty() || isVersionFree(trimmed)) {
+			return trimmed; // no trailing version segment to strip
+		}
+		int slash = trimmed.lastIndexOf('/');
+		return slash < 0 ? trimmed : trimmed.substring(0, slash);
+	}
+
+	/**
 	 * The {@code URISegmentMetadataExtractor} {packageId, version} segment offsets for an nsURI version
 	 * prefix: the packageId sits at the last path segment, the version one past it. For
 	 * {@code http://acme.com/foo} → {@code {0, 1}}; for {@code http://acme.com/models/foo} → {@code {1, 2}}.

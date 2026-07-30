@@ -650,6 +650,48 @@ class LegacySplitExtractEngineTest {
 						+ "(their code was moved to the legacy bundle):\n" + living);
 	}
 
+	@Test
+	void splitBuilderIsKeyedByTheActualNsUriSegmentNotTheModelNameForBrownfield(@TempDir Path root) throws Exception {
+		// Brown-field: the nsURI's package segment ("extlibrary.ecore") differs from the model name
+		// ("EXTLibrary"). The regenerated evolution builder must key the scan off the real nsURI segment, or
+		// PACKAGE_ID never matches any discovered version and the scan finds zero package evolutions.
+		Path source = root.resolve("org.eclipse.emf.examples.library");
+		String base = "org.eclipse.emf.examples";
+		String prefix = "http:///org/eclipse/emf/examples/library/extlibrary.ecore";
+		write(source.resolve("model/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"" + prefix + "/2.0.0\"/>\n");
+		write(source.resolve("model/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"" + prefix + "/1.0.0\"/>\n");
+		write(source.resolve("src/org/eclipse/emf/examples/extlibrary/Book.java"),
+				"package org.eclipse.emf.examples.extlibrary;\n");
+		write(source.resolve("src/org/eclipse/emf/examples/extlibrary100/Book.java"),
+				"package org.eclipse.emf.examples.extlibrary100;\n");
+		write(source.resolve("src/org/eclipse/emf/examples/upgrade/BaseEXTLibraryVersionCopier.java"),
+				"package org.eclipse.emf.examples.upgrade;\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId(base).setArtifactId("org.eclipse.emf.examples.library")
+				.setBasePackage(base).setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase(prefix).setHost("").setModelFileBaseName("extlibrary")
+				.setLivingProjectName("org.eclipse.emf.examples.library");
+
+		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"),
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true)
+						.setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+
+		String builder = read(root, "target/org.eclipse.emf.examples.library.migration/"
+				+ "src/org/eclipse/emf/examples/library/migration/builder/EXTLibraryEvolutionBuilder.java");
+		// Keyed by the real nsURI segment "extlibrary.ecore" (= segment(5) of .../extlibrary.ecore/<v>)...
+		assertTrue(builder.contains("PACKAGE_ID = \"extlibrary.ecore\""),
+				"the builder's PACKAGE_ID is the actual nsURI segment, not the model name:\n" + builder);
+		assertTrue(builder.contains("NS_URI_VERSION_PREFIX = \"" + prefix + "\""),
+				"the prefix is the actual nsURI base, without a spurious /EXTLibrary segment:\n" + builder);
+		// ...and the segment offsets match (packageId at 5, version at 6), not the model-name-appended (6, 7).
+		assertTrue(builder.contains("new URISegmentMetadataExtractor(0, 5, 6, \"http\")"),
+				"the segment offsets match the real nsURI shape:\n" + builder);
+		assertFalse(builder.contains("extlibrary.ecore/EXTLibrary"),
+				"the model name is NOT appended as an extra nsURI segment");
+	}
+
 	private static void deleteRecursively(Path dir) throws Exception {
 		if (!Files.exists(dir)) {
 			return;

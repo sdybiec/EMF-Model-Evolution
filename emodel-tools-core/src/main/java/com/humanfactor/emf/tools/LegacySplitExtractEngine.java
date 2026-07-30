@@ -324,7 +324,8 @@ public final class LegacySplitExtractEngine {
 		//    versions' package registrations to the legacy module (the terminal version's stay with living).
 		//    In preserve mode the living plugin.xml stays in the untouched original (livingRoot=null), so only
 		//    the legacy + migration extensions are split out.
-		splitPluginXml(resolveResource(sourceRoot, srcResourceDir, "plugin.xml"), readNsUri(tip), basePackage,
+		String terminalNsUri = readNsUri(tip);
+		splitPluginXml(resolveResource(sourceRoot, srcResourceDir, "plugin.xml"), terminalNsUri, basePackage,
 				srcResourceDir, moduleResourceDir, sourceRoot, preserve ? null : modelRoot, legacyRoot, migrationRoot,
 				written);
 		// The migration plugin.xml's emodel_migrator declarations name their classes by fully-qualified name;
@@ -373,8 +374,16 @@ public final class LegacySplitExtractEngine {
 		writeString(builderDir.resolve(AdoptionScaffold.evolutionOverlayClassName(modelName) + ".java"),
 				AdoptionScaffold.renderEvolutionOverlay(modelName, migrationPkg), written);
 		Path builderFile = builderDir.resolve(AdoptionScaffold.evolutionBuilderClassName(modelName) + ".java");
+		// The regenerated builder's PACKAGE_ID + segment offsets are derived from the version prefix. Use the
+		// prefix of the ACTUAL terminal nsURI (its version segment stripped), NOT spec.nsUriVersionPrefix()
+		// (<nsUriBase>/<modelName>): brown-field nsURIs carry a package segment that is not the model name
+		// (e.g. .../extlibrary.ecore/<v>, packageId "extlibrary.ecore" != model "EXTLibrary"), so the convention
+		// prefix would mis-key the scan and the builder would find zero package evolutions.
+		String builderNsUriPrefix = terminalNsUri != null && !terminalNsUri.isEmpty()
+				? AdoptionScaffold.nsUriVersionPrefixOf(terminalNsUri)
+				: spec.nsUriVersionPrefix();
 		writeString(builderFile, AdoptionScaffold.renderEvolutionBuilder(modelName, migrationPkg,
-				spec.nsUriVersionPrefix(), spec.getModelFileBaseName(), initialVersion,
+				builderNsUriPrefix, spec.getModelFileBaseName(), initialVersion,
 				Arrays.asList(livingBundle, ProjectScaffold.legacyArtifactId(spec))), written);
 
 		// 5. Module poms, manifests, settings, IDE files and READMEs. The generated model module is written
