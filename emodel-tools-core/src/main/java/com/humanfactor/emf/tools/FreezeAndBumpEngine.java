@@ -401,11 +401,14 @@ public final class FreezeAndBumpEngine {
 	}
 
 	/**
-	 * Declares a {@code dynamic_package} for every frozen Ecore under {@code corpusRoot} (the legacy bundle's
-	 * model directory, laid out {@code <host>/<Segment>/<version>/<file>.ecore}), keyed off each Ecore's own
-	 * nsURI, at the jar-relative {@code <corpus-dir>/<host>/<Segment>/<version>/<file>.ecore} location. Idempotent
-	 * (each declaration keys on its content type), so re-running — or a later freeze adding a newer frozen version
-	 * — only ever adds the missing ones. Ecores are visited in sorted path order for a stable file.
+	 * Registers every frozen Ecore under {@code corpusRoot} (the legacy bundle's model directory, laid out
+	 * {@code <host>/<Segment>/<version>/<file>.ecore}) for the runtime scan, keyed off each Ecore's own nsURI at
+	 * its jar-relative {@code <corpus-dir>/<host>/<Segment>/<version>/<file>.ecore} location. A frozen version
+	 * with a sibling {@code .genmodel} (the {@code frozenGenmodelModelDirectory} choice — codegen ran into the
+	 * legacy project) is declared as a <b>generated_package</b> so the scan discovers it as generated; one without
+	 * a genmodel is declared as a <b>dynamic_package</b>. Idempotent (each declaration keys on its nsURI / content
+	 * type), so re-running — or a later freeze adding a newer frozen version — only ever adds the missing ones.
+	 * Ecores are visited in sorted path order for a stable file.
 	 */
 	private static void registerFrozenCorpusVersions(Path legacyPluginXml, Path corpusRoot, String modelName)
 			throws ScaffoldException, IOException {
@@ -420,17 +423,76 @@ public final class FreezeAndBumpEngine {
 		}
 		Collections.sort(ecores);
 		for (Path ecore : ecores) {
-			String nsUri = parse(new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8))
-					.getDocumentElement().getAttribute("nsURI");
+			Element root = parse(new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8)).getDocumentElement();
+			String nsUri = root.getAttribute("nsURI");
 			if (nsUri.isEmpty()) {
 				continue;
 			}
 			NsUri parsed = NsUri.parse(nsUri);
 			String location = corpusRoot.getFileName() + "/"
 					+ corpusRoot.relativize(ecore).toString().replace('\\', '/');
-			EvolutionWiringEngine.declareDynamicPackage(legacyPluginXml,
-					modelName + "-" + parsed.version, location, nsUri);
+			// A generated-frozen version has a sibling genmodel (codegen emitted its types into legacy). Register
+			// it as a generated_package so the scan reports it as generated, not dynamic — otherwise the .evolution
+			// would carry a dynamic descriptor for a version that actually ships generated code.
+			Path genmodel = siblingGenmodel(ecore);
+			String className = genmodel == null ? null
+					: generatedPackageClass(genmodel, ecore.getFileName().toString(), root.getAttribute("name"));
+			if (className != null) {
+				String genModelLocation = corpusRoot.getFileName() + "/"
+						+ corpusRoot.relativize(genmodel).toString().replace('\\', '/');
+				EvolutionWiringEngine.declareGeneratedPackage(legacyPluginXml, nsUri, className, genModelLocation);
+			} else {
+				EvolutionWiringEngine.declareDynamicPackage(legacyPluginXml,
+						modelName + "-" + parsed.version, location, nsUri);
+			}
 		}
+	}
+
+	/** The lone {@code *.genmodel} sitting beside {@code ecore} (the generated-frozen marker), or {@code null}. */
+	private static Path siblingGenmodel(Path ecore) throws IOException {
+		Path dir = ecore.getParent();
+		if (dir == null) {
+			return null;
+		}
+		try (java.nio.file.DirectoryStream<Path> genmodels = Files.newDirectoryStream(dir, "*.genmodel")) {
+			java.util.Iterator<Path> it = genmodels.iterator();
+			return it.hasNext() ? it.next() : null;
+		}
+	}
+
+	/**
+	 * The fully-qualified {@code <Prefix>Package} interface a frozen genmodel's codegen emits — {@code
+	 * <basePackage>.<ecorePackageName>.<Prefix>Package} — matching EMF's own package layout (the living tip's
+	 * {@code org.acme.model.ExtlibraryPackage} is derived the same way). The {@code ecorePackageName} is the
+	 * frozen Ecore's version-stamped root package name (e.g. {@code extlibrary100}); {@code basePackage} + {@code
+	 * prefix} come from the genPackage that references this Ecore (else the first). Returns {@code null} when no
+	 * genPackage carries a prefix — the caller then falls back to a dynamic_package.
+	 */
+	private static String generatedPackageClass(Path genmodel, String ecoreFileName, String ecoreRootName)
+			throws ScaffoldException, IOException {
+		org.w3c.dom.NodeList genPackages = parse(new String(Files.readAllBytes(genmodel), StandardCharsets.UTF_8))
+				.getElementsByTagNameNS("*", "genPackages");
+		Element chosen = null;
+		for (int i = 0; i < genPackages.getLength(); i++) {
+			Element gp = (Element) genPackages.item(i);
+			if (chosen == null) {
+				chosen = gp;
+			}
+			if (gp.getAttribute("ecorePackage").startsWith(ecoreFileName + "#")) {
+				chosen = gp;
+				break;
+			}
+		}
+		if (chosen == null) {
+			return null;
+		}
+		String basePackage = chosen.getAttribute("basePackage");
+		String prefix = chosen.getAttribute("prefix");
+		if (prefix.isEmpty() || ecoreRootName.isEmpty()) {
+			return null;
+		}
+		String javaPackage = basePackage.isEmpty() ? ecoreRootName : basePackage + "." + ecoreRootName;
+		return javaPackage + "." + prefix + "Package";
 	}
 
 	/**

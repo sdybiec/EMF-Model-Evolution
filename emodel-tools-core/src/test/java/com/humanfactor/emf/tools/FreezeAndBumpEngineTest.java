@@ -168,6 +168,66 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void generatedFrozenSplitRegistersLegacyVersionsAsGeneratedPackagesNotDynamic(@TempDir Path root)
+			throws Exception {
+		// The GENERATED-frozen choice: the frozen version ships generated code in the legacy bundle (a genmodel
+		// sits beside its ecore), so it must be registered as a generated_package (class + genModel), not a
+		// dynamic_package — otherwise the .evolution would carry a dynamic descriptor for a version that actually
+		// resolves to generated classes.
+		Path livingPluginXml = root.resolve("living/plugin.xml");
+		Files.createDirectories(livingPluginXml.getParent());
+		Files.write(livingPluginXml, ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"http://www.humanfactor.com/Library/2.3.0\" class=\"com.acme.model.library.LibraryPackage\""
+				+ " genModel=\"model/library.genmodel\"/>\n"
+				+ "  </extension>\n</plugin>\n").getBytes(StandardCharsets.UTF_8));
+
+		// A living genmodel, so the freeze copies a frozen genmodel beside the frozen 2.3.0 ecore (generated-frozen).
+		Path livingGenmodel = root.resolve("living/library.genmodel");
+		Files.write(livingGenmodel, ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<genmodel:GenModel xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" "
+				+ "xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\" modelDirectory=\"/living/src\" modelName=\"Library\">\n"
+				+ "  <genPackages prefix=\"Library\" basePackage=\"com.acme.model\" ecorePackage=\"library.ecore#/\"/>\n"
+				+ "</genmodel:GenModel>\n").getBytes(StandardCharsets.UTF_8));
+
+		// An older version already frozen into the legacy corpus WITH its genmodel (a prior generated-frozen bump).
+		Path legacyModelDir = root.resolve("legacy/model");
+		Path olderDir = legacyModelDir.resolve("www.humanfactor.com/Library/1.9.0");
+		Files.createDirectories(olderDir);
+		Files.write(olderDir.resolve("library.ecore"), LIVING_ECORE.replace("Library/2.3.0", "Library/1.9.0")
+				.replace("name=\"library\"", "name=\"library190\"").getBytes(StandardCharsets.UTF_8));
+		Files.write(olderDir.resolve("library.genmodel"), ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<genmodel:GenModel xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" "
+				+ "xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\" modelName=\"Library\">\n"
+				+ "  <genPackages prefix=\"Library\" basePackage=\"com.acme.model\" ecorePackage=\"library.ecore#/\"/>\n"
+				+ "</genmodel:GenModel>\n").getBytes(StandardCharsets.UTF_8));
+
+		Path legacyPluginXml = root.resolve("legacy/plugin.xml");
+		Path migrationPluginXml = root.resolve("migration/plugin.xml");
+		FreezeAndBumpEngine.run(spec(root)
+				.setLivingGenmodel(livingGenmodel)
+				.setPluginXml(livingPluginXml)
+				.setModelDirectory(legacyModelDir)
+				.setLegacyPluginXml(legacyPluginXml)
+				.setMigrationPluginXml(migrationPluginXml)
+				.setFrozenGenmodelModelDirectory("/legacy/src")
+				.setCopierStyle(CopierStyle.REFLECTIVE)); // 2.3.0 -> 2.4.0
+
+		String legacy = read(legacyPluginXml);
+		// Both frozen versions register as generated_package with their version-stamped class + genmodel location.
+		assertTrue(legacy.contains("<package uri=\"http://www.humanfactor.com/Library/2.3.0\" "
+						+ "class=\"com.acme.model.library230.LibraryPackage\" "
+						+ "genModel=\"model/www.humanfactor.com/Library/2.3.0/library.genmodel\"/>"),
+				"legacy declares generated_package for the outgoing 2.3.0 with its version-stamped class:\n" + legacy);
+		assertTrue(legacy.contains("<package uri=\"http://www.humanfactor.com/Library/1.9.0\" "
+						+ "class=\"com.acme.model.library190.LibraryPackage\" "
+						+ "genModel=\"model/www.humanfactor.com/Library/1.9.0/library.genmodel\"/>"),
+				"legacy declares generated_package for the older frozen 1.9.0:\n" + legacy);
+		// Generated-frozen versions are NOT also declared as dynamic_package (that would double-register them).
+		assertFalse(legacy.contains("dynamic_package"), "no dynamic_package for the generated-frozen versions:\n" + legacy);
+	}
+
+	@Test
 	void leavesPluginXmlUntouchedByDefault(@TempDir Path root) throws Exception {
 		FreezeAndBumpEngine.Result result = FreezeAndBumpEngine.run(spec(root));
 		assertNull(result.getPluginXmlWiring(), "no plugin.xml wiring when none requested");

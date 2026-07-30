@@ -308,6 +308,28 @@ public final class EvolutionWiringEngine {
 	}
 
 	/**
+	 * Idempotently declares a <b>generated</b> package for {@code nsUri} in {@code pluginXml} — an {@code
+	 * org.eclipse.emf.ecore.generated_package} extension whose {@code <package>} carries the generated {@code
+	 * class} (the {@code <Prefix>Package} interface) and its {@code genModel} location. Used by a split's LEGACY
+	 * bundle to register a frozen version that was generated (codegen ran into the legacy project — the {@code
+	 * frozenGenmodelModelDirectory} choice), so the scan discovers it as generated rather than dynamic. Idempotent
+	 * by the {@code generated_package}'s {@code <package uri>}. Returns {@code true} if it changed the file.
+	 */
+	public static boolean declareGeneratedPackage(Path pluginXml, String nsUri, String className, String genModelLocation)
+			throws ScaffoldException, IOException {
+		String content = readForWiring(pluginXml);
+		if (registersGeneratedPackage(content, nsUri)) {
+			return false;
+		}
+		String block = "   <extension\n"
+				+ "         point=\"" + GENERATED_PACKAGE_POINT + "\">\n"
+				+ "      <package uri=\"" + nsUri + "\" class=\"" + className + "\" genModel=\"" + genModelLocation + "\"/>\n"
+				+ "   </extension>\n";
+		writePluginXml(pluginXml, insertBeforePluginClose(content, block));
+		return true;
+	}
+
+	/**
 	 * Retargets a split LIVING bundle's sole tip {@code dynamic_package}/{@code content_parser} from {@code
 	 * oldNsUri} to {@code newNsUri} — the live tip advanced one version, so its declaration must follow while
 	 * the outgoing version moves to the legacy bundle. Removes the old pair, then declares the new at the flat
