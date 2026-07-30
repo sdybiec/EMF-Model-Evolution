@@ -305,21 +305,31 @@ The model-driven shape enables the tests this codebase currently can't have chea
 ## 11. Migration path — strangler, not big-bang
 
 A rewrite is unnecessary and risky. Introduce the model *behind* the existing engines and hollow them
-out incrementally, keeping the current test corpus as the acceptance gate throughout.
+out incrementally, keeping the current test corpus as the acceptance gate throughout. (Status markers:
+✅ done · ◑ partial · ○ not started — see [§14](#14-implementation-status-2026-07-30) for detail.)
 
-1. **Extract the identity type.** Land `PackageCoordinate` / `PackageCoordinateScheme`; route
+1. ◑ **Extract the identity type.** Land `PackageCoordinate` / `PackageCoordinateScheme`; route
    `NsUri.parse`, `nsUriVersionPrefixOf`, `corpusHost`, and the runtime `URISegmentMetadataExtractor`
-   through it. Pure refactor, no behavior change, immediate consistency win.
-2. **Introduce the model + renderers, shadowed.** Build the `Lineage` model and `renderPluginXml`. Have
+   through it. Pure refactor, no behavior change, immediate consistency win. *(Write side done —
+   `PackageCoordinate` landed and `NsUri.parse` / `nsUriVersionPrefixOf` / `corpusHost` route through it;
+   the runtime `URISegmentMetadataExtractor` is still separate — that is step 6.)*
+2. ✅ **Introduce the model + renderers, shadowed.** Build the `Lineage` model and `renderPluginXml`. Have
    the existing engines *also* produce the model and assert the renderer's output equals what they
-   emit (a differential test). This proves the renderer before it's load-bearing.
-3. **Flip `plugin.xml` to render-don't-patch.** Delete `EvolutionWiringEngine`'s in-place edits; the
+   emit (a differential test). This proves the renderer before it's load-bearing. *(Done:
+   `Lineage`, `PluginXmlModel`/`PluginXmlRenderer`, `LineageImporter`, `PluginXmlDiff`/`LineagePlan`,
+   all proven bundle-for-bundle against the real `FreezeAndBumpEngine` output.)*
+3. ✅ **Flip `plugin.xml` to render-don't-patch.** Delete `EvolutionWiringEngine`'s in-place edits; the
    engines mutate the model and call `renderPluginXml`. Retire the whitespace/idempotency machinery.
-4. **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
-5. **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model.
-6. **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
+   *(Done for the freeze-and-bump path: every `plugin.xml` it touches is now projected from the
+   `Lineage`. `EvolutionWiringEngine`/`LegacySplitExtractEngine` were already reconcile-based; their
+   public `wire`/`declare*` methods remain the API the `new-migrator`/`reconcile-migrator` goals call —
+   not yet model-projected. See §14.)*
+4. ○ **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
+5. ○ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(`LineagePlan` /
+   `PluginXmlDiff` already provide the plan/diff for `plugin.xml`; not yet wired to a `--dry-run` CLI.)*
+6. ○ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
    remove the read-side re-derivation.
-7. **Add validators + `doctor`**, wired to the Eclipse markers.
+7. ○ **Add validators + `doctor`**, wired to the Eclipse markers.
 
 Each step is shippable and independently valuable; the framework is never broken between steps.
 
@@ -358,4 +368,63 @@ continuously and the existing acceptance tests stay green throughout.
    owns and which carry a delimited managed block (genmodel is the hard case).
 5. **Primary surface** — is Maven/CLI or Eclipse the reference driver for the reconcile flow? Both must
    work, but one should be the canonical harness the others delegate to.
-```
+
+---
+
+## 14. Implementation status (2026-07-30)
+
+The strangler migration (§11) has landed **steps 1–3 for the freeze-and-bump authoring path** — the
+engine that surfaced most of §1's bugs. Every `plugin.xml` a freeze-and-bump touches is now a pure
+projection of one canonical `Lineage`, not the product of in-place patches and a filesystem walk. The
+existing test corpus stayed the acceptance gate throughout (368 `emodel-tools-core` tests green at every
+step), and each seam was proven *by reproduction* against the real engine's output before the flip.
+
+### 14.1 Foundation (§11.1–2, §4–5)
+
+| Piece | Type(s) | Role |
+|---|---|---|
+| Identity | `PackageCoordinate` | The one `(base, host, segment, version)` value type; `ProjectLayout.corpusHost`, `AdoptionScaffold`, `FreezeAndBumpEngine` delegate to it |
+| Canonical model | `Lineage` (versions · steps · topology · identity) | The single source of truth; all nsURIs / class FQNs / corpus locations / `plugin.xml` are **derived** |
+| Projection | `PluginXmlModel` + `PluginXmlRenderer` | `render` / `reconcile(existing, model)` — strips only framework-managed extension points, preserves foreign content |
+| Read-back | `LineageImporter` | Reconstructs a `Lineage` from a project's `plugin.xml`(s) — the inverse of `pluginXmlModel`; corpus-aware |
+| Drift / plan | `PluginXmlDiff`, `LineagePlan` | Set-difference between current and desired; per-bundle plan (the reconcile substrate for §11.5) |
+
+Three prerequisites made a live engine rewrite safe — each a real modeling gap, not a workaround:
+
+- **Identity-from-spec** (`LineageIdentity`) — a bundle's owner supplies the case-sensitive facts a
+  living bundle's registrations cannot yield (chiefly `modelName`), so the importer need not fail on
+  them.
+- **Terminal-only tip** (`Lineage.Kind.NONE`) — a version declared by no package (its EPackage
+  discovered by the scan, present only via the `emodel_evolution` terminal) is now a first-class state.
+- **Corpus-aware construction** — the legacy corpus tree is the authority for which frozen versions
+  exist and each one's kind, so pre-split single-project freezes that no `plugin.xml` declares (the
+  "no v1.0.0 descriptor" symptom, §1) are merged into the model.
+
+### 14.2 Freeze-and-bump `plugin.xml`: every bundle is now a projection (§11.3)
+
+| Bundle (topology) | How it is produced now | Replaces |
+|---|---|---|
+| **MODEL** (single project) | import → `bump(Kind.NONE)` → project `MODEL` → reconcile, in one pass | `wire` + `advanceLivingGeneratedPackage` (two overlapping passes) |
+| **LIVING** (split) | import → `bump` → project `LIVING` → reconcile | `wireTerminalUri` + `advanceLivingGeneratedPackage` + living-`dynamic_package` retarget |
+| **LEGACY** (split) | corpus-aware import → project `LEGACY` → reconcile | `registerFrozenCorpusVersions` (a filesystem walk + DOM inserts) |
+| **MIGRATION** (split) | existing steps + new step → project `MIGRATION` → reconcile | `wire` driven by a locally-built `wiringSpecFor` |
+
+The single-project MODEL projection turns on the `Kind.NONE` insight: in a single project the frozen
+snapshot travels in the bundle's own corpus and is scan-discovered, so it must **not** be declared (a
+declaration would double-register the version — the "spurious `dynamic_package`" defect in §1). The
+retired `registerFrozenCorpusVersions` walk is exactly the code the "older frozen version vanished" and
+"generated-frozen registered as dynamic" rows of §1's catalog lived in; both are now structural
+consequences of the projection rather than hand-maintained edits.
+
+### 14.3 What remains
+
+- **`bumpVersionedCorpus`** — the one freeze-and-bump sub-path still on its own wiring (a distinct
+  layout: every version in its own directory, per-version `dynamic_package`, no terminal). It returns
+  before the shared wiring, so it was untouched; model-driving it needs a `MODEL`-role variant that
+  declares each version.
+- **`new-migrator` / `reconcile-migrator` goals** — still call `EvolutionWiringEngine.wire` /
+  `wiringSpecFor` / `declare*` directly. Those methods are already reconcile-based (render-don't-patch
+  at the operation level); routing them through a projected `Lineage` is the remaining part of §11.3.
+- **§11.4–7** — `MANIFEST.MF` / `build.properties` / genmodel projections, a `--dry-run` reconcile CLI
+  over `LineagePlan`, pointing the runtime `URISegmentMetadataExtractor` at the shared identity, and the
+  validators / `doctor` — all not yet started.
