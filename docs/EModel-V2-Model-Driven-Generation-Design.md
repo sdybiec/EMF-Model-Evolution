@@ -532,12 +532,27 @@ only). The disk-dependent invariants (living nsURI vs the living Ecore, a genera
 version's corpus directory) stay with the filesystem-aware check engines; the Eclipse-marker wiring is future
 work.
 
-### 14.7 What remains
+### 14.7 The BundleLayout seam (§8, first slice)
 
-- **`BundleLayout` seam (§8)** — the one modeling investment still outstanding. It unblocks the rest: a
-  full-project reconcile plan (extending §14.5 to `build.properties` / `MANIFEST.MF`, whose *managed set* — the
-  `bin.includes` / `Require-Bundle` entries a bundle needs — is a layout fact the model does not yet carry),
-  and the packaging/runtime factoring.
+`BundleLayout` is the one place that maps a bundle's **packaging** to its **file locations**. Two shapes:
+native PDE (bundle-root `plugin.xml`, `src/` + `model/`, `plugin.xml` listed in `bin.includes`) and
+Maven/Tycho (the Maven layout — `src/main/java` + `src/main/resources`, `plugin.xml` shipped via the
+resources copy). The packaging conditionals that were scattered as `isPde() ? … : …` across the scaffold now
+live here once: `javaDir()`, `modelDir()`, `resourceRoot()`, `pluginXmlPath()` / `pluginXml(moduleRoot)`,
+`pluginXmlShippedViaBinIncludes()`, and the packaging-independent jar-relative `jarResourceDir()` (`model/`).
+
+`ProjectScaffold`'s four location helpers and its split "`plugin.xml` → `bin.includes`" shipping decision now
+ask `BundleLayout` instead of branching on packaging themselves (byte-equivalent — the scaffold tests pin the
+output). This is the seam's foundation; routing the remaining branchers (`TychoScaffold`,
+`LegacySplitExtractEngine`, `FreezeAndBumpEngine.ensurePluginXmlShipped`, which still uses a
+build.properties-beside-plugin.xml heuristic) through it is incremental follow-on.
+
+### 14.8 What remains
+
+- **Finish routing packaging branchers through `BundleLayout`**, then extend the §14.5 reconcile plan to
+  `build.properties` / `MANIFEST.MF`. The layout half of a bundle's *managed set* (is `plugin.xml` in
+  `bin.includes`) now has a home; the *content* half (which framework `Require-Bundle`s the generated code
+  needs, which `Export-Package`s a bundle emits) is a bundle-dependency fact still to be modeled.
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
 - **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.

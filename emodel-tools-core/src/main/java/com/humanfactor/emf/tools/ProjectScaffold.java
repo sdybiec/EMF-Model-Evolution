@@ -264,21 +264,21 @@ public final class ProjectScaffold {
 		return name != null && !name.trim().isEmpty() ? name.trim() : spec.getArtifactId();
 	}
 
-	// --- module layout: native PDE uses the canonical src/ + model/ layout; Maven/Tycho use the Maven one. ---
+	// --- module layout: delegated to BundleLayout (§8), the one home for the packaging → location mapping. ---
 
 	/** The module-relative Java source folder ({@code src} for native PDE, else {@code src/main/java}). */
 	static String moduleJavaDir(EModelProjectSpec spec) {
-		return spec.isPde() ? "src" : "src/main/java";
+		return BundleLayout.of(spec).javaDir();
 	}
 
 	/** The module-relative corpus (Ecore) folder ({@code model} for native PDE, else {@code src/main/resources/model}). */
 	static String moduleModelDir(EModelProjectSpec spec) {
-		return spec.isPde() ? "model" : "src/main/resources/model";
+		return BundleLayout.of(spec).modelDir();
 	}
 
 	/** The module-relative resource root — the bundle root ({@code ""}) for native PDE, else {@code src/main/resources}. */
 	static String moduleResourceDir(EModelProjectSpec spec) {
-		return spec.isPde() ? "" : "src/main/resources";
+		return BundleLayout.of(spec).resourceRoot();
 	}
 
 	/**
@@ -428,8 +428,7 @@ public final class ProjectScaffold {
 	 * the model's {@code .ecore}s take).
 	 */
 	static Path splitPluginXmlPath(Path moduleRoot, EModelProjectSpec spec) {
-		return spec.isPde() ? moduleRoot.resolve("plugin.xml")
-				: moduleRoot.resolve("src/main/resources/plugin.xml");
+		return BundleLayout.of(spec).pluginXml(moduleRoot);
 	}
 
 	/**
@@ -558,7 +557,7 @@ public final class ProjectScaffold {
 		// Native PDE has no Maven resources step, so plugin.xml ships only if bin.includes lists it (Maven/Tycho
 		// copy src/main/resources to the jar root, so they need no such entry). The envelopes above wrote each
 		// module's build.properties; add plugin.xml to each now that they exist.
-		if (pde) {
+		if (BundleLayout.of(spec).pluginXmlShippedViaBinIncludes()) {
 			for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
 				BuildPropertiesEngine.ensureBinIncludes(module.resolve("build.properties"),
 						java.util.Collections.singletonList("plugin.xml"));
