@@ -313,16 +313,13 @@ public final class FreezeAndBumpEngine {
 		//    the new-migrator/reconcile-migrator goals do with -Demf.pluginXml.
 		EvolutionWiringEngine.Result pluginXmlWiring = wirePluginXml(spec, migratorSpec);
 
-		// A split routes the migrator to its own bundle, so the LIVING bundle holds only the tip; its plugin.xml
-		// (tip package + terminal) is a pure projection of the post-bump model — reconcile it from there rather
-		// than imperatively advancing each registration. A single project keeps the imperative path below (its
-		// one bundle also holds the frozen versions, which the LIVING projection does not model).
+		// A split routes the migrator to its own bundle, so the LIVING bundle holds only the tip and the LEGACY
+		// bundle the frozen versions; both plugin.xmls are pure projections of the post-bump model — reconcile
+		// them from it rather than imperatively advancing/declaring each registration. A single project keeps the
+		// imperative path below (its one bundle also holds the frozen versions, which the LIVING projection does
+		// not model). The LIVING bundle is reconciled first so the LEGACY reconcile can import the advanced tip
+		// (its generated class carries the identity a frozen generated_package's class is derived from).
 		boolean splitLiving = spec.getPluginXml() != null && spec.getMigrationPluginXml() != null;
-
-		// 4b. Split standalone discovery: register the frozen version's package in the LEGACY bundle (where its
-		//     ecore now ships) — so the framework's classpath scan finds every version's EPackage, not just the
-		//     migrators. The LIVING tip advance is handled by the model-driven reconcile below.
-		wireSplitDynamicPackages(spec, oldNsUri, newNsUri, newVersion, primary.fileName);
 
 		if (splitLiving) {
 			reconcileLivingBundleFromModel(spec, oldNsUri, newNsUri, newVersion, primary.fileName);
@@ -334,6 +331,11 @@ public final class FreezeAndBumpEngine {
 			//     descriptor for it in the .evolution). No-op for a dynamic model.
 			EvolutionWiringEngine.advanceLivingGeneratedPackage(spec.getPluginXml(), oldNsUri, newNsUri);
 		}
+
+		// 4b. Split standalone discovery: reconcile the LEGACY bundle's frozen-version registrations from the
+		//     model — the corpus tree is the authority for which versions exist and each one's kind — so the
+		//     framework's classpath scan finds every frozen version's EPackage, not just the migrators.
+		reconcileLegacyBundleFromModel(spec);
 
 		// 4c. Native PDE ships plugin.xml only if bin.includes lists it. Keep each wired bundle's build.properties
 		//     in step — a no-op for Maven/Tycho (their plugin.xml sits under src/main/resources, which has no
@@ -369,27 +371,47 @@ public final class FreezeAndBumpEngine {
 	}
 
 	/**
-	 * Registers the split's LEGACY {@code dynamic_package} / {@code generated_package} declarations so the
-	 * standalone classpath scan (and the Eclipse platform) discovers every frozen version's EPackage — not just
-	 * the migrators. The outgoing version was just frozen into the LEGACY bundle, so its package is declared in
-	 * {@link FreezeAndBumpSpec#getLegacyPluginXml() legacyPluginXml} at the versioned corpus location. A no-op
-	 * when the legacy plugin.xml / model directory is not configured. The LIVING tip advance is not done here —
-	 * the living bundle is reconciled from the model in {@link #reconcileLivingBundleFromModel}. The jar-relative
-	 * locations mirror how the legacy bundle ships its ecores (Maven/Tycho copy {@code src/main/resources} to the
-	 * jar root): the corpus keeps its {@code <dir>/<host>/<Segment>/<version>/} layout.
+	 * Reconciles the split LEGACY bundle's {@code plugin.xml} from the canonical model: the legacy bundle holds
+	 * the frozen versions, so its {@code generated_package} / {@code dynamic_package} declarations are a pure
+	 * projection of the {@link Lineage}'s frozen set. The corpus tree under {@link
+	 * FreezeAndBumpSpec#getModelDirectory() modelDirectory} is the <em>authority</em> for which frozen versions
+	 * exist and each one's kind (a sibling {@code .genmodel} ⇒ generated), so the model is imported {@linkplain
+	 * LineageImporter#fromSplit(LineageIdentity, String, String, String, Path) corpus-aware} — picking up even
+	 * the pre-split single-project freezes that no {@code plugin.xml} declares (the "no v1.0.0 descriptor"
+	 * symptom). The LEGACY projection is then {@link PluginXmlRenderer#reconcile reconciled} back, declaring
+	 * every frozen version at its versioned corpus location while preserving any foreign extensions. A no-op when
+	 * the legacy plugin.xml / model directory is not configured (a single project accumulates every version in
+	 * its one bundle instead). Runs after the LIVING reconcile so the imported tip is the advanced one, whose
+	 * generated class supplies the identity a frozen {@code generated_package}'s class is derived from.
 	 */
-	private static void wireSplitDynamicPackages(FreezeAndBumpSpec spec, String oldNsUri, String newNsUri,
-			Version newVersion, String fileName) throws ScaffoldException, IOException {
-		// A configured legacy bundle is the defining signal of the split: the outgoing version moves to its own
-		// bundle. Without it (single project) the plugin.xml accumulates every version via wire(), so leave it alone.
-		if (spec.getLegacyPluginXml() == null || spec.getModelDirectory() == null) {
+	private static void reconcileLegacyBundleFromModel(FreezeAndBumpSpec spec) throws ScaffoldException, IOException {
+		Path legacyPluginXml = spec.getLegacyPluginXml();
+		if (legacyPluginXml == null || spec.getModelDirectory() == null) {
 			return;
 		}
-		// Register EVERY frozen version the legacy corpus ships — not just the just-frozen outgoing one. Earlier
-		// versions were frozen before the split (a single-project freeze registers no dynamic_package, since there
-		// is no legacy bundle yet) and travelled here with the corpus; registering only the outgoing version would
-		// leave those older ones out of the .evolution entirely (the reported "no v1.0.0 descriptor" symptom).
-		registerFrozenCorpusVersions(spec.getLegacyPluginXml(), spec.getModelDirectory(), spec.getModelName());
+		String legacyContent = Files.isRegularFile(legacyPluginXml)
+				? new String(Files.readAllBytes(legacyPluginXml), StandardCharsets.UTF_8) : "";
+		String livingContent = spec.getPluginXml() != null && Files.isRegularFile(spec.getPluginXml())
+				? new String(Files.readAllBytes(spec.getPluginXml()), StandardCharsets.UTF_8) : "";
+		String migrationContent = spec.getMigrationPluginXml() != null && Files.isRegularFile(spec.getMigrationPluginXml())
+				? new String(Files.readAllBytes(spec.getMigrationPluginXml()), StandardCharsets.UTF_8) : "";
+
+		LineageIdentity identity = LineageIdentity.builder()
+				.modelName(spec.getModelName())
+				.basePackage(spec.getBasePackage())
+				.migrationBasePackage(spec.getMigrationBasePackage())
+				.build();
+		Lineage model = LineageImporter.fromSplit(identity, livingContent, legacyContent, migrationContent,
+				spec.getModelDirectory());
+
+		PluginXmlModel projected = model.pluginXmlModel(Lineage.Role.LEGACY);
+		String reconciled = legacyContent.trim().isEmpty()
+				? PluginXmlRenderer.render(projected)
+				: PluginXmlRenderer.reconcile(legacyContent, projected);
+		if (legacyPluginXml.getParent() != null) {
+			Files.createDirectories(legacyPluginXml.getParent());
+		}
+		Files.write(legacyPluginXml, reconciled.getBytes(StandardCharsets.UTF_8));
 	}
 
 	/**
@@ -449,101 +471,6 @@ public final class FreezeAndBumpEngine {
 			Files.createDirectories(livingPluginXml.getParent());
 		}
 		Files.write(livingPluginXml, reconciled.getBytes(StandardCharsets.UTF_8));
-	}
-
-	/**
-	 * Registers every frozen Ecore under {@code corpusRoot} (the legacy bundle's model directory, laid out
-	 * {@code <host>/<Segment>/<version>/<file>.ecore}) for the runtime scan, keyed off each Ecore's own nsURI at
-	 * its jar-relative {@code <corpus-dir>/<host>/<Segment>/<version>/<file>.ecore} location. A frozen version
-	 * with a sibling {@code .genmodel} (the {@code frozenGenmodelModelDirectory} choice — codegen ran into the
-	 * legacy project) is declared as a <b>generated_package</b> so the scan discovers it as generated; one without
-	 * a genmodel is declared as a <b>dynamic_package</b>. Idempotent (each declaration keys on its nsURI / content
-	 * type), so re-running — or a later freeze adding a newer frozen version — only ever adds the missing ones.
-	 * Ecores are visited in sorted path order for a stable file.
-	 */
-	private static void registerFrozenCorpusVersions(Path legacyPluginXml, Path corpusRoot, String modelName)
-			throws ScaffoldException, IOException {
-		if (!Files.isDirectory(corpusRoot)) {
-			return;
-		}
-		List<Path> ecores = new ArrayList<Path>();
-		try (java.util.stream.Stream<Path> walk = Files.walk(corpusRoot)) {
-			walk.filter(Files::isRegularFile)
-					.filter(p -> p.getFileName().toString().endsWith(".ecore"))
-					.forEach(ecores::add);
-		}
-		Collections.sort(ecores);
-		for (Path ecore : ecores) {
-			Element root = parse(new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8)).getDocumentElement();
-			String nsUri = root.getAttribute("nsURI");
-			if (nsUri.isEmpty()) {
-				continue;
-			}
-			PackageCoordinate parsed = PackageCoordinate.parse(nsUri);
-			String location = corpusRoot.getFileName() + "/"
-					+ corpusRoot.relativize(ecore).toString().replace('\\', '/');
-			// A generated-frozen version has a sibling genmodel (codegen emitted its types into legacy). Register
-			// it as a generated_package so the scan reports it as generated, not dynamic — otherwise the .evolution
-			// would carry a dynamic descriptor for a version that actually ships generated code.
-			Path genmodel = siblingGenmodel(ecore);
-			String className = genmodel == null ? null
-					: generatedPackageClass(genmodel, ecore.getFileName().toString(), root.getAttribute("name"));
-			if (className != null) {
-				String genModelLocation = corpusRoot.getFileName() + "/"
-						+ corpusRoot.relativize(genmodel).toString().replace('\\', '/');
-				EvolutionWiringEngine.declareGeneratedPackage(legacyPluginXml, nsUri, className, genModelLocation);
-			} else {
-				EvolutionWiringEngine.declareDynamicPackage(legacyPluginXml,
-						modelName + "-" + parsed.version(), location, nsUri);
-			}
-		}
-	}
-
-	/** The lone {@code *.genmodel} sitting beside {@code ecore} (the generated-frozen marker), or {@code null}. */
-	private static Path siblingGenmodel(Path ecore) throws IOException {
-		Path dir = ecore.getParent();
-		if (dir == null) {
-			return null;
-		}
-		try (java.nio.file.DirectoryStream<Path> genmodels = Files.newDirectoryStream(dir, "*.genmodel")) {
-			java.util.Iterator<Path> it = genmodels.iterator();
-			return it.hasNext() ? it.next() : null;
-		}
-	}
-
-	/**
-	 * The fully-qualified {@code <Prefix>Package} interface a frozen genmodel's codegen emits — {@code
-	 * <basePackage>.<ecorePackageName>.<Prefix>Package} — matching EMF's own package layout (the living tip's
-	 * {@code org.acme.model.ExtlibraryPackage} is derived the same way). The {@code ecorePackageName} is the
-	 * frozen Ecore's version-stamped root package name (e.g. {@code extlibrary100}); {@code basePackage} + {@code
-	 * prefix} come from the genPackage that references this Ecore (else the first). Returns {@code null} when no
-	 * genPackage carries a prefix — the caller then falls back to a dynamic_package.
-	 */
-	private static String generatedPackageClass(Path genmodel, String ecoreFileName, String ecoreRootName)
-			throws ScaffoldException, IOException {
-		org.w3c.dom.NodeList genPackages = parse(new String(Files.readAllBytes(genmodel), StandardCharsets.UTF_8))
-				.getElementsByTagNameNS("*", "genPackages");
-		Element chosen = null;
-		for (int i = 0; i < genPackages.getLength(); i++) {
-			Element gp = (Element) genPackages.item(i);
-			if (chosen == null) {
-				chosen = gp;
-			}
-			if (gp.getAttribute("ecorePackage").startsWith(ecoreFileName + "#")) {
-				chosen = gp;
-				break;
-			}
-		}
-		if (chosen == null) {
-			return null;
-		}
-		String basePackage = chosen.getAttribute("basePackage");
-		String prefix = chosen.getAttribute("prefix");
-		if (prefix.isEmpty() || ecoreRootName.isEmpty()) {
-			return null;
-		}
-		String javaPackage = basePackage.isEmpty() ? ecoreRootName : basePackage + "." + ecoreRootName;
-		return javaPackage + "." + prefix + "Package";
 	}
 
 	/**
