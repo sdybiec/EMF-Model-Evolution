@@ -1,12 +1,24 @@
 package com.humanfactor.emf.emodel.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.eclipse.emf.common.util.URI;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.humanfactor.emf.emodel.EModel;
+import com.humanfactor.emf.emodel.EModelEvolution;
+import com.humanfactor.emf.emodel.EModelFactory;
+import com.humanfactor.emf.emodel.DynamicResourceDescriptor;
 
 /**
  * {@link EModelEvolutionUtil#toPortableURI(URI, String)} — the URI-rewrite behind the portable
@@ -85,5 +97,29 @@ class EModelEvolutionUtilTest {
 	@Test
 	void nullUriIsNull() {
 		assertNull(EModelEvolutionUtil.toPortableURI(null, PROJECT));
+	}
+
+	@Test
+	void savesTheEvolutionAsUtf8NotAscii(@TempDir Path dir) throws Exception {
+		EModelFactory factory = EModelFactory.eINSTANCE;
+		EModelEvolution evolution = factory.createEModelEvolution();
+		EModel model = factory.createEModel();
+		DynamicResourceDescriptor descriptor = factory.createDynamicResourceDescriptor();
+		// A non-ASCII value proves the encoding: under ASCII EMF escapes it to a &#…; character reference and
+		// declares encoding="ASCII"; under UTF-8 it is written as literal UTF-8 bytes.
+		descriptor.setContentType("café");
+		model.setResourceDescriptor(descriptor);
+		evolution.getModels().add(model);
+		evolution.getResourceDescriptors().add(descriptor);
+
+		File file = dir.resolve("model.evolution").toFile();
+		EModelEvolutionUtil.saveEModelEvolution(evolution, file.getAbsolutePath());
+
+		String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+		assertTrue(text.contains("encoding=\"UTF-8\""), "the XMI declaration is UTF-8:\n" + text);
+		assertFalse(text.contains("encoding=\"ASCII\""), "not ASCII");
+		assertTrue(text.contains("café"), "the non-ASCII value is a literal UTF-8 character, not an escape");
+		assertFalse(text.contains("caf&#233;") || text.contains("caf&#xe9;"),
+				"the non-ASCII value is not escaped to a numeric character reference");
 	}
 }

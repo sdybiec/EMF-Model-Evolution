@@ -94,7 +94,13 @@ public class EModelEvolutionUtil {
 		ResourceSet resourceSet = createResourceSet();
 		Resource resource = resourceSet.createResource(toResourceURI(fileNameURI), EModelPackage.eNS_URI);
 		resource.getContents().add(evolution);
-		resource.save(null);
+		// Save as UTF-8. Without an explicit encoding option EMF writes the XMI declaration as
+		// encoding="ASCII" (its default), escaping any non-ASCII to numeric character references and
+		// mislabeling the committed .evolution — UTF-8 keeps it human-readable and consistent with the rest
+		// of the project (which pins UTF-8 via .settings/org.eclipse.core.resources.prefs).
+		Map<Object, Object> options = new HashMap<Object, Object>();
+		options.put(org.eclipse.emf.ecore.xmi.XMLResource.OPTION_ENCODING, "UTF-8");
+		resource.save(options);
 	}
 
 	/**
