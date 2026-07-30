@@ -4,7 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.humanfactor.emf.tools.Lineage.Kind;
 import com.humanfactor.emf.tools.Lineage.Role;
@@ -152,5 +158,77 @@ class LineagePlanTest {
 		assertTrue(living.desiredContent().contains("point=\"org.eclipse.emf.ecore.generated_package\""));
 		assertFalse(living.desiredContent().contains("point=\"org.eclipse.emf.ecore.dynamic_package\""),
 				"the reconciled living bundle has no dynamic_package for the tip:\n" + living.desiredContent());
+	}
+
+	// ---- plan / apply from files: the --dry-run reconcile ---------------------------------------------
+
+	@Test
+	void dryRunPlansTheDriftFromFilesAndWritesNothing(@TempDir Path root) throws Exception {
+		Lineage l = extlibrarySplit();
+		Path living = write(root.resolve("living/plugin.xml"), PluginXmlRenderer.render(l.pluginXmlModel(Role.LIVING)));
+		// The legacy bundle drifted: correct declarations, non-canonical formatting (a reconcile would rewrite it).
+		Path legacy = write(root.resolve("legacy/plugin.xml"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n<plugin>\n"
+						+ "  <extension id=\"EXTLibrary-1.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+						+ "    <resource uri=\"" + NS + "1.0.0\" location=\"model/library/extlibrary.ecore/1.0.0/extlibrary.ecore\"/>\n"
+						+ "  </extension>\n  <extension point=\"org.eclipse.emf.ecore.content_parser\">\n"
+						+ "    <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" contentTypeIdentifier=\"" + NS + "1.0.0\"/>\n"
+						+ "  </extension>\n  <extension id=\"EXTLibrary-2.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+						+ "    <resource uri=\"" + NS + "2.0.0\" location=\"model/library/extlibrary.ecore/2.0.0/extlibrary.ecore\"/>\n"
+						+ "  </extension>\n  <extension point=\"org.eclipse.emf.ecore.content_parser\">\n"
+						+ "    <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" contentTypeIdentifier=\"" + NS + "2.0.0\"/>\n"
+						+ "  </extension>\n</plugin>\n");
+		Path migration = write(root.resolve("migration/plugin.xml"),
+				PluginXmlRenderer.render(l.pluginXmlModel(Role.MIGRATION)));
+		String legacyBefore = read(legacy);
+
+		LineagePlan plan = LineagePlan.forSplit(living, legacy, migration);
+
+		assertFalse(plan.isClean());
+		assertEquals(1, plan.changed().size(), "only the legacy bundle would change");
+		assertEquals(Role.LEGACY, plan.changed().get(0).role());
+		assertEquals(legacy, plan.changed().get(0).path(), "the plan retains the file path for apply");
+		assertTrue(plan.render().contains("LEGACY (" + legacy + "):"), "the report names the drifted file:\n" + plan.render());
+		// Dry-run: computing the plan must not touch disk.
+		assertEquals(legacyBefore, read(legacy), "a plan writes nothing");
+	}
+
+	@Test
+	void applyWritesTheReconciledContentAndThenThePlanIsClean(@TempDir Path root) throws Exception {
+		Lineage l = extlibrarySplit();
+		Path living = write(root.resolve("living/plugin.xml"), PluginXmlRenderer.render(l.pluginXmlModel(Role.LIVING)));
+		Path legacy = write(root.resolve("legacy/plugin.xml"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n<plugin>\n"
+						+ "  <extension id=\"EXTLibrary-1.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+						+ "    <resource uri=\"" + NS + "1.0.0\" location=\"model/library/extlibrary.ecore/1.0.0/extlibrary.ecore\"/>\n"
+						+ "  </extension>\n  <extension point=\"org.eclipse.emf.ecore.content_parser\">\n"
+						+ "    <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" contentTypeIdentifier=\"" + NS + "1.0.0\"/>\n"
+						+ "  </extension>\n  <extension id=\"EXTLibrary-2.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+						+ "    <resource uri=\"" + NS + "2.0.0\" location=\"model/library/extlibrary.ecore/2.0.0/extlibrary.ecore\"/>\n"
+						+ "  </extension>\n  <extension point=\"org.eclipse.emf.ecore.content_parser\">\n"
+						+ "    <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" contentTypeIdentifier=\"" + NS + "2.0.0\"/>\n"
+						+ "  </extension>\n</plugin>\n");
+		Path migration = write(root.resolve("migration/plugin.xml"),
+				PluginXmlRenderer.render(l.pluginXmlModel(Role.MIGRATION)));
+
+		List<Path> written = LineagePlan.forSplit(living, legacy, migration).apply();
+		assertEquals(List.of(legacy), written, "only the drifted legacy bundle is written");
+
+		// Re-planning the now-reconciled project is clean, and the reconcile is idempotent.
+		LineagePlan after = LineagePlan.forSplit(living, legacy, migration);
+		assertTrue(after.isClean(), "the reconciled project plans clean:\n" + after.render());
+		assertEquals(l.pluginXmlModel(Role.LEGACY), PluginXmlModel.parse(read(legacy)),
+				"the applied legacy bundle declares the canonical model");
+		assertTrue(LineagePlan.forSplit(living, legacy, migration).apply().isEmpty(), "a second apply is a no-op");
+	}
+
+	private static Path write(Path file, String content) throws Exception {
+		Files.createDirectories(file.getParent());
+		Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+		return file;
+	}
+
+	private static String read(Path file) throws Exception {
+		return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
 	}
 }

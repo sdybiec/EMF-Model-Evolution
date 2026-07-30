@@ -24,8 +24,11 @@ import com.humanfactor.emf.tools.Lineage.Role;
  *     file is not in canonical form (blank lines, attribute order), so a reconcile would rewrite it.</li>
  * </ul>
  *
- * <p>Read-only: it computes the {@link BundlePlan#desiredContent() reconciled content} each bundle should
- * have (foreign extensions preserved) so a caller can apply it, but writes nothing itself. See {@code
+ * <p>The plan itself is computed <b>read-only</b> — it renders the {@link BundlePlan#desiredContent()
+ * reconciled content} each bundle should have (foreign extensions preserved) without touching disk. When a
+ * plan is built from files ({@link #forSingleProject(Path)} / {@link #forSplit(Path, Path, Path)}), it retains
+ * each bundle's path so a subsequent, explicit {@link #apply()} can write the reconciled content back — the
+ * plan/apply split behind a {@code --dry-run} reconcile. See {@code
  * docs/EModel-V2-Model-Driven-Generation-Design.md} §6.
  */
 public final class LineagePlan {
@@ -36,12 +39,14 @@ public final class LineagePlan {
 		private final PluginXmlDiff diff;
 		private final String currentContent;
 		private final String desiredContent;
+		private final Path path;
 
-		BundlePlan(Role role, PluginXmlDiff diff, String currentContent, String desiredContent) {
+		BundlePlan(Role role, PluginXmlDiff diff, String currentContent, String desiredContent, Path path) {
 			this.role = role;
 			this.diff = diff;
 			this.currentContent = currentContent;
 			this.desiredContent = desiredContent;
+			this.path = path;
 		}
 
 		public Role role() {
@@ -61,6 +66,11 @@ public final class LineagePlan {
 			return desiredContent;
 		}
 
+		/** The file this bundle was read from, or {@code null} when the plan was built from content strings. */
+		public Path path() {
+			return path;
+		}
+
 		/** True when a reconcile would rewrite the file (declaration drift, or formatting alone). */
 		public boolean bytesWouldChange() {
 			return !currentContent.equals(desiredContent);
@@ -70,6 +80,10 @@ public final class LineagePlan {
 		public boolean isClean() {
 			return diff.isEmpty() && !bytesWouldChange();
 		}
+	}
+
+	/** One source bundle for the plan: its role, its content, and the file it came from (null for a content string). */
+	private record Source(Role role, String content, Path path) {
 	}
 
 	private final Lineage lineage;
@@ -82,44 +96,46 @@ public final class LineagePlan {
 
 	/** Plans a single-project bundle from its {@code plugin.xml} content. */
 	public static LineagePlan forSingleProject(String pluginXml) throws ScaffoldException {
-		Map<Role, String> contents = new LinkedHashMap<Role, String>();
-		contents.put(Role.MODEL, pluginXml);
-		return build(LineageImporter.fromSingleProject(pluginXml), contents);
+		return build(LineageImporter.fromSingleProject(pluginXml),
+				List.of(new Source(Role.MODEL, pluginXml, null)));
 	}
 
 	/** Plans the three split bundles from their {@code plugin.xml} content (any may be blank). */
 	public static LineagePlan forSplit(String livingXml, String legacyXml, String migrationXml)
 			throws ScaffoldException {
-		Map<Role, String> contents = new LinkedHashMap<Role, String>();
-		contents.put(Role.LIVING, livingXml);
-		contents.put(Role.LEGACY, legacyXml);
-		contents.put(Role.MIGRATION, migrationXml);
-		return build(LineageImporter.fromSplit(livingXml, legacyXml, migrationXml), contents);
+		return build(LineageImporter.fromSplit(livingXml, legacyXml, migrationXml), List.of(
+				new Source(Role.LIVING, livingXml, null),
+				new Source(Role.LEGACY, legacyXml, null),
+				new Source(Role.MIGRATION, migrationXml, null)));
 	}
 
-	/** Plans a single-project bundle from a {@code plugin.xml} file. */
+	/** Plans a single-project bundle from a {@code plugin.xml} file (retains the path for {@link #apply()}). */
 	public static LineagePlan forSingleProject(Path pluginXml) throws ScaffoldException, IOException {
-		return forSingleProject(read(pluginXml));
+		return build(LineageImporter.fromSingleProject(readOrEmpty(pluginXml)),
+				List.of(new Source(Role.MODEL, readOrEmpty(pluginXml), pluginXml)));
 	}
 
-	/** Plans the three split bundles from their {@code plugin.xml} files (any may be absent → blank). */
+	/** Plans the three split bundles from their {@code plugin.xml} files (any may be absent → blank; paths retained). */
 	public static LineagePlan forSplit(Path livingXml, Path legacyXml, Path migrationXml)
 			throws ScaffoldException, IOException {
-		return forSplit(readOrEmpty(livingXml), readOrEmpty(legacyXml), readOrEmpty(migrationXml));
+		return build(LineageImporter.fromSplit(readOrEmpty(livingXml), readOrEmpty(legacyXml), readOrEmpty(migrationXml)),
+				List.of(
+						new Source(Role.LIVING, readOrEmpty(livingXml), livingXml),
+						new Source(Role.LEGACY, readOrEmpty(legacyXml), legacyXml),
+						new Source(Role.MIGRATION, readOrEmpty(migrationXml), migrationXml)));
 	}
 
-	private static LineagePlan build(Lineage lineage, Map<Role, String> contents) throws ScaffoldException {
+	private static LineagePlan build(Lineage lineage, List<Source> sources) throws ScaffoldException {
 		List<BundlePlan> plans = new ArrayList<BundlePlan>();
-		for (Map.Entry<Role, String> e : contents.entrySet()) {
-			Role role = e.getKey();
-			String current = e.getValue() == null ? "" : e.getValue();
+		for (Source s : sources) {
+			String current = s.content() == null ? "" : s.content();
 			boolean blank = current.trim().isEmpty();
 			PluginXmlModel currentModel = blank
 					? new PluginXmlModel(List.of(), List.of(), List.of(), null) : PluginXmlModel.parse(current);
-			PluginXmlModel desired = lineage.pluginXmlModel(role);
+			PluginXmlModel desired = lineage.pluginXmlModel(s.role());
 			PluginXmlDiff diff = PluginXmlDiff.between(currentModel, desired);
 			String desiredContent = PluginXmlRenderer.reconcile(blank ? null : current, desired);
-			plans.add(new BundlePlan(role, diff, current, desiredContent));
+			plans.add(new BundlePlan(s.role(), diff, current, desiredContent, s.path()));
 		}
 		return new LineagePlan(lineage, plans);
 	}
@@ -133,6 +149,17 @@ public final class LineagePlan {
 		return bundles;
 	}
 
+	/** The bundles a reconcile would rewrite (declaration or formatting drift). */
+	public List<BundlePlan> changed() {
+		List<BundlePlan> out = new ArrayList<BundlePlan>();
+		for (BundlePlan b : bundles) {
+			if (b.bytesWouldChange()) {
+				out.add(b);
+			}
+		}
+		return out;
+	}
+
 	/** True when every bundle is already canonical and consistent — the project needs no reconcile. */
 	public boolean isClean() {
 		for (BundlePlan b : bundles) {
@@ -141,6 +168,26 @@ public final class LineagePlan {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Applies the plan: writes each changed bundle's {@link BundlePlan#desiredContent() reconciled content} back
+	 * to its {@link BundlePlan#path() file}. The deliberate write step of the plan/apply split — a caller runs it
+	 * only after inspecting the plan (or omits it for a {@code --dry-run}). A no-op for a bundle with no path (a
+	 * plan built from content strings) or one already clean. Returns the files written.
+	 */
+	public List<Path> apply() throws IOException {
+		List<Path> written = new ArrayList<Path>();
+		for (BundlePlan b : bundles) {
+			if (b.path() != null && b.bytesWouldChange()) {
+				if (b.path().getParent() != null) {
+					Files.createDirectories(b.path().getParent());
+				}
+				Files.write(b.path(), b.desiredContent().getBytes(StandardCharsets.UTF_8));
+				written.add(b.path());
+			}
+		}
+		return written;
 	}
 
 	/** A human-readable report: per bundle, its declaration diff and whether a reconcile would rewrite it. */
@@ -153,7 +200,11 @@ public final class LineagePlan {
 			if (b.isClean()) {
 				continue;
 			}
-			sb.append(b.role()).append(':');
+			sb.append(b.role());
+			if (b.path() != null) {
+				sb.append(" (").append(b.path()).append(')');
+			}
+			sb.append(':');
 			if (b.diff().isEmpty()) {
 				sb.append(" formatting only (a reconcile would re-canonicalize it)\n");
 			} else {
@@ -163,11 +214,7 @@ public final class LineagePlan {
 		return sb.toString();
 	}
 
-	private static String read(Path p) throws IOException {
-		return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
-	}
-
 	private static String readOrEmpty(Path p) throws IOException {
-		return p != null && Files.isRegularFile(p) ? read(p) : "";
+		return p != null && Files.isRegularFile(p) ? new String(Files.readAllBytes(p), StandardCharsets.UTF_8) : "";
 	}
 }

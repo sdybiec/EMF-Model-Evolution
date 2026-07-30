@@ -330,8 +330,10 @@ out incrementally, keeping the current test corpus as the acceptance gate throug
    *(Done: `build.properties`, `MANIFEST.MF`, and the frozen-genmodel stamps each have a `*Model` +
    `*Renderer`; the engines are thin adapters over the renderer — see §14.4. Every artifact the
    freeze-and-bump / scaffold layer writes is now a projection.)*
-5. ○ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(`LineagePlan` /
-   `PluginXmlDiff` already provide the plan/diff for `plugin.xml`; not yet wired to a `--dry-run` CLI.)*
+5. ◑ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(Done for
+   `plugin.xml`: `LineagePlan` retains each bundle's path and gains `apply()`, and the `emodel:reconcile-
+   plugin-xml` goal drives the plan/apply split behind `-Demf.dryRun` — see §14.5. Extending the plan to
+   `build.properties` / `MANIFEST.MF` needs the `BundleLayout` seam (§8) and is future work.)*
 6. ○ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
    remove the read-side re-derivation.
 7. ○ **Add validators + `doctor`**, wired to the Eclipse markers.
@@ -486,9 +488,31 @@ All three engines' public APIs are unchanged; byte-equivalence held on the exist
 render/reconcile, additive union, foreign preservation, idempotency, the EE-floor comparison, export
 removal, and the genmodel stamps.
 
-### 14.5 What remains
+### 14.5 The plan/apply reconcile with `--dry-run` (§11.5, plugin.xml)
 
-- **§11.5–7** — a `--dry-run` reconcile CLI over `LineagePlan`, pointing the runtime
-  `URISegmentMetadataExtractor` at the shared identity, and the validators / `doctor` — all not yet started.
-  With §11.1–4 done, the generation layer is fully model-driven; these three are about surfacing the model
-  (a plan/dry-run UX), unifying the read side, and enforcing invariants.
+The first step whose payoff is a developer feature, not an internal refactor. `LineagePlan` already joined
+import (read reality) and project (desired) into a per-bundle diff + reconciled `desiredContent`; it now
+also retains each bundle's **path** (when built from files) and gains **`apply()`**, the deliberate write
+step. The plan is still computed read-only — a plan touches no disk — so:
+
+- **dry-run** = build the plan, print it, write nothing (the default);
+- **apply** = call `apply()`, which writes each drifted bundle's reconciled content back. Idempotent (a
+  re-plan is clean, a second apply a no-op) and path-safe (a content-string plan has no path and is skipped).
+
+The `emodel:reconcile-plugin-xml` Maven goal drives it: point it at a single project's `plugin.xml` or the
+split trio, and it reports the drift — a mis-routed extension, a both-dynamic-and-generated version, a
+duplicate, or plain non-canonical formatting — writing nothing unless `-Demf.dryRun=false`. This turns the
+plan/diff machinery (§6) into the "show me what a reconcile would change, then fix it" UX, for the artifact
+that is fully model-projectable.
+
+<p>(Building the goal also tripped §10's <b>stale-jar trap</b> directly: the plugin module first compiled
+against a pre-v2 `emodel-tools-core` in <code>~/.m2</code> and could not see `LineagePlan`'s new API until
+tools-core was re-installed — the exact reason §10 calls for building the reactor, not the installed jar.)
+
+### 14.6 What remains
+
+- **Extend the plan to `build.properties` / `MANIFEST.MF`** — now that both render/reconcile from a model,
+  a full-project reconcile is within reach, but the *managed set* each bundle needs (which `bin.includes` /
+  `Require-Bundle` entries) is a `BundleLayout` (§8) fact the model does not yet carry.
+- **§11.6–7** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity (completing §11.1's
+  read half), and the invariant validators / `emodel doctor`.
