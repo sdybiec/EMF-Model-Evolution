@@ -1,15 +1,23 @@
 package com.humanfactor.emf.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.humanfactor.emf.tools.Lineage.Kind;
+import com.humanfactor.emf.tools.Lineage.ModelVersion;
 import com.humanfactor.emf.tools.Lineage.Role;
 import com.humanfactor.emf.tools.Lineage.Status;
 import com.humanfactor.emf.tools.Lineage.Topology;
+import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 
 /**
  * The importer is the inverse of {@link Lineage#pluginXmlModel}. The round-trip tests project a lineage to
@@ -219,6 +227,116 @@ class LineageImporterTest {
 		Lineage imported = LineageImporter.fromSingleProject(
 				LineageIdentity.builder().modelName("Widget").basePackage("com.acme.model").build(), xml);
 		assertEquals(original.pluginXmlModel(Role.MODEL), imported.pluginXmlModel(Role.MODEL));
+	}
+
+	// ---- corpus-aware construction: the filesystem is the authority for frozen versions --------------
+
+	/**
+	 * The "no v1.0.0 descriptor" gap. A version frozen while the model was still a single project leaves a
+	 * corpus directory but NO {@code dynamic_package}; after a later split it travels with the corpus while
+	 * remaining absent from every {@code plugin.xml}. A plugin.xml-only import misses it; the corpus-aware
+	 * {@code fromSplit} merges it back as a frozen version and the LEGACY projection then declares it.
+	 */
+	@Test
+	void corpusMergesAFrozenVersionThatNoPluginXmlDeclares(@TempDir Path root) throws Exception {
+		Path corpus = root.resolve("model");
+		// The legacy corpus holds the pre-split frozen 1.0.0 snapshot (dynamic — no sibling genmodel).
+		w(corpus.resolve("library/extlibrary.ecore/1.0.0/extlibrary.ecore"), ecore("extlibrary100", "1.0.0"));
+		// The living bundle only knows the generated tip @3.0.0 + terminal; the migration bundle the migrator.
+		String living = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"" + NS + "3.0.0\" class=\"org.eclipse.emf.examples.extlibrary.ExtlibraryPackage\""
+				+ " genModel=\"model/extlibrary.genmodel\"/>\n  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + NS + "3.0.0\" location=\"extlibrary.evolution\"/>\n  </extension>\n</plugin>\n";
+		String migration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "    <migrator migrator=\"org.eclipse.emf.examples.library.migration.migrator.EXTLibraryMigratorV1_0_0\""
+				+ " source-package-uri=\"" + NS + "1.0.0\" target-package-uri=\"" + NS + "3.0.0\"/>\n  </extension>\n</plugin>\n";
+
+		// Plugin.xml-only import (legacy bundle empty) misses 1.0.0 entirely — only the tip survives.
+		Lineage withoutCorpus = LineageImporter.fromSplit(living, "", migration);
+		assertFalse(withoutCorpus.versions().stream().anyMatch(v -> v.number().toString().equals("1.0.0")),
+				"a plugin.xml-only import cannot see the undeclared corpus snapshot");
+
+		// Corpus-aware import recovers 1.0.0 as a frozen dynamic version at its on-disk location.
+		Lineage withCorpus = LineageImporter.fromSplit(LineageIdentity.NONE, living, "", migration, corpus);
+		ModelVersion frozen = find(withCorpus, "1.0.0");
+		assertEquals(Kind.DYNAMIC, frozen.kind());
+		assertEquals(Status.FROZEN, frozen.status());
+		// LEGACY now declares it — at exactly the corpus disk location the projection derives.
+		DynamicPackage declared = withCorpus.pluginXmlModel(Role.LEGACY).dynamicPackages().stream()
+				.filter(d -> d.nsUri().equals(NS + "1.0.0")).findFirst().orElseThrow();
+		assertEquals("model/library/extlibrary.ecore/1.0.0/extlibrary.ecore", declared.location(),
+				"the projected location matches where the snapshot ships in the corpus");
+		assertEquals("EXTLibrary-1.0.0", declared.extensionId());
+	}
+
+	/** A corpus snapshot with a sibling {@code .genmodel} is generated-frozen — merged as a generated_package. */
+	@Test
+	void corpusRecognisesAGeneratedFrozenSnapshotByItsSiblingGenmodel(@TempDir Path root) throws Exception {
+		Path corpus = root.resolve("model");
+		w(corpus.resolve("library/extlibrary.ecore/1.0.0/extlibrary.ecore"), ecore("extlibrary100", "1.0.0"));
+		w(corpus.resolve("library/extlibrary.ecore/1.0.0/extlibrary.genmodel"),
+				"<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\"/>\n");
+		String living = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"" + NS + "3.0.0\" class=\"org.eclipse.emf.examples.extlibrary.ExtlibraryPackage\""
+				+ " genModel=\"model/extlibrary.genmodel\"/>\n  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + NS + "3.0.0\" location=\"extlibrary.evolution\"/>\n  </extension>\n</plugin>\n";
+
+		Lineage l = LineageImporter.fromSplit(LineageIdentity.NONE, living, "", "", corpus);
+		ModelVersion frozen = find(l, "1.0.0");
+		assertEquals(Kind.GENERATED, frozen.kind(), "a sibling genmodel marks the snapshot generated-frozen");
+		// LEGACY declares it as a generated_package with the version-stamped class the projection derives.
+		assertTrue(l.pluginXmlModel(Role.LEGACY).generatedPackages().stream()
+				.anyMatch(g -> g.nsUri().equals(NS + "1.0.0")
+						&& g.className().equals("org.eclipse.emf.examples.extlibrary100.ExtlibraryPackage")),
+				"legacy carries generated_package@1.0.0 with the version-stamped class");
+	}
+
+	/** A declaration in the plugin.xml is authoritative over the corpus for a version present in both. */
+	@Test
+	void aDeclaredVersionIsNotDuplicatedByTheCorpusMerge(@TempDir Path root) throws Exception {
+		Path corpus = root.resolve("model");
+		w(corpus.resolve("library/extlibrary.ecore/1.0.0/extlibrary.ecore"), ecore("extlibrary100", "1.0.0"));
+		String legacy = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension id=\"EXTLibrary-1.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "    <resource location=\"model/library/extlibrary.ecore/1.0.0/extlibrary.ecore\" uri=\"" + NS + "1.0.0\"/>\n"
+				+ "  </extension>\n</plugin>\n";
+		String living = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"" + NS + "3.0.0\" class=\"org.eclipse.emf.examples.extlibrary.ExtlibraryPackage\""
+				+ " genModel=\"model/extlibrary.genmodel\"/>\n  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + NS + "3.0.0\" location=\"extlibrary.evolution\"/>\n  </extension>\n</plugin>\n";
+
+		Lineage l = LineageImporter.fromSplit(LineageIdentity.NONE, living, legacy, "", corpus);
+		assertEquals(1, l.versions().stream().filter(v -> v.number().toString().equals("1.0.0")).count(),
+				"the version declared in plugin.xml is not added a second time by the corpus");
+		assertEquals(2, l.versions().size(), "just the frozen 1.0.0 and the living tip 3.0.0");
+	}
+
+	private static String ecore(String name, String v) {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ecore:EPackage xmi:version=\"2.0\" "
+				+ "xmlns:xmi=\"http://www.omg.org/XMI\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" "
+				+ "xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\" name=\"" + name + "\" nsURI=\"" + NS + v
+				+ "\" nsPrefix=\"" + name + "\">\n  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\"/>\n</ecore:EPackage>\n";
+	}
+
+	private static void w(Path f, String c) throws Exception {
+		Files.createDirectories(f.getParent());
+		Files.write(f, c.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static ModelVersion find(Lineage l, String version) {
+		for (ModelVersion v : l.versions()) {
+			if (v.number().toString().equals(version)) {
+				return v;
+			}
+		}
+		throw new AssertionError("no version " + version);
 	}
 
 	@Test

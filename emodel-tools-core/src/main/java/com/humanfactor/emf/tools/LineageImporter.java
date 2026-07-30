@@ -5,9 +5,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.w3c.dom.Element;
 
 import com.humanfactor.emf.tools.Lineage.Kind;
 import com.humanfactor.emf.tools.Lineage.Status;
@@ -32,6 +37,17 @@ import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
  * purely-dynamic model exposes no generated class, so its {@code basePackage}/prefix are not present in the
  * {@code plugin.xml}; the importer falls back to the migration package (or the model name) and never
  * fabricates a class — those fields simply are not needed to re-project a dynamic model's registrations.
+ *
+ * <p><b>Corpus-aware construction.</b> A {@code plugin.xml} is not always the complete record of the frozen
+ * versions: a version frozen while the model was still a single project leaves a corpus directory but <em>no
+ * {@code dynamic_package}</em> (a single-project freeze registers none — there is no legacy bundle yet), and
+ * when a split later happens that older snapshot travels with the corpus while remaining absent from every
+ * {@code plugin.xml} (the reported "no v1.0.0 descriptor" symptom). The {@code fromSplit} overloads that take
+ * a {@code corpusRoot} close this gap: the legacy bundle's {@code <host>/<segment>/<version>/} tree is the
+ * <em>authority</em> for which frozen versions exist and whether each is generated (a sibling {@code
+ * .genmodel}) or dynamic, so every frozen snapshot on disk is merged into the model even when no registration
+ * names it. This is the prerequisite for the LEGACY registration to become a pure projection (import corpus +
+ * plugin.xml → project LEGACY → reconcile) rather than the engine's bespoke filesystem walk.
  */
 public final class LineageImporter {
 
@@ -53,7 +69,7 @@ public final class LineageImporter {
 	 * provides (a null field falls back to reconstruction from the {@code plugin.xml}).
 	 */
 	public static Lineage fromSingleProject(LineageIdentity identity, String pluginXml) throws ScaffoldException {
-		return reconstruct(List.of(parseOrEmpty(pluginXml)), Topology.SINGLE_PROJECT, identity);
+		return reconstruct(List.of(parseOrEmpty(pluginXml)), List.of(), Topology.SINGLE_PROJECT, identity);
 	}
 
 	/**
@@ -63,7 +79,29 @@ public final class LineageImporter {
 	public static Lineage fromSplit(LineageIdentity identity, String livingXml, String legacyXml, String migrationXml)
 			throws ScaffoldException {
 		return reconstruct(List.of(parseOrEmpty(livingXml), parseOrEmpty(legacyXml), parseOrEmpty(migrationXml)),
-				Topology.SPLIT, identity);
+				List.of(), Topology.SPLIT, identity);
+	}
+
+	/**
+	 * Reconstructs a split lineage from the three bundles <em>and</em> the legacy bundle's corpus tree, merging
+	 * in every frozen version present on disk under {@code corpusRoot} — including snapshots that no {@code
+	 * plugin.xml} declares (the pre-split single-project freezes). A {@code null} {@code corpusRoot} (or a
+	 * non-directory) reduces to the plugin.xml-only reconstruction.
+	 */
+	public static Lineage fromSplit(LineageIdentity identity, String livingXml, String legacyXml, String migrationXml,
+			Path corpusRoot) throws ScaffoldException, IOException {
+		return reconstruct(List.of(parseOrEmpty(livingXml), parseOrEmpty(legacyXml), parseOrEmpty(migrationXml)),
+				scanCorpus(corpusRoot), Topology.SPLIT, identity);
+	}
+
+	/**
+	 * Reads a corpus-aware split lineage from the three bundle {@code plugin.xml} files and the legacy corpus
+	 * root on disk (any plugin.xml may be absent → empty; a null/absent {@code corpusRoot} → no corpus merge).
+	 */
+	public static Lineage fromSplit(Path livingXml, Path legacyXml, Path migrationXml, Path corpusRoot,
+			LineageIdentity identity) throws ScaffoldException, IOException {
+		return fromSplit(identity, readOrEmpty(livingXml), readOrEmpty(legacyXml), readOrEmpty(migrationXml),
+				corpusRoot);
 	}
 
 	/** Parses {@code plugin.xml} content, treating blank/absent content as an empty (no-declarations) model. */
@@ -85,8 +123,12 @@ public final class LineageImporter {
 
 	// --- core reconstruction ---------------------------------------------------------------------------
 
-	private static Lineage reconstruct(List<PluginXmlModel> models, Topology topology, LineageIdentity id)
-			throws ScaffoldException {
+	/** A frozen snapshot discovered on disk in the legacy corpus: its nsURI and whether it ships generated code. */
+	private record CorpusVersion(String nsUri, Kind kind) {
+	}
+
+	private static Lineage reconstruct(List<PluginXmlModel> models, List<CorpusVersion> corpusFrozen, Topology topology,
+			LineageIdentity id) throws ScaffoldException {
 		List<GeneratedPackage> generated = new ArrayList<GeneratedPackage>();
 		List<DynamicPackage> dynamic = new ArrayList<DynamicPackage>();
 		List<PluginXmlModel.Migrator> migrators = new ArrayList<PluginXmlModel.Migrator>();
@@ -99,14 +141,16 @@ public final class LineageImporter {
 				terminalNsUri = m.terminal().nsUri();
 			}
 		}
-		if (generated.isEmpty() && dynamic.isEmpty() && terminalNsUri == null) {
+		if (generated.isEmpty() && dynamic.isEmpty() && terminalNsUri == null && corpusFrozen.isEmpty()) {
 			throw new ScaffoldException("nothing to reconstruct a lineage from: no generated_package, dynamic_package, "
-					+ "or emodel_evolution terminal");
+					+ "emodel_evolution terminal, or corpus snapshot");
 		}
 
-		// Identity from any declared nsURI (a terminal alone suffices): base + segment are shared by every version.
+		// Identity from any declared nsURI (a terminal, or a corpus snapshot, alone suffices): base + segment are
+		// shared by every version.
 		String anyNsUri = !generated.isEmpty() ? generated.get(0).nsUri()
-				: !dynamic.isEmpty() ? dynamic.get(0).nsUri() : terminalNsUri;
+				: !dynamic.isEmpty() ? dynamic.get(0).nsUri()
+				: terminalNsUri != null ? terminalNsUri : corpusFrozen.get(0).nsUri();
 		PackageCoordinate anyCoord = PackageCoordinate.parse(anyNsUri);
 		String base = or(id.base(), anyCoord.base());
 		String segment = or(id.segment(), anyCoord.segment());
@@ -132,6 +176,17 @@ public final class LineageImporter {
 		if (terminalNsUri != null && !byVersion.containsKey(versionOf(terminalNsUri).toString())) {
 			Version tv = versionOf(terminalNsUri);
 			byVersion.put(tv.toString(), new Lineage.ModelVersion(tv, Kind.NONE, Status.LIVING));
+		}
+
+		// Merge frozen snapshots the corpus tree holds but no plugin.xml declares (pre-split single-project
+		// freezes). The corpus is the authority for which frozen versions exist and each one's kind; a version
+		// already recovered from a registration (or the tip) keeps that reconstruction — the corpus only adds the
+		// missing ones, always as FROZEN (the corpus never holds the living tip's flat snapshot).
+		for (CorpusVersion c : corpusFrozen) {
+			Version cv = versionOf(c.nsUri());
+			if (!byVersion.containsKey(cv.toString())) {
+				byVersion.put(cv.toString(), new Lineage.ModelVersion(cv, c.kind(), Status.FROZEN));
+			}
 		}
 
 		// basePackage / rootPackageName / genPackagePrefix from the LIVING generated tip (the only place the
@@ -326,6 +381,63 @@ public final class LineageImporter {
 			list.set(last, new Lineage.ModelVersion(top.number(), top.kind(), Status.LIVING));
 		}
 		return list;
+	}
+
+	// --- corpus scan (the filesystem authority for frozen versions) ------------------------------------
+
+	/**
+	 * Walks {@code corpusRoot}'s {@code <host>/<segment>/<version>/} tree and returns one {@link CorpusVersion}
+	 * per frozen Ecore, keyed off the Ecore's own {@code nsURI}. A snapshot with a sibling {@code .genmodel}
+	 * (codegen ran into the legacy project) is {@link Kind#GENERATED}, one without is {@link Kind#DYNAMIC} —
+	 * the same generated-vs-dynamic rule the engine's registration uses. Returns an empty list when {@code
+	 * corpusRoot} is null or not a directory. Ecores are visited in sorted path order for a stable result.
+	 */
+	private static List<CorpusVersion> scanCorpus(Path corpusRoot) throws ScaffoldException, IOException {
+		if (corpusRoot == null || !Files.isDirectory(corpusRoot)) {
+			return List.of();
+		}
+		List<Path> ecores = new ArrayList<Path>();
+		try (java.util.stream.Stream<Path> walk = Files.walk(corpusRoot)) {
+			walk.filter(Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().endsWith(".ecore"))
+					.forEach(ecores::add);
+		}
+		Collections.sort(ecores);
+		List<CorpusVersion> versions = new ArrayList<CorpusVersion>();
+		for (Path ecore : ecores) {
+			String nsUri = ecoreNsUri(ecore);
+			if (nsUri == null || nsUri.isEmpty()) {
+				continue;
+			}
+			versions.add(new CorpusVersion(nsUri, hasSiblingGenmodel(ecore) ? Kind.GENERATED : Kind.DYNAMIC));
+		}
+		return versions;
+	}
+
+	/** The {@code nsURI} attribute of an Ecore's root {@code EPackage} element, or {@code null} if unreadable. */
+	private static String ecoreNsUri(Path ecore) throws ScaffoldException, IOException {
+		try {
+			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+			factory.setNamespaceAware(true);
+			Element root = factory.newDocumentBuilder()
+					.parse(new java.io.ByteArrayInputStream(Files.readAllBytes(ecore))).getDocumentElement();
+			return root == null ? null : root.getAttribute("nsURI");
+		} catch (IOException e) {
+			throw e;
+		} catch (Exception e) {
+			throw new ScaffoldException("could not parse corpus Ecore " + ecore + ": " + e.getMessage());
+		}
+	}
+
+	/** Whether a lone {@code *.genmodel} sits beside {@code ecore} — the generated-frozen marker. */
+	private static boolean hasSiblingGenmodel(Path ecore) throws IOException {
+		Path dir = ecore.getParent();
+		if (dir == null) {
+			return false;
+		}
+		try (java.nio.file.DirectoryStream<Path> genmodels = Files.newDirectoryStream(dir, "*.genmodel")) {
+			return genmodels.iterator().hasNext();
+		}
 	}
 
 	private static String read(Path p) throws IOException {
