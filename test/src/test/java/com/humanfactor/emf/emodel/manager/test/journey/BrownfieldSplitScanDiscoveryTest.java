@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
+import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
 import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URISegmentMetadataExtractor;
 import com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginEPackageEvolutionBuilder;
 import com.humanfactor.emf.tools.EModelProjectSpec;
@@ -110,6 +111,71 @@ public class BrownfieldSplitScanDiscoveryTest extends JourneyTestBase {
 					.buildDynamicEPackageDescriptors();
 			assertTrue("the OLD model-name keying finds nothing — reproduces the empty packageEvolutions bug",
 					foundOld.isEmpty());
+		} finally {
+			System.setProperty("java.class.path", savedClassPath);
+		}
+	}
+
+	public void testSplitKeepsTheLivingGeneratedPackageSoTheTipIsScannedAsGenerated() throws Exception {
+		String base = "org.eclipse.emf.examples";
+		Path source = work.resolve(LIVING);
+		// A GENERATED living tip at 2.0.0: the freeze advanced the tip's generated_package to the current
+		// version (the fix). Its class is the tip's (not version-stamped), so the split keeps it in living.
+		w(source.resolve("model/extlibrary.ecore"), ecore("extlibrary", "2.0.0"));
+		w(source.resolve("model/extlibrary.genmodel"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<genmodel:GenModel xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\" "
+				+ "xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\" modelName=\"Extlibrary\">\n"
+				+ "  <genPackages prefix=\"Extlibrary\" basePackage=\"" + base + "\" ecorePackage=\"extlibrary.ecore#/\"/>\n"
+				+ "</genmodel:GenModel>\n");
+		w(source.resolve("model/library/extlibrary.ecore/1.0.0/extlibrary.ecore"), ecore("extlibrary100", "1.0.0"));
+		w(source.resolve("src/org/eclipse/emf/examples/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
+		w(source.resolve("plugin.xml"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"" + PREFIX + "/2.0.0\" class=\"" + base + ".extlibrary.ExtlibraryPackage\""
+				+ " genModel=\"model/extlibrary.genmodel\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + PREFIX + "/2.0.0\" location=\"extlibrary.evolution\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+		w(source.resolve(".project"), "<projectDescription><name>" + LIVING + "</name></projectDescription>\n");
+		w(source.resolve("META-INF/MANIFEST.MF"), "Manifest-Version: 1.0\nBundle-SymbolicName: " + LIVING + "\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId(base).setArtifactId(LIVING)
+				.setBasePackage(base).setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase(PREFIX).setHost("").setModelFileBaseName("extlibrary").setLivingProjectName(LIVING);
+
+		Path target = work.resolve("target");
+		LegacySplitExtractEngine.extract(source, spec, target,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true)
+						.setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+
+		// The split KEEPS the tip's generated_package in the living project (routed by its non-version-stamped
+		// class), so the tip stays a generated model — the link that makes the .evolution carry a generated
+		// descriptor for the tip.
+		String livingPluginXml = new String(Files.readAllBytes(source.resolve("plugin.xml")), StandardCharsets.UTF_8);
+		assertTrue("the split keeps the living tip's generated_package:\n" + livingPluginXml,
+				livingPluginXml.contains("point=\"org.eclipse.emf.ecore.generated_package\"")
+						&& livingPluginXml.contains(PREFIX + "/2.0.0"));
+
+		Files.createDirectories(source.resolve("bin"));
+		List<String> projectNames = Arrays.asList(LIVING);
+		String savedClassPath = System.getProperty("java.class.path");
+		try {
+			System.setProperty("java.class.path", savedClassPath + java.io.File.pathSeparator + source.resolve("bin"));
+			// The real scan produces a GENERATED descriptor for the tip (not just a dynamic one) — the fix for
+			// the reported "missing packageEvolution for the generated tip".
+			List<GeneratedEPackageDescriptor> generated = new PluginEPackageEvolutionBuilder(projectNames,
+					new URISegmentMetadataExtractor(0, 5, 6, "http"), "extlibrary.ecore")
+					.buildGeneratedEPackageDescriptors();
+			boolean tipGenerated = false;
+			for (GeneratedEPackageDescriptor d : generated) {
+				if ((PREFIX + "/2.0.0").equals(d.getNsURI())) {
+					tipGenerated = true;
+				}
+			}
+			assertTrue("the scan yields a generatedEPackageDescriptor for the living tip 2.0.0", tipGenerated);
 		} finally {
 			System.setProperty("java.class.path", savedClassPath);
 		}
