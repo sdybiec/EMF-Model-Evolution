@@ -209,6 +209,70 @@ public final class Lineage {
 		return new PluginXmlModel(generated, dynamic, migrators, terminal);
 	}
 
+	// --- transforms (operations as pure model functions) -----------------------------------------------
+
+	/**
+	 * The freeze-and-bump transform, as a pure function {@code Lineage -> Lineage}: the current living tip is
+	 * frozen (with {@code frozenKind} — {@link Kind#DYNAMIC} to discard its generated code, {@link
+	 * Kind#GENERATED} to keep it), a new living version is added at {@code newVersion} (carrying the tip's kind),
+	 * and a migrator step is recorded from the old tip to the new one. Projecting the result with {@link
+	 * #pluginXmlModel} yields exactly the post-freeze registrations the imperative engine writes — so an
+	 * operation's effect on every bundle is computable from the model before a byte is touched.
+	 */
+	public Lineage bump(String newVersion, Kind frozenKind) throws ScaffoldException {
+		ModelVersion oldTip = livingVersion();
+		if (oldTip == null) {
+			throw new ScaffoldException("cannot bump: the lineage has no living version");
+		}
+		Version newV = Version.parse(newVersion);
+		if (newV.compareTo(oldTip.number()) <= 0) {
+			throw new ScaffoldException("newVersion (" + newV + ") must exceed the living version (" + oldTip.number() + ")");
+		}
+		Builder b = toBuilder();
+		b.versions.clear();
+		for (ModelVersion v : versions) {
+			b.versions.add(v == oldTip ? new ModelVersion(oldTip.number(), frozenKind, Status.FROZEN) : v);
+		}
+		b.versions.add(new ModelVersion(newV, oldTip.kind(), Status.LIVING));
+		b.steps.add(new MigratorStep(oldTip.number(), newV));
+		return b.build();
+	}
+
+	/**
+	 * The split transform: flips a single-project lineage to the living/legacy/migration {@link
+	 * Topology#SPLIT}, optionally re-homing the migrator classes under {@code migrationBasePackage} (the
+	 * migration bundle's package). The version set and steps are unchanged — only where each registration is
+	 * projected changes, which {@link #pluginXmlModel} then reflects (the tip to LIVING, the frozen versions to
+	 * LEGACY, the migrators to MIGRATION).
+	 */
+	public Lineage toSplit(String migrationBasePackage) throws ScaffoldException {
+		Builder b = toBuilder();
+		b.topology = Topology.SPLIT;
+		if (migrationBasePackage != null && !migrationBasePackage.trim().isEmpty()) {
+			b.migrationBasePackage = migrationBasePackage;
+		}
+		return b.build();
+	}
+
+	/** A builder pre-populated with this lineage's state — the basis for the transforms above. */
+	private Builder toBuilder() {
+		Builder b = new Builder();
+		b.base = base;
+		b.segment = segment;
+		b.modelName = modelName;
+		b.basePackage = basePackage;
+		b.migrationBasePackage = migrationBasePackage;
+		b.rootPackageName = rootPackageName;
+		b.genPackagePrefix = genPackagePrefix;
+		b.fileBaseName = fileBaseName;
+		b.fileExtension = fileExtension;
+		b.topology = topology;
+		b.packaging = packaging;
+		b.versions.addAll(versions);
+		b.steps.addAll(steps);
+		return b;
+	}
+
 	// --- builder ---------------------------------------------------------------------------------------
 
 	public static Builder builder() {
