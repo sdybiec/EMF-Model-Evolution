@@ -113,11 +113,52 @@ public final class LineageOverviewEngine {
 		if (settings == null || !settings.namesAModel()) {
 			return null;
 		}
+		// 1. The living tip Ecore's own nsURI version is the authoritative current tip (e.g. 3.0.0 after
+		//    freeze-and-bump). This is what "v<tip>" means to a developer, and it is the only correct source for
+		//    a living/split project: after a split the frozen corpus moves to the legacy project, so this
+		//    project's own directory scan (below) would find nothing or a stale earlier version.
+		String fromTip = tipVersionFromLivingEcore(projectRoot, settings);
+		if (fromTip != null) {
+			return fromTip;
+		}
+		// 2. A versioned-corpus project (no distinct living tip): the newest frozen version.
 		String host = hostOf(settings);
 		String segment = SplitLayout.corpusSegment(settings);
 		Path modelDir = SplitLayout.corpusDirectory(projectRoot, settings, host);
 		List<String> versions = ModelDiscovery.findVersions(modelDir, host, segment);
-		return versions.isEmpty() ? null : versions.get(versions.size() - 1);
+		if (!versions.isEmpty()) {
+			return versions.get(versions.size() - 1);
+		}
+		// 3. A freshly-adopted, still version-free baseline tip: the declared baseline version.
+		String baseline = settings.get(EModelSettings.BASELINE_VERSION);
+		return isBlank(baseline) ? null : baseline;
+	}
+
+	/**
+	 * The version encoded in the living tip Ecore's nsURI ({@code …/2.0.0} → {@code 2.0.0}), or {@code null}
+	 * when there is no tip Ecore or its nsURI carries no version segment (a version-free baseline). A light
+	 * nsURI read, no corpus scan — for the label decorator's tip suffix.
+	 */
+	private static String tipVersionFromLivingEcore(Path projectRoot, EModelSettings settings) {
+		String base = SplitLayout.modelFileBaseName(settings);
+		if (isBlank(base)) {
+			return null;
+		}
+		String modelDir = ProjectLayout.detectModelDirectoryForTip(projectRoot, base,
+				settings.get(EModelSettings.MODEL_DIRECTORY));
+		Path tipEcore = projectRoot.resolve(modelDir).resolve(base + ".ecore");
+		if (!Files.isRegularFile(tipEcore)) {
+			return null;
+		}
+		try {
+			String nsUri = EvolutionResourceCheckEngine.readNsUri(tipEcore);
+			if (nsUri == null || AdoptionScaffold.isVersionFree(nsUri)) {
+				return null; // a version-free baseline tip carries no version segment
+			}
+			return AdoptionScaffold.lastSegment(nsUri);
+		} catch (Exception unreadable) {
+			return null;
+		}
 	}
 
 	/**

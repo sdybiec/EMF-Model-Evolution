@@ -34,10 +34,11 @@ import com.humanfactor.emf.tools.EModelSettings;
  * the tooling considers EModel projects}, the same predicate that gates the Cambium menu, so the mark and
  * the available actions always agree.
  *
- * <p>The badge sits in the <b>bottom-left</b> quadrant, leaving the bottom-right free for the platform's
- * error/warning marker overlays: the two carry different information — identity here, health there — and
- * must not collide. The tip version is a directory scan, so it is cached per project (keyed by the
- * project, {@code ""} standing for "computed, no versioned corpus") rather than recomputed on every paint.
+ * <p>The badge sits in the <b>bottom-right</b> quadrant — the only free corner: the platform overlays its
+ * error/warning ticks bottom-left, M2E marks Maven top-left, and Eclipse puts the project-type overlay
+ * top-right. These carry different information — identity here, health/type there — and must not collide.
+ * The tip version comes from the living tip Ecore's nsURI, so it is cached per project (keyed by the
+ * project, {@code ""} standing for "computed, no version yet") rather than recomputed on every paint.
  *
  * <p>To stay live, the decorator listens for workspace changes and refreshes — evicting the cached tip
  * and firing a label update — only the projects whose adoption signal or lineage could have moved: a
@@ -67,7 +68,7 @@ public class EModelProjectDecorator extends LabelProvider implements ILightweigh
 		IProject project = (IProject) element;
 		ImageDescriptor overlay = EModelImages.descriptor("icons/cambium-ovr.svg");
 		if (overlay != null) {
-			decoration.addOverlay(overlay, IDecoration.BOTTOM_LEFT);
+			decoration.addOverlay(overlay, IDecoration.BOTTOM_RIGHT);
 		}
 		String tip = tipCache.get(project);
 		if (tip == null) {
@@ -75,9 +76,10 @@ public class EModelProjectDecorator extends LabelProvider implements ILightweigh
 			tip = computed == null ? "" : computed;
 			tipCache.put(project, tip);
 		}
-		if (!tip.isEmpty()) {
-			decoration.addSuffix(NLS.bind(Messages.decorator_tipSuffix, tip));
-		}
+		// Always name the framework, so the mark is visible even before a tip version is resolvable (a
+		// freshly-adopted, still version-free tip); append the version once there is one.
+		decoration.addSuffix(tip.isEmpty() ? Messages.decorator_suffix
+				: NLS.bind(Messages.decorator_tipSuffix, tip));
 	}
 
 	@Override

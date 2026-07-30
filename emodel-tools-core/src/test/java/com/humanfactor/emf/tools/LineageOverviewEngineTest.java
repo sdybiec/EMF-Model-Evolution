@@ -113,6 +113,26 @@ class LineageOverviewEngineTest {
 	}
 
 	@Test
+	void tipVersionIsTheLivingTipEcoresNsUriVersionNotTheStaleCorpusMax(@TempDir Path root) throws Exception {
+		// The living tip Ecore's own nsURI is the authoritative current version. After freeze-and-bump the tip
+		// advanced to 3.0.0 while the corpus still holds the frozen 1.0.0/2.0.0 — the decorator must show 3.0.0.
+		ecore(root.resolve("model"), "http://acme.com/Widget/3.0.0"); // the version-free tip file, nsURI at 3.0.0
+		ecore(root.resolve("model/acme.com/Widget/1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(root.resolve("model/acme.com/Widget/2.0.0"), "http://acme.com/Widget/2.0.0");
+		assertEquals("3.0.0", LineageOverviewEngine.tipVersion(root, settings()),
+				"the living tip nsURI version wins over the frozen corpus max");
+	}
+
+	@Test
+	void tipVersionFallsBackToTheBaselineForAVersionFreeTip(@TempDir Path root) throws Exception {
+		// A freshly-adopted brown-field tip whose nsURI carries no version segment: show the declared baseline.
+		ecore(root.resolve("model"), "http://acme.com/Widget"); // version-free nsURI (no trailing version)
+		EModelSettings s = settings().set(EModelSettings.BASELINE_VERSION, "1.0.0");
+		assertEquals("1.0.0", LineageOverviewEngine.tipVersion(root, s),
+				"a version-free tip shows the baseline version");
+	}
+
+	@Test
 	void singleVersionHasNoSteps(@TempDir Path root) throws Exception {
 		ecore(root.resolve("model/acme.com/Widget/1.0.0"), "http://acme.com/Widget/1.0.0");
 		Overview overview = LineageOverviewEngine.build(root, settings());
