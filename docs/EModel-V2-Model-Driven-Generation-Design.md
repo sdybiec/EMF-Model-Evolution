@@ -326,9 +326,10 @@ out incrementally, keeping the current test corpus as the acceptance gate throug
    uses — a canonical single-step reconcile, not an in-place patch — so they are already render-don't-patch.
    The one cross-goal drift they could still cause (a later reconcile rewriting a hand-named migrator) is
    closed by the `MigratorStep` class override. See §14.)*
-4. ◑ **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
-   *(`build.properties` and `MANIFEST.MF` done: each has a `*Model` + `*Renderer` that render/reconcile it,
-   and the engines are thin file-I/O adapters over the renderer — see §14.4. Genmodel stamping remains.)*
+4. ✅ **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
+   *(Done: `build.properties`, `MANIFEST.MF`, and the frozen-genmodel stamps each have a `*Model` +
+   `*Renderer`; the engines are thin adapters over the renderer — see §14.4. Every artifact the
+   freeze-and-bump / scaffold layer writes is now a projection.)*
 5. ○ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(`LineagePlan` /
    `PluginXmlDiff` already provide the plan/diff for `plugin.xml`; not yet wired to a `--dry-run` CLI.)*
 6. ○ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
@@ -448,14 +449,17 @@ This is why the `new-migrator` / `reconcile-migrator` goals need no rewrite: `Ev
 is already a canonical single-step reconcile (§11.3 note), and the only way it could feed drift into a
 later reconcile is now sealed at the model.
 
-### 14.4 build.properties + MANIFEST.MF as projections (§11.4)
+### 14.4 The remaining artifacts as projections (§11.4 complete)
 
-Both files now have the same model + renderer shape `plugin.xml` does, and — this is the key point — both
-are reconciled **additively**, unlike `plugin.xml` (whose managed extension points are stripped and
-re-emitted wholesale). `plugin.xml` is framework-owned; `build.properties` and `MANIFEST.MF` carry
-legitimate developer content (a bundle's own `bin.includes` entries, its `Bundle-SymbolicName` /
-`Import-Package` / activator), so the renderer unions the managed entries in and preserves the rest. §5's
-ownership boundary is thus **per-file**, not all-or-nothing.
+`build.properties`, `MANIFEST.MF`, and the frozen-genmodel stamps now have the same model + renderer shape
+`plugin.xml` does, and — this is the key point — all three are reconciled **additively**, unlike `plugin.xml`
+(whose managed extension points are stripped and re-emitted wholesale). `plugin.xml` is framework-owned;
+these three carry legitimate developer content (a bundle's own `bin.includes` entries, its
+`Bundle-SymbolicName` / `Import-Package` / activator, an entire hand-authored genmodel), so the renderer
+folds the managed content in and preserves the rest. §5's ownership boundary is thus **per-file**, not
+all-or-nothing — and the spectrum is now visible end to end: fully-owned (`plugin.xml`) → managed entries in
+a developer file (`build.properties`, `MANIFEST.MF`) → a handful of managed attributes on an otherwise
+untouched file (genmodel, the §13.4 "hard case").
 
 - `BuildPropertiesModel` — the `source..` / `output..` compile roots, the `bin.includes` entries, and an
   optional `jre.compilation.profile`. `BuildPropertiesRenderer.render` (green-field) + `.reconcile`. The PDE
@@ -469,15 +473,22 @@ ownership boundary is thus **per-file**, not all-or-nothing.
   `ensureMinimumExecutionEnvironment` / `removeExportedPackages` and `Result` are unchanged, so every caller
   (`LegacySplitExtractEngine`, `TychoScaffold`, the Eclipse UI) is unaffected. The two formerly-duplicated
   `ensure*` bodies (identical but for the header name) collapse into one `mergeListHeader`.
+- `GenmodelModel` — the stamps a freeze puts on a copied genmodel: the frozen packages' gen-package
+  reference renames, and (Option B split) the `modelDirectory`, `modelPluginID`, and `complianceLevel` that
+  re-home the copy onto the legacy project. `GenmodelRenderer.reconcile` applies them as targeted textual
+  edits; there is deliberately **no** green-field `render` (a genmodel is authored in the EMF editor, never
+  framework-generated — the §13.4 "hard case"). The cross-package Ecore-reference relocation stays in the
+  freeze engine (shared with the Ecore snapshots), the one genmodel edit that is not genmodel-specific.
 
-Both engines' public APIs are unchanged; byte-equivalence held on the existing engine + scaffold tests (the
-manifest test asserts byte-exact idempotency). New `BuildPropertiesRendererTest` (7) and
-`ManifestRendererTest` (6) cover render/reconcile, additive union, foreign preservation, idempotency, the
-EE-floor comparison, and export removal.
+All three engines' public APIs are unchanged; byte-equivalence held on the existing engine + scaffold tests
+(the manifest test asserts byte-exact idempotency; the split genmodel-retarget tests pin the stamps). New
+`BuildPropertiesRendererTest` (7), `ManifestRendererTest` (6), and `GenmodelRendererTest` (4) cover
+render/reconcile, additive union, foreign preservation, idempotency, the EE-floor comparison, export
+removal, and the genmodel stamps.
 
 ### 14.5 What remains
 
-- **§11.4 tail** — genmodel `modelDirectory` / `modelPluginID` / `complianceLevel` stamping (still edited
-  imperatively by `setGenModelAttribute` / `retargetModelDirectory`) is the last artifact not yet projected.
 - **§11.5–7** — a `--dry-run` reconcile CLI over `LineagePlan`, pointing the runtime
   `URISegmentMetadataExtractor` at the shared identity, and the validators / `doctor` — all not yet started.
+  With §11.1–4 done, the generation layer is fully model-driven; these three are about surfacing the model
+  (a plan/dry-run UX), unifying the read side, and enforcing invariants.
