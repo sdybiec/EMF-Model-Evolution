@@ -573,13 +573,32 @@ EMF bundle sets that were embedded in the manifest scaffold now live here as the
 extract tests pin the manifests). With this, both halves of a bundle's *managed set* are modeled: the layout
 half (is `plugin.xml` in `bin.includes`, in `BundleLayout`) and the content half (require/export, here).
 
-### 14.9 What remains
+### 14.9 The MANIFEST reconcile tail (§5/§8, the content-half plan)
 
-- **Extend the §14.5 reconcile plan to `build.properties` / `MANIFEST.MF`.** Both halves of the managed set are
-  now modeled (`BundleLayout` + `BundleDependencies`), so the desired content of each is computable. The gap is
-  a bridge: `LineagePlan` reconciles from a `Lineage` (imported from `plugin.xml`), but the content half is
-  keyed on the *project spec* (base package, model name, sibling bundle BSNs, generated-ness) that a `Lineage`
-  does not carry — so a full-project reconcile needs the spec alongside the lineage.
+`ManifestPlan` is the content-half counterpart to `LineagePlan`: where `LineagePlan` reconciles the
+framework-owned `plugin.xml` registrations against a `Lineage` imported from the project, `ManifestPlan`
+reconciles the framework-owned manifest headers (`Require-Bundle` / `Export-Package`) against the
+`BundleDependencies` projection. It closes the §14.8 bridge gap directly: the two plans are keyed differently on
+purpose — a `Lineage` is fully recoverable from `plugin.xml` (versions and steps are declared there), but a
+bundle's *dependency* content is spec-level knowledge (`basePackage`, model name, sibling BSNs, generated-ness)
+that `plugin.xml` does not carry — so `ManifestPlan` takes the `EModelProjectSpec` directly rather than trying to
+reconstruct it. Per role it asks `BundleDependencies` for the `Requirements` (`model` for LIVING/MODEL, `legacy`
+for LEGACY, `migration(spec, modelArtifactId, migrationBasePackage)` for MIGRATION) and folds them into the
+existing manifest *additively* via `ManifestRenderer.reconcile` — developer-owned headers preserved, the
+execution-environment floor untouched (that is raised separately at freeze time). Same shape as `LineagePlan`:
+`forSingleProject` / `forSplit` in content and `Path` overloads, read-only plan with per-bundle path retention,
+and an explicit `apply()` that writes the reconciled content back (the plan/apply split behind `--dry-run`).
+A canonical bundle plans clean and the reconcile is idempotent (`ManifestPlanTest`).
+
+With this, both a project's `plugin.xml`s and its `MANIFEST.MF`s have a spec-driven plan/apply reconcile;
+`build.properties` is the remaining artifact to give the same treatment.
+
+### 14.10 What remains
+
+- **Extend the reconcile plan to `build.properties`.** `BuildPropertiesRenderer` already reconciles additively;
+  the gap is the plan/apply wrapper (a `BuildPropertiesPlan` mirroring `LineagePlan` / `ManifestPlan`) and then
+  a combined full-project reconcile that runs all three (`plugin.xml` + `MANIFEST.MF` + `build.properties`) from
+  the spec-plus-lineage pair.
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
 - **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.
