@@ -142,6 +142,38 @@ class EvolutionWiringEngineTest {
 		assertEquals(migrator.nsUriFor("2.3.0"), wiring.getSourcePackageUri());
 	}
 
+	@Test
+	void advanceLivingGeneratedPackageMovesOnlyThePackageUriKeepingClassAndGenModel(@TempDir Path dir)
+			throws Exception {
+		Path plugin = write(dir,
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"http:///acme/lib/1.0.0\" class=\"acme.lib.LibPackage\" genModel=\"model/lib.genmodel\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"http:///acme/lib/1.0.0\" location=\"lib.evolution\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+
+		assertTrue(EvolutionWiringEngine.advanceLivingGeneratedPackage(plugin, "http:///acme/lib/1.0.0",
+				"http:///acme/lib/2.0.0"), "the generated package uri advanced");
+		String out = read(plugin);
+		assertTrue(out.contains("<package uri=\"http:///acme/lib/2.0.0\" class=\"acme.lib.LibPackage\" "
+				+ "genModel=\"model/lib.genmodel\"/>"), "only the <package> uri moved; class + genModel kept:\n" + out);
+		// The emodel_evolution <resource> uri is NOT touched — that is the terminal wiring's job.
+		assertTrue(out.contains("<resource uri=\"http:///acme/lib/1.0.0\" location=\"lib.evolution\"/>"),
+				"a <resource> uri is left alone (only <package> is advanced):\n" + out);
+
+		// Idempotent / no-op: no <package> at the old uri now, and a dynamic-only plugin.xml is untouched.
+		assertFalse(EvolutionWiringEngine.advanceLivingGeneratedPackage(plugin, "http:///acme/lib/1.0.0",
+				"http:///acme/lib/2.0.0"), "no <package> at the old uri -> no-op");
+		Path dynamicOnly = write(Files.createDirectories(dir.resolve("dyn")),
+				"<plugin>\n  <extension point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "    <resource uri=\"http:///acme/lib/1.0.0\" location=\"model/lib.ecore\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+		assertFalse(EvolutionWiringEngine.advanceLivingGeneratedPackage(dynamicOnly, "http:///acme/lib/1.0.0",
+				"http:///acme/lib/2.0.0"), "a dynamic-only model has no generated_package to advance");
+	}
+
 	private static Path write(Path dir, String content) throws IOException {
 		Path file = dir.resolve("plugin.xml");
 		Files.write(file, content.getBytes(StandardCharsets.UTF_8));

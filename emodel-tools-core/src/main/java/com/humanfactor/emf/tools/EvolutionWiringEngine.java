@@ -312,6 +312,40 @@ public final class EvolutionWiringEngine {
 		return true;
 	}
 
+	/**
+	 * Advances a <b>generated</b> model's living {@code org.eclipse.emf.ecore.generated_package} registration
+	 * from {@code oldNsUri} to {@code newNsUri} — the freeze bumped the living tip, so its {@code <package uri>}
+	 * (the generated {@code EPackage}'s namespace) must follow, keeping its {@code class} + {@code genModel}
+	 * (which point at the tip's generated types + genmodel, unchanged by a version bump). Without this the tip's
+	 * generated registration stays pinned to the initial version forever, so the runtime scan reports the tip as
+	 * a <em>dynamic</em>-only package and the {@code .evolution} carries no generated descriptor for it. A no-op
+	 * for a dynamic model (no {@code generated_package}), when the versions match, or when no {@code <package>}
+	 * carries {@code oldNsUri}. Returns {@code true} if it changed the file.
+	 */
+	public static boolean advanceLivingGeneratedPackage(Path pluginXml, String oldNsUri, String newNsUri)
+			throws IOException {
+		if (oldNsUri == null || oldNsUri.isEmpty() || oldNsUri.equals(newNsUri)
+				|| pluginXml == null || !Files.isRegularFile(pluginXml)) {
+			return false;
+		}
+		String content = new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
+		// A generated_package's <package uri="…" class="…" genModel="…"/> — advance only the uri, leaving class
+		// and genModel (they are the tip's, still current). Matched on a <package> element specifically, so a
+		// <resource uri="…"> (dynamic_package / emodel_evolution) is left to its own wiring.
+		java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+				"(<package\\b[^>]*\\buri=\")" + java.util.regex.Pattern.quote(oldNsUri) + "(\"[^>]*>)");
+		java.util.regex.Matcher m = p.matcher(content);
+		if (!m.find()) {
+			return false;
+		}
+		String updated = m.replaceAll("$1" + java.util.regex.Matcher.quoteReplacement(newNsUri) + "$2");
+		if (updated.equals(content)) {
+			return false;
+		}
+		Files.write(pluginXml, updated.getBytes(StandardCharsets.UTF_8));
+		return true;
+	}
+
 	private static String readForWiring(Path pluginXml) throws ScaffoldException, IOException {
 		String content = !Files.exists(pluginXml) ? SKELETON
 				: new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);

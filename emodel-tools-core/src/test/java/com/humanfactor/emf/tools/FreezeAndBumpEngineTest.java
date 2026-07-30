@@ -65,6 +65,29 @@ class FreezeAndBumpEngineTest {
 	}
 
 	@Test
+	void advancesTheLivingGeneratedPackageToTheNewTipVersion(@TempDir Path root) throws Exception {
+		// A GENERATED living model: its tip is registered via org.eclipse.emf.ecore.generated_package at the
+		// current version. The bump must advance that registration too, else the tip stays pinned to the old
+		// version and the runtime scan reports it as a dynamic-only package (no generated descriptor in the
+		// .evolution — the reported symptom).
+		Path pluginXml = root.resolve("plugin.xml");
+		Files.write(pluginXml, ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"http://www.humanfactor.com/Library/2.3.0\" class=\"com.acme.model.library.LibraryPackage\""
+				+ " genModel=\"model/library.genmodel\"/>\n"
+				+ "  </extension>\n</plugin>\n").getBytes(StandardCharsets.UTF_8));
+
+		FreezeAndBumpEngine.run(spec(root).setPluginXml(pluginXml)); // 2.3.0 -> 2.4.0
+
+		String out = read(pluginXml);
+		assertTrue(out.contains("<package uri=\"http://www.humanfactor.com/Library/2.4.0\" "
+				+ "class=\"com.acme.model.library.LibraryPackage\" genModel=\"model/library.genmodel\"/>"),
+				"the living generated_package uri advanced to the new tip, class + genModel kept:\n" + out);
+		assertFalse(out.contains("<package uri=\"http://www.humanfactor.com/Library/2.3.0\""),
+				"the tip no longer registers the old version as generated");
+	}
+
+	@Test
 	void splitRoutesTheMigratorToTheMigrationPluginXmlAndOnlyTheTerminalToTheLiving(@TempDir Path root)
 			throws Exception {
 		// A split: the migrator class lives in the migration bundle, so its emodel_migrator extension must be in

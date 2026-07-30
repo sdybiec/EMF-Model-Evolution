@@ -318,6 +318,14 @@ public final class FreezeAndBumpEngine {
 		//     framework's classpath scan finds every version's EPackage, not just the migrators.
 		wireSplitDynamicPackages(spec, parsed, oldNsUri, newNsUri, oldVersion, newVersion, primary.fileName);
 
+		// 4b-gen. A GENERATED living model registers its tip via an org.eclipse.emf.ecore.generated_package; the
+		//     bump advanced the tip, so advance that registration's uri too (its class + genModel are the tip's,
+		//     unchanged). Otherwise it stays pinned to the initial version and the scan reports the tip as a
+		//     dynamic-only package (no generated descriptor for it in the .evolution). No-op for a dynamic model.
+		if (spec.getPluginXml() != null && newNsUri != null) {
+			EvolutionWiringEngine.advanceLivingGeneratedPackage(spec.getPluginXml(), oldNsUri, newNsUri);
+		}
+
 		// 4c. Native PDE ships plugin.xml only if bin.includes lists it. Keep each wired bundle's build.properties
 		//     in step — a no-op for Maven/Tycho (their plugin.xml sits under src/main/resources, which has no
 		//     build.properties, and ships via the resources copy) and when the file is absent.
