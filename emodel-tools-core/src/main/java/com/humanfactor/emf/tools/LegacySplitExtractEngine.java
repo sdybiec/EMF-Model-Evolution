@@ -324,8 +324,9 @@ public final class LegacySplitExtractEngine {
 		//    versions' package registrations to the legacy module (the terminal version's stay with living).
 		//    In preserve mode the living plugin.xml stays in the untouched original (livingRoot=null), so only
 		//    the legacy + migration extensions are split out.
-		splitPluginXml(resolveResource(sourceRoot, srcResourceDir, "plugin.xml"), readNsUri(tip), srcResourceDir,
-				moduleResourceDir, sourceRoot, preserve ? null : modelRoot, legacyRoot, migrationRoot, written);
+		splitPluginXml(resolveResource(sourceRoot, srcResourceDir, "plugin.xml"), readNsUri(tip), basePackage,
+				srcResourceDir, moduleResourceDir, sourceRoot, preserve ? null : modelRoot, legacyRoot, migrationRoot,
+				written);
 		// The migration plugin.xml's emodel_migrator declarations name their classes by fully-qualified name;
 		// when the migration code is repackaged (native PDE), re-point those FQNs to the new package too.
 		if (repackageMigration) {
@@ -432,14 +433,27 @@ public final class LegacySplitExtractEngine {
 		if (preserve) {
 			writeOriginalLivingSettings(sourceRoot, spec, livingBundle, modelDir, outputDir, legacyRoot, migrationRoot,
 					written);
-			// Clean up the dead code: the migration-logic packages (upgrade/migrator/builder/runtime) were
-			// copied into the migration project, so their copies in the (preserved) living project are now
-			// duplicate/orphaned code. Delete them, leaving the living tip's own generated model code + Ecore.
-			for (String name : migrationPkgs) {
+			// Clean up the dead code the split moved to the siblings, so the preserved living project holds
+			// only the living tip (no duplicate frozen versions): the migration-logic packages
+			// (upgrade/migrator/builder/runtime) went to the migration project, and the version-stamped
+			// (legacy) packages went to the legacy project. Delete both from the original; the living tip's own
+			// generated model code + version-free Ecore stay.
+			List<String> deadPackages = new ArrayList<String>(migrationPkgs);
+			deadPackages.addAll(legacyPkgs);
+			for (String name : deadPackages) {
 				Path dead = srcPkgDir.resolve(name);
 				if (Files.isDirectory(dead)) {
 					deleteRecursively(dead);
 					removedFromLiving.add(name);
+				}
+			}
+			// Delete the frozen <host>/ corpus subtree too: every versioned snapshot was copied to the legacy
+			// project, so leaving them in the original duplicates the frozen models. The version-free tip Ecore
+			// (at the model-dir root) is untouched.
+			if (host != null && !host.isEmpty()) {
+				Path frozenCorpus = srcModelDir.resolve(host);
+				if (Files.isDirectory(frozenCorpus)) {
+					deleteRecursively(frozenCorpus);
 				}
 			}
 			// Clear any now-stale Export-Package entries for the deleted packages from the living bundle's
@@ -588,9 +602,9 @@ public final class LegacySplitExtractEngine {
 	 * Each destination gets a {@code plugin.xml} with only its extensions (none is written when a module has
 	 * no matching extension). An unparseable file falls back to a whole-file copy into the legacy module.
 	 */
-	private static void splitPluginXml(Path srcPluginXml, String terminalNsUri, String srcResourceDir,
-			String moduleResourceDir, Path sourceRoot, Path livingRoot, Path legacyRoot, Path migrationRoot,
-			List<Path> written) throws IOException {
+	private static void splitPluginXml(Path srcPluginXml, String terminalNsUri, String basePackage,
+			String srcResourceDir, String moduleResourceDir, Path sourceRoot, Path livingRoot, Path legacyRoot,
+			Path migrationRoot, List<Path> written) throws IOException {
 		if (!Files.isRegularFile(srcPluginXml)) {
 			return;
 		}
@@ -622,6 +636,19 @@ public final class LegacySplitExtractEngine {
 				}
 			} else if (point.endsWith("emodel_migrator")) {
 				migration.add(ext);
+			} else if (point.endsWith("generated_package")) {
+				// A generated_package must live in the bundle that CONTAINS its class, not wherever its uri
+				// routes: after an adopt-keep, the living tip's unversioned class can share the frozen
+				// version's uri, so uri-routing would push the tip's registration into legacy (a class not on
+				// the legacy classpath). Route by the class's package — version-stamped => legacy, else living.
+				Boolean legacyByClass = generatedPackageBelongsToLegacy(ext, basePackage);
+				if (legacyByClass != null) {
+					(legacyByClass ? legacy : living).add(ext);
+				} else {
+					String ns = firstAttribute(ext, "uri", "contentTypeIdentifier");
+					(terminalNsUri != null && !terminalNsUri.isEmpty() && terminalNsUri.equals(ns) ? living : legacy)
+							.add(ext);
+				}
 			} else {
 				String ns = firstAttribute(ext, "uri", "contentTypeIdentifier");
 				(terminalNsUri != null && !terminalNsUri.isEmpty() && terminalNsUri.equals(ns) ? living : legacy)
@@ -658,6 +685,24 @@ public final class LegacySplitExtractEngine {
 				copyFile(srcEvo, resolveResource(livingRoot, moduleResourceDir, evolutionLocation), written);
 			}
 		}
+	}
+
+	/**
+	 * Whether a {@code generated_package} extension's {@code <package class>} names a <b>version-stamped</b>
+	 * (frozen, legacy-bound) generated class rather than the living tip's class. Returns {@code true} for
+	 * legacy, {@code false} for living, and {@code null} when the class is not under {@code basePackage} (a
+	 * foreign registration the caller should route by uri instead). The first package segment under
+	 * {@code basePackage} is classified with the same {@link #isVersionStamped} rule the code split uses.
+	 */
+	private static Boolean generatedPackageBelongsToLegacy(Element ext, String basePackage) {
+		String cls = firstAttribute(ext, "class");
+		if (cls == null || basePackage == null || basePackage.isEmpty() || !cls.startsWith(basePackage + ".")) {
+			return null;
+		}
+		String rest = cls.substring(basePackage.length() + 1);
+		int dot = rest.indexOf('.');
+		String firstSegment = dot < 0 ? rest : rest.substring(0, dot);
+		return isVersionStamped(firstSegment);
 	}
 
 	/** The first non-empty value of any of {@code attrs} on any descendant element of {@code ext}, or null. */

@@ -456,6 +456,85 @@ class LegacySplitExtractEngineTest {
 				"the frozen-version registration (moved to legacy) is removed from the preserved original:\n" + living);
 	}
 
+	@Test
+	void generatedPackageIsRoutedToTheBundleThatHoldsItsClass(@TempDir Path root) throws Exception {
+		// The reported case: a plugin.xml with TWO generated_packages for the same (frozen) uri — the living
+		// tip's unversioned class, and the freeze-bump version-stamped class — must split by class location.
+		Path source = root.resolve("source");
+		String mdl = "model";
+		write(source.resolve(mdl + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n");
+		write(source.resolve(mdl + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
+		write(source.resolve("plugin.xml"), "<?xml version=\"1.0\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package class=\"org.eclipse.emf.examples.extlibrary.EXTLibraryPackage\" genModel=\"model/extlibrary.genmodel\""
+				+ " uri=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package class=\"org.eclipse.emf.examples.extlibrary100.EXTLibraryPackage\""
+				+ " genModel=\"model/library/extlibrary.ecore/1.0.0/extlibrary.genmodel\""
+				+ " uri=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+		String java = "src/org/eclipse/emf/examples";
+		write(source.resolve(java + "/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
+		write(source.resolve(java + "/extlibrary100/Book.java"), "package org.eclipse.emf.examples.extlibrary100;\n");
+		write(source.resolve(java + "/upgrade/BaseEXTLibraryVersionCopier.java"), "package org.eclipse.emf.examples.upgrade;\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId("org.eclipse.emf.examples")
+				.setArtifactId("org.eclipse.emf.examples.library").setBasePackage("org.eclipse.emf.examples")
+				.setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library").setHost("").setModelFileBaseName("extlibrary")
+				.setPackaging(EModelProjectSpec.PackagingStyle.PDE);
+
+		Path target = root.resolve("target");
+		LegacySplitExtractEngine.extract(source, spec, target,
+				new LegacySplitExtractEngine.Options().setPackaging(EModelProjectSpec.PackagingStyle.PDE));
+
+		String legacyPx = new String(Files.readAllBytes(
+				target.resolve("org.eclipse.emf.examples.library.legacy/plugin.xml")), StandardCharsets.UTF_8);
+		assertTrue(legacyPx.contains("extlibrary100.EXTLibraryPackage"),
+				"legacy keeps the version-stamped registration (its class is in legacy):\n" + legacyPx);
+		assertFalse(legacyPx.contains("extlibrary.EXTLibraryPackage"),
+				"legacy does NOT keep the living tip's unversioned registration (that class is not on its classpath):\n" + legacyPx);
+
+		String livingPx = new String(Files.readAllBytes(
+				target.resolve("org.eclipse.emf.examples.library/plugin.xml")), StandardCharsets.UTF_8);
+		assertTrue(livingPx.contains("extlibrary.EXTLibraryPackage"),
+				"the living module keeps the tip's unversioned registration (its class is in living):\n" + livingPx);
+	}
+
+	@Test
+	void preserveSplitStripsFrozenCorpusAndVersionStampedCodeFromTheOriginal(@TempDir Path root) throws Exception {
+		Path source = root.resolve("source");
+		String mdl = "model";
+		write(source.resolve(mdl + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n");
+		write(source.resolve(mdl + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
+		String java = "src/org/eclipse/emf/examples";
+		write(source.resolve(java + "/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
+		write(source.resolve(java + "/extlibrary100/Book.java"), "package org.eclipse.emf.examples.extlibrary100;\n");
+		write(source.resolve(java + "/upgrade/BaseEXTLibraryVersionCopier.java"), "package org.eclipse.emf.examples.upgrade;\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId("org.eclipse.emf.examples")
+				.setArtifactId("org.eclipse.emf.examples.library").setBasePackage("org.eclipse.emf.examples")
+				.setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library").setHost("").setModelFileBaseName("extlibrary");
+
+		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"),
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		// The living tip stays; the frozen corpus subtree and the version-stamped code are gone from the original.
+		assertTrue(Files.isRegularFile(source.resolve("model/extlibrary.ecore")), "the living tip Ecore is kept");
+		assertFalse(Files.exists(source.resolve("model/library")),
+				"the frozen <host>/ corpus subtree was removed from the preserved original");
+		assertFalse(Files.exists(source.resolve("src/org/eclipse/emf/examples/extlibrary100")),
+				"the version-stamped (legacy) generated package was removed from the preserved original");
+		assertTrue(Files.exists(source.resolve("src/org/eclipse/emf/examples/extlibrary")),
+				"the living tip's own generated package is kept");
+	}
+
 	private static void deleteRecursively(Path dir) throws Exception {
 		if (!Files.exists(dir)) {
 			return;
