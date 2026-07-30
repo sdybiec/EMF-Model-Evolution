@@ -243,6 +243,36 @@ class LegacySplitExtractEngineTest {
 	}
 
 	@Test
+	void splitPreservesForeignExtensionsWhileCanonicalizingTheManagedOnes(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		// Give the source a foreign extension the framework does not own; it carries no terminal uri, so the
+		// routing sends it to the legacy bundle. The projection must re-render the managed extensions canonically
+		// while leaving the foreign one (and its child) intact.
+		write(source.resolve("src/main/resources/plugin.xml"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "   <extension point=\"org.example.custom.thing\">\n"
+				+ "      <config value=\"keep-me\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "      <resource uri=\"http://acme.com/Widget/1.0.0\" location=\"model/acme.com/Widget/1.0.0/widget.ecore\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "      <resource uri=\"http://acme.com/Widget/3.0.0\" location=\"widget.evolution\"/>\n"
+				+ "   </extension>\n</plugin>\n");
+
+		LegacySplitExtractEngine.extract(source, spec(), root.resolve("target"));
+
+		String legacy = readIfExists(root.resolve("target/legacy/src/main/resources/plugin.xml"));
+		assertTrue(legacy.contains("point=\"org.example.custom.thing\""),
+				"the foreign extension is preserved in the split output:\n" + legacy);
+		assertTrue(legacy.contains("<config value=\"keep-me\"/>"), "its foreign child is preserved");
+		// The managed dynamic_package is still there, in the projection's canonical form.
+		assertTrue(legacy.contains("point=\"org.eclipse.emf.ecore.dynamic_package\"")
+				&& legacy.contains("uri=\"http://acme.com/Widget/1.0.0\""), "the managed dynamic_package survives");
+		assertFalse(legacy.contains("\n\n"), "no blank lines in the split output:\n" + legacy);
+	}
+
+	@Test
 	void isSplittableRecognizesALiveModelProjectButNotAFlatOrVersionedCorpusOne(@TempDir Path root) throws Exception {
 		// A live-model project (version-free tip at the corpus root) is splittable.
 		Path live = singleProject(root.resolve("live"));

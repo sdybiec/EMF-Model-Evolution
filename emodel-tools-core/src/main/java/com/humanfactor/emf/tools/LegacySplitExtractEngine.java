@@ -820,39 +820,52 @@ public final class LegacySplitExtractEngine {
 		BuildPropertiesEngine.ensureBinIncludes(pluginXml.getParent().resolve("build.properties"), entries);
 	}
 
-	/** Writes a {@code plugin.xml} carrying {@code extensions} (imported from their source doc), or nothing
-	 *  when the list is empty. */
+	/**
+	 * Writes a {@code plugin.xml} carrying {@code extensions} (imported from their source doc), or nothing when
+	 * the list is empty. The framework-managed extensions are re-rendered canonically through the {@link
+	 * PluginXmlModel}/{@link PluginXmlRenderer} projection — the same shape {@code EvolutionWiringEngine}
+	 * produces, so a split bundle and a later freeze-and-bump edit format the file identically — while any
+	 * foreign extension the source carried is preserved. The routed elements are first serialized to a
+	 * plugin.xml (which keeps foreign content and the clean header), then {@link PluginXmlRenderer#reconcile}
+	 * canonicalizes only the managed points.
+	 */
 	private static void writePluginXml(List<Element> extensions, Path dest, List<Path> written) throws IOException {
 		if (extensions.isEmpty()) {
 			return;
 		}
 		try {
-			Document out = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
-			Element plugin = out.createElement("plugin");
-			out.appendChild(plugin);
-			for (Element ext : extensions) {
-				plugin.appendChild(out.importNode(ext, true));
-			}
-			// The imported extensions carry the SOURCE file's indentation as whitespace-only text nodes; left in,
-			// the indenting transformer re-indents on top of them and the file accumulates blank/space-only lines
-			// on every edit. Strip them so the transformer produces clean, single-spaced indentation.
-			stripWhitespaceOnlyTextNodes(plugin);
-			Transformer transformer = TransformerFactory.newInstance().newTransformer();
-			// Serialize only the <plugin> body; write the declaration + eclipse PI by hand so the header matches
-			// the hand-written skeleton (each on its own line) rather than the transformer's run-together form.
-			transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
-			transformer.setOutputProperty(OutputKeys.INDENT, "yes");
-			transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "3");
-			java.io.StringWriter body = new java.io.StringWriter();
-			transformer.transform(new DOMSource(plugin), new StreamResult(body));
-			String content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n"
-					+ (body.toString().endsWith("\n") ? body.toString() : body.toString() + "\n");
+			String serialized = serializeToPluginXml(extensions);
+			String content = PluginXmlRenderer.reconcile(serialized, PluginXmlModel.parse(serialized));
 			Files.createDirectories(dest.getParent());
 			Files.write(dest, content.getBytes(StandardCharsets.UTF_8));
 			written.add(dest.toAbsolutePath());
 		} catch (Exception e) {
 			throw new IOException("could not write " + dest + ": " + e.getMessage(), e);
 		}
+	}
+
+	/** Serializes {@code extensions} (managed + foreign) into a plugin.xml string, header included. */
+	private static String serializeToPluginXml(List<Element> extensions) throws Exception {
+		Document out = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+		Element plugin = out.createElement("plugin");
+		out.appendChild(plugin);
+		for (Element ext : extensions) {
+			plugin.appendChild(out.importNode(ext, true));
+		}
+		// The imported extensions carry the SOURCE file's indentation as whitespace-only text nodes; left in,
+		// the indenting transformer re-indents on top of them and the file accumulates blank/space-only lines.
+		// Strip them so the transformer produces clean, single-spaced indentation.
+		stripWhitespaceOnlyTextNodes(plugin);
+		Transformer transformer = TransformerFactory.newInstance().newTransformer();
+		// Serialize only the <plugin> body; write the declaration + eclipse PI by hand so the header matches
+		// the projection's skeleton (each on its own line) rather than the transformer's run-together form.
+		transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
+		transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+		transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "3");
+		java.io.StringWriter body = new java.io.StringWriter();
+		transformer.transform(new DOMSource(plugin), new StreamResult(body));
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n"
+				+ (body.toString().endsWith("\n") ? body.toString() : body.toString() + "\n");
 	}
 
 	/**
