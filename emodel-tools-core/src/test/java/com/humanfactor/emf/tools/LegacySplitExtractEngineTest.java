@@ -412,6 +412,50 @@ class LegacySplitExtractEngineTest {
 		assertTrue(buildProps.contains("plugin.properties"), "bin.includes lists plugin.properties:\n" + buildProps);
 	}
 
+	@Test
+	void preserveSplitCleansTheOriginalPluginXmlToTheLivingSlice(@TempDir Path root) throws Exception {
+		// A live single project whose plugin.xml (as freeze-and-bump leaves it) carries the terminal
+		// evolution (living), a migrator (-> migration), and a frozen-version package registration (-> legacy).
+		Path source = root.resolve("source");
+		String mdl = "model";
+		write(source.resolve(mdl + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n");
+		write(source.resolve(mdl + "/library/extlibrary.ecore/1.0.0/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
+		write(source.resolve("plugin.xml"), "<?xml version=\"1.0\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\" class=\"x.Y\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "    <migrator migrator=\"org.eclipse.emf.examples.migrator.EXTLibraryMigratorV1_0_0\""
+				+ " source-package-uri=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\""
+				+ " target-package-uri=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n"
+				+ "  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource location=\"extlibrary.evolution\" uri=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/2.0.0\"/>\n"
+				+ "  </extension>\n</plugin>\n");
+		String java = "src/org/eclipse/emf/examples";
+		write(source.resolve(java + "/extlibrary/Book.java"), "package org.eclipse.emf.examples.extlibrary;\n");
+		write(source.resolve(java + "/extlibrary100/Book.java"), "package org.eclipse.emf.examples.extlibrary100;\n");
+		write(source.resolve(java + "/migrator/EXTLibraryMigratorV1_0_0.java"), "package org.eclipse.emf.examples.migrator;\n");
+		write(source.resolve(java + "/upgrade/BaseEXTLibraryVersionCopier.java"), "package org.eclipse.emf.examples.upgrade;\n");
+
+		EModelProjectSpec spec = new EModelProjectSpec().setGroupId("org.eclipse.emf.examples")
+				.setArtifactId("org.eclipse.emf.examples.library").setBasePackage("org.eclipse.emf.examples")
+				.setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http:///org/eclipse/emf/examples/library").setHost("").setModelFileBaseName("extlibrary");
+
+		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"),
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		String living = new String(Files.readAllBytes(source.resolve("plugin.xml")), StandardCharsets.UTF_8);
+		assertTrue(living.contains("emodel_evolution"), "the living slice keeps the terminal evolution:\n" + living);
+		assertFalse(living.contains("emodel_migrator"),
+				"the migrator (moved to the migration bundle) is removed from the preserved original:\n" + living);
+		assertFalse(living.contains("generated_package"),
+				"the frozen-version registration (moved to legacy) is removed from the preserved original:\n" + living);
+	}
+
 	private static void deleteRecursively(Path dir) throws Exception {
 		if (!Files.exists(dir)) {
 			return;

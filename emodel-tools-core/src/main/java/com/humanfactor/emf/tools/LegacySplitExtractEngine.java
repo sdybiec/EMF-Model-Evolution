@@ -628,12 +628,19 @@ public final class LegacySplitExtractEngine {
 						.add(ext);
 			}
 		}
-		// In preserve mode the living plugin.xml stays in the untouched original (livingRoot=null): the
-		// terminal wiring is already there, so only the legacy/migration extensions are split out.
-		if (livingRoot != null && !living.isEmpty()) {
-			Path dest = resolveResource(livingRoot, moduleResourceDir, "plugin.xml");
-			writePluginXml(living, dest, written);
-			shipPluginXml(dest, srcPluginProperties, written);
+		if (livingRoot != null) {
+			// Standard reactor: write the living slice into the generated model module.
+			if (!living.isEmpty()) {
+				Path dest = resolveResource(livingRoot, moduleResourceDir, "plugin.xml");
+				writePluginXml(living, dest, written);
+				shipPluginXml(dest, srcPluginProperties, written);
+			}
+		} else if (!legacy.isEmpty() || !migration.isEmpty()) {
+			// Preserve mode: the original IS the living module. Rather than leave its plugin.xml untouched
+			// (which would keep the migrator + frozen-version registrations that just moved to the sibling
+			// projects — dangling class/resource references), rewrite it in place down to the living slice.
+			// Its plugin.properties already ships with the original, so no carry is needed.
+			writeLivingSliceInPlace(living, srcPluginXml, written);
 		}
 		if (!legacy.isEmpty()) {
 			Path dest = resolveResource(legacyRoot, moduleResourceDir, "plugin.xml");
@@ -732,6 +739,23 @@ public final class LegacySplitExtractEngine {
 			written.add(dest.toAbsolutePath());
 		} catch (Exception e) {
 			throw new IOException("could not write " + dest + ": " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * Preserve-mode clean-up: rewrite the original project's {@code plugin.xml} in place to only the living
+	 * slice, so the migrator + frozen-version registrations that moved to the sibling projects no longer
+	 * dangle in the living bundle. When the living slice is empty (everything moved out), an empty
+	 * {@code <plugin/>} replaces the old content rather than leaving the moved extensions behind.
+	 */
+	private static void writeLivingSliceInPlace(List<Element> living, Path srcPluginXml, List<Path> written)
+			throws IOException {
+		if (!living.isEmpty()) {
+			writePluginXml(living, srcPluginXml, written);
+		} else {
+			writeString(srcPluginXml,
+					"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n<plugin>\n</plugin>\n",
+					written);
 		}
 	}
 
