@@ -37,20 +37,9 @@
       at each module's target/ and are version-agnostic, so they always load whatever you just built.
   Reserve this Maven target for pinning a fixed, installed release.
   ===========================================================================================
---><target name="Cambium (Maven) - Eclipse 2024-06" sequenceNumber="1">
+--><target name="Cambium (Maven) - Eclipse 2025-09" sequenceNumber="1">
    <locations>
       <!-- The platform SDK + PDE + EMF SDK the tooling runs against (identical to cambium.target). -->
-      <location includeAllPlatforms="false" includeConfigurePhase="true" includeMode="planner" includeSource="true" type="InstallableUnit">
-         <repository location="https://download.eclipse.org/releases/2024-06/"/>
-         <unit id="org.eclipse.sdk.feature.group" version="0.0.0"/>
-         <unit id="org.eclipse.pde.feature.group" version="0.0.0"/>
-         <unit id="org.eclipse.emf.sdk.feature.group" version="0.0.0"/>
-	      <unit id="org.eclipse.m2e.feature.feature.group" version="2.6.1.20240602-2342"/>
-	      <unit id="org.eclipse.m2e.lemminx.feature.feature.group" version="2.0.600.20240219-1707"/>
-	      <unit id="org.eclipse.m2e.logback.feature.feature.group" version="2.6.1.20240411-1743"/>
-	      <unit id="org.eclipse.m2e.pde.feature.feature.group" version="2.3.2.20240411-1122"/>
-	      <unit id="org.eclipse.m2e.sdk.feature.feature.group" version="2.6.1.20240602-2342"/>
-      </location>
       <!--
         The Cambium bundles, resolved from the local Maven repo by coordinate. Depth "none" takes only
         the listed artifacts: EMF is supplied by the EMF SDK location above, and org.slf4j is listed
@@ -59,6 +48,14 @@
         jars already carry their maven-bundle-plugin manifest, so it is only a fallback (e.g. for slf4j
         on an older release). includeSource pulls the matching -sources jars as source bundles.
       -->
+	   <location includeAllPlatforms="false" includeConfigurePhase="true" includeMode="planner" includeSource="true" type="InstallableUnit">
+		   <repository location="https://download.eclipse.org/releases/2025-09/"/>
+		   <unit id="org.eclipse.emf.sdk.feature.group" version="2.43.0.v20250825-1255"/>
+		   <unit id="org.eclipse.m2e.pde.feature.feature.group" version="2.3.500.20250727-0612"/>
+		   <unit id="org.eclipse.m2e.sdk.feature.feature.group" version="2.9.1.20250811-2022"/>
+		   <unit id="org.eclipse.pde.feature.group" version="3.16.400.v20250905-0730"/>
+		   <unit id="org.eclipse.sdk.feature.group" version="4.37.0.v20250905-1111"/>
+	   </location>
 	   <location includeDependencyDepth="none" includeDependencyScopes="compile" includeSource="true" label="Cambium bundles (local Maven repo)" missingManifest="generate" type="Maven">
 		   <dependencies>
 			   <dependency>
