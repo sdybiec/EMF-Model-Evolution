@@ -1,0 +1,332 @@
+package com.humanfactor.emf.tools;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
+import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+
+/**
+ * The canonical, in-memory model of one model's evolution — the single source of truth the v2 generation
+ * layer projects every artifact from (see {@code docs/EModel-V2-Model-Driven-Generation-Design.md} §4). It
+ * captures the model's <b>identity</b> (how its nsURIs are built), its <b>topology</b> (one project, or the
+ * living/legacy/migration split), the ordered set of <b>versions</b> (each generated or dynamic, living or
+ * frozen), and the <b>migrator steps</b> between them. Everything else — nsURIs, generated class names,
+ * corpus locations, and now each bundle's {@code plugin.xml} — is <em>derived</em> from these facts by the
+ * rules gathered here, never re-computed independently at a call site.
+ *
+ * <p>Immutable; built through {@link #builder()}. The nsURI/version arithmetic delegates to {@link
+ * PackageCoordinate} and {@link Version} so the read and write sides cannot disagree.
+ *
+ * <p><b>Scope.</b> This ships shadowed: it models the state and projects a bundle's {@code plugin.xml} (via
+ * {@link #pluginXmlModel}) as the proof that a bundle's registrations are a pure function of the model. The
+ * MANIFEST / build.properties / genmodel projections and rewriting the freeze/split engines to <em>be</em>
+ * model transforms are later steps. Packaging-specific file <em>locations</em> (the {@code BundleLayout}
+ * seam) are also future work; the jar-relative {@code model/…} locations here hold for PDE and Maven/Tycho
+ * alike.
+ */
+public final class Lineage {
+
+	/** Whether the model lives in one project or the living/legacy/migration split. */
+	public enum Topology { SINGLE_PROJECT, SPLIT }
+
+	/** Whether a version resolves to generated Java classes or a dynamic (data-only) EPackage. */
+	public enum Kind { GENERATED, DYNAMIC }
+
+	/** Whether a version is the current tip or a frozen snapshot. */
+	public enum Status { LIVING, FROZEN }
+
+	/** A bundle's role — {@code MODEL} for a single project, else the three split bundles. */
+	public enum Role { MODEL, LIVING, LEGACY, MIGRATION }
+
+	/** One version in the lineage: its number, kind, and status. */
+	public record ModelVersion(Version number, Kind kind, Status status) {
+	}
+
+	/** One migrator step, from a source version to a target version. */
+	public record MigratorStep(Version source, Version target) {
+	}
+
+	private final String base;
+	private final String segment;
+	private final String modelName;
+	private final String basePackage;
+	private final String migrationBasePackage;
+	private final String rootPackageName;
+	private final String genPackagePrefix;
+	private final String fileBaseName;
+	private final String fileExtension;
+	private final Topology topology;
+	private final EModelProjectSpec.PackagingStyle packaging;
+	private final List<ModelVersion> versions;
+	private final List<MigratorStep> steps;
+
+	private Lineage(Builder b) {
+		this.base = b.base;
+		this.segment = b.segment;
+		this.modelName = b.modelName;
+		this.basePackage = b.basePackage;
+		this.migrationBasePackage = b.migrationBasePackage != null ? b.migrationBasePackage : b.basePackage;
+		this.rootPackageName = b.rootPackageName;
+		this.genPackagePrefix = b.genPackagePrefix;
+		this.fileBaseName = b.fileBaseName;
+		this.fileExtension = b.fileExtension != null ? b.fileExtension : "ecore";
+		this.topology = b.topology;
+		this.packaging = b.packaging != null ? b.packaging : EModelProjectSpec.PackagingStyle.PDE;
+		this.versions = Collections.unmodifiableList(new ArrayList<ModelVersion>(b.versions));
+		this.steps = Collections.unmodifiableList(new ArrayList<MigratorStep>(b.steps));
+	}
+
+	// --- accessors -------------------------------------------------------------------------------------
+
+	public Topology topology() {
+		return topology;
+	}
+
+	public EModelProjectSpec.PackagingStyle packaging() {
+		return packaging;
+	}
+
+	public List<ModelVersion> versions() {
+		return versions;
+	}
+
+	public List<MigratorStep> steps() {
+		return steps;
+	}
+
+	/** The current tip version, or {@code null} when none is marked {@link Status#LIVING}. */
+	public ModelVersion livingVersion() {
+		for (ModelVersion v : versions) {
+			if (v.status() == Status.LIVING) {
+				return v;
+			}
+		}
+		return null;
+	}
+
+	// --- derivations (the single home for the identity/layout rules) -----------------------------------
+
+	/** The corpus grouping directory for this model's base (authority, or the base's last path segment). */
+	public String host() {
+		return PackageCoordinate.hostOf(base);
+	}
+
+	/** The nsURI of {@code version}: {@code <base>/<segment>/<version>}. */
+	public String nsUri(Version version) {
+		return base + "/" + segment + "/" + version;
+	}
+
+	/** The Ecore root package name of a version — the living tip's plain name, or the version-stamped one. */
+	public String ecorePackageName(ModelVersion v) {
+		return v.status() == Status.LIVING ? rootPackageName
+				: FreezeAndBumpEngine.versionedPackageName(rootPackageName, v.number());
+	}
+
+	/** The generated {@code <Prefix>Package} FQN for a version: {@code <basePackage>.<ecorePackageName>.<Prefix>Package}. */
+	public String generatedClassFqn(ModelVersion v) {
+		return basePackage + "." + ecorePackageName(v) + "." + genPackagePrefix + "Package";
+	}
+
+	/** The jar-relative Ecore location: flat {@code model/<file>} for the tip, versioned corpus path for a snapshot. */
+	public String ecoreLocation(ModelVersion v) {
+		return resourceLocation(v, fileExtension);
+	}
+
+	/** The jar-relative genmodel location, alongside the Ecore. */
+	public String genmodelLocation(ModelVersion v) {
+		return resourceLocation(v, "genmodel");
+	}
+
+	private String resourceLocation(ModelVersion v, String ext) {
+		String file = fileBaseName + "." + ext;
+		return v.status() == Status.LIVING ? "model/" + file
+				: "model/" + host() + "/" + segment + "/" + v.number() + "/" + file;
+	}
+
+	/** The terminal {@code emodel_evolution} resource location, {@code <modelname>.evolution}. */
+	public String evolutionLocation() {
+		return modelName.toLowerCase() + ".evolution";
+	}
+
+	/** The {@code dynamic_package} extension id for a version, {@code <ModelName>-<version>}. */
+	public String dynamicExtensionId(ModelVersion v) {
+		return modelName + "-" + v.number();
+	}
+
+	/** The migrator FQN for a step: {@code <migrationBasePackage>.migrator.<ModelName>MigratorV<sourceSuffix>}. */
+	public String migratorClassFqn(MigratorStep step) {
+		return migrationBasePackage + ".migrator." + modelName + "Migrator" + step.source().classSuffix();
+	}
+
+	// --- projection: a bundle's plugin.xml -------------------------------------------------------------
+
+	/**
+	 * Projects the {@link PluginXmlModel} a bundle in {@code role} must declare — the set of {@code
+	 * generated_package} / {@code dynamic_package} / {@code emodel_migrator} / {@code emodel_evolution}
+	 * extensions that follow from this lineage's versions, steps, and topology. Render it with {@link
+	 * PluginXmlRenderer#render} (green-field) or {@link PluginXmlRenderer#reconcile} (preserving foreign
+	 * content). A role that owns nothing under this topology yields an empty model.
+	 *
+	 * <p>Ownership: in a single project the {@code MODEL} bundle owns everything; in a split the {@code LIVING}
+	 * bundle owns the tip (+ its terminal), {@code LEGACY} owns the frozen versions, and {@code MIGRATION} owns
+	 * the migrator steps.
+	 */
+	public PluginXmlModel pluginXmlModel(Role role) {
+		boolean single = topology == Topology.SINGLE_PROJECT && role == Role.MODEL;
+		boolean ownsTip = single || (topology == Topology.SPLIT && role == Role.LIVING);
+		boolean ownsFrozen = single || (topology == Topology.SPLIT && role == Role.LEGACY);
+		boolean ownsMigrators = single || (topology == Topology.SPLIT && role == Role.MIGRATION);
+
+		List<GeneratedPackage> generated = new ArrayList<GeneratedPackage>();
+		List<DynamicPackage> dynamic = new ArrayList<DynamicPackage>();
+		for (ModelVersion v : versions) {
+			boolean owned = v.status() == Status.LIVING ? ownsTip : ownsFrozen;
+			if (!owned) {
+				continue;
+			}
+			if (v.kind() == Kind.GENERATED) {
+				generated.add(new GeneratedPackage(nsUri(v.number()), generatedClassFqn(v), genmodelLocation(v)));
+			} else {
+				dynamic.add(new DynamicPackage(dynamicExtensionId(v), ecoreLocation(v), nsUri(v.number())));
+			}
+		}
+
+		List<Migrator> migrators = new ArrayList<Migrator>();
+		if (ownsMigrators) {
+			for (MigratorStep s : steps) {
+				migrators.add(new Migrator(migratorClassFqn(s), nsUri(s.source()), nsUri(s.target())));
+			}
+		}
+
+		Terminal terminal = null;
+		if (ownsTip && livingVersion() != null) {
+			terminal = new Terminal(evolutionLocation(), nsUri(livingVersion().number()));
+		}
+		return new PluginXmlModel(generated, dynamic, migrators, terminal);
+	}
+
+	// --- builder ---------------------------------------------------------------------------------------
+
+	public static Builder builder() {
+		return new Builder();
+	}
+
+	/** Fluent, validating builder for a {@link Lineage}. Version strings are parsed (and validated) in {@link #build}. */
+	public static final class Builder {
+		private String base;
+		private String segment;
+		private String modelName;
+		private String basePackage;
+		private String migrationBasePackage;
+		private String rootPackageName;
+		private String genPackagePrefix;
+		private String fileBaseName;
+		private String fileExtension;
+		private Topology topology = Topology.SINGLE_PROJECT;
+		private EModelProjectSpec.PackagingStyle packaging;
+		private final List<ModelVersion> versions = new ArrayList<ModelVersion>();
+		private final List<MigratorStep> steps = new ArrayList<MigratorStep>();
+
+		public Builder base(String base) {
+			this.base = base;
+			return this;
+		}
+
+		public Builder segment(String segment) {
+			this.segment = segment;
+			return this;
+		}
+
+		public Builder modelName(String modelName) {
+			this.modelName = modelName;
+			return this;
+		}
+
+		public Builder basePackage(String basePackage) {
+			this.basePackage = basePackage;
+			return this;
+		}
+
+		public Builder migrationBasePackage(String migrationBasePackage) {
+			this.migrationBasePackage = migrationBasePackage;
+			return this;
+		}
+
+		public Builder rootPackageName(String rootPackageName) {
+			this.rootPackageName = rootPackageName;
+			return this;
+		}
+
+		public Builder genPackagePrefix(String genPackagePrefix) {
+			this.genPackagePrefix = genPackagePrefix;
+			return this;
+		}
+
+		public Builder fileBaseName(String fileBaseName) {
+			this.fileBaseName = fileBaseName;
+			return this;
+		}
+
+		public Builder fileExtension(String fileExtension) {
+			this.fileExtension = fileExtension;
+			return this;
+		}
+
+		public Builder topology(Topology topology) {
+			this.topology = topology;
+			return this;
+		}
+
+		public Builder packaging(EModelProjectSpec.PackagingStyle packaging) {
+			this.packaging = packaging;
+			return this;
+		}
+
+		/** Adds a version (parsed from {@code number}) with its kind and status. */
+		public Builder version(String number, Kind kind, Status status) throws ScaffoldException {
+			versions.add(new ModelVersion(Version.parse(number), kind, status));
+			return this;
+		}
+
+		/** Adds a migrator step from {@code source} to {@code target} (both parsed). */
+		public Builder step(String source, String target) throws ScaffoldException {
+			steps.add(new MigratorStep(Version.parse(source), Version.parse(target)));
+			return this;
+		}
+
+		public Lineage build() throws ScaffoldException {
+			if (isBlank(base) || isBlank(segment)) {
+				throw new ScaffoldException("base and segment are required");
+			}
+			Identifiers.requireIdentifier("modelName", modelName);
+			Identifiers.requirePackage("basePackage", basePackage);
+			int living = 0;
+			for (ModelVersion v : versions) {
+				if (v.status() == Status.LIVING) {
+					living++;
+				}
+			}
+			if (living > 1) {
+				throw new ScaffoldException("a lineage has at most one LIVING version; found " + living);
+			}
+			if (rootPackageName == null) {
+				rootPackageName = fileBaseName != null ? fileBaseName : modelName.toLowerCase();
+			}
+			if (genPackagePrefix == null) {
+				genPackagePrefix = modelName;
+			}
+			if (fileBaseName == null) {
+				fileBaseName = modelName.toLowerCase();
+			}
+			return new Lineage(this);
+		}
+
+		private static boolean isBlank(String s) {
+			return s == null || s.trim().isEmpty();
+		}
+	}
+}

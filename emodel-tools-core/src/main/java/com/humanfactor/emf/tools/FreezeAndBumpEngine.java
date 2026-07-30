@@ -743,11 +743,16 @@ public final class FreezeAndBumpEngine {
 	}
 
 	static String versionedPackageName(String rootPackageName, String version) throws ScaffoldException {
+		return versionedPackageName(rootPackageName, Version.parse(version));
+	}
+
+	/** The version-suffixed frozen package name for an already-parsed {@link Version} (the {@link Lineage} home). */
+	static String versionedPackageName(String rootPackageName, Version version) {
 		String ident = rootPackageName == null ? "" : rootPackageName.replaceAll("[^A-Za-z0-9_]", "");
 		if (ident.isEmpty()) {
 			ident = "model";
 		}
-		return ident.toLowerCase() + Version.parse(version).compact();
+		return ident.toLowerCase() + version.compact();
 	}
 
 	/**
