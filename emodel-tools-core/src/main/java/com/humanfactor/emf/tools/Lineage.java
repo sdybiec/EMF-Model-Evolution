@@ -66,6 +66,8 @@ public final class Lineage {
 	private final String fileExtension;
 	private final Topology topology;
 	private final EModelProjectSpec.PackagingStyle packaging;
+	private final String resourceDir;
+	private final boolean scanAssembled;
 	private final List<ModelVersion> versions;
 	private final List<MigratorStep> steps;
 
@@ -81,6 +83,8 @@ public final class Lineage {
 		this.fileExtension = b.fileExtension != null ? b.fileExtension : "ecore";
 		this.topology = b.topology;
 		this.packaging = b.packaging != null ? b.packaging : EModelProjectSpec.PackagingStyle.PDE;
+		this.resourceDir = b.resourceDir != null ? b.resourceDir : "model";
+		this.scanAssembled = b.scanAssembled;
 		this.versions = Collections.unmodifiableList(new ArrayList<ModelVersion>(b.versions));
 		this.steps = Collections.unmodifiableList(new ArrayList<MigratorStep>(b.steps));
 	}
@@ -148,8 +152,11 @@ public final class Lineage {
 
 	private String resourceLocation(ModelVersion v, String ext) {
 		String file = fileBaseName + "." + ext;
-		return v.status() == Status.LIVING ? "model/" + file
-				: "model/" + host() + "/" + segment + "/" + v.number() + "/" + file;
+		// The living tip ships flat under the resource dir — unless the corpus is scan-assembled (every version,
+		// the tip included, lives in its own <host>/<segment>/<version>/ directory, as ProjectScaffold lays out
+		// the getting-started example). A frozen version is always at its versioned corpus location.
+		return v.status() == Status.LIVING && !scanAssembled ? resourceDir + "/" + file
+				: resourceDir + "/" + host() + "/" + segment + "/" + v.number() + "/" + file;
 	}
 
 	/** The terminal {@code emodel_evolution} resource location, {@code <modelname>.evolution}. */
@@ -209,8 +216,10 @@ public final class Lineage {
 			}
 		}
 
+		// A scan-assembled corpus has no emodel_evolution terminal — the runtime builds its evolution by scanning
+		// the versioned corpus, so declaring a terminal would point at a .evolution file that does not exist.
 		Terminal terminal = null;
-		if (ownsTip && livingVersion() != null) {
+		if (ownsTip && livingVersion() != null && !scanAssembled) {
 			terminal = new Terminal(evolutionLocation(), nsUri(livingVersion().number()));
 		}
 		return new PluginXmlModel(generated, dynamic, migrators, terminal);
@@ -275,6 +284,8 @@ public final class Lineage {
 		b.fileExtension = fileExtension;
 		b.topology = topology;
 		b.packaging = packaging;
+		b.resourceDir = resourceDir;
+		b.scanAssembled = scanAssembled;
 		b.versions.addAll(versions);
 		b.steps.addAll(steps);
 		return b;
@@ -299,6 +310,8 @@ public final class Lineage {
 		private String fileExtension;
 		private Topology topology = Topology.SINGLE_PROJECT;
 		private EModelProjectSpec.PackagingStyle packaging;
+		private String resourceDir;
+		private boolean scanAssembled;
 		private final List<ModelVersion> versions = new ArrayList<ModelVersion>();
 		private final List<MigratorStep> steps = new ArrayList<MigratorStep>();
 
@@ -354,6 +367,23 @@ public final class Lineage {
 
 		public Builder packaging(EModelProjectSpec.PackagingStyle packaging) {
 			this.packaging = packaging;
+			return this;
+		}
+
+		/** The jar-relative resource directory the ecores/genmodels ship under (default {@code model}). */
+		public Builder resourceDir(String resourceDir) {
+			this.resourceDir = resourceDir;
+			return this;
+		}
+
+		/**
+		 * Marks the corpus <b>scan-assembled</b>: every version (the tip included) lives in its own {@code
+		 * <host>/<segment>/<version>/} directory and the runtime builds its evolution by scanning the corpus, so
+		 * the tip's ecore is at its versioned location (not flat) and no {@code emodel_evolution} terminal is
+		 * projected. Default {@code false} (a flat living tip with a terminal).
+		 */
+		public Builder scanAssembled(boolean scanAssembled) {
+			this.scanAssembled = scanAssembled;
 			return this;
 		}
 

@@ -408,6 +408,7 @@ Three prerequisites made a live engine rewrite safe — each a real modeling gap
 | **LIVING** (split) | import → `bump` → project `LIVING` → reconcile | `wireTerminalUri` + `advanceLivingGeneratedPackage` + living-`dynamic_package` retarget |
 | **LEGACY** (split) | corpus-aware import → project `LEGACY` → reconcile | `registerFrozenCorpusVersions` (a filesystem walk + DOM inserts) |
 | **MIGRATION** (split) | existing steps + new step → project `MIGRATION` → reconcile | `wire` driven by a locally-built `wiringSpecFor` |
+| **versioned corpus** (`bumpVersionedCorpus`) | existing declarations + new version → project a **scan-assembled** `MODEL` → reconcile | `wire` with an ad-hoc `dynamicPackageLocation` and `setBumpTerminalUri(false)` |
 
 The single-project MODEL projection turns on the `Kind.NONE` insight: in a single project the frozen
 snapshot travels in the bundle's own corpus and is scan-discovered, so it must **not** be declared (a
@@ -416,12 +417,16 @@ retired `registerFrozenCorpusVersions` walk is exactly the code the "older froze
 "generated-frozen registered as dynamic" rows of §1's catalog lived in; both are now structural
 consequences of the projection rather than hand-maintained edits.
 
+The versioned-corpus path (the tip already living in its own version directory) required the first
+slice of the **`BundleLayout` seam** (§8): the `Lineage` gained `resourceDir` (the jar-relative
+directory the ecores ship under — `model/` by default, `corpus/` here) and `scanAssembled` (every
+version, the tip included, at its versioned location; no `emodel_evolution` terminal, since the runtime
+builds its evolution by scanning the corpus). Both default to the previous behavior, so the other four
+bundles are unaffected. This is the minimal down payment on §8's full `(bundle, packaging) → locations`
+strategy.
+
 ### 14.3 What remains
 
-- **`bumpVersionedCorpus`** — the one freeze-and-bump sub-path still on its own wiring (a distinct
-  layout: every version in its own directory, per-version `dynamic_package`, no terminal). It returns
-  before the shared wiring, so it was untouched; model-driving it needs a `MODEL`-role variant that
-  declares each version.
 - **`new-migrator` / `reconcile-migrator` goals** — still call `EvolutionWiringEngine.wire` /
   `wiringSpecFor` / `declare*` directly. Those methods are already reconcile-based (render-don't-patch
   at the operation level); routing them through a projected `Lineage` is the remaining part of §11.3.

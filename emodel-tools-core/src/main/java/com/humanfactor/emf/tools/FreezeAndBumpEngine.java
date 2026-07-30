@@ -586,6 +586,76 @@ public final class FreezeAndBumpEngine {
 	}
 
 	/**
+	 * Reconciles the versioned-corpus bundle's {@code plugin.xml} from the model. In this layout every version
+	 * lives in its own {@code <host>/<segment>/<version>/} directory and the runtime assembles its evolution by
+	 * scanning the corpus, so the model is <b>scan-assembled</b> (no {@code emodel_evolution} terminal) and the
+	 * new tip is declared as a {@code dynamic_package} at its versioned location — the same shape {@code
+	 * ProjectScaffold} wrote for the earlier versions. The bundle's existing declarations are preserved (imported
+	 * from the file and re-projected); the resource directory is taken from the model directory's name (e.g.
+	 * {@code corpus/…}). A split routes into the migration bundle, a single project into its own — the same
+	 * {@code wireInto} choice the imperative path used.
+	 */
+	private static EvolutionWiringEngine.Result reconcileVersionedCorpusWiring(FreezeAndBumpSpec spec,
+			PackageCoordinate parsed, String oldNsUri, String newNsUri, Version newVersion, String fileName)
+			throws ScaffoldException, IOException {
+		Path wireInto = spec.getMigrationPluginXml() != null ? spec.getMigrationPluginXml() : spec.getPluginXml();
+		if (wireInto == null) {
+			return null;
+		}
+		boolean created = !Files.isRegularFile(wireInto);
+		String content = created ? "" : new String(Files.readAllBytes(wireInto), StandardCharsets.UTF_8);
+		PluginXmlModel before = content.trim().isEmpty()
+				? new PluginXmlModel(List.of(), List.of(), List.of(), null)
+				: PluginXmlModel.parse(content);
+
+		String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+		String ext = fileName.contains(".") ? fileName.substring(fileName.lastIndexOf('.') + 1) : "ecore";
+		String newV = newVersion.toString();
+		String oldV = PackageCoordinate.parse(oldNsUri).version().toString();
+
+		Lineage.Builder b = Lineage.builder()
+				.base(parsed.base()).segment(parsed.segment()).modelName(spec.getModelName())
+				.basePackage(spec.getBasePackage()).migrationBasePackage(spec.getMigrationBasePackage())
+				.fileBaseName(baseName).fileExtension(ext)
+				.resourceDir(spec.getModelDirectory().getFileName().toString())
+				.scanAssembled(true)
+				.topology(Lineage.Topology.SINGLE_PROJECT);
+		// Every version the bundle already declares stays declared (a scan-assembled corpus declares each version
+		// as a versioned dynamic_package); the new tip is added as the LIVING version, the rest FROZEN.
+		java.util.Set<String> versions = new java.util.LinkedHashSet<String>();
+		for (PluginXmlModel.DynamicPackage d : before.dynamicPackages()) {
+			versions.add(PackageCoordinate.parse(d.nsUri()).version().toString());
+		}
+		versions.add(newV);
+		for (String v : versions) {
+			b.version(v, Lineage.Kind.DYNAMIC, v.equals(newV) ? Lineage.Status.LIVING : Lineage.Status.FROZEN);
+		}
+		// Migrator steps: the bundle's existing ones plus this freeze's new step (deduplicated).
+		java.util.Set<String> seen = new java.util.LinkedHashSet<String>();
+		for (PluginXmlModel.Migrator m : before.migrators()) {
+			String src = PackageCoordinate.parse(m.sourcePackageUri()).version().toString();
+			String tgt = PackageCoordinate.parse(m.targetPackageUri()).version().toString();
+			b.step(src, tgt);
+			seen.add(src + "->" + tgt);
+		}
+		if (!seen.contains(oldV + "->" + newV)) {
+			b.step(oldV, newV);
+		}
+
+		PluginXmlModel after = b.build().pluginXmlModel(Lineage.Role.MODEL);
+		String reconciled = content.trim().isEmpty()
+				? PluginXmlRenderer.render(after)
+				: PluginXmlRenderer.reconcile(content, after);
+		if (wireInto.getParent() != null) {
+			Files.createDirectories(wireInto.getParent());
+		}
+		if (created || !reconciled.equals(content)) {
+			Files.write(wireInto, reconciled.getBytes(StandardCharsets.UTF_8));
+		}
+		return wiringResult(created, before, after);
+	}
+
+	/**
 	 * Synthesises the {@link EvolutionWiringEngine.Result} for a model reconcile from the before→after {@link
 	 * PluginXmlDiff}, so the freeze-and-bump reports the same migrator-state / terminal-bump / changed signals the
 	 * {@code wire} path did.
@@ -677,23 +747,12 @@ public final class FreezeAndBumpEngine {
 		List<Path> migratorFiles = MigratorScaffold.generate(migratorSpec, spec.getOutputDirectory(),
 				spec.isOverwrite());
 
-		EvolutionWiringEngine.Result pluginXmlWiring = null;
 		// A split routes the migrator to the migration bundle's plugin.xml (its class lives there); else the
-		// living project's. There is no terminal emodel_evolution to bump here (a dynamic versioned corpus
-		// assembles its evolution from the scan), so this is a single wire regardless.
-		Path wireInto = spec.getMigrationPluginXml() != null ? spec.getMigrationPluginXml() : spec.getPluginXml();
-		if (wireInto != null) {
-			// Also declare the new version's dynamic_package + content_parser, so the runtime scan
-			// discovers it — the same shape ProjectScaffold wrote for the earlier versions. The resource
-			// location mirrors that convention: <modelDir-name>/<host>/<Segment>/<version>/<file>.ecore.
-			String location = spec.getModelDirectory().getFileName() + "/" + parsed.host() + "/" + parsed.segment()
-					+ "/" + newVersion + "/" + primary.fileName;
-			EvolutionWiringSpec wiringSpec = EvolutionWiringEngine.wiringSpecFor(migratorSpec)
-					.setDynamicPackageId(spec.getModelName() + "-" + newVersion)
-					.setDynamicPackageLocation(location)
-					.setBumpTerminalUri(false);
-			pluginXmlWiring = EvolutionWiringEngine.wire(wireInto, wiringSpec);
-		}
+		// living project's. The wiring is reconciled from the model: a scan-assembled corpus (every version in
+		// its own directory, no terminal), with the new version declared as a versioned dynamic_package so the
+		// runtime scan discovers it — the same shape ProjectScaffold wrote for the earlier versions.
+		EvolutionWiringEngine.Result pluginXmlWiring = reconcileVersionedCorpusWiring(spec, parsed, oldNsUri,
+				newNsUri, newVersion, primary.fileName);
 
 		// bumped = the freshly-created new-version Ecore (the new tip); nothing was frozen anew (the old
 		// version was already frozen where it lives), so frozenFiles is empty.
