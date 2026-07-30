@@ -336,7 +336,9 @@ out incrementally, keeping the current test corpus as the acceptance gate throug
    `build.properties` / `MANIFEST.MF` needs the `BundleLayout` seam (§8) and is future work.)*
 6. ○ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
    remove the read-side re-derivation.
-7. ○ **Add validators + `doctor`**, wired to the Eclipse markers.
+7. ◑ **Add validators + `doctor`**, wired to the Eclipse markers. *(Done for the model-level invariants:
+   `LineageDoctor` checks a `Lineage`'s internal consistency and the `emodel:doctor` goal runs it over the
+   imported project — see §14.6. The disk-dependent invariants and the Eclipse-marker wiring remain.)*
 
 Each step is shippable and independently valuable; the framework is never broken between steps.
 
@@ -509,10 +511,33 @@ that is fully model-projectable.
 against a pre-v2 `emodel-tools-core` in <code>~/.m2</code> and could not see `LineagePlan`'s new API until
 tools-core was re-installed — the exact reason §10 calls for building the reactor, not the installed jar.)
 
-### 14.6 What remains
+### 14.6 The doctor — model invariants as first-class checks (§11.7)
 
-- **Extend the plan to `build.properties` / `MANIFEST.MF`** — now that both render/reconcile from a model,
-  a full-project reconcile is within reach, but the *managed set* each bundle needs (which `bin.includes` /
-  `Require-Bundle` entries) is a `BundleLayout` (§8) fact the model does not yet carry.
-- **§11.6–7** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity (completing §11.1's
-  read half), and the invariant validators / `emodel doctor`.
+`LineageDoctor` checks a `Lineage`'s internal invariants purely over the model (no disk) — the §7 validator
+that runs after any operation. Where `LineagePlan` catches drift between a bundle's `plugin.xml` and its
+canonical projection, the doctor catches inconsistency <em>within</em> the model:
+
+- exactly one `LIVING` version (the tip);
+- no version number declared twice;
+- every migrator step advances the version (`source < target`) and names declared endpoints;
+- every non-tip version has a migrator path forward to the tip — no orphan (no outgoing migrator) or gap
+  (a chain that dead-ends short of the tip).
+
+Each finding carries a stable machine code (`no-living`, `duplicate-version`, `non-advancing-step`,
+`dangling-step-target`, `orphan-version`, `disconnected-version`) and a precise message. Most of §1's
+defects were exactly such violations — found late by the runtime scan with an opaque symptom; the doctor
+surfaces them at authoring time. The `emodel:doctor` Maven goal reconstructs the `Lineage` from a project's
+`plugin.xml`(s) and runs the checks, failing the build on any `ERROR` (`-Demf.failOnError=false` to report
+only). The disk-dependent invariants (living nsURI vs the living Ecore, a generated class resolving, a frozen
+version's corpus directory) stay with the filesystem-aware check engines; the Eclipse-marker wiring is future
+work.
+
+### 14.7 What remains
+
+- **`BundleLayout` seam (§8)** — the one modeling investment still outstanding. It unblocks the rest: a
+  full-project reconcile plan (extending §14.5 to `build.properties` / `MANIFEST.MF`, whose *managed set* — the
+  `bin.includes` / `Require-Bundle` entries a bundle needs — is a layout fact the model does not yet carry),
+  and the packaging/runtime factoring.
+- **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
+  read half so the read and write sides can no longer disagree about where the version segment is.
+- **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.
