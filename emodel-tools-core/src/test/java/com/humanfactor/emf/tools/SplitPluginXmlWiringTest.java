@@ -101,6 +101,49 @@ public class SplitPluginXmlWiringTest {
 				"the migrator's target is 1.1.0");
 	}
 
+	@Test
+	void freezeAndBumpPreservesAHandNamedMigratorAlreadyInTheMigrationBundle(@TempDir Path root) throws Exception {
+		Path reactor = root.resolve("reactor");
+		ProjectScaffold.generate(splitSpec(), reactor);
+
+		Path modelModule = reactor.resolve("model");
+		Path livingEcore = modelModule.resolve("src/main/resources/model/demo.ecore");
+		Path legacyModelDir = reactor.resolve("legacy/src/main/resources/model");
+		Path migrationOutDir = reactor.resolve("migration/src/main/java");
+		Path livingPluginXml = modelModule.resolve("src/main/resources/plugin.xml");
+		Path legacyPluginXml = reactor.resolve("legacy/src/main/resources/plugin.xml");
+		Path migrationPluginXml = reactor.resolve("migration/src/main/resources/plugin.xml");
+
+		// A migrator declared by hand (not <base>.migrator.DemoMigratorV<src>) — e.g. a legacy 0.9.0 -> 1.0.0 step.
+		Files.write(migrationPluginXml, ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "   <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "      <migrator migrator=\"com.example.demo.legacy.HandRolledUpgrade\""
+				+ " source-package-uri=\"http://example.com/Demo/0.9.0\" target-package-uri=\"http://example.com/Demo/1.0.0\"/>\n"
+				+ "   </extension>\n</plugin>\n").getBytes(StandardCharsets.UTF_8));
+
+		FreezeAndBumpEngine.run(new FreezeAndBumpSpec()
+				.setModelName("Demo").setNewVersion("1.1.0").setBasePackage("com.example.demo")
+				.setLivingEcore(livingEcore)
+				.setModelDirectory(legacyModelDir)
+				.setOutputDirectory(migrationOutDir)
+				.setPluginXml(livingPluginXml)
+				.setLegacyPluginXml(legacyPluginXml)
+				.setMigrationPluginXml(migrationPluginXml)
+				.setCopierStyle(CopierStyle.REFLECTIVE));
+
+		String migration = read(migrationPluginXml);
+		// The hand-named migrator is preserved verbatim — NOT rewritten to the naming convention (the drift a
+		// convention-only reconcile would introduce).
+		assertTrue(migration.contains("migrator=\"com.example.demo.legacy.HandRolledUpgrade\""),
+				"the hand-named migrator survives the reconcile:\n" + migration);
+		assertFalse(migration.contains("DemoMigratorV0_9_0"), "it is not rewritten to the convention:\n" + migration);
+		// The new step's migrator is still added, by convention.
+		assertTrue(migration.contains("source-package-uri=\"http://example.com/Demo/1.0.0\"")
+				&& migration.contains("target-package-uri=\"http://example.com/Demo/1.1.0\""),
+				"the new 1.0.0 -> 1.1.0 migrator is added:\n" + migration);
+		assertTrue(migration.contains("DemoMigratorV1_0_0"), "the new migrator follows the convention:\n" + migration);
+	}
+
 	// ---- native PDE: plugin.xml sits at the bundle root and must be listed in bin.includes to ship --------
 
 	private static EModelProjectSpec pdeSplitSpec() {

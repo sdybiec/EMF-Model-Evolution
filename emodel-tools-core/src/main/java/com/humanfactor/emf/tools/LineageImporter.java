@@ -218,7 +218,13 @@ public final class LineageImporter {
 			b.version(v.number().toString(), v.kind(), v.status());
 		}
 		for (PluginXmlModel.Migrator mig : migrators) {
-			b.step(versionOf(mig.sourcePackageUri()).toString(), versionOf(mig.targetPackageUri()).toString());
+			Version src = versionOf(mig.sourcePackageUri());
+			// Preserve a hand-named / legacy migrator class verbatim; keep a convention-named one derivation-driven
+			// (null override) so a later re-home (e.g. toSplit) still re-derives it. migrationBasePackage is
+			// non-null here — it was recovered from a migrator's class.
+			String convention = migrationBasePackage + ".migrator." + modelName + "Migrator" + src.classSuffix();
+			String override = mig.migratorClass().equals(convention) ? null : mig.migratorClass();
+			b.step(src.toString(), versionOf(mig.targetPackageUri()).toString(), override);
 		}
 		return b.build();
 	}

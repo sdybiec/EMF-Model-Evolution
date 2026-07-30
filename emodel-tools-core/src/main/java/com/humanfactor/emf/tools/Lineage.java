@@ -51,8 +51,18 @@ public final class Lineage {
 	public record ModelVersion(Version number, Kind kind, Status status) {
 	}
 
-	/** One migrator step, from a source version to a target version. */
-	public record MigratorStep(Version source, Version target) {
+	/**
+	 * One migrator step, from a source version to a target version. {@code migratorClass} is an <b>optional</b>
+	 * explicit class FQN: when non-null it is the step's migrator class verbatim (a hand-named or legacy
+	 * migrator recovered from an existing {@code plugin.xml}); when null the class is derived by the naming
+	 * convention (see {@link #migratorClassFqn}). Preserving it keeps a reconcile from silently rewriting a
+	 * migrator a project named itself.
+	 */
+	public record MigratorStep(Version source, Version target, String migratorClass) {
+		/** A convention-named step (no explicit class override). */
+		public MigratorStep(Version source, Version target) {
+			this(source, target, null);
+		}
 	}
 
 	private final String base;
@@ -169,9 +179,14 @@ public final class Lineage {
 		return modelName + "-" + v.number();
 	}
 
-	/** The migrator FQN for a step: {@code <migrationBasePackage>.migrator.<ModelName>MigratorV<sourceSuffix>}. */
+	/**
+	 * The migrator FQN for a step: the step's explicit {@link MigratorStep#migratorClass() class} when it carries
+	 * one (a hand-named/legacy migrator), else the derived {@code
+	 * <migrationBasePackage>.migrator.<ModelName>MigratorV<sourceSuffix>}.
+	 */
 	public String migratorClassFqn(MigratorStep step) {
-		return migrationBasePackage + ".migrator." + modelName + "Migrator" + step.source().classSuffix();
+		return step.migratorClass() != null ? step.migratorClass()
+				: migrationBasePackage + ".migrator." + modelName + "Migrator" + step.source().classSuffix();
 	}
 
 	// --- projection: a bundle's plugin.xml -------------------------------------------------------------
@@ -393,9 +408,19 @@ public final class Lineage {
 			return this;
 		}
 
-		/** Adds a migrator step from {@code source} to {@code target} (both parsed). */
+		/** Adds a migrator step from {@code source} to {@code target} (both parsed), convention-named. */
 		public Builder step(String source, String target) throws ScaffoldException {
 			steps.add(new MigratorStep(Version.parse(source), Version.parse(target)));
+			return this;
+		}
+
+		/**
+		 * Adds a migrator step carrying an explicit class FQN (a hand-named/legacy migrator). A null or blank
+		 * {@code migratorClass} falls back to the naming convention, exactly like {@link #step(String, String)}.
+		 */
+		public Builder step(String source, String target, String migratorClass) throws ScaffoldException {
+			String override = migratorClass != null && !migratorClass.trim().isEmpty() ? migratorClass.trim() : null;
+			steps.add(new MigratorStep(Version.parse(source), Version.parse(target), override));
 			return this;
 		}
 

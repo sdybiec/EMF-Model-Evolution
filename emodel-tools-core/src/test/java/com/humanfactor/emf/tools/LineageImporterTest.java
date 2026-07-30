@@ -2,6 +2,7 @@ package com.humanfactor.emf.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -227,6 +228,59 @@ class LineageImporterTest {
 		Lineage imported = LineageImporter.fromSingleProject(
 				LineageIdentity.builder().modelName("Widget").basePackage("com.acme.model").build(), xml);
 		assertEquals(original.pluginXmlModel(Role.MODEL), imported.pluginXmlModel(Role.MODEL));
+	}
+
+	@Test
+	void preservesAHandNamedMigratorClassInsteadOfRewritingItToTheConvention() throws Exception {
+		// A migration bundle whose migrator was named by hand (not <MigBase>.migrator.<Model>MigratorV<src>).
+		// A convention-only model would rewrite it on the next reconcile; the importer must round-trip it verbatim.
+		String migration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "    <migrator migrator=\"org.legacy.handwritten.UpgradeOneToTwo\""
+				+ " source-package-uri=\"" + NS + "1.0.0\" target-package-uri=\"" + NS + "2.0.0\"/>\n"
+				+ "  </extension>\n</plugin>\n";
+		String living = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"" + NS + "2.0.0\" class=\"org.eclipse.emf.examples.extlibrary.ExtlibraryPackage\""
+				+ " genModel=\"model/extlibrary.genmodel\"/>\n  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + NS + "2.0.0\" location=\"extlibrary.evolution\"/>\n  </extension>\n</plugin>\n";
+
+		Lineage l = LineageImporter.fromSplit(LineageIdentity.builder().modelName("EXTLibrary").build(),
+				living, "", migration);
+
+		// The step carries the hand-written class verbatim, and the MIGRATION projection re-declares it unchanged.
+		assertEquals("org.legacy.handwritten.UpgradeOneToTwo", l.migratorClassFqn(l.steps().get(0)),
+				"a hand-named migrator class is preserved, not rewritten to the convention");
+		assertEquals("org.legacy.handwritten.UpgradeOneToTwo",
+				l.pluginXmlModel(Role.MIGRATION).migrators().get(0).migratorClass());
+		// import ∘ project is the identity on the migrators.
+		assertEquals(PluginXmlModel.parse(migration).migrators(), l.pluginXmlModel(Role.MIGRATION).migrators());
+	}
+
+	@Test
+	void keepsAConventionNamedMigratorDerivationDrivenSoItStillReHomes() throws Exception {
+		// A convention-named migrator is NOT pinned (no override), so a later toSplit re-homes it.
+		String migration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "    <migrator migrator=\"org.eclipse.emf.examples.library.migration.migrator.EXTLibraryMigratorV1_0_0\""
+				+ " source-package-uri=\"" + NS + "1.0.0\" target-package-uri=\"" + NS + "2.0.0\"/>\n"
+				+ "  </extension>\n</plugin>\n";
+		String living = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "  <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "    <package uri=\"" + NS + "2.0.0\" class=\"org.eclipse.emf.examples.extlibrary.ExtlibraryPackage\""
+				+ " genModel=\"model/extlibrary.genmodel\"/>\n  </extension>\n"
+				+ "  <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "    <resource uri=\"" + NS + "2.0.0\" location=\"extlibrary.evolution\"/>\n  </extension>\n</plugin>\n";
+
+		Lineage l = LineageImporter.fromSplit(LineageIdentity.builder().modelName("EXTLibrary")
+				.migrationBasePackage("org.eclipse.emf.examples.library.migration").build(), living, "", migration);
+		assertNull(l.steps().get(0).migratorClass(), "a convention-named migrator carries no explicit override");
+		// Re-homing under a new migration package re-derives the class (the override would have pinned it).
+		Lineage rehomed = l.toSplit("com.acme.migration");
+		assertEquals("com.acme.migration.migrator.EXTLibraryMigratorV1_0_0",
+				rehomed.pluginXmlModel(Role.MIGRATION).migrators().get(0).migratorClass(),
+				"a convention migrator re-homes to the new migration package");
 	}
 
 	// ---- corpus-aware construction: the filesystem is the authority for frozen versions --------------

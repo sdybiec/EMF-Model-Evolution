@@ -321,9 +321,11 @@ out incrementally, keeping the current test corpus as the acceptance gate throug
 3. ✅ **Flip `plugin.xml` to render-don't-patch.** Delete `EvolutionWiringEngine`'s in-place edits; the
    engines mutate the model and call `renderPluginXml`. Retire the whitespace/idempotency machinery.
    *(Done for the freeze-and-bump path: every `plugin.xml` it touches is now projected from the
-   `Lineage`. `EvolutionWiringEngine`/`LegacySplitExtractEngine` were already reconcile-based; their
-   public `wire`/`declare*` methods remain the API the `new-migrator`/`reconcile-migrator` goals call —
-   not yet model-projected. See §14.)*
+   `Lineage`. The `new-migrator`/`reconcile-migrator` goals call `EvolutionWiringEngine.wire`, which is
+   itself `PluginXmlRenderer.reconcile`-based and derives the migrator by the same convention the model
+   uses — a canonical single-step reconcile, not an in-place patch — so they are already render-don't-patch.
+   The one cross-goal drift they could still cause (a later reconcile rewriting a hand-named migrator) is
+   closed by the `MigratorStep` class override. See §14.)*
 4. ○ **Flip the remaining artifacts** (`MANIFEST.MF`, `build.properties`, genmodel stamping) the same way.
 5. ○ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(`LineagePlan` /
    `PluginXmlDiff` already provide the plan/diff for `plugin.xml`; not yet wired to a `--dry-run` CLI.)*
@@ -425,11 +427,27 @@ builds its evolution by scanning the corpus). Both default to the previous behav
 bundles are unaffected. This is the minimal down payment on §8's full `(bundle, packaging) → locations`
 strategy.
 
-### 14.3 What remains
+### 14.3 Lossless migrator round-trip (drift closed across goals)
 
-- **`new-migrator` / `reconcile-migrator` goals** — still call `EvolutionWiringEngine.wire` /
-  `wiringSpecFor` / `declare*` directly. Those methods are already reconcile-based (render-don't-patch
-  at the operation level); routing them through a projected `Lineage` is the remaining part of §11.3.
+`MigratorStep` gained an optional explicit `migratorClass`: null → the class is derived by the naming
+convention (`<migBase>.migrator.<Model>MigratorV<src>`); non-null → the step's class verbatim. This
+closes a real drift the reconciles could otherwise cause — a project's **hand-named or legacy migrator**
+(e.g. one the `new-migrator` goal produced under a custom `-Demf.migratorClassPrefix`) would be
+**silently rewritten to the convention** the next time any bundle was reconciled. Now:
+
+- `LineageImporter` captures a genuinely non-convention migrator class as the step's override, and leaves
+  a convention-named one derivation-driven (null) so a later re-home (`toSplit`) still re-derives it —
+  making `import ∘ project` the identity on the migrators, custom names included.
+- The freeze-and-bump MIGRATION / versioned-corpus reconciles carry each existing declaration's class
+  through, so a hand-named migrator survives a freeze-bump untouched while the new step is still added by
+  convention (tested end-to-end against the real engine).
+
+This is why the `new-migrator` / `reconcile-migrator` goals need no rewrite: `EvolutionWiringEngine.wire`
+is already a canonical single-step reconcile (§11.3 note), and the only way it could feed drift into a
+later reconcile is now sealed at the model.
+
+### 14.4 What remains
+
 - **§11.4–7** — `MANIFEST.MF` / `build.properties` / genmodel projections, a `--dry-run` reconcile CLI
   over `LineagePlan`, pointing the runtime `URISegmentMetadataExtractor` at the shared identity, and the
   validators / `doctor` — all not yet started.

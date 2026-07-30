@@ -563,7 +563,9 @@ public final class FreezeAndBumpEngine {
 		for (PluginXmlModel.Migrator m : before.migrators()) {
 			String src = PackageCoordinate.parse(m.sourcePackageUri()).version().toString();
 			String tgt = PackageCoordinate.parse(m.targetPackageUri()).version().toString();
-			b.step(src, tgt);
+			// Carry the existing declaration's class through so a hand-named / legacy migrator is not rewritten to
+			// the naming convention on reconcile.
+			b.step(src, tgt, m.migratorClass());
 			seen.add(src + "->" + tgt);
 		}
 		String oldV = PackageCoordinate.parse(oldNsUri).version().toString();
@@ -635,7 +637,7 @@ public final class FreezeAndBumpEngine {
 		for (PluginXmlModel.Migrator m : before.migrators()) {
 			String src = PackageCoordinate.parse(m.sourcePackageUri()).version().toString();
 			String tgt = PackageCoordinate.parse(m.targetPackageUri()).version().toString();
-			b.step(src, tgt);
+			b.step(src, tgt, m.migratorClass());
 			seen.add(src + "->" + tgt);
 		}
 		if (!seen.contains(oldV + "->" + newV)) {
