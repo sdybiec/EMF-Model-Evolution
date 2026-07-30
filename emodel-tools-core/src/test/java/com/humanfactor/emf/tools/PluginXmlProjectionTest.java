@@ -174,6 +174,55 @@ class PluginXmlProjectionTest {
 		assertEquals(m, PluginXmlModel.parse(PluginXmlRenderer.render(m)), "the projection round-trips the real file");
 	}
 
+	// ---- reconcile: canonicalize the managed extensions, PRESERVE everything else --------------------
+
+	@Test
+	void reconcilePreservesForeignExtensionsAndComments() throws Exception {
+		// A brownfield-style plugin.xml: a comment + two foreign extensions the framework does not own, plus a
+		// stale framework migrator. Reconciling to a new model must keep the foreign content and the comment
+		// verbatim while re-rendering only the managed extensions.
+		String existing = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n<plugin>\n"
+				+ "   <!-- hand-written note the developer wants kept -->\n"
+				+ "   <extension point=\"com.humanfactor.emf.edocument.persist.persistenceServiceFactory\">\n"
+				+ "      <factory class=\"com.acme.Foo\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension point=\"org.eclipse.emf.emfstore.common.discardDanglingHREFs\"/>\n"
+				+ "   <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "      <migrator migrator=\"com.acme.OldMigrator\" source-package-uri=\"http://acme.com/W/1.0.0\""
+				+ " target-package-uri=\"http://acme.com/W/2.0.0\"/>\n"
+				+ "   </extension>\n</plugin>\n";
+
+		PluginXmlModel desired = model(List.of(), List.of(),
+				List.of(new Migrator("com.acme.NewMigrator", "http://acme.com/W/2.0.0", "http://acme.com/W/3.0.0")),
+				new Terminal("w.evolution", "http://acme.com/W/3.0.0"));
+		String out = PluginXmlRenderer.reconcile(existing, desired);
+
+		// Foreign content survives verbatim.
+		assertTrue(out.contains("<!-- hand-written note the developer wants kept -->"), "comment preserved:\n" + out);
+		assertTrue(out.contains("point=\"com.humanfactor.emf.edocument.persist.persistenceServiceFactory\""),
+				"foreign persistence extension preserved:\n" + out);
+		assertTrue(out.contains("<factory class=\"com.acme.Foo\"/>"), "its foreign child preserved");
+		assertTrue(out.contains("point=\"org.eclipse.emf.emfstore.common.discardDanglingHREFs\""),
+				"the self-closed foreign extension preserved");
+		// The managed extensions are re-rendered to the desired model (old migrator gone, new one + terminal in).
+		assertFalse(out.contains("com.acme.OldMigrator"), "the stale managed migrator was replaced:\n" + out);
+		assertTrue(out.contains("com.acme.NewMigrator"), "the desired migrator is present");
+		assertTrue(out.contains("uri=\"http://acme.com/W/3.0.0\""), "the terminal is present");
+		// Idempotent: reconciling the result with the same model reproduces it.
+		assertEquals(out, PluginXmlRenderer.reconcile(out, desired), "reconcile is idempotent");
+		// The managed part is captured exactly by the model (round-trips), independent of the foreign content.
+		assertEquals(desired, PluginXmlModel.parse(out), "the managed declarations equal the desired model");
+	}
+
+	@Test
+	void reconcileOnAFreshFileProducesACleanCanonicalPlugin() {
+		String out = PluginXmlRenderer.reconcile(null,
+				model(List.of(), List.of(new DynamicPackage("W-1.0.0", "model/w.ecore", "http://acme.com/W/1.0.0")),
+						List.of(), null));
+		assertFalse(out.contains("\n\n"), "no blank lines on a fresh reconcile:\n" + out);
+		assertTrue(out.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n<plugin>\n"));
+	}
+
 	@Test
 	void emptyModelRendersAnEmptyPlugin() throws Exception {
 		String out = PluginXmlRenderer.render(model(List.of(), List.of(), List.of(), null));

@@ -60,7 +60,7 @@ class EvolutionWiringEngineTest {
 		assertTrue(out.contains("target-package-uri=\"" + NS + "2.4.0\""));
 		// The evolution resource's uri (not a migrator's) is now the terminal 2.4.0.
 		assertTrue(out.contains("location=\"library.evolution\""));
-		assertTrue(out.replaceAll("\\s+", " ").contains("location=\"library.evolution\" uri=\"" + NS + "2.4.0\">"),
+		assertTrue(out.replaceAll("\\s+", " ").contains("location=\"library.evolution\" uri=\"" + NS + "2.4.0\"/>"),
 				"the evolution resource uri is bumped to the terminal");
 		// The pre-existing migrator is untouched.
 		assertTrue(out.contains("source-package-uri=\"" + NS + "2.2.0\""));
@@ -85,7 +85,7 @@ class EvolutionWiringEngineTest {
 		EvolutionWiringEngine.Result result = EvolutionWiringEngine.wire(plugin, step("2.2.5", "2.3.0"));
 		assertEquals(EvolutionWiringEngine.MigratorState.ADDED, result.getMigratorState());
 		assertFalse(result.isTerminalBumped(), "terminal stays at 2.3.0");
-		assertTrue(read(plugin).contains("uri=\"" + NS + "2.3.0\">"));
+		assertTrue(read(plugin).contains("uri=\"" + NS + "2.3.0\"/>"));
 	}
 
 	@Test
@@ -159,9 +159,10 @@ class EvolutionWiringEngineTest {
 		String out = read(plugin);
 		assertTrue(out.contains("<package uri=\"http:///acme/lib/2.0.0\" class=\"acme.lib.LibPackage\" "
 				+ "genModel=\"model/lib.genmodel\"/>"), "only the <package> uri moved; class + genModel kept:\n" + out);
-		// The emodel_evolution <resource> uri is NOT touched — that is the terminal wiring's job.
-		assertTrue(out.contains("<resource uri=\"http:///acme/lib/1.0.0\" location=\"lib.evolution\"/>"),
-				"a <resource> uri is left alone (only <package> is advanced):\n" + out);
+		// The emodel_evolution <resource> uri VALUE is NOT touched — that is the terminal wiring's job (the
+		// reconcile re-renders it in canonical attribute order, but the version stays 1.0.0).
+		assertTrue(out.contains("<resource location=\"lib.evolution\" uri=\"http:///acme/lib/1.0.0\"/>"),
+				"the <resource> uri version is left alone (only <package> is advanced):\n" + out);
 
 		// Idempotent / no-op: no <package> at the old uri now, and a dynamic-only plugin.xml is untouched.
 		assertFalse(EvolutionWiringEngine.advanceLivingGeneratedPackage(plugin, "http:///acme/lib/1.0.0",

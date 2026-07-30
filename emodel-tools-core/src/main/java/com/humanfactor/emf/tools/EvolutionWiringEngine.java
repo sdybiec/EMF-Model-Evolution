@@ -4,18 +4,24 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
 
 /**
- * Wires one migrator step into a project's {@code plugin.xml}: adds a {@code <migrator>} element
- * under the {@code com.humanfactor.emf.emodel.emodel_migrator} extension and bumps the
- * {@code emodel_evolution} resource {@code uri} to the new terminal version. This is the
- * registration the scaffolding goals leave to the developer, and the reason the migrator list and
- * the code-side evolution builder drift apart (the corpus {@code plugin.xml} is a live example —
- * its list stops a version behind the builder).
+ * Wires the framework's registrations into a project's {@code plugin.xml}: the {@code emodel_migrator}
+ * steps, the {@code emodel_evolution} terminal, and the {@code dynamic_package} / {@code generated_package}
+ * declarations a version's EPackage needs to be discovered.
  *
- * <p>Edits are <b>textual and idempotent</b> (matched by {@code source-package-uri}), so re-running
- * is safe and the rest of the file — comments, formatting, unrelated extensions — is preserved
- * byte-for-byte rather than reformatted by a DOM round-trip. JDK-only, no EMF or Maven dependency.
+ * <p>Each operation reads the file into a {@link PluginXmlModel}, transforms that typed model, and writes it
+ * back through {@link PluginXmlRenderer#reconcile} — a <b>preservation-aware projection</b>: the
+ * framework-managed extensions are re-rendered in canonical form while every unrelated extension, comment,
+ * and byte is left in place. This replaces the earlier in-place string surgery; idempotency is now a
+ * property of the model transform (re-running yields the same model → the same bytes) rather than of a set
+ * of hand-maintained string-match keys. JDK-only, no EMF or Maven dependency.
  */
 public final class EvolutionWiringEngine {
 
@@ -25,8 +31,7 @@ public final class EvolutionWiringEngine {
 	static final String GENERATED_PACKAGE_POINT = "org.eclipse.emf.ecore.generated_package";
 	static final String CONTENT_PARSER_POINT = "org.eclipse.emf.ecore.content_parser";
 
-	private static final String SKELETON = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-			+ "<?eclipse version=\"3.0\"?>\n\n<plugin>\n</plugin>\n";
+	private static final PluginXmlModel EMPTY_MODEL = new PluginXmlModel(List.of(), List.of(), List.of(), null);
 
 	private EvolutionWiringEngine() {
 	}
@@ -170,6 +175,12 @@ public final class EvolutionWiringEngine {
 		return candidate != null && current != null && candidate.compareTo(current) > 0;
 	}
 
+	/**
+	 * Registers the step's migrator (idempotent by its {@code source-package-uri}), bumps the {@code
+	 * emodel_evolution} terminal to the target when it is newer (or seeds it when absent), and — when the spec
+	 * carries a {@code dynamicPackageLocation}/{@code Id} — declares the target's {@code dynamic_package}. The
+	 * managed extensions are re-rendered canonically; everything else in the file is preserved.
+	 */
 	public static Result wire(Path pluginXml, EvolutionWiringSpec spec) throws ScaffoldException, IOException {
 		if (isBlank(spec.getMigratorClass())) {
 			throw new ScaffoldException("migratorClass is required");
@@ -177,54 +188,39 @@ public final class EvolutionWiringEngine {
 		if (isBlank(spec.getSourcePackageUri()) || isBlank(spec.getTargetPackageUri())) {
 			throw new ScaffoldException("sourcePackageUri and targetPackageUri are required");
 		}
-
-		boolean created = !Files.exists(pluginXml);
-		String content = created ? SKELETON
-				: new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
-		if (content.indexOf("</plugin>") < 0) {
-			throw new ScaffoldException("not a plugin.xml (no </plugin>): " + pluginXml);
-		}
+		String content = readContentOrNull(pluginXml);
+		boolean created = content == null;
+		PluginXmlModel model = modelOf(content);
 
 		// 1. Migrator — idempotent by its source-package-uri (one step per source version).
+		List<PluginXmlModel.Migrator> migrators = new ArrayList<PluginXmlModel.Migrator>(model.migrators());
 		MigratorState state;
-		if (content.contains("source-package-uri=\"" + spec.getSourcePackageUri() + "\"")) {
+		if (hasMigrator(migrators, spec.getSourcePackageUri())) {
 			state = MigratorState.ALREADY_PRESENT;
 		} else {
-			content = insertMigrator(content, spec);
+			migrators.add(new PluginXmlModel.Migrator(spec.getMigratorClass(), spec.getSourcePackageUri(),
+					spec.getTargetPackageUri()));
 			state = MigratorState.ADDED;
 		}
 
-		// 2. Terminal evolution uri — bump to the target when it is the newer version.
-		boolean bumped = false;
-		String previous = null;
-		String next = null;
-		if (spec.isBumpTerminalUri()) {
-			String[] bump = bumpTerminalUri(content, spec);
-			if (bump != null) {
-				content = bump[0];
-				previous = bump[1];
-				next = bump[2];
-				bumped = true;
-			}
-		}
+		// 2. Terminal evolution uri — bump to the target when it is the newer version (seed it when absent).
+		TerminalBump bump = spec.isBumpTerminalUri() ? bumpTerminal(model.terminal(), spec)
+				: TerminalBump.unchanged(model.terminal());
 
-		// 3. Optionally declare the target version's package for the runtime scan — a dynamic_package
-		//    (so its EPackage is discovered) plus an XMI content_parser (so its instances parse). Keyed
-		//    by the parser's contentTypeIdentifier, which is unique to this declaration (the terminal uri
-		//    bump above also writes uri="<target>", so we cannot key on that).
+		// 3. Optionally declare the target's dynamic_package (its content_parser is implied on render).
+		List<DynamicPackage> dynamic = new ArrayList<DynamicPackage>(model.dynamicPackages());
 		boolean dynamicPackageDeclared = false;
 		if (!isBlank(spec.getDynamicPackageLocation()) && !isBlank(spec.getDynamicPackageId())
-				&& !content.contains("contentTypeIdentifier=\"" + spec.getTargetPackageUri() + "\"")) {
-			content = insertBeforePluginClose(content, dynamicPackageExtensions(spec));
+				&& !hasDynamic(dynamic, spec.getTargetPackageUri())) {
+			dynamic.add(new DynamicPackage(spec.getDynamicPackageId(), spec.getDynamicPackageLocation(),
+					spec.getTargetPackageUri()));
 			dynamicPackageDeclared = true;
 		}
 
-		Result result = new Result(created, state, bumped, previous, next, dynamicPackageDeclared);
+		Result result = new Result(created, state, bump.bumped, bump.previous, bump.next, dynamicPackageDeclared);
 		if (result.isChanged()) {
-			if (pluginXml.getParent() != null) {
-				Files.createDirectories(pluginXml.getParent());
-			}
-			Files.write(pluginXml, content.getBytes(StandardCharsets.UTF_8));
+			write(pluginXml, PluginXmlRenderer.reconcile(content,
+					new PluginXmlModel(model.generatedPackages(), dynamic, migrators, bump.terminal)));
 		}
 		return result;
 	}
@@ -241,127 +237,103 @@ public final class EvolutionWiringEngine {
 		if (isBlank(spec.getTargetPackageUri())) {
 			throw new ScaffoldException("targetPackageUri is required");
 		}
-		boolean created = !Files.exists(pluginXml);
-		String content = created ? SKELETON : new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
-		if (content.indexOf("</plugin>") < 0) {
-			throw new ScaffoldException("not a plugin.xml (no </plugin>): " + pluginXml);
-		}
-		boolean bumped = false;
-		String previous = null;
-		String next = null;
-		String[] bump = bumpTerminalUri(content, spec);
-		if (bump != null) {
-			content = bump[0];
-			previous = bump[1];
-			next = bump[2];
-			bumped = true;
-		}
-		Result result = new Result(created, MigratorState.NONE, bumped, previous, next, false);
+		String content = readContentOrNull(pluginXml);
+		boolean created = content == null;
+		PluginXmlModel model = modelOf(content);
+		TerminalBump bump = bumpTerminal(model.terminal(), spec);
+		Result result = new Result(created, MigratorState.NONE, bump.bumped, bump.previous, bump.next, false);
 		if (result.isChanged()) {
-			if (pluginXml.getParent() != null) {
-				Files.createDirectories(pluginXml.getParent());
-			}
-			Files.write(pluginXml, content.getBytes(StandardCharsets.UTF_8));
+			write(pluginXml, PluginXmlRenderer.reconcile(content, new PluginXmlModel(model.generatedPackages(),
+					model.dynamicPackages(), model.migrators(), bump.terminal)));
 		}
 		return result;
 	}
 
 	/**
-	 * The {@code dynamic_package} + {@code content_parser} extensions for the target version, in the same
-	 * shape {@code ProjectScaffold} writes for the example's earlier versions, so the runtime scan (or the
-	 * platform, in Eclipse) discovers the new version's EPackage and can parse its instances.
-	 */
-	private static String dynamicPackageExtensions(EvolutionWiringSpec spec) {
-		return dynamicPackageBlock(spec.getDynamicPackageId(), spec.getDynamicPackageLocation(),
-				spec.getTargetPackageUri());
-	}
-
-	/** The {@code dynamic_package} + XMI {@code content_parser} block for {@code nsUri} at {@code location}. */
-	private static String dynamicPackageBlock(String extensionId, String location, String nsUri) {
-		return "   <extension\n"
-				+ "         id=\"" + extensionId + "\"\n"
-				+ "         point=\"" + DYNAMIC_PACKAGE_POINT + "\">\n"
-				+ "      <resource location=\"" + location + "\" uri=\"" + nsUri + "\"/>\n"
-				+ "   </extension>\n"
-				+ "   <extension\n"
-				+ "         point=\"" + CONTENT_PARSER_POINT + "\">\n"
-				+ "      <parser class=\"org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl\" "
-				+ "contentTypeIdentifier=\"" + nsUri + "\"/>\n"
-				+ "   </extension>\n";
-	}
-
-	/**
-	 * Idempotently declares a {@code dynamic_package} + XMI {@code content_parser} for {@code nsUri} in {@code
-	 * pluginXml}, resolving the EPackage at the jar-relative {@code location}. Unlike {@link #wire}, the
-	 * declared nsURI is free (not bound to a migrator's target version), so a split's LEGACY bundle can
-	 * register each frozen version it ships for the standalone classpath scan. Idempotent by the parser's
-	 * {@code contentTypeIdentifier}. Returns {@code true} if it changed the file.
+	 * Idempotently declares a {@code dynamic_package} (+ implied XMI {@code content_parser}) for {@code nsUri} in
+	 * {@code pluginXml}, resolving the EPackage at the jar-relative {@code location}. Unlike {@link #wire}, the
+	 * declared nsURI is free (not bound to a migrator's target version), so a split's LEGACY bundle can register
+	 * each frozen version it ships for the standalone classpath scan. Idempotent by the declared nsURI. Returns
+	 * {@code true} if it changed the file.
 	 */
 	public static boolean declareDynamicPackage(Path pluginXml, String extensionId, String location, String nsUri)
 			throws ScaffoldException, IOException {
-		String content = readForWiring(pluginXml);
-		if (content.contains("contentTypeIdentifier=\"" + nsUri + "\"")) {
+		String content = readContentOrNull(pluginXml);
+		PluginXmlModel model = modelOf(content);
+		if (hasDynamic(model.dynamicPackages(), nsUri)) {
 			return false;
 		}
-		writePluginXml(pluginXml, insertBeforePluginClose(content, dynamicPackageBlock(extensionId, location, nsUri)));
+		List<DynamicPackage> dynamic = new ArrayList<DynamicPackage>(model.dynamicPackages());
+		dynamic.add(new DynamicPackage(extensionId, location, nsUri));
+		write(pluginXml, PluginXmlRenderer.reconcile(content,
+				new PluginXmlModel(model.generatedPackages(), dynamic, model.migrators(), model.terminal())));
 		return true;
 	}
 
 	/**
 	 * Idempotently declares a <b>generated</b> package for {@code nsUri} in {@code pluginXml} — an {@code
-	 * org.eclipse.emf.ecore.generated_package} extension whose {@code <package>} carries the generated {@code
-	 * class} (the {@code <Prefix>Package} interface) and its {@code genModel} location. Used by a split's LEGACY
-	 * bundle to register a frozen version that was generated (codegen ran into the legacy project — the {@code
-	 * frozenGenmodelModelDirectory} choice), so the scan discovers it as generated rather than dynamic. Idempotent
-	 * by the {@code generated_package}'s {@code <package uri>}. Returns {@code true} if it changed the file.
+	 * org.eclipse.emf.ecore.generated_package} carrying the generated {@code class} (the {@code <Prefix>Package}
+	 * interface) and its {@code genModel} location. Used by a split's LEGACY bundle to register a frozen version
+	 * that was generated (codegen ran into the legacy project — the {@code frozenGenmodelModelDirectory} choice),
+	 * so the scan discovers it as generated rather than dynamic. Idempotent by the declared nsURI. Returns {@code
+	 * true} if it changed the file.
 	 */
 	public static boolean declareGeneratedPackage(Path pluginXml, String nsUri, String className, String genModelLocation)
 			throws ScaffoldException, IOException {
-		String content = readForWiring(pluginXml);
-		if (registersGeneratedPackage(content, nsUri)) {
+		String content = readContentOrNull(pluginXml);
+		PluginXmlModel model = modelOf(content);
+		if (hasGenerated(model.generatedPackages(), nsUri)) {
 			return false;
 		}
-		String block = "   <extension\n"
-				+ "         point=\"" + GENERATED_PACKAGE_POINT + "\">\n"
-				+ "      <package uri=\"" + nsUri + "\" class=\"" + className + "\" genModel=\"" + genModelLocation + "\"/>\n"
-				+ "   </extension>\n";
-		writePluginXml(pluginXml, insertBeforePluginClose(content, block));
+		List<GeneratedPackage> generated = new ArrayList<GeneratedPackage>(model.generatedPackages());
+		generated.add(new GeneratedPackage(nsUri, className, genModelLocation));
+		write(pluginXml, PluginXmlRenderer.reconcile(content,
+				new PluginXmlModel(generated, model.dynamicPackages(), model.migrators(), model.terminal())));
 		return true;
 	}
 
 	/**
-	 * Retargets a split LIVING bundle's sole tip {@code dynamic_package}/{@code content_parser} from {@code
-	 * oldNsUri} to {@code newNsUri} — the live tip advanced one version, so its declaration must follow while
-	 * the outgoing version moves to the legacy bundle. Removes the old pair, then declares the new at the flat
-	 * {@code location}, preserving every other extension (e.g. the terminal {@code emodel_evolution}).
-	 * Idempotent (no-op when the new declaration is already present or the versions match). Returns {@code
-	 * true} if it changed the file.
+	 * Retargets a split LIVING bundle's sole tip {@code dynamic_package} from {@code oldNsUri} to {@code
+	 * newNsUri} — the live tip advanced one version, so its declaration must follow while the outgoing version
+	 * moves to the legacy bundle. Removes the old declaration, adds the new at the flat {@code location}, and
+	 * preserves every other extension. Idempotent (no-op when the new declaration is already present and the old
+	 * is gone, or when the versions match). Returns {@code true} if it changed the file.
 	 */
 	public static boolean retargetLivingDynamicPackage(Path pluginXml, String extensionId, String location,
 			String oldNsUri, String newNsUri) throws ScaffoldException, IOException {
 		if (oldNsUri.equals(newNsUri)) {
 			return false;
 		}
-		String content = readForWiring(pluginXml);
-		String pruned = removeExtensionsReferencing(content, oldNsUri);
-		String updated = pruned.contains("contentTypeIdentifier=\"" + newNsUri + "\"") ? pruned
-				: insertBeforePluginClose(pruned, dynamicPackageBlock(extensionId, location, newNsUri));
-		if (updated.equals(content)) {
-			return false;
+		String content = readContentOrNull(pluginXml);
+		PluginXmlModel model = modelOf(content);
+		List<DynamicPackage> dynamic = new ArrayList<DynamicPackage>();
+		boolean removed = false;
+		for (DynamicPackage d : model.dynamicPackages()) {
+			if (oldNsUri.equals(d.nsUri())) {
+				removed = true;
+			} else {
+				dynamic.add(d);
+			}
 		}
-		writePluginXml(pluginXml, updated);
+		boolean hasNew = hasDynamic(dynamic, newNsUri);
+		if (!hasNew) {
+			dynamic.add(new DynamicPackage(extensionId, location, newNsUri));
+		}
+		if (!removed && hasNew) {
+			return false; // the old is already gone and the new already present — nothing to do
+		}
+		write(pluginXml, PluginXmlRenderer.reconcile(content,
+				new PluginXmlModel(model.generatedPackages(), dynamic, model.migrators(), model.terminal())));
 		return true;
 	}
 
 	/**
-	 * Advances a <b>generated</b> model's living {@code org.eclipse.emf.ecore.generated_package} registration
-	 * from {@code oldNsUri} to {@code newNsUri} — the freeze bumped the living tip, so its {@code <package uri>}
-	 * (the generated {@code EPackage}'s namespace) must follow, keeping its {@code class} + {@code genModel}
-	 * (which point at the tip's generated types + genmodel, unchanged by a version bump). Without this the tip's
-	 * generated registration stays pinned to the initial version forever, so the runtime scan reports the tip as
-	 * a <em>dynamic</em>-only package and the {@code .evolution} carries no generated descriptor for it. A no-op
-	 * for a dynamic model (no {@code generated_package}), when the versions match, or when no {@code <package>}
-	 * carries {@code oldNsUri}. Returns {@code true} if it changed the file.
+	 * Advances a <b>generated</b> model's living {@code generated_package} registration from {@code oldNsUri} to
+	 * {@code newNsUri} — the freeze bumped the living tip, so its {@code <package uri>} must follow, keeping its
+	 * {@code class} + {@code genModel} (the tip's, unchanged by a version bump). Without this the tip's generated
+	 * registration stays pinned to the initial version and the scan reports the tip as a <em>dynamic</em>-only
+	 * package. A no-op for a dynamic model (no {@code generated_package}), when the versions match, or when no
+	 * {@code <package>} carries {@code oldNsUri}. Returns {@code true} if it changed the file.
 	 */
 	public static boolean advanceLivingGeneratedPackage(Path pluginXml, String oldNsUri, String newNsUri)
 			throws IOException {
@@ -370,120 +342,113 @@ public final class EvolutionWiringEngine {
 			return false;
 		}
 		String content = new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
-		// A generated_package's <package uri="…" class="…" genModel="…"/> — advance only the uri, leaving class
-		// and genModel (they are the tip's, still current). Matched on a <package> element specifically, so a
-		// <resource uri="…"> (dynamic_package / emodel_evolution) is left to its own wiring.
-		java.util.regex.Pattern p = java.util.regex.Pattern.compile(
-				"(<package\\b[^>]*\\buri=\")" + java.util.regex.Pattern.quote(oldNsUri) + "(\"[^>]*>)");
-		java.util.regex.Matcher m = p.matcher(content);
-		if (!m.find()) {
+		PluginXmlModel model;
+		try {
+			model = PluginXmlModel.parse(content);
+		} catch (ScaffoldException notAPluginXml) {
 			return false;
 		}
-		String updated = m.replaceAll("$1" + java.util.regex.Matcher.quoteReplacement(newNsUri) + "$2");
-		if (updated.equals(content)) {
+		List<GeneratedPackage> generated = new ArrayList<GeneratedPackage>();
+		boolean found = false;
+		for (GeneratedPackage g : model.generatedPackages()) {
+			if (oldNsUri.equals(g.nsUri())) {
+				generated.add(new GeneratedPackage(newNsUri, g.className(), g.genModel()));
+				found = true;
+			} else {
+				generated.add(g);
+			}
+		}
+		if (!found) {
 			return false;
 		}
-		Files.write(pluginXml, updated.getBytes(StandardCharsets.UTF_8));
+		write(pluginXml, PluginXmlRenderer.reconcile(content,
+				new PluginXmlModel(generated, model.dynamicPackages(), model.migrators(), model.terminal())));
 		return true;
 	}
 
-	private static String readForWiring(Path pluginXml) throws ScaffoldException, IOException {
-		String content = !Files.exists(pluginXml) ? SKELETON
-				: new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
+	// --- terminal-bump helper ---------------------------------------------------------------------------
+
+	/** The outcome of a terminal bump: the (possibly new) terminal plus whether/what changed, for the Result. */
+	private static final class TerminalBump {
+		final Terminal terminal;
+		final boolean bumped;
+		final String previous;
+		final String next;
+
+		TerminalBump(Terminal terminal, boolean bumped, String previous, String next) {
+			this.terminal = terminal;
+			this.bumped = bumped;
+			this.previous = previous;
+			this.next = next;
+		}
+
+		static TerminalBump unchanged(Terminal terminal) {
+			return new TerminalBump(terminal, false, null, null);
+		}
+	}
+
+	private static TerminalBump bumpTerminal(Terminal current, EvolutionWiringSpec spec) {
+		if (current == null) {
+			return new TerminalBump(new Terminal(spec.getEvolutionLocation(), spec.getTargetPackageUri()),
+					true, null, spec.getTargetPackageUri());
+		}
+		if (isNsUriNewer(spec.getTargetPackageUri(), current.nsUri())) {
+			return new TerminalBump(new Terminal(current.location(), spec.getTargetPackageUri()),
+					true, current.nsUri(), spec.getTargetPackageUri());
+		}
+		return TerminalBump.unchanged(current);
+	}
+
+	// --- IO + model helpers -----------------------------------------------------------------------------
+
+	/** Reads {@code pluginXml}, or {@code null} when it is absent; throws when present but not a plugin.xml. */
+	private static String readContentOrNull(Path pluginXml) throws ScaffoldException, IOException {
+		if (!Files.exists(pluginXml)) {
+			return null;
+		}
+		String content = new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
 		if (content.indexOf("</plugin>") < 0) {
 			throw new ScaffoldException("not a plugin.xml (no </plugin>): " + pluginXml);
 		}
 		return content;
 	}
 
-	private static void writePluginXml(Path pluginXml, String content) throws IOException {
+	private static PluginXmlModel modelOf(String content) throws ScaffoldException {
+		return content == null ? EMPTY_MODEL : PluginXmlModel.parse(content);
+	}
+
+	private static void write(Path pluginXml, String content) throws IOException {
 		if (pluginXml.getParent() != null) {
 			Files.createDirectories(pluginXml.getParent());
 		}
 		Files.write(pluginXml, content.getBytes(StandardCharsets.UTF_8));
 	}
 
-	/**
-	 * Removes the {@code dynamic_package} and {@code content_parser} {@code <extension>…</extension>} blocks
-	 * that quote {@code nsUri} — and only those: a block must declare one of those two points (lookahead) AND
-	 * quote {@code nsUri}, so a {@code <migrator>} whose {@code source-package-uri} happens to equal {@code
-	 * nsUri} is left untouched. Never spans past an intervening {@code </extension>}.
-	 */
-	private static String removeExtensionsReferencing(String content, String nsUri) {
-		String notClose = "(?:(?!</extension>).)*?";
-		String point = "(?:" + java.util.regex.Pattern.quote(DYNAMIC_PACKAGE_POINT) + "|"
-				+ java.util.regex.Pattern.quote(CONTENT_PARSER_POINT) + ")";
-		java.util.regex.Pattern p = java.util.regex.Pattern.compile("(?s)[ \\t]*<extension\\b"
-				+ "(?=" + notClose + point + ")"
-				+ notClose + "\"" + java.util.regex.Pattern.quote(nsUri) + "\""
-				+ notClose + "</extension>\\n?");
-		return p.matcher(content).replaceAll("");
-	}
-
-	private static String migratorElement(EvolutionWiringSpec spec) {
-		return "      <migrator\n"
-				+ "            migrator=\"" + spec.getMigratorClass() + "\"\n"
-				+ "            source-package-uri=\"" + spec.getSourcePackageUri() + "\"\n"
-				+ "            target-package-uri=\"" + spec.getTargetPackageUri() + "\">\n"
-				+ "      </migrator>\n";
-	}
-
-	/** Inserts the migrator element into the existing migrator extension, or a new one before {@code </plugin>}. */
-	private static String insertMigrator(String content, EvolutionWiringSpec spec) {
-		String element = migratorElement(spec);
-		int point = content.indexOf(MIGRATOR_POINT);
-		if (point >= 0) {
-			int close = content.indexOf("</extension>", point);
-			if (close >= 0) {
-				int lineStart = content.lastIndexOf('\n', close) + 1;
-				return content.substring(0, lineStart) + element + content.substring(lineStart);
+	private static boolean hasMigrator(List<PluginXmlModel.Migrator> migrators, String sourceUri) {
+		for (PluginXmlModel.Migrator m : migrators) {
+			if (sourceUri.equals(m.sourcePackageUri())) {
+				return true;
 			}
 		}
-		String extension = "   <extension\n"
-				+ "         point=\"" + MIGRATOR_POINT + "\">\n"
-				+ element
-				+ "   </extension>\n";
-		return insertBeforePluginClose(content, extension);
+		return false;
 	}
 
-	/**
-	 * Bumps the {@code emodel_evolution} resource {@code uri} to the target when it parses as the
-	 * newer version, or creates the evolution extension if absent. Returns
-	 * {@code [newContent, previousUri, newUri]} when it changed anything, else null.
-	 */
-	private static String[] bumpTerminalUri(String content, EvolutionWiringSpec spec) {
-		int evo = content.indexOf(EVOLUTION_POINT);
-		if (evo < 0) {
-			String extension = "   <extension\n"
-					+ "         point=\"" + EVOLUTION_POINT + "\">\n"
-					+ "      <resource\n"
-					+ "            location=\"" + spec.getEvolutionLocation() + "\"\n"
-					+ "            uri=\"" + spec.getTargetPackageUri() + "\">\n"
-					+ "      </resource>\n"
-					+ "   </extension>\n";
-			return new String[] { insertBeforePluginClose(content, extension), null, spec.getTargetPackageUri() };
+	private static boolean hasDynamic(List<DynamicPackage> dynamic, String nsUri) {
+		for (DynamicPackage d : dynamic) {
+			if (nsUri.equals(d.nsUri())) {
+				return true;
+			}
 		}
-		int u = content.indexOf("uri=\"", evo);
-		if (u < 0) {
-			return null;
-		}
-		int valueStart = u + "uri=\"".length();
-		int valueEnd = content.indexOf('"', valueStart);
-		if (valueEnd < 0) {
-			return null;
-		}
-		String current = content.substring(valueStart, valueEnd);
-		if (!isNsUriNewer(spec.getTargetPackageUri(), current)) {
-			return null;
-		}
-		String bumped = content.substring(0, valueStart) + spec.getTargetPackageUri() + content.substring(valueEnd);
-		return new String[] { bumped, current, spec.getTargetPackageUri() };
+		return false;
 	}
 
-	private static String insertBeforePluginClose(String content, String block) {
-		int close = content.lastIndexOf("</plugin>");
-		int lineStart = content.lastIndexOf('\n', close) + 1;
-		return content.substring(0, lineStart) + block + content.substring(lineStart);
+	private static boolean hasGenerated(List<GeneratedPackage> generated, String nsUri) {
+		for (GeneratedPackage g : generated) {
+			if (nsUri.equals(g.nsUri())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static Version versionOf(String nsUri) {
