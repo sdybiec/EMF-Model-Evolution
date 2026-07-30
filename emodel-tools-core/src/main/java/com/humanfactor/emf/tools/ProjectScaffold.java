@@ -591,7 +591,7 @@ public final class ProjectScaffold {
 		// source folder is a JDT "missing required source folder", and a build.properties source.. that does
 		// not exist fails a PDE/Tycho plug-in build. Native PDE also needs an (empty) model/ so bin.includes
 		// resolves.
-		String resourceOrModelDir = pde ? "model" : "src/main/resources";
+		String resourceOrModelDir = BundleLayout.of(spec).resourceSourceDir();
 		for (Path module : new Path[] { modelRoot, legacyRoot, migrationRoot }) {
 			Files.createDirectories(module.resolve(javaDir));
 			Files.createDirectories(module.resolve(resourceOrModelDir));

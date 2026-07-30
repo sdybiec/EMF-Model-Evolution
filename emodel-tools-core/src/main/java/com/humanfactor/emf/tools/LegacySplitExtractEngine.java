@@ -506,7 +506,7 @@ public final class LegacySplitExtractEngine {
 		if (!preserve) {
 			writtenModules.add(modelRoot);
 		}
-		String secondDir = spec.isPde() ? moduleModelDir : moduleResourceDir;
+		String secondDir = BundleLayout.of(spec).resourceSourceDir();
 		for (Path module : writtenModules) {
 			Files.createDirectories(module.resolve(moduleJavaDir));
 			Files.createDirectories(module.resolve(secondDir));

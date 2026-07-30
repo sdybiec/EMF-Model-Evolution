@@ -541,11 +541,22 @@ resources copy). The packaging conditionals that were scattered as `isPde() ? �
 live here once: `javaDir()`, `modelDir()`, `resourceRoot()`, `pluginXmlPath()` / `pluginXml(moduleRoot)`,
 `pluginXmlShippedViaBinIncludes()`, and the packaging-independent jar-relative `jarResourceDir()` (`model/`).
 
-`ProjectScaffold`'s four location helpers and its split "`plugin.xml` → `bin.includes`" shipping decision now
-ask `BundleLayout` instead of branching on packaging themselves (byte-equivalent — the scaffold tests pin the
-output). This is the seam's foundation; routing the remaining branchers (`TychoScaffold`,
-`LegacySplitExtractEngine`, `FreezeAndBumpEngine.ensurePluginXmlShipped`, which still uses a
-build.properties-beside-plugin.xml heuristic) through it is incremental follow-on.
+`ProjectScaffold`'s four location helpers, its split "`plugin.xml` → `bin.includes`" shipping decision, and
+the source-folder-to-guarantee (`resourceSourceDir()` — `model` for PDE, `src/main/resources` for Maven/Tycho,
+formerly duplicated as `pde ? "model" : "src/main/resources"` in both `ProjectScaffold` and
+`LegacySplitExtractEngine`) now ask `BundleLayout` instead of branching on packaging themselves — byte-equivalent
+(the scaffold + split-layout tests pin the output). `LegacySplitExtractEngine` reaches the layout through those
+same helpers, so the split path is routed too.
+
+<p><b>The boundary this drew.</b> Chasing the remaining `spec.isPde()` uses clarified what `BundleLayout` owns
+and what it does not: it owns <em>file locations</em>. The branches that survive on `spec.isPde()` /
+`spec.isTycho()` are <em>build-system / bundle-identity</em> decisions — which reactor to write (PDE
+releng+feature vs a Tycho reactor vs a plain pom), which envelope templates to render, and the BSN / artifactId
+naming convention. Those are packaging facts the spec legitimately answers; folding them into a
+location-mapping type would misscope it. The one location-guessing wart left is
+`FreezeAndBumpEngine.ensurePluginXmlShipped`, which infers "native PDE" from a `build.properties` sitting beside
+the `plugin.xml` — a heuristic, because `FreezeAndBumpSpec` carries no packaging; threading packaging to it (so
+it too can ask `BundleLayout`) is the last follow-on.
 
 ### 14.8 What remains
 

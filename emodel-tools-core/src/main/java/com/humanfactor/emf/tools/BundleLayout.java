@@ -79,4 +79,15 @@ public final class BundleLayout {
 	public String jarResourceDir() {
 		return "model";
 	}
+
+	/**
+	 * The source-tree directory that holds the Ecore corpus / resources and must exist for the build — {@code
+	 * model} (native PDE: the corpus dir at the bundle root) or {@code src/main/resources} (Maven/Tycho: the
+	 * resource root). A {@code build.properties} {@code source..} / {@code bin.includes} or a {@code .classpath}
+	 * entry that names an absent folder fails a PDE/Tycho plug-in build, so callers ensure it exists — even for a
+	 * module with no content of that kind yet (an empty legacy, a dynamic model with no Java).
+	 */
+	public String resourceSourceDir() {
+		return nativePde ? modelDir() : resourceRoot();
+	}
 }

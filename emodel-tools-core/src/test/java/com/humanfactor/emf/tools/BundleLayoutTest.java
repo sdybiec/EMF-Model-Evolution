@@ -46,6 +46,14 @@ class BundleLayoutTest {
 	}
 
 	@Test
+	void resourceSourceDirIsTheCorpusDirForPdeAndTheResourceRootForMaven() {
+		// The source folder callers ensure exists so build.properties / .classpath resolve.
+		assertEquals("model", BundleLayout.of(PackagingStyle.PDE).resourceSourceDir());
+		assertEquals("src/main/resources", BundleLayout.of(PackagingStyle.MAVEN).resourceSourceDir());
+		assertEquals("src/main/resources", BundleLayout.of(PackagingStyle.TYCHO).resourceSourceDir());
+	}
+
+	@Test
 	void theJarRelativeResourceDirIsPackagingIndependent() {
 		for (PackagingStyle style : PackagingStyle.values()) {
 			assertEquals("model", BundleLayout.of(style).jarResourceDir(),
