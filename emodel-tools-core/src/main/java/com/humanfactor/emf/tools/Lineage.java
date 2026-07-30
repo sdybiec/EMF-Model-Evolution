@@ -303,12 +303,18 @@ public final class Lineage {
 				throw new ScaffoldException("base and segment are required");
 			}
 			Identifiers.requireIdentifier("modelName", modelName);
-			Identifiers.requirePackage("basePackage", basePackage);
 			int living = 0;
+			boolean anyGenerated = false;
 			for (ModelVersion v : versions) {
 				if (v.status() == Status.LIVING) {
 					living++;
 				}
+				anyGenerated = anyGenerated || v.kind() == Kind.GENERATED;
+			}
+			// basePackage is only load-bearing for a GENERATED version's class FQN; a purely-dynamic lineage
+			// (no generated Java) may omit it. Validate it whenever it is present or a generated version needs it.
+			if (anyGenerated || (basePackage != null && !basePackage.trim().isEmpty())) {
+				Identifiers.requirePackage("basePackage", basePackage);
 			}
 			if (living > 1) {
 				throw new ScaffoldException("a lineage has at most one LIVING version; found " + living);

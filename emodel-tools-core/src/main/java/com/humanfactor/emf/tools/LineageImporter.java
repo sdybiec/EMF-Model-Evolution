@@ -1,0 +1,300 @@
+package com.humanfactor.emf.tools;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.humanfactor.emf.tools.Lineage.Kind;
+import com.humanfactor.emf.tools.Lineage.Status;
+import com.humanfactor.emf.tools.Lineage.Topology;
+import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
+
+/**
+ * Reconstructs a {@link Lineage} from an existing project's {@code plugin.xml}(s) — the inverse of {@link
+ * Lineage#pluginXmlModel}. This is what lets the model be <em>read from reality</em>: a v1 project (or a
+ * split reactor) adopts into the canonical model with no re-scaffold, which is the prerequisite for a
+ * plan/diff (import → re-project → compare to disk) and for rewriting the engines to be model transforms.
+ * See {@code docs/EModel-V2-Model-Driven-Generation-Design.md} §13.3.
+ *
+ * <p>Every fact is recovered from the registrations the projection emits, using the same derivation rules
+ * in reverse: a version's kind from whether it is a {@code generated_package} or {@code dynamic_package};
+ * its status from whether it matches the {@code emodel_evolution} terminal (the tip); base/segment from any
+ * nsURI ({@link PackageCoordinate}); {@code basePackage}/root package/prefix from a generated tip's class;
+ * {@code modelName}/{@code migrationBasePackage} from a {@code dynamic_package} id or a migrator class.
+ *
+ * <p><b>Recoverability.</b> A lineage with a generated tip and/or migrators round-trips exactly. A
+ * purely-dynamic model exposes no generated class, so its {@code basePackage}/prefix are not present in the
+ * {@code plugin.xml}; the importer falls back to the migration package (or the model name) and never
+ * fabricates a class — those fields simply are not needed to re-project a dynamic model's registrations.
+ */
+public final class LineageImporter {
+
+	private LineageImporter() {
+	}
+
+	/** Reconstructs a single-project lineage from one {@code plugin.xml}'s content. */
+	public static Lineage fromSingleProject(String pluginXml) throws ScaffoldException {
+		return reconstruct(List.of(parseOrEmpty(pluginXml)), Topology.SINGLE_PROJECT);
+	}
+
+	/** Reconstructs a split lineage by merging the living / legacy / migration bundles' {@code plugin.xml}s. */
+	public static Lineage fromSplit(String livingXml, String legacyXml, String migrationXml) throws ScaffoldException {
+		return reconstruct(List.of(parseOrEmpty(livingXml), parseOrEmpty(legacyXml), parseOrEmpty(migrationXml)),
+				Topology.SPLIT);
+	}
+
+	/** Parses {@code plugin.xml} content, treating blank/absent content as an empty (no-declarations) model. */
+	private static PluginXmlModel parseOrEmpty(String pluginXml) throws ScaffoldException {
+		return pluginXml == null || pluginXml.trim().isEmpty()
+				? new PluginXmlModel(List.of(), List.of(), List.of(), null) : PluginXmlModel.parse(pluginXml);
+	}
+
+	/** Reads a single-project lineage from a {@code plugin.xml} file on disk. */
+	public static Lineage fromSingleProject(Path pluginXml) throws ScaffoldException, IOException {
+		return fromSingleProject(read(pluginXml));
+	}
+
+	/** Reads a split lineage from the three bundle {@code plugin.xml} files on disk (any may be absent → empty). */
+	public static Lineage fromSplit(Path livingXml, Path legacyXml, Path migrationXml)
+			throws ScaffoldException, IOException {
+		return fromSplit(readOrEmpty(livingXml), readOrEmpty(legacyXml), readOrEmpty(migrationXml));
+	}
+
+	// --- core reconstruction ---------------------------------------------------------------------------
+
+	private static Lineage reconstruct(List<PluginXmlModel> models, Topology topology) throws ScaffoldException {
+		List<GeneratedPackage> generated = new ArrayList<GeneratedPackage>();
+		List<DynamicPackage> dynamic = new ArrayList<DynamicPackage>();
+		List<PluginXmlModel.Migrator> migrators = new ArrayList<PluginXmlModel.Migrator>();
+		String terminalNsUri = null;
+		for (PluginXmlModel m : models) {
+			generated.addAll(m.generatedPackages());
+			dynamic.addAll(m.dynamicPackages());
+			migrators.addAll(m.migrators());
+			if (m.terminal() != null && terminalNsUri == null) {
+				terminalNsUri = m.terminal().nsUri();
+			}
+		}
+		if (generated.isEmpty() && dynamic.isEmpty()) {
+			throw new ScaffoldException("no generated_package or dynamic_package declarations to reconstruct a lineage from");
+		}
+
+		// Identity from any nsURI: base + segment are shared by every version of one model.
+		String anyNsUri = !generated.isEmpty() ? generated.get(0).nsUri() : dynamic.get(0).nsUri();
+		PackageCoordinate anyCoord = PackageCoordinate.parse(anyNsUri);
+		String base = anyCoord.base();
+		String segment = anyCoord.segment();
+
+		// The living tip: the version the terminal names, else the one shipped at a flat (non-corpus) location,
+		// else the highest version.
+		String livingNsUri = terminalNsUri != null ? terminalNsUri
+				: flatLocationNsUri(generated, dynamic, base, segment);
+
+		// Versions, keyed + de-duplicated by their version number.
+		Map<String, Lineage.ModelVersion> byVersion = new LinkedHashMap<String, Lineage.ModelVersion>();
+		for (GeneratedPackage g : generated) {
+			putVersion(byVersion, g.nsUri(), Kind.GENERATED, livingNsUri);
+		}
+		for (DynamicPackage d : dynamic) {
+			putVersion(byVersion, d.nsUri(), Kind.DYNAMIC, livingNsUri);
+		}
+
+		// basePackage / rootPackageName / genPackagePrefix from the LIVING generated tip (the only place the
+		// plain, un-versioned package name appears); a dynamic tip leaves them for the fallbacks below.
+		GeneratedPackage livingGenerated = findByNsUri(generated, livingNsUri);
+		ClassParts tip = livingGenerated != null ? parseGeneratedClass(livingGenerated.className()) : null;
+
+		// modelName / migrationBasePackage from a dynamic id or a migrator class (both preserve case).
+		String modelName = deriveModelName(dynamic, migrators, models);
+		String migrationBasePackage = migrators.isEmpty() ? null : migrationBasePackageOf(migrators.get(0).migratorClass());
+
+		// fileBaseName + extension from any ecore/genmodel resource location.
+		FileParts file = fileParts(generated, dynamic);
+
+		Lineage.Builder b = Lineage.builder()
+				.base(base).segment(segment)
+				.modelName(modelName)
+				.basePackage(tip != null ? tip.basePackage : migrationBasePackage)
+				.migrationBasePackage(migrationBasePackage)
+				.rootPackageName(tip != null ? tip.ecorePackageName : null)
+				.genPackagePrefix(tip != null ? tip.prefix : null)
+				.fileBaseName(file.baseName).fileExtension(file.extension)
+				.topology(topology);
+		for (Lineage.ModelVersion v : sortedByVersion(byVersion.values())) {
+			b.version(v.number().toString(), v.kind(), v.status());
+		}
+		for (PluginXmlModel.Migrator mig : migrators) {
+			b.step(versionOf(mig.sourcePackageUri()).toString(), versionOf(mig.targetPackageUri()).toString());
+		}
+		return b.build();
+	}
+
+	private static void putVersion(Map<String, Lineage.ModelVersion> byVersion, String nsUri, Kind kind,
+			String livingNsUri) throws ScaffoldException {
+		Version number = versionOf(nsUri);
+		Status status = nsUri.equals(livingNsUri) ? Status.LIVING : Status.FROZEN;
+		byVersion.put(number.toString(), new Lineage.ModelVersion(number, kind, status));
+	}
+
+	// --- derivation helpers (the projection rules, in reverse) -----------------------------------------
+
+	/** {@code basePackage} / {@code ecorePackageName} / {@code prefix} recovered from a {@code <Prefix>Package} FQN. */
+	private static final class ClassParts {
+		final String basePackage;
+		final String ecorePackageName;
+		final String prefix;
+
+		ClassParts(String basePackage, String ecorePackageName, String prefix) {
+			this.basePackage = basePackage;
+			this.ecorePackageName = ecorePackageName;
+			this.prefix = prefix;
+		}
+	}
+
+	private static ClassParts parseGeneratedClass(String fqn) {
+		int lastDot = fqn.lastIndexOf('.');
+		String simple = lastDot < 0 ? fqn : fqn.substring(lastDot + 1);
+		String pkg = lastDot < 0 ? "" : fqn.substring(0, lastDot);
+		String prefix = simple.endsWith("Package") ? simple.substring(0, simple.length() - "Package".length()) : simple;
+		int pkgDot = pkg.lastIndexOf('.');
+		String ecorePackageName = pkgDot < 0 ? pkg : pkg.substring(pkgDot + 1);
+		String basePackage = pkgDot < 0 ? "" : pkg.substring(0, pkgDot);
+		return new ClassParts(basePackage, ecorePackageName, prefix);
+	}
+
+	/** The model name from a {@code dynamic_package} id ({@code <Model>-<version>}), a migrator class, or the terminal. */
+	private static String deriveModelName(List<DynamicPackage> dynamic, List<PluginXmlModel.Migrator> migrators,
+			List<PluginXmlModel> models) throws ScaffoldException {
+		for (DynamicPackage d : dynamic) {
+			if (d.extensionId() != null && !d.extensionId().isEmpty()) {
+				String suffix = "-" + versionOf(d.nsUri());
+				if (d.extensionId().endsWith(suffix)) {
+					return d.extensionId().substring(0, d.extensionId().length() - suffix.length());
+				}
+			}
+		}
+		for (PluginXmlModel.Migrator m : migrators) {
+			int dot = m.migratorClass().lastIndexOf('.');
+			String simple = dot < 0 ? m.migratorClass() : m.migratorClass().substring(dot + 1);
+			int at = simple.indexOf("Migrator");
+			if (at > 0) {
+				return simple.substring(0, at);
+			}
+		}
+		for (PluginXmlModel m : models) {
+			if (m.terminal() != null && m.terminal().location() != null && m.terminal().location().endsWith(".evolution")) {
+				return m.terminal().location().substring(0, m.terminal().location().length() - ".evolution".length());
+			}
+		}
+		throw new ScaffoldException("could not recover the model name from the plugin.xml registrations");
+	}
+
+	/** {@code migrationBasePackage} from a migrator FQN {@code <migBase>.migrator.<Class>} → {@code <migBase>}. */
+	private static String migrationBasePackageOf(String migratorFqn) {
+		int migrator = migratorFqn.lastIndexOf(".migrator.");
+		return migrator < 0 ? migratorFqn : migratorFqn.substring(0, migrator);
+	}
+
+	/** File base name + extension from any resource location ({@code model/…/<base>.<ext>}). */
+	private static final class FileParts {
+		final String baseName;
+		final String extension;
+
+		FileParts(String baseName, String extension) {
+			this.baseName = baseName;
+			this.extension = extension;
+		}
+	}
+
+	private static FileParts fileParts(List<GeneratedPackage> generated, List<DynamicPackage> dynamic) {
+		for (DynamicPackage d : dynamic) {
+			FileParts p = fileParts(d.location());
+			if (p != null) {
+				return p;
+			}
+		}
+		for (GeneratedPackage g : generated) {
+			FileParts p = fileParts(g.genModel());
+			if (p != null) {
+				// genModel gives the base name; the Ecore extension defaults to "ecore".
+				return new FileParts(p.baseName, "ecore");
+			}
+		}
+		return new FileParts(null, null);
+	}
+
+	private static FileParts fileParts(String location) {
+		if (location == null || location.isEmpty()) {
+			return null;
+		}
+		String file = location.substring(location.lastIndexOf('/') + 1);
+		int dot = file.lastIndexOf('.');
+		return dot < 0 ? new FileParts(file, null) : new FileParts(file.substring(0, dot), file.substring(dot + 1));
+	}
+
+	/** The nsURI whose resource ships at a flat {@code model/<file>} location (the tip) — a terminal-less fallback. */
+	private static String flatLocationNsUri(List<GeneratedPackage> generated, List<DynamicPackage> dynamic,
+			String base, String segment) {
+		for (DynamicPackage d : dynamic) {
+			if (isFlat(d.location())) {
+				return d.nsUri();
+			}
+		}
+		for (GeneratedPackage g : generated) {
+			if (isFlat(g.genModel())) {
+				return g.nsUri();
+			}
+		}
+		return null; // no flat location -> putVersion falls back to none-living; the highest is chosen below
+	}
+
+	private static boolean isFlat(String location) {
+		return location != null && location.startsWith("model/") && location.indexOf('/', "model/".length()) < 0;
+	}
+
+	private static GeneratedPackage findByNsUri(List<GeneratedPackage> generated, String nsUri) {
+		for (GeneratedPackage g : generated) {
+			if (g.nsUri().equals(nsUri)) {
+				return g;
+			}
+		}
+		return null;
+	}
+
+	private static Version versionOf(String nsUri) throws ScaffoldException {
+		return PackageCoordinate.parse(nsUri).version();
+	}
+
+	/**
+	 * Orders versions ascending and, when no version was flagged living (a terminal-less, flat-location-less
+	 * import), promotes the highest to {@link Status#LIVING} so the model stays well-formed.
+	 */
+	private static List<Lineage.ModelVersion> sortedByVersion(java.util.Collection<Lineage.ModelVersion> values) {
+		List<Lineage.ModelVersion> list = new ArrayList<Lineage.ModelVersion>(values);
+		list.sort((a, b) -> a.number().compareTo(b.number()));
+		boolean anyLiving = false;
+		for (Lineage.ModelVersion v : list) {
+			anyLiving = anyLiving || v.status() == Status.LIVING;
+		}
+		if (!anyLiving && !list.isEmpty()) {
+			int last = list.size() - 1;
+			Lineage.ModelVersion top = list.get(last);
+			list.set(last, new Lineage.ModelVersion(top.number(), top.kind(), Status.LIVING));
+		}
+		return list;
+	}
+
+	private static String read(Path p) throws IOException {
+		return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+	}
+
+	private static String readOrEmpty(Path p) throws IOException {
+		return p != null && Files.isRegularFile(p) ? read(p) : "";
+	}
+}
