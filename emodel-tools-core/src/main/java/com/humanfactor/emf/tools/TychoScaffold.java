@@ -372,8 +372,10 @@ public final class TychoScaffold {
 
 	/**
 	 * A PDE-flavored {@code .classpath}: the {@code src/main/java} + {@code src/main/resources} source
-	 * folders, the JRE container, and the PDE {@code requiredPlugins} container (which resolves
-	 * {@code Require-Bundle} from the target platform) — no m2e Maven container, since Tycho resolves
+	 * folders, the JRE container <b>bound to the {@code JavaSE-17} execution environment</b> (matching the
+	 * manifest's {@code Bundle-RequiredExecutionEnvironment}, so PDE does not flag "the JRE container is not a
+	 * perfect match to the execution environment"), and the PDE {@code requiredPlugins} container (which
+	 * resolves {@code Require-Bundle} from the target platform) — no m2e Maven container, since Tycho resolves
 	 * dependencies through the target platform, not the Maven classpath.
 	 */
 	static String dotClasspathPde() {
@@ -381,7 +383,7 @@ public final class TychoScaffold {
 				+ "<classpath>\n"
 				+ "\t<classpathentry kind=\"src\" path=\"src/main/java\"/>\n"
 				+ "\t<classpathentry kind=\"src\" path=\"src/main/resources\"/>\n"
-				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.jdt.launching.JRE_CONTAINER\"/>\n"
+				+ "\t<classpathentry kind=\"con\" path=\"" + ProjectScaffold.JRE_CONTAINER_JAVASE_17 + "\"/>\n"
 				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.pde.core.requiredPlugins\"/>\n"
 				+ "\t<classpathentry kind=\"output\" path=\"target/classes\"/>\n"
 				+ "</classpath>\n";

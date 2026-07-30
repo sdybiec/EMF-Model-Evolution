@@ -184,6 +184,22 @@ public final class ProjectScaffold {
 	static final String RESOURCES_PREFS_PATH = ".settings/org.eclipse.core.resources.prefs";
 
 	/**
+	 * The JDT JRE-container classpath entry <b>bound to the {@code JavaSE-17} execution environment</b> — used
+	 * by the PDE-flavored {@code .classpath}s so the container matches the manifest's {@code
+	 * Bundle-RequiredExecutionEnvironment: JavaSE-17}. An unbound {@code org.eclipse.jdt.launching.JRE_CONTAINER}
+	 * draws PDE's "the JRE container on the classpath is not a perfect match to the execution environment".
+	 */
+	static final String JRE_CONTAINER_JAVASE_17 =
+			"org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-17";
+
+	/**
+	 * The execution environment the framework bundles require — the floor an adopted/split plug-in's {@code
+	 * Bundle-RequiredExecutionEnvironment} must meet so PDE does not flag "execution environment is lower than
+	 * one of the plug-in's dependencies (com.humanfactor.emf.emodel)".
+	 */
+	public static final String FRAMEWORK_EXECUTION_ENVIRONMENT = "JavaSE-17";
+
+	/**
 	 * Pins the generated project's default text encoding to UTF-8, so Eclipse does not warn "Project has
 	 * no explicit encoding set" and the sources are read the same everywhere. {@code encoding/<project>}
 	 * (a literal token) sets the project resource's own default charset.

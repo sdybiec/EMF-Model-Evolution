@@ -136,6 +136,38 @@ class ManifestEngineTest {
 	}
 
 	@Test
+	void ensureMinimumExecutionEnvironmentRaisesLowerKeepsHigherAddsWhenAbsentAndNoOpsForMaven(@TempDir Path root)
+			throws Exception {
+		// A lower BREE (the legacy extlibrary example ships J2SE-1.5) is raised to the floor.
+		Path low = write(root.resolve("low/META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\r\n"
+				+ "Bundle-SymbolicName: org.eclipse.emf.examples.library\r\n"
+				+ "Bundle-RequiredExecutionEnvironment: J2SE-1.5\r\n"
+				+ "Require-Bundle: org.eclipse.emf.ecore\r\n");
+		assertTrue(ManifestEngine.ensureMinimumExecutionEnvironment(low, "JavaSE-17"), "a lower BREE is raised");
+		String rawLow = read(low);
+		assertTrue(rawLow.contains("Bundle-RequiredExecutionEnvironment: JavaSE-17"), "raised to the floor:\n" + rawLow);
+		assertFalse(rawLow.contains("J2SE-1.5"), "the old lower EE is gone");
+		assertTrue(rawLow.contains("Require-Bundle: org.eclipse.emf.ecore"), "the rest of the manifest is preserved");
+
+		// An already-sufficient BREE (JavaSE-21) is left untouched.
+		Path high = write(root.resolve("high/META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\r\nBundle-RequiredExecutionEnvironment: JavaSE-21\r\n");
+		assertFalse(ManifestEngine.ensureMinimumExecutionEnvironment(high, "JavaSE-17"), "a higher BREE is not lowered");
+		assertTrue(read(high).contains("JavaSE-21"), "JavaSE-21 stays");
+
+		// Absent header -> added.
+		Path none = write(root.resolve("none/META-INF/MANIFEST.MF"),
+				"Manifest-Version: 1.0\r\nBundle-SymbolicName: acme\r\n");
+		assertTrue(ManifestEngine.ensureMinimumExecutionEnvironment(none, "JavaSE-17"), "an absent BREE is added");
+		assertTrue(read(none).contains("Bundle-RequiredExecutionEnvironment: JavaSE-17"), "BREE header added");
+
+		// No manifest (a Maven project) -> no-op.
+		assertFalse(ManifestEngine.ensureMinimumExecutionEnvironment(root.resolve("nope/MANIFEST.MF"), "JavaSE-17"),
+				"absent manifest is left alone");
+	}
+
+	@Test
 	void removeExportedPackagesAlsoStripsSubpackagesButNotSiblingPrefixes(@TempDir Path root) throws Exception {
 		Path mf = write(root.resolve("META-INF/MANIFEST.MF"),
 				"Manifest-Version: 1.0\r\n"

@@ -85,6 +85,94 @@ public final class ManifestEngine {
 		return null;
 	}
 
+	private static final String BREE_HEADER = "Bundle-RequiredExecutionEnvironment";
+
+	/**
+	 * Raises a bundle's {@code Bundle-RequiredExecutionEnvironment} to at least {@code minimumEe} (e.g. {@code
+	 * JavaSE-17}), so a plug-in that requires a JavaSE-17 framework bundle does not draw PDE's "execution
+	 * environment is lower than one of the plug-in's dependencies". Adds the header when absent. Compares by
+	 * feature version — {@code J2SE-1.5}=5, {@code JavaSE-1.8}=8, {@code JavaSE-17}=17 — and takes the highest
+	 * of a comma-separated alternatives list; a no-op when the current EE already meets the floor. No-op when
+	 * the manifest is absent (a Maven project) or {@code minimumEe} is blank. Returns {@code true} if it wrote.
+	 */
+	public static boolean ensureMinimumExecutionEnvironment(Path manifest, String minimumEe) throws IOException {
+		if (manifest == null || !Files.isRegularFile(manifest) || minimumEe == null || minimumEe.trim().isEmpty()) {
+			return false;
+		}
+		String floor = minimumEe.trim();
+		int floorFeature = eeFeatureVersion(floor);
+		String current = header(manifest, BREE_HEADER);
+		if (current != null && !current.isEmpty()) {
+			int currentMax = -1;
+			for (String ee : current.split(",")) {
+				currentMax = Math.max(currentMax, eeFeatureVersion(ee.trim()));
+			}
+			if (floorFeature >= 0 && currentMax >= floorFeature) {
+				return false; // already at or above the floor
+			}
+		}
+		return setSingleLineHeader(manifest, BREE_HEADER, floor);
+	}
+
+	/**
+	 * The feature version of an execution-environment name — {@code JavaSE-17}=17, {@code JavaSE-1.8}=8,
+	 * {@code J2SE-1.5}=5, {@code OSGi/Minimum-1.2}=2 — reading the number after the last {@code -} and folding
+	 * a {@code 1.x} form to {@code x}. {@code -1} when unparseable (so an unknown EE is treated as below any floor).
+	 */
+	private static int eeFeatureVersion(String ee) {
+		if (ee == null) {
+			return -1;
+		}
+		int dash = ee.lastIndexOf('-');
+		String v = (dash < 0 ? ee : ee.substring(dash + 1)).trim();
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+)(?:\\.(\\d+))?").matcher(v);
+		if (!m.find()) {
+			return -1;
+		}
+		int major = Integer.parseInt(m.group(1));
+		if (major == 1 && m.group(2) != null) {
+			return Integer.parseInt(m.group(2)); // 1.8 -> 8, 1.5 -> 5
+		}
+		return major; // 17 -> 17, 11 -> 11, 9 -> 9
+	}
+
+	/** Sets {@code name: value} as a single physical line, replacing any existing header (+ continuations). */
+	private static boolean setSingleLineHeader(Path manifest, String name, String value) throws IOException {
+		String content = new String(Files.readAllBytes(manifest), StandardCharsets.UTF_8);
+		String nl = content.contains("\r\n") ? "\r\n" : "\n";
+		List<String> lines = new ArrayList<String>();
+		for (String line : content.split("\n", -1)) {
+			lines.add(line.endsWith("\r") ? line.substring(0, line.length() - 1) : line);
+		}
+		int start = -1;
+		for (int i = 0; i < lines.size(); i++) {
+			if (lines.get(i).regionMatches(true, 0, name + ":", 0, name.length() + 1)) {
+				start = i;
+				break;
+			}
+		}
+		List<String> out = new ArrayList<String>();
+		if (start >= 0) {
+			int end = start + 1;
+			while (end < lines.size() && lines.get(end).startsWith(" ")) {
+				end++;
+			}
+			out.addAll(lines.subList(0, start));
+			out.add(name + ": " + value);
+			out.addAll(lines.subList(end, lines.size()));
+		} else {
+			int last = lines.size();
+			while (last > 0 && lines.get(last - 1).isEmpty()) {
+				last--;
+			}
+			out.addAll(lines.subList(0, last));
+			out.add(name + ": " + value);
+			out.add("");
+		}
+		Files.write(manifest, String.join(nl, out).getBytes(StandardCharsets.UTF_8));
+		return true;
+	}
+
 	public static Result ensureRequireBundle(Path manifest, List<String> bundleSymbolicNames) throws IOException {
 		if (manifest == null || !Files.isRegularFile(manifest)) {
 			return new Result(false, new ArrayList<String>());

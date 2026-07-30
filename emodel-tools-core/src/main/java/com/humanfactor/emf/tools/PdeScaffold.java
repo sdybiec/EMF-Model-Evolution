@@ -111,14 +111,16 @@ public final class PdeScaffold {
 	}
 
 	/**
-	 * A native PDE {@code .classpath}: the {@code src/} source folder, the JRE container, and the PDE {@code
-	 * requiredPlugins} container (which resolves {@code Require-Bundle} from the target platform), output to
-	 * {@code bin/}. No m2e container.
+	 * A native PDE {@code .classpath}: the {@code src/} source folder, the JRE container <b>bound to the
+	 * {@code JavaSE-17} execution environment</b> (matching the manifest's {@code
+	 * Bundle-RequiredExecutionEnvironment}, so PDE does not flag "the JRE container is not a perfect match to
+	 * the execution environment"), the PDE {@code requiredPlugins} container (which resolves {@code
+	 * Require-Bundle} from the target platform), output to {@code bin/}. No m2e container.
 	 */
 	static String dotClasspath() {
 		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 				+ "<classpath>\n"
-				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.jdt.launching.JRE_CONTAINER\"/>\n"
+				+ "\t<classpathentry kind=\"con\" path=\"" + ProjectScaffold.JRE_CONTAINER_JAVASE_17 + "\"/>\n"
 				+ "\t<classpathentry kind=\"con\" path=\"org.eclipse.pde.core.requiredPlugins\"/>\n"
 				+ "\t<classpathentry kind=\"src\" path=\"src\"/>\n"
 				+ "\t<classpathentry kind=\"output\" path=\"bin\"/>\n"

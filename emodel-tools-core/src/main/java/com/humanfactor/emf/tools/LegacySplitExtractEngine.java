@@ -464,11 +464,15 @@ public final class LegacySplitExtractEngine {
 					deleteRecursively(frozenCorpus);
 				}
 			}
-			// Normalize the preserved original's build.properties: give it a jre.compilation.profile matching
-			// its BREE, so PDE stops flagging "no jre.compilation.profile build entry" against the project's
-			// Java compliance preferences. No-op for a Maven original (no build.properties / manifest).
-			String bree = ManifestEngine.header(sourceRoot.resolve("META-INF/MANIFEST.MF"),
-					"Bundle-RequiredExecutionEnvironment");
+			// Normalize the preserved original's execution environment + build.properties. Adopt added a
+			// JavaSE-17 framework dependency, so first raise the original's BREE to that floor (else PDE flags
+			// "execution environment is lower than one of the plug-in's dependencies"); then give its
+			// build.properties a jre.compilation.profile matching the (raised) BREE, so PDE stops flagging "no
+			// jre.compilation.profile build entry". No-op for a Maven original (no build.properties / manifest).
+			Path livingManifest = sourceRoot.resolve("META-INF/MANIFEST.MF");
+			ManifestEngine.ensureMinimumExecutionEnvironment(livingManifest,
+					ProjectScaffold.FRAMEWORK_EXECUTION_ENVIRONMENT);
+			String bree = ManifestEngine.header(livingManifest, "Bundle-RequiredExecutionEnvironment");
 			if (bree != null && !bree.isEmpty()) {
 				BuildPropertiesEngine.ensureJreCompilationProfile(sourceRoot.resolve("build.properties"),
 						bree.split(",")[0].trim());

@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.humanfactor.emf.tools.ManifestEngine;
+import com.humanfactor.emf.tools.ProjectScaffold;
 
 /**
  * Ensures a PDE plug-in's {@code META-INF/MANIFEST.MF} requires the framework bundles Cambium's generated
@@ -23,13 +24,20 @@ public final class PdeManifest {
 	private PdeManifest() {
 	}
 
-	/** Add the framework bundles to {@code Require-Bundle} (idempotent) when the project is a PDE bundle. */
+	/**
+	 * Add the framework bundles to {@code Require-Bundle} (idempotent) when the project is a PDE bundle, and
+	 * raise its {@code Bundle-RequiredExecutionEnvironment} to the framework floor ({@code JavaSE-17}) — the
+	 * framework bundles run on JavaSE-17, so a lower BREE draws PDE's "execution environment is lower than one
+	 * of the plug-in's dependencies". No-op for a Maven project (no {@code MANIFEST.MF}).
+	 */
 	public static void ensureFrameworkRequireBundle(Path projectRoot) {
 		if (projectRoot == null) {
 			return;
 		}
 		try {
-			ManifestEngine.ensureRequireBundle(projectRoot.resolve("META-INF/MANIFEST.MF"), FRAMEWORK_BUNDLES);
+			Path manifest = projectRoot.resolve("META-INF/MANIFEST.MF");
+			ManifestEngine.ensureRequireBundle(manifest, FRAMEWORK_BUNDLES);
+			ManifestEngine.ensureMinimumExecutionEnvironment(manifest, ProjectScaffold.FRAMEWORK_EXECUTION_ENVIRONMENT);
 		} catch (Exception ignored) {
 			// best-effort; never fail generation over a manifest edit
 		}

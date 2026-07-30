@@ -545,10 +545,12 @@ class LegacySplitExtractEngineTest {
 				"<ecore:EPackage name=\"extlibrary100\" nsURI=\"http:///org/eclipse/emf/examples/library/extlibrary.ecore/1.0.0\"/>\n");
 		write(source.resolve("src/org/eclipse/emf/examples/extlibrary/Book.java"),
 				"package org.eclipse.emf.examples.extlibrary;\n");
-		// A PDE original with a BREE header but no jre.compilation.profile — exactly the case PDE flags.
+		// A PDE original whose BREE is BELOW the framework floor (the real extlibrary example ships an old EE)
+		// and no jre.compilation.profile — exactly the two things PDE flags after adopt adds a JavaSE-17 dep.
 		write(source.resolve("META-INF/MANIFEST.MF"), "Manifest-Version: 1.0\n"
 				+ "Bundle-SymbolicName: org.eclipse.emf.examples.library\n"
-				+ "Bundle-RequiredExecutionEnvironment: JavaSE-17\n");
+				+ "Bundle-RequiredExecutionEnvironment: J2SE-1.5\n"
+				+ "Require-Bundle: com.humanfactor.emf.emodel\n");
 		write(source.resolve("build.properties"),
 				"source.. = src/\noutput.. = bin/\nbin.includes = META-INF/,.\n");
 
@@ -560,9 +562,16 @@ class LegacySplitExtractEngineTest {
 		LegacySplitExtractEngine.extract(source, spec, root.resolve("target"),
 				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
 
+		// The preserved original's BREE is raised to the framework floor (clears "execution environment is
+		// lower than one of the plug-in's dependencies")...
+		String manifest = read(source, "META-INF/MANIFEST.MF");
+		assertTrue(manifest.contains("Bundle-RequiredExecutionEnvironment: JavaSE-17"),
+				"the original's BREE is raised to the framework floor:\n" + manifest);
+		assertFalse(manifest.contains("J2SE-1.5"), "the old, too-low EE is gone");
+		// ...and the build.properties gains a matching jre.compilation.profile (derived from the raised BREE).
 		String buildProps = read(source, "build.properties");
 		assertTrue(buildProps.contains("jre.compilation.profile = JavaSE-17"),
-				"the preserved original's build.properties gains a jre.compilation.profile matching its BREE:\n"
+				"the preserved original's build.properties gains a jre.compilation.profile matching its raised BREE:\n"
 						+ buildProps);
 	}
 
@@ -588,6 +597,15 @@ class LegacySplitExtractEngineTest {
 		assertTrue(legacyManifest.contains("com.acme.widget.widget100.impl")
 				&& legacyManifest.contains("com.acme.widget.widget100.util"),
 				"the legacy manifest exports the frozen package's .impl/.util subpackages:\n" + legacyManifest);
+
+		// The generated PDE .classpath binds the JRE container to the JavaSE-17 execution environment (matching
+		// the manifest BREE), so PDE does not flag "the JRE container is not a perfect match to the EE".
+		for (String bundle : new String[] { "widgets.legacy", "widgets.migration" }) {
+			String classpath = read(target, bundle + "/.classpath");
+			assertTrue(classpath.contains("org.eclipse.jdt.launching.JRE_CONTAINER/"
+					+ "org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-17"),
+					bundle + " .classpath binds the JRE container to the JavaSE-17 EE:\n" + classpath);
+		}
 	}
 
 	@Test
