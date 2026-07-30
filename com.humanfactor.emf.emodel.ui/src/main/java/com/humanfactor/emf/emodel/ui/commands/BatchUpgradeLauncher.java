@@ -2,6 +2,7 @@ package com.humanfactor.emf.emodel.ui.commands;
 
 import java.io.File;
 
+import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.debug.core.ILaunchConfiguration;
@@ -35,6 +36,12 @@ public final class BatchUpgradeLauncher {
 		// BatchUpgradeCli is a framework class, not a project class — put the framework runtime on the
 		// classpath so it resolves even when the project doesn't depend on the framework.
 		LaunchClasspaths.addFrameworkRuntime(wc);
+		// The CLI writes the upgraded instances straight to disk. When the output folder is in the workspace,
+		// refresh it (recursively — it is a tree of files) on launch termination so they appear without a manual
+		// F5. No-op for an output directory outside the workspace.
+		File outputDir = new File(new File(project.getLocation().toOSString()), outputRel);
+		IContainer output = LaunchRefresh.containerForDirectory(project, outputDir);
+		LaunchRefresh.onTerminate(wc, output, true);
 		ILaunchConfiguration config = wc.doSave();
 		// Surface a non-zero exit as a dialog, so a failure isn't missed on a hidden Console.
 		LaunchFeedback.install(config.launch(ILaunchManager.RUN_MODE, null), "Cambium: Batch Upgrade");
