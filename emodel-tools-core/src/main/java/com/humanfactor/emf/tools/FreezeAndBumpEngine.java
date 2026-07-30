@@ -313,16 +313,25 @@ public final class FreezeAndBumpEngine {
 		//    the new-migrator/reconcile-migrator goals do with -Demf.pluginXml.
 		EvolutionWiringEngine.Result pluginXmlWiring = wirePluginXml(spec, migratorSpec);
 
+		// A split routes the migrator to its own bundle, so the LIVING bundle holds only the tip; its plugin.xml
+		// (tip package + terminal) is a pure projection of the post-bump model — reconcile it from there rather
+		// than imperatively advancing each registration. A single project keeps the imperative path below (its
+		// one bundle also holds the frozen versions, which the LIVING projection does not model).
+		boolean splitLiving = spec.getPluginXml() != null && spec.getMigrationPluginXml() != null;
+
 		// 4b. Split standalone discovery: register the frozen version's package in the LEGACY bundle (where its
-		//     ecore now ships) and advance the LIVING bundle's tip declaration to the new version — so the
-		//     framework's classpath scan finds every version's EPackage, not just the migrators.
+		//     ecore now ships) — so the framework's classpath scan finds every version's EPackage, not just the
+		//     migrators. The LIVING tip advance is handled by the model-driven reconcile below.
 		wireSplitDynamicPackages(spec, oldNsUri, newNsUri, newVersion, primary.fileName);
 
-		// 4b-gen. A GENERATED living model registers its tip via an org.eclipse.emf.ecore.generated_package; the
-		//     bump advanced the tip, so advance that registration's uri too (its class + genModel are the tip's,
-		//     unchanged). Otherwise it stays pinned to the initial version and the scan reports the tip as a
-		//     dynamic-only package (no generated descriptor for it in the .evolution). No-op for a dynamic model.
-		if (spec.getPluginXml() != null && newNsUri != null) {
+		if (splitLiving) {
+			reconcileLivingBundleFromModel(spec, oldNsUri, newNsUri, newVersion, primary.fileName);
+		} else if (spec.getPluginXml() != null && newNsUri != null) {
+			// 4b-gen (single project). A GENERATED living model registers its tip via an
+			//     org.eclipse.emf.ecore.generated_package; the bump advanced the tip, so advance that
+			//     registration's uri too (its class + genModel are the tip's, unchanged). Otherwise it stays pinned
+			//     to the initial version and the scan reports the tip as a dynamic-only package (no generated
+			//     descriptor for it in the .evolution). No-op for a dynamic model.
 			EvolutionWiringEngine.advanceLivingGeneratedPackage(spec.getPluginXml(), oldNsUri, newNsUri);
 		}
 
@@ -339,21 +348,19 @@ public final class FreezeAndBumpEngine {
 	 * Wires the freeze-and-bump's migrator into {@code plugin.xml} (the same registration the {@code
 	 * new-migrator}/{@code reconcile-migrator} goals do). For a <b>split</b> (the spec's {@code
 	 * migrationPluginXml} is set), the {@code <migrator>} declaration goes into the MIGRATION bundle's
-	 * plugin.xml — where its class lives, since an extension can only load a class from its own bundle — while
-	 * the LIVING bundle's plugin.xml receives only the terminal {@code emodel_evolution} uri bump. For a
-	 * single project both go to {@code pluginXml}. Returns the migrator wiring (the primary result), or {@code
-	 * null} when no plugin.xml is configured.
+	 * plugin.xml — where its class lives, since an extension can only load a class from its own bundle. The
+	 * LIVING bundle (its tip package + terminal) is reconciled from the model in {@link
+	 * #reconcileLivingBundleFromModel} instead, so this method no longer touches it. For a single project both
+	 * the migrator and terminal go to {@code pluginXml}. Returns the migrator wiring (the primary result), or
+	 * {@code null} when no plugin.xml is configured.
 	 */
 	private static EvolutionWiringEngine.Result wirePluginXml(FreezeAndBumpSpec spec, MigratorSpec migratorSpec)
 			throws ScaffoldException, IOException {
 		if (spec.getMigrationPluginXml() != null) {
-			EvolutionWiringEngine.Result migratorWiring = EvolutionWiringEngine.wire(spec.getMigrationPluginXml(),
+			// Split: the migrator goes to the MIGRATION bundle (its class lives there). The LIVING bundle (tip
+			// package + terminal) is reconciled from the model in reconcileLivingBundleFromModel, not here.
+			return EvolutionWiringEngine.wire(spec.getMigrationPluginXml(),
 					EvolutionWiringEngine.wiringSpecFor(migratorSpec).setBumpTerminalUri(false));
-			if (spec.getPluginXml() != null) {
-				EvolutionWiringEngine.wireTerminalUri(spec.getPluginXml(),
-						EvolutionWiringEngine.wiringSpecFor(migratorSpec));
-			}
-			return migratorWiring;
 		}
 		if (spec.getPluginXml() != null) {
 			return EvolutionWiringEngine.wire(spec.getPluginXml(), EvolutionWiringEngine.wiringSpecFor(migratorSpec));
@@ -362,21 +369,19 @@ public final class FreezeAndBumpEngine {
 	}
 
 	/**
-	 * Wires the split's {@code dynamic_package} registrations so the standalone classpath scan (and the Eclipse
-	 * platform) discovers every version's EPackage — not just the migrators. The outgoing version was just
-	 * frozen into the LEGACY bundle, so its package is declared in {@link FreezeAndBumpSpec#getLegacyPluginXml()
-	 * legacyPluginXml} at the versioned corpus location; the LIVING tip advanced to {@code newNsUri}, so
-	 * {@link FreezeAndBumpSpec#getPluginXml() pluginXml}'s sole tip declaration is retargeted from the old to
-	 * the new version (its flat ecore location is unchanged). Both are no-ops when the respective plugin.xml is
-	 * not configured. The jar-relative locations mirror how each bundle ships its ecores (Maven/Tycho copy
-	 * {@code src/main/resources} to the jar root): the legacy corpus keeps its {@code <dir>/<host>/<Segment>/
-	 * <version>/} layout, the living tip is flat under its resources' {@code model/} folder.
+	 * Registers the split's LEGACY {@code dynamic_package} / {@code generated_package} declarations so the
+	 * standalone classpath scan (and the Eclipse platform) discovers every frozen version's EPackage — not just
+	 * the migrators. The outgoing version was just frozen into the LEGACY bundle, so its package is declared in
+	 * {@link FreezeAndBumpSpec#getLegacyPluginXml() legacyPluginXml} at the versioned corpus location. A no-op
+	 * when the legacy plugin.xml / model directory is not configured. The LIVING tip advance is not done here —
+	 * the living bundle is reconciled from the model in {@link #reconcileLivingBundleFromModel}. The jar-relative
+	 * locations mirror how the legacy bundle ships its ecores (Maven/Tycho copy {@code src/main/resources} to the
+	 * jar root): the corpus keeps its {@code <dir>/<host>/<Segment>/<version>/} layout.
 	 */
 	private static void wireSplitDynamicPackages(FreezeAndBumpSpec spec, String oldNsUri, String newNsUri,
 			Version newVersion, String fileName) throws ScaffoldException, IOException {
 		// A configured legacy bundle is the defining signal of the split: the outgoing version moves to its own
-		// bundle, so the living bundle holds ONLY the tip. Without it (single project) the plugin.xml accumulates
-		// every version via wire(), so leave it alone.
+		// bundle. Without it (single project) the plugin.xml accumulates every version via wire(), so leave it alone.
 		if (spec.getLegacyPluginXml() == null || spec.getModelDirectory() == null) {
 			return;
 		}
@@ -385,19 +390,65 @@ public final class FreezeAndBumpEngine {
 		// is no legacy bundle yet) and travelled here with the corpus; registering only the outgoing version would
 		// leave those older ones out of the .evolution entirely (the reported "no v1.0.0 descriptor" symptom).
 		registerFrozenCorpusVersions(spec.getLegacyPluginXml(), spec.getModelDirectory(), spec.getModelName());
-		if (spec.getPluginXml() != null) {
-			// The living tip. A GENERATED tip carries its own generated_package (advanced in place by the bump —
-			// see step 4b-gen), so declaring a dynamic_package for it too would register the tip version twice and
-			// leave a spurious dynamic descriptor in the .evolution; only a DYNAMIC tip is retargeted here.
-			String livingContent = Files.isRegularFile(spec.getPluginXml())
-					? new String(Files.readAllBytes(spec.getPluginXml()), StandardCharsets.UTF_8) : "";
-			if (!EvolutionWiringEngine.registersGeneratedPackage(livingContent, oldNsUri)) {
-				// The living ecore ships flat under its resources' model folder (e.g. model/<file>.ecore).
-				String livingLocation = spec.getLivingEcore().getParent().getFileName() + "/" + fileName;
-				EvolutionWiringEngine.retargetLivingDynamicPackage(spec.getPluginXml(),
-						spec.getModelName() + "-" + newVersion, livingLocation, oldNsUri, newNsUri);
-			}
+	}
+
+	/**
+	 * Reconciles the split LIVING bundle's {@code plugin.xml} from the canonical model: the living bundle holds
+	 * only the tip, so its registrations (the tip's {@code generated_package} <i>or</i> {@code dynamic_package},
+	 * plus the {@code emodel_evolution} terminal) are a pure projection of the post-bump {@link Lineage}. The
+	 * current bundle is imported (carrying the spec's identity for the case-sensitive facts a living bundle
+	 * cannot yield), {@link Lineage#bump bumped} to the new version, and the LIVING projection is
+	 * {@link PluginXmlRenderer#reconcile reconciled} back — advancing the tip package and terminal in one step
+	 * while preserving any foreign extensions, and never leaving a spurious dynamic descriptor for a generated
+	 * tip. A tip with no package declaration (terminal-only, or a freshly created plugin.xml) is modelled as a
+	 * {@link Lineage.Kind#NONE} living version and projects just the terminal.
+	 */
+	private static void reconcileLivingBundleFromModel(FreezeAndBumpSpec spec, String oldNsUri, String newNsUri,
+			Version newVersion, String fileName) throws ScaffoldException, IOException {
+		Path livingPluginXml = spec.getPluginXml();
+		String content = Files.isRegularFile(livingPluginXml)
+				? new String(Files.readAllBytes(livingPluginXml), StandardCharsets.UTF_8) : "";
+
+		PackageCoordinate coord = PackageCoordinate.parse(newNsUri);
+		LineageIdentity identity = LineageIdentity.builder()
+				.modelName(spec.getModelName())
+				.basePackage(spec.getBasePackage())
+				.migrationBasePackage(spec.getMigrationBasePackage())
+				.build();
+
+		boolean hasTipPackage = false;
+		if (!content.trim().isEmpty()) {
+			PluginXmlModel current = PluginXmlModel.parse(content);
+			hasTipPackage = !current.generatedPackages().isEmpty() || !current.dynamicPackages().isEmpty();
 		}
+
+		Lineage tipModel;
+		if (hasTipPackage) {
+			// The living bundle declares its tip (generated or dynamic) at the old version. Import it and apply the
+			// bump transform — the frozen outgoing version drops out of the LIVING projection, the new tip advances.
+			// The frozen kind is irrelevant here (frozen versions are not part of the LIVING projection).
+			tipModel = LineageImporter.fromSplit(identity, content, "", "").bump(newVersion.toString(), Lineage.Kind.DYNAMIC);
+		} else {
+			// Terminal-only or freshly created: the tip is declared by no package (its EPackage is discovered by the
+			// scan). Model it as a NONE-kind living version so the projection is just the advanced terminal.
+			String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+			String ext = fileName.contains(".") ? fileName.substring(fileName.lastIndexOf('.') + 1) : "ecore";
+			tipModel = Lineage.builder()
+					.base(coord.base()).segment(coord.segment()).modelName(spec.getModelName())
+					.basePackage(spec.getBasePackage()).fileBaseName(baseName).fileExtension(ext)
+					.topology(Lineage.Topology.SPLIT)
+					.version(newVersion.toString(), Lineage.Kind.NONE, Lineage.Status.LIVING)
+					.build();
+		}
+
+		PluginXmlModel projected = tipModel.pluginXmlModel(Lineage.Role.LIVING);
+		String reconciled = content.trim().isEmpty()
+				? PluginXmlRenderer.render(projected)
+				: PluginXmlRenderer.reconcile(content, projected);
+		if (livingPluginXml.getParent() != null) {
+			Files.createDirectories(livingPluginXml.getParent());
+		}
+		Files.write(livingPluginXml, reconciled.getBytes(StandardCharsets.UTF_8));
 	}
 
 	/**
