@@ -24,6 +24,7 @@ import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjects;
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings.Role;
 
 /**
  * The at-a-glance mark that a workspace project has adopted the EModel framework: a small Cambium badge
@@ -62,13 +63,27 @@ public class EModelProjectDecorator extends LabelProvider implements ILightweigh
 
 	@Override
 	public void decorate(Object element, IDecoration decoration) {
-		if (!(element instanceof IProject) || !EModelProjects.isEModelProject((IProject) element)) {
+		if (!(element instanceof IProject)) {
 			return;
 		}
 		IProject project = (IProject) element;
+		Role role = EModelProjects.role(project);
+		if (role == null) {
+			return; // not part of a Cambium-managed group
+		}
 		ImageDescriptor overlay = EModelImages.descriptor("icons/cambium-ovr.svg");
 		if (overlay != null) {
 			decoration.addOverlay(overlay, IDecoration.BOTTOM_RIGHT);
+		}
+		// The living project shows the lineage tip version; a legacy/migration sibling shows its role (it has no
+		// tip of its own), so all three wear the Cambium badge and read as one group with each project's part named.
+		if (role == Role.LEGACY) {
+			decoration.addSuffix(Messages.decorator_legacySuffix);
+			return;
+		}
+		if (role == Role.MIGRATION) {
+			decoration.addSuffix(Messages.decorator_migrationSuffix);
+			return;
 		}
 		String tip = tipCache.get(project);
 		if (tip == null) {

@@ -184,7 +184,7 @@
             id="com.humanfactor.emf.emodel.ui.emodelProjectTester"
             type="org.eclipse.core.resources.IProject"
             namespace="com.humanfactor.emf.emodel.ui"
-            properties="isEModelProject"
+            properties="isEModelProject,isManagedProject"
             class="com.humanfactor.emf.emodel.ui.EModelPropertyTester"/>
       <propertyTester
             id="com.humanfactor.emf.emodel.ui.emodelEcoreTester"
@@ -200,6 +200,19 @@
             <iterate>
                <adapt type="org.eclipse.core.resources.IProject">
                   <test property="com.humanfactor.emf.emodel.ui.isEModelProject"/>
+               </adapt>
+            </iterate>
+         </with>
+      </definition>
+      <!-- Any member of a Cambium-managed group: the living project OR a split's legacy/migration sibling.
+           Gates group-level actions (Reconcile) that apply to any member, unlike the model-authoring actions
+           gated on selectionIsEModelProject (the living project only). -->
+      <definition id="com.humanfactor.emf.emodel.ui.selectionIsManagedProject">
+         <with variable="selection">
+            <count value="1"/>
+            <iterate>
+               <adapt type="org.eclipse.core.resources.IProject">
+                  <test property="com.humanfactor.emf.emodel.ui.isManagedProject"/>
                </adapt>
             </iterate>
          </with>
@@ -233,7 +246,7 @@
            — in particular NOT on the frozen version snapshots in a legacy project. -->
       <definition id="com.humanfactor.emf.emodel.ui.selectionIsCambiumContext">
          <or>
-            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsManagedProject"/>
             <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsAdoptableEcore"/>
             <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsFreezableEcore"/>
          </or>
@@ -451,7 +464,7 @@
             <command commandId="com.humanfactor.emf.emodel.ui.reconcileProject"
                   label="%command.reconcileProject.label" style="push">
                <visibleWhen checkEnabled="false">
-                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsManagedProject"/>
                </visibleWhen>
             </command>
 

@@ -23,6 +23,10 @@ public final class Messages extends NLS {
 	public static String decorator_tipSuffix;
 	/** Project-label decorator suffix when the tip version is not (yet) resolvable — the badge without a version. */
 	public static String decorator_suffix;
+	/** Project-label decorator suffix for a split's legacy sibling — names the role, not a version. */
+	public static String decorator_legacySuffix;
+	/** Project-label decorator suffix for a split's migration sibling — names the role, not a version. */
+	public static String decorator_migrationSuffix;
 	/** Validation shown when an authoring wizard is opened without an EModel project selected. */
 	public static String validate_selectEModelProject;
 	/** Shown when an action needs an EModel project but the selected project has no {@code .settings}. */
