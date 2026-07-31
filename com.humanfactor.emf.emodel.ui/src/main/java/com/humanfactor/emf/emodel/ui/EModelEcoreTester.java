@@ -26,7 +26,7 @@ import com.humanfactor.emf.tools.identity.Version;
  *       the living tip that <b>Freeze and Bump</b> cuts the next version from.</li>
  *   <li>{@code reversionableEcore} — a freezable tip whose nsURI is <em>version-free</em> (a Strategy-A
  *       baseline kept unchanged on adopt, e.g. {@code http://www.eclipse.org/emf/2002/Java}): freeze-and-bump
- *       cannot bump it in place, so this gates the <b>Re-version (Strategy B)</b> on-ramp — the only way back
+ *       cannot bump it in place, so this gates the <b>Add Version (Strategy B)</b> on-ramp — the only way back
  *       to an evolvable, versioned baseline once the project is already adopted.</li>
  * </ul>
  */

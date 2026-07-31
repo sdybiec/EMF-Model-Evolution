@@ -17,7 +17,7 @@ import com.humanfactor.emf.emodel.ui.Messages;
  *   <li>missing test → <b>Generate the migration test</b> for the step, or <b>Generate all</b> at once;</li>
  *   <li>runtime adapter not generated → <b>Generate Runtime Adapter</b>;</li>
  *   <li>stale/missing .evolution snapshot → <b>Write Evolution Resource</b>;</li>
- *   <li>version-free baseline → <b>Re-version (Strategy B)</b> via the Adopt wizard;</li>
+ *   <li>version-free baseline → <b>Add Version (Strategy B)</b> via the Adopt wizard;</li>
  *   <li>artifact drift → <b>Reconcile Project</b> (plugin.xml / MANIFEST.MF / build.properties back to canonical);</li>
  *   <li>generated tip code missing → <b>Generate Model Code</b>;</li>
  *   <li>lineage integrity / stale terminal uri / corpus integrity → explain the finding.</li>

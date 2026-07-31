@@ -467,16 +467,14 @@ public final class AdoptionScaffold {
 
 	/**
 	 * The conventional, versioned nsURI for {@code oldNsUri} at {@code version} under brown-field
-	 * Strategy B: the existing nsURI with the version appended as a new last segment
-	 * ({@code http://acme.com/foo} + {@code 1.0.0} → {@code http://acme.com/foo/1.0.0}). If the nsURI
-	 * already ends in {@code /version}, it is returned unchanged (already conventional).
+	 * Strategy B: the nsURI's {@code <base>/<segment>} with {@code /version} as its last segment
+	 * ({@code http://acme.com/foo} + {@code 1.0.0} → {@code http://acme.com/foo/1.0.0}). Any existing
+	 * trailing version segment is <b>replaced</b>, not appended to, so re-versioning an already-versioned
+	 * nsURI stays well-formed ({@code .../foo/1.0.0} + {@code 2.0.0} → {@code .../foo/2.0.0}, never
+	 * {@code .../foo/1.0.0/2.0.0}); a re-version to the same version is a no-op.
 	 */
 	public static String conventionalNsUri(String oldNsUri, String version) {
-		String trimmed = oldNsUri.endsWith("/") ? oldNsUri.substring(0, oldNsUri.length() - 1) : oldNsUri;
-		if (trimmed.endsWith("/" + version)) {
-			return trimmed;
-		}
-		return trimmed + "/" + version;
+		return stripTrailingSlash(PackageCoordinate.versionPrefixOf(oldNsUri)) + "/" + version;
 	}
 
 	/**

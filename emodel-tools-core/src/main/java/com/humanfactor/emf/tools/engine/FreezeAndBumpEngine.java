@@ -179,10 +179,10 @@ public final class FreezeAndBumpEngine {
 		if (PackageCoordinate.isVersionFree(oldNsUri)) {
 			throw new ScaffoldException("The living model's nsURI (" + oldNsUri + ") has no version segment, so "
 					+ "freeze-and-bump has no baseline version to freeze — this is a version-free Strategy-A "
-					+ "baseline. Re-version it first: right-click the .ecore and choose 'Re-version (Strategy B)' "
-					+ "(or use the 'Re-version (Strategy B)' quick-fix on the version-free-baseline warning in the "
-					+ "Problems view), then freeze-and-bump. Strategy A deliberately keeps the original nsURI so "
-					+ "existing instances stay loadable, which is why it cannot be bumped in place.");
+					+ "baseline. Add a version first (Strategy B): right-click the .ecore and choose 'Add Version "
+					+ "(Strategy B)' (or use the 'Add Version (Strategy B)' quick-fix on the version-free-baseline "
+					+ "warning in the Problems view), then freeze-and-bump. Strategy A deliberately keeps the original "
+					+ "nsURI so existing instances stay loadable, which is why it cannot be bumped in place.");
 		}
 
 		// The nsURI's second-to-last path part is the framework's packageId (segment). For a green-field

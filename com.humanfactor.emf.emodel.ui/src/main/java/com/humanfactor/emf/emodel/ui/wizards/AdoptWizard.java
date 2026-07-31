@@ -176,6 +176,7 @@ class AdoptPage extends WizardPage {
 	private Button reversion;
 	private final boolean recommendReversion;
 	private boolean noEcoreCandidate;
+	private boolean userChoseStrategy;
 
 	AdoptPage(EModelProjectContext context, String initialEcore, boolean recommendReversion) {
 		super("adopt");
@@ -204,7 +205,10 @@ class AdoptPage extends WizardPage {
 		ecoreRow.setLayout(ecoreLayout);
 		livingEcore = new Text(ecoreRow, SWT.BORDER);
 		livingEcore.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-		livingEcore.addModifyListener(e -> validate());
+		livingEcore.addModifyListener(e -> {
+			validate();
+			updateStrategyForEcore();
+		});
 		Button browse = new Button(ecoreRow, SWT.PUSH);
 		browse.setText(Messages.ecore_browse_button);
 		browse.addListener(SWT.Selection, e -> {
@@ -244,9 +248,12 @@ class AdoptPage extends WizardPage {
 		reversion = new Button(radios, SWT.RADIO);
 		reversion.setText(Messages.adopt_radio_reversion);
 		reversion.setToolTipText(Messages.adopt_radio_reversion_tooltip);
-		// Default to Strategy A (keep); the Start Here front door opts into the recommended Strategy B.
+		// Initial default; refined by updateStrategyForEcore() once the nsURI is known (version-free -> recommend
+		// B, already-versioned -> force A). A manual click stops the auto-default from overriding the developer.
 		keep.setSelection(!recommendReversion);
 		reversion.setSelection(recommendReversion);
+		keep.addListener(SWT.Selection, e -> userChoseStrategy = true);
+		reversion.addListener(SWT.Selection, e -> userChoseStrategy = true);
 
 		// A fuller explanation of the two baseline-identity strategies, wrapped under the radios.
 		new Label(root, SWT.NONE); // column-1 spacer
@@ -288,6 +295,57 @@ class AdoptPage extends WizardPage {
 		boolean ok = hasEcore && hasBaseline;
 		setErrorMessage(ok ? null : Messages.adopt_validate_required);
 		setPageComplete(ok);
+	}
+
+	/**
+	 * Drives the Strategy A/B choice from the selected Ecore's nsURI. A <b>version-free</b> nsURI can't
+	 * freeze-and-bump until it is re-versioned, so Strategy B is recommended (pre-selected) while A stays
+	 * available for a genuine keep-the-identity adoption. An <b>already-versioned</b> nsURI has nothing to
+	 * re-version — B would only double-version it — so B is disabled and A (already evolvable) is forced.
+	 * A manual radio click ({@link #userChoseStrategy}) freezes the choice so re-seeding does not fight the
+	 * developer; an unreadable/incomplete Ecore path leaves the radios as they are.
+	 */
+	private void updateStrategyForEcore() {
+		if (keep == null || reversion == null) {
+			return; // radios not built yet
+		}
+		Boolean versionFree = versionFreeOfSelectedEcore();
+		if (versionFree == null) {
+			return;
+		}
+		if (versionFree) {
+			reversion.setEnabled(true);
+			reversion.setToolTipText(Messages.adopt_radio_reversion_tooltip);
+			if (!userChoseStrategy) {
+				reversion.setSelection(true);
+				keep.setSelection(false);
+			}
+		} else {
+			reversion.setEnabled(false);
+			reversion.setToolTipText(Messages.adopt_radio_reversion_tooltip_versioned);
+			reversion.setSelection(false);
+			keep.setSelection(true);
+		}
+	}
+
+	/** Whether the selected Ecore's root nsURI is version-free; {@code null} when the path can't be read. */
+	private Boolean versionFreeOfSelectedEcore() {
+		String rel = livingEcore.getText().trim();
+		if (rel.isEmpty()) {
+			return null;
+		}
+		try {
+			java.nio.file.Path ecore = context.root().resolve(rel);
+			if (!java.nio.file.Files.isRegularFile(ecore)) {
+				return null;
+			}
+			String xml = new String(java.nio.file.Files.readAllBytes(ecore),
+					java.nio.charset.StandardCharsets.UTF_8);
+			java.util.regex.Matcher m = java.util.regex.Pattern.compile("nsURI\\s*=\\s*\"([^\"]*)\"").matcher(xml);
+			return m.find() ? Boolean.valueOf(AdoptionScaffold.isVersionFree(m.group(1))) : null;
+		} catch (Exception unreadable) {
+			return null;
+		}
 	}
 
 	String livingEcore() {

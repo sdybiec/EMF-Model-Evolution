@@ -165,6 +165,8 @@ public final class Messages extends NLS {
 	public static String adopt_radio_reversion;
 	public static String adopt_radio_keep_tooltip;
 	public static String adopt_radio_reversion_tooltip;
+	/** Tooltip on the disabled Strategy B radio when the nsURI is already versioned (nothing to re-version). */
+	public static String adopt_radio_reversion_tooltip_versioned;
 	public static String adopt_baselineIdentity_help;
 	public static String adopt_validate_required;
 

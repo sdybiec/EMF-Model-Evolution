@@ -48,9 +48,14 @@ class AdoptionScaffoldTest {
 		// Strategy B: a version-free nsURI gains the version as a new last segment.
 		assertEquals("http://acme.com/foo/1.0.0", AdoptionScaffold.conventionalNsUri("http://acme.com/foo", "1.0.0"));
 		assertEquals("http://acme.com/foo/1.0.0", AdoptionScaffold.conventionalNsUri("http://acme.com/foo/", "1.0.0"));
-		// Idempotent: an already-versioned nsURI is left as-is.
+		// Idempotent: an already-versioned nsURI at the same version is left as-is.
 		assertEquals("http://acme.com/foo/1.0.0",
 				AdoptionScaffold.conventionalNsUri("http://acme.com/foo/1.0.0", "1.0.0"));
+		// Re-versioning an already-versioned nsURI REPLACES the trailing version, never appends a second one.
+		assertEquals("http://acme.com/foo/2.0.0",
+				AdoptionScaffold.conventionalNsUri("http://acme.com/foo/1.0.0", "2.0.0"));
+		assertEquals("http://acme.com/foo/2.0.0",
+				AdoptionScaffold.conventionalNsUri("http://acme.com/foo/1.0.0/", "2.0.0"));
 	}
 
 	@Test
