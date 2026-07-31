@@ -334,8 +334,11 @@ out incrementally, keeping the current test corpus as the acceptance gate throug
    `plugin.xml`: `LineagePlan` retains each bundle's path and gains `apply()`, and the `emodel:reconcile-
    plugin-xml` goal drives the plan/apply split behind `-Demf.dryRun` — see §14.5. Extending the plan to
    `build.properties` / `MANIFEST.MF` needs the `BundleLayout` seam (§8) and is future work.)*
-6. ○ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
-   remove the read-side re-derivation.
+6. ✅ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
+   remove the read-side re-derivation. *(Done for the plugin.xml scan path: `TrailingSegmentMetadataExtractor`
+   reads version/packageId by the same trailing-segment convention the write-side `PackageCoordinate` uses,
+   computed per-URI, and `ScanConfiguredEvolutionBuilder` no longer re-derives fixed segment offsets from a
+   sample nsURI — see §14.17.)*
 7. ◑ **Add validators + `doctor`**, wired to the Eclipse markers. *(Done for the model-level invariants:
    `LineageDoctor` checks a `Lineage`'s internal consistency and the `emodel:doctor` goal runs it over the
    imported project — see §14.6. The disk-dependent invariants and the Eclipse-marker wiring remain.)*
@@ -721,7 +724,37 @@ terminal-uri findings. With this the doctor's three named disk-invariants (`gene
 `corpus-integrity` checks) all run on the `ProjectCheckEngine` seam, each self-clearing and tunable through the
 same severity machinery.
 
-### 14.16 What remains
+### 14.17 The runtime read-side identity (§11.6, read ↔ write agreement)
 
-- **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
-  read half so the read and write sides can no longer disagree about where the version segment is.
+The write side decomposes an nsURI through `PackageCoordinate` — the version is the last path segment, the
+packageId the one before it, the host the authority (or the base's last segment when authority-less). The runtime
+read side used `URISegmentMetadataExtractor`, which reads those from <em>absolute</em> segment offsets fixed at
+construction — so an extractor derived from one sample nsURI mis-reads a URI of a different depth, the "identity
+computed two ways that disagreed" defect §1 catalogues (a brownfield model's primary package and a nested one sit
+at different depths).
+
+`TrailingSegmentMetadataExtractor` closes the gap: it reads the version and packageId by the same trailing-segment
+convention `PackageCoordinate` encodes, but computed <em>per-URI</em> (last segment / second-to-last), so one
+extractor handles every package regardless of depth. `ScanConfiguredEvolutionBuilder` — the runtime twin of a
+generated `<Model>EvolutionBuilder`, and the plugin.xml scan's read path — now uses it and no longer re-derives
+fixed offsets from a sample nsURI. With this the read and write sides share one decomposition rule and can no
+longer disagree about where the version segment is; the full runtime upgrade corpus (the `test` module journeys,
+including the brownfield split scan discovery) stays green.
+
+The fixed-offset `URISegmentMetadataExtractor` remains for the legacy directory builders that scan a known,
+uniform layout (and for the generated per-model builders `AdoptionScaffold` still emits) — those are compiled for
+one fixed depth and are not the re-derivation hazard; the model-driven scan path is the one §11.6 targets.
+
+### 14.18 What remains
+
+The v2 strangler path (§11.1–7) is complete: the identity type is shared read-and-write, every framework-owned
+artifact is a projection of the canonical model, the reconcile has a plan/apply behind a `--dry-run` on both the
+CLI and the IDE, and the doctor's model- and disk-level invariants each surface as a self-clearing marker with a
+quick-fix. What is left is breadth, not new architecture:
+
+- **Extend the runtime switch to the generated builders** — have `AdoptionScaffold` emit
+  `TrailingSegmentMetadataExtractor` (no derived offsets) for new models, so generated code shares the read
+  convention too, retiring the last fixed-offset construction sites.
+- **The two `corpus-integrity` sub-checks and `generated-code` on the split siblings** — today they run on the
+  EModel-natured (living/model) project; a split's legacy/migration siblings are checked only through the
+  reactor, not the per-project builder.

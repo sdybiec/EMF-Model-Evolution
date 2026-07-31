@@ -3,14 +3,12 @@ package com.humanfactor.emf.emodel.evolutionbuilder.projectmap;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.eclipse.emf.common.util.URI;
-
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
 import com.humanfactor.emf.emodel.evolutionbuilder.BaseEvolutionBuilder;
 import com.humanfactor.emf.emodel.packageevolution.factory.directory.EPackageEvolutionBuilderFactory;
 import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.MetadataExtractor;
-import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URISegmentMetadataExtractor;
+import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.TrailingSegmentMetadataExtractor;
 import com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginXMLScanningEPackageEvolutionBuilderFactory;
 
 /**
@@ -30,23 +28,15 @@ public class ScanConfiguredEvolutionBuilder extends BaseEvolutionBuilder {
 	private final String projectName;
 	private final String packageId;
 	private final String nsUriPrefix;
-	private final int packageIdSegmentOffset;
-	private final int versionSegmentOffset;
-	private final String scheme;
 
 	/**
 	 * @param projectName the runtime bundle (Bundle-SymbolicName) that ships the model's resources.
 	 * @param packageId   the model package id (the second-to-last nsURI segment).
-	 * @param sampleNsURI any one version's nsURI, used to derive the segment offsets and version pattern.
+	 * @param sampleNsURI any one version's nsURI, used only to derive the version-matching regex pattern.
 	 */
 	public ScanConfiguredEvolutionBuilder(String projectName, String packageId, String sampleNsURI) {
 		this.projectName = projectName;
 		this.packageId = packageId;
-		URI uri = URI.createURI(sampleNsURI);
-		int segmentCount = uri.segmentCount();
-		this.versionSegmentOffset = segmentCount - 1;
-		this.packageIdSegmentOffset = segmentCount - 2;
-		this.scheme = uri.scheme();
 		this.nsUriPrefix = sampleNsURI.substring(0, sampleNsURI.lastIndexOf('/'));
 	}
 
@@ -60,7 +50,9 @@ public class ScanConfiguredEvolutionBuilder extends BaseEvolutionBuilder {
 
 		@Override
 		protected MetadataExtractor getMetadataExtractor(String requestedPackageId) {
-			return new URISegmentMetadataExtractor(0, packageIdSegmentOffset, versionSegmentOffset, scheme);
+			// Read version / packageId by the trailing-segment convention (the same one the write side's
+			// PackageCoordinate uses), computed per-URI — no fixed offsets re-derived from a sample. See §11.6.
+			return new TrailingSegmentMetadataExtractor();
 		}
 	};
 
