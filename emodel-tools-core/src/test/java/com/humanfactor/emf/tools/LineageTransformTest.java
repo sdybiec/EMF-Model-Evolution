@@ -21,6 +21,7 @@ import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
 import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * The operations as pure model transforms. {@code bump} is grounded transitively: it produces the exact

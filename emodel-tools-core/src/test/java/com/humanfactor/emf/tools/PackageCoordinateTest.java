@@ -10,6 +10,8 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import com.humanfactor.emf.tools.identity.PackageCoordinate;
+import com.humanfactor.emf.tools.identity.Version;
 
 class PackageCoordinateTest {
 

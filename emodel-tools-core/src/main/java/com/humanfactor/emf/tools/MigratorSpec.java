@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * The inputs for scaffolding a migrator + copier pair for one version step.

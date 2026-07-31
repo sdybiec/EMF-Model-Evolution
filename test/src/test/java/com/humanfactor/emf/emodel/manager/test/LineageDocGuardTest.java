@@ -12,7 +12,7 @@ import java.util.stream.Stream;
 
 import com.humanfactor.emf.tools.LineageDocEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.Version;
+import com.humanfactor.emf.tools.identity.Version;
 
 import junit.framework.TestCase;
 

@@ -22,7 +22,7 @@ import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.Version;
+import com.humanfactor.emf.tools.identity.Version;
 
 import org.eclipse.osgi.util.NLS;
 

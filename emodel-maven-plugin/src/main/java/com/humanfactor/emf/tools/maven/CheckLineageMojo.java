@@ -17,7 +17,7 @@ import com.humanfactor.emf.tools.LineageIntegrityEngine;
 import com.humanfactor.emf.tools.LineageIntegrityEngine.Report;
 import com.humanfactor.emf.tools.LineageIntegrityEngine.Violation;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.Version;
+import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.VersionSpec;
 
 /**

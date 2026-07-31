@@ -16,6 +16,7 @@ import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
 import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * The canonical lineage model and its projections. The split cases are grounded in the exact brown-field

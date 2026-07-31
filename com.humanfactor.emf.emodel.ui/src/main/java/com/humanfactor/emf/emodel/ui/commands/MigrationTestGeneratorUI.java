@@ -11,7 +11,7 @@ import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.MigrationTestGenerator;
 import com.humanfactor.emf.tools.ModelDiscovery;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.Version;
+import com.humanfactor.emf.tools.identity.Version;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 

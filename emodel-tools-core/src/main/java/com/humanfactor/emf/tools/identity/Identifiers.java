@@ -1,4 +1,5 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.identity;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Shared validators for scaffold inputs — a Java identifier and a dotted Java package name. Previously

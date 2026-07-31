@@ -16,7 +16,7 @@ import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.EModelSettings;
-import com.humanfactor.emf.tools.LegacyAliases;
+import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 

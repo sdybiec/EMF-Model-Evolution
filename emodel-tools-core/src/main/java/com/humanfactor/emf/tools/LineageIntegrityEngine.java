@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 import javax.xml.parsers.DocumentBuilderFactory;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Checks a model lineage's structural integrity from the files alone — the same invariants the

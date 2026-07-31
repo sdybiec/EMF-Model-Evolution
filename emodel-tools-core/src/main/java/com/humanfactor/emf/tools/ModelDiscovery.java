@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Discovers what a project contains for the Eclipse tooling's dropdowns and the Lineage view — the

@@ -10,6 +10,7 @@ import java.util.List;
 import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Wires the framework's registrations into a project's {@code plugin.xml}: the {@code emodel_migrator}

@@ -3,6 +3,7 @@ package com.humanfactor.emf.tools;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
+import com.humanfactor.emf.tools.identity.Version;
 
 class VersionTest {
 

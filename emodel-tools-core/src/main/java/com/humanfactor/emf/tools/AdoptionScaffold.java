@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import com.humanfactor.emf.tools.identity.PackageCoordinate;
 
 /**
  * Renders the authoring artifacts a brown-field model is missing so the standard flow

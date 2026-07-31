@@ -8,6 +8,9 @@ import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
 import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.identity.Identifiers;
+import com.humanfactor.emf.tools.identity.PackageCoordinate;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * The canonical, in-memory model of one model's evolution — the single source of truth the v2 generation

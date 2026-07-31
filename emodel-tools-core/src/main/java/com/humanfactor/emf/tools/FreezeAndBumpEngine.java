@@ -20,6 +20,9 @@ import javax.xml.transform.stream.StreamResult;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import com.humanfactor.emf.tools.identity.Identifiers;
+import com.humanfactor.emf.tools.identity.PackageCoordinate;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,

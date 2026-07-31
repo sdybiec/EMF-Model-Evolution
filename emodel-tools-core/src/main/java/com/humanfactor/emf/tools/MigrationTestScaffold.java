@@ -1,5 +1,6 @@
 package com.humanfactor.emf.tools;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Renders JUnit tests for a migration, driven through the generated {@code <Model>Upgrade} facade and

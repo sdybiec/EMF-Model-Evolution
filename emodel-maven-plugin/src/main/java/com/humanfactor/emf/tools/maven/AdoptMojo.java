@@ -11,11 +11,11 @@ import org.apache.maven.plugins.annotations.Parameter;
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.FreezeAndBumpSpec;
-import com.humanfactor.emf.tools.LegacyAliases;
+import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.Version;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Onboards an <b>existing generated EMF model</b> (a living model only) to the evolution framework —

@@ -1,7 +1,8 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.identity;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * A {@code major.minor.patch} version, as used in EModel namespace URIs and in the

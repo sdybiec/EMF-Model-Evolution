@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Orchestrates {@code new-migration-test}: generates the source-version fixtures (via

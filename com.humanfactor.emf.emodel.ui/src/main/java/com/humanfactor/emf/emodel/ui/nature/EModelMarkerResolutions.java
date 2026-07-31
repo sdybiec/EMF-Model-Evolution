@@ -121,7 +121,7 @@ class GenerateTestResolution implements IMarkerResolution2 {
 	public void run(IMarker marker) {
 		IProject project = marker.getResource().getProject();
 		String message = marker.getAttribute(IMarker.MESSAGE, "");
-		com.humanfactor.emf.tools.Version[] step = parseStep(message);
+		com.humanfactor.emf.tools.identity.Version[] step = parseStep(message);
 		if (step == null) {
 			MessageDialog.openInformation(shell(), Messages.dialogTitle, Messages.resolution_generateTest_noStep);
 			return;
@@ -134,7 +134,7 @@ class GenerateTestResolution implements IMarkerResolution2 {
 	}
 
 	/** Parses {@code "Step <from> -> <to>: ..."} into its two versions, or {@code null}. */
-	private static com.humanfactor.emf.tools.Version[] parseStep(String message) {
+	private static com.humanfactor.emf.tools.identity.Version[] parseStep(String message) {
 		int start = message.indexOf("Step ");
 		int arrow = message.indexOf(" -> ");
 		if (start < 0 || arrow < 0) {
@@ -145,8 +145,8 @@ class GenerateTestResolution implements IMarkerResolution2 {
 		int colon = rest.indexOf(':');
 		String to = (colon < 0 ? rest : rest.substring(0, colon)).trim();
 		try {
-			return new com.humanfactor.emf.tools.Version[] { com.humanfactor.emf.tools.Version.parse(from),
-					com.humanfactor.emf.tools.Version.parse(to) };
+			return new com.humanfactor.emf.tools.identity.Version[] { com.humanfactor.emf.tools.identity.Version.parse(from),
+					com.humanfactor.emf.tools.identity.Version.parse(to) };
 		} catch (Exception e) {
 			return null;
 		}

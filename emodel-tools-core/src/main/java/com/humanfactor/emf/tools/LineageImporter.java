@@ -19,6 +19,8 @@ import com.humanfactor.emf.tools.Lineage.Status;
 import com.humanfactor.emf.tools.Lineage.Topology;
 import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.identity.PackageCoordinate;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Reconstructs a {@link Lineage} from an existing project's {@code plugin.xml}(s) — the inverse of {@link

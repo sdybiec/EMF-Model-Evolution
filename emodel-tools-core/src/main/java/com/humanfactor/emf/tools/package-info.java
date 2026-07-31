@@ -25,7 +25,7 @@
  * {@link com.humanfactor.emf.tools.SchemaShapeLintEngine} (performance-risky schema shapes),
  * {@link com.humanfactor.emf.tools.EvolutionResourceCheckEngine} (stale {@code .evolution} snapshot).</li>
  * <li><b>Introspect / discover</b> — {@link com.humanfactor.emf.tools.ModelIntrospector},
- * {@link com.humanfactor.emf.tools.ModelDiscovery}, {@link com.humanfactor.emf.tools.Version}.</li>
+ * {@link com.humanfactor.emf.tools.ModelDiscovery}, {@link com.humanfactor.emf.tools.identity.Version}.</li>
  * </ul>
  * The {@code emodel-maven-plugin} mojos are thin adapters over these engines; the EMF Compare rename
  * detector lives in the separate {@code emodel-tools-compare} module to keep this one dependency-free.

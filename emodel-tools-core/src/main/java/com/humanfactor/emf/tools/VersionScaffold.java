@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.humanfactor.emf.tools.identity.Identifiers;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Generates the model-side skeleton for a new EModel version — the versioned

@@ -1,4 +1,5 @@
 package com.humanfactor.emf.tools;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * The inputs for scaffolding the <b>model side</b> of a new EModel version: the

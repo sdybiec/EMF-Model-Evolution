@@ -3,6 +3,7 @@ package com.humanfactor.emf.tools;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Renders the getting-started <em>example</em> a green-field {@link ProjectScaffold#generate} ships when

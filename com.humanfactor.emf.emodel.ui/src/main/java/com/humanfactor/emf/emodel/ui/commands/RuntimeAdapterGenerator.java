@@ -22,7 +22,7 @@ import com.humanfactor.emf.tools.EModelProjectSpec;
 import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectScaffold;
-import com.humanfactor.emf.tools.LegacyAliases;
+import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;

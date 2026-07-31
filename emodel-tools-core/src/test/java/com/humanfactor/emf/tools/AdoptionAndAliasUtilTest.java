@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import com.humanfactor.emf.tools.identity.Identifiers;
+import com.humanfactor.emf.tools.identity.LegacyAliases;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Pins the shared adopt / legacy-alias / base-name derivations that were previously re-implemented (and

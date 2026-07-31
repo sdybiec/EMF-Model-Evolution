@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * Builds the structured lineage overview the Eclipse <b>Lineage view</b> renders — versions, each

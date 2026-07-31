@@ -58,7 +58,7 @@ import com.humanfactor.emf.tools.LineageOverviewEngine;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
 import com.humanfactor.emf.tools.MigratorSpec;
-import com.humanfactor.emf.tools.Version;
+import com.humanfactor.emf.tools.identity.Version;
 
 import com.humanfactor.emf.emodel.ui.EModelCommands;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;

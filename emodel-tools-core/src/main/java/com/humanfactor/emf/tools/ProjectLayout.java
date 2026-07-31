@@ -11,6 +11,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
+import com.humanfactor.emf.tools.identity.PackageCoordinate;
 
 /**
  * Resolves where a project keeps its Java sources and its model {@code .ecore}s, so the scaffolding

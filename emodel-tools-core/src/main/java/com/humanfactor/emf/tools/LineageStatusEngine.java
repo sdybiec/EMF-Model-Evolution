@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
+import com.humanfactor.emf.tools.identity.Version;
 
 /**
  * A whole-lineage health report: for each consecutive version step it says whether the

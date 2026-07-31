@@ -16,7 +16,7 @@ import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.Version;
+import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.VersionSpec;
 
 /**
