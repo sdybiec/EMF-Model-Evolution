@@ -102,9 +102,21 @@ class AdoptionScaffoldTest {
 		String src = AdoptionScaffold.renderEvolutionOverlay("Foo", "com.acme.model");
 		assertTrue(src.contains("package com.acme.model.builder;"), "in the <basePackage>.builder package");
 		assertTrue(src.contains("public class FooEvolutionOverlay implements EvolutionOverlay"), "the overlay class");
-		// Options seed from the framework defaults, so behavior is unchanged until the owner edits.
-		assertTrue(src.contains("DefaultEvolutionOptionOverlay.INSTANCE.loadOptionKeys()"), "seeds load defaults");
-		assertTrue(src.contains("DefaultEvolutionOptionOverlay.INSTANCE.saveOptionKeys()"), "seeds save defaults");
+		// Option keys seed from the framework defaults, so the vocabulary is unchanged until the owner edits.
+		assertTrue(src.contains("DefaultEvolutionOptionOverlay.INSTANCE.loadOptionKeys()"), "seeds load key defaults");
+		assertTrue(src.contains("DefaultEvolutionOptionOverlay.INSTANCE.saveOptionKeys()"), "seeds save key defaults");
+		// Option VALUES seed the common migration defaults as editable data — the load/save SerializationOptions
+		// the builder projects onto each version's ResourceDescriptor.
+		assertTrue(src.contains("public List<SerializationOptionDefinition> loadOptions() {"), "load option-values method");
+		assertTrue(src.contains(
+				"LoadOptionKeyType.OPTION_RECORD_UNKNOWN_FEATURE, OptionDataType.BOOLEAN, \"true\""),
+				"seeds record-unknown-feature load value");
+		assertTrue(src.contains(
+				"LoadOptionKeyType.OPTION_DEFER_IDREF_RESOLUTION, OptionDataType.BOOLEAN, \"true\""),
+				"seeds defer-idref load value");
+		assertTrue(src.contains("public List<SerializationOptionDefinition> saveOptions() {"), "save option-values method");
+		assertTrue(src.contains("SaveOptionKeyType.OPTION_ENCODING, OptionDataType.STRING, \"UTF-8\""),
+				"seeds UTF-8 save value");
 		// Extra content handlers default to none (the builder still derives the primary one).
 		assertTrue(src.contains("public List<ContentHandlerDefinition> contentHandlers() {")
 				&& src.contains("return Collections.emptyList();"), "no extra content handlers by default");

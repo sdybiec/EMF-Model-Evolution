@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -135,7 +136,7 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 
 	public List<OptionKey> createLoadOptionKeys() {
 		List<OptionKey> optionKeys = new ArrayList<OptionKey>();
-		for (OptionKeyDefinition def : getOptionOverlay().loadOptionKeys()) {
+		for (OptionKeyDefinition def : keyDefinitions(getOptionOverlay().loadOptionKeys(), getOptionOverlay().loadOptions())) {
 			optionKeys.add(createLoadOptionKey(def.getName(), def.getLiteral(), def.getDataType()));
 		}
 		return optionKeys;
@@ -143,10 +144,27 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 
 	public List<OptionKey> createSaveOptionKeys() {
 		List<OptionKey> optionKeys = new ArrayList<OptionKey>();
-		for (OptionKeyDefinition def : getOptionOverlay().saveOptionKeys()) {
+		for (OptionKeyDefinition def : keyDefinitions(getOptionOverlay().saveOptionKeys(), getOptionOverlay().saveOptions())) {
 			optionKeys.add(createSaveOptionKey(def.getName(), def.getLiteral(), def.getDataType()));
 		}
 		return optionKeys;
+	}
+
+	/**
+	 * The option keys to register for one phase: the declared key vocabulary plus the key each applied
+	 * option value references (so a value is self-sufficient — it need not also be listed as a key),
+	 * de-duplicated by name in declaration order (the declared keys first).
+	 */
+	private static List<OptionKeyDefinition> keyDefinitions(List<OptionKeyDefinition> keys,
+			List<SerializationOptionDefinition> options) {
+		Map<String, OptionKeyDefinition> byName = new LinkedHashMap<String, OptionKeyDefinition>();
+		for (OptionKeyDefinition def : keys) {
+			byName.putIfAbsent(def.getName(), def);
+		}
+		for (SerializationOptionDefinition def : options) {
+			byName.putIfAbsent(def.getName(), def.keyDefinition());
+		}
+		return new ArrayList<OptionKeyDefinition>(byName.values());
 	}
 
 	public OptionKey createLoadOptionKey(LoadOptionKeyType loadOptionKeyType, OptionDataType optionDataType) {
@@ -456,9 +474,32 @@ public abstract class AbstractEvolutionBuilder implements IEvolutionBuilder {
 		return resourceDescriptor;
 	}
 
+	/**
+	 * The {@code SerializationOption}s applied to {@code eModel}'s {@code ResourceDescriptor} at load/save —
+	 * projected from the {@link #getOptionOverlay() overlay}'s {@link EvolutionOptionOverlay#loadOptions()
+	 * load} and {@link EvolutionOptionOverlay#saveOptions() save} value lists. Each references the {@code
+	 * OptionKey} {@link #buildOptionKeys()} registered for it (which runs before the EModels are built), so
+	 * the key is always present. Empty unless the overlay declares option values — the additive default that
+	 * preserves the prior "no options applied" behaviour. A builder that needs per-version option logic
+	 * overrides this method (the escape hatch); calling {@code super.createOptions(eModel)} still yields the
+	 * overlay-authored base.
+	 */
 	public List<SerializationOption> createOptions(EModel eModel) {
 		List<SerializationOption> serializationOptions = new ArrayList<SerializationOption>();
+		for (SerializationOptionDefinition def : getOptionOverlay().loadOptions()) {
+			serializationOptions.add(toSerializationOption(def));
+		}
+		for (SerializationOptionDefinition def : getOptionOverlay().saveOptions()) {
+			serializationOptions.add(toSerializationOption(def));
+		}
 		return serializationOptions;
+	}
+
+	private SerializationOption toSerializationOption(SerializationOptionDefinition def) {
+		SerializationOption option = EModelFactory.eINSTANCE.createSerializationOption();
+		option.setKey(findOptionKey(def.getName()));
+		option.setValue(def.getValue());
+		return option;
 	}
 
 }

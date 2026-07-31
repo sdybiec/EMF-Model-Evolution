@@ -108,10 +108,14 @@ public final class AdoptionScaffold {
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".builder;\n\n");
 		for (String imp : new String[] { "java.util.ArrayList", "java.util.Collections", "java.util.List",
+				"com.humanfactor.emf.emodel.LoadOptionKeyType",
+				"com.humanfactor.emf.emodel.OptionDataType",
+				"com.humanfactor.emf.emodel.SaveOptionKeyType",
 				"com.humanfactor.emf.emodel.evolutionbuilder.ContentHandlerDefinition",
 				"com.humanfactor.emf.emodel.evolutionbuilder.DefaultEvolutionOptionOverlay",
 				"com.humanfactor.emf.emodel.evolutionbuilder.EvolutionOverlay",
-				"com.humanfactor.emf.emodel.evolutionbuilder.OptionKeyDefinition" }) {
+				"com.humanfactor.emf.emodel.evolutionbuilder.OptionKeyDefinition",
+				"com.humanfactor.emf.emodel.evolutionbuilder.SerializationOptionDefinition" }) {
 			sb.append("import ").append(imp).append(";\n");
 		}
 		sb.append("\n/**\n");
@@ -135,6 +139,27 @@ public final class AdoptionScaffold {
 		sb.append("\t\t\t\tDefaultEvolutionOptionOverlay.INSTANCE.saveOptionKeys());\n");
 		sb.append("\t\t// Add or remove save options here to customise this model's ResourceFactory save behaviour.\n");
 		sb.append("\t\treturn keys;\n\t}\n\n");
+
+		sb.append("\t@Override\n");
+		sb.append("\tpublic List<SerializationOptionDefinition> loadOptions() {\n");
+		sb.append("\t\tList<SerializationOptionDefinition> options = new ArrayList<SerializationOptionDefinition>();\n");
+		sb.append("\t\t// The load options applied when reading each version during migration. These defaults tolerate\n");
+		sb.append("\t\t// an older instance's features the schema no longer declares and defer idref resolution; set the\n");
+		sb.append("\t\t// value, add options (any LoadOptionKeyType), or clear the list to apply none.\n");
+		sb.append("\t\toptions.add(SerializationOptionDefinition.of(\n");
+		sb.append("\t\t\t\tLoadOptionKeyType.OPTION_RECORD_UNKNOWN_FEATURE, OptionDataType.BOOLEAN, \"true\"));\n");
+		sb.append("\t\toptions.add(SerializationOptionDefinition.of(\n");
+		sb.append("\t\t\t\tLoadOptionKeyType.OPTION_DEFER_IDREF_RESOLUTION, OptionDataType.BOOLEAN, \"true\"));\n");
+		sb.append("\t\treturn options;\n\t}\n\n");
+
+		sb.append("\t@Override\n");
+		sb.append("\tpublic List<SerializationOptionDefinition> saveOptions() {\n");
+		sb.append("\t\tList<SerializationOptionDefinition> options = new ArrayList<SerializationOptionDefinition>();\n");
+		sb.append("\t\t// The save options applied when writing the migrated resource. Write UTF-8 by default; set the\n");
+		sb.append("\t\t// value or add options (any SaveOptionKeyType) here.\n");
+		sb.append("\t\toptions.add(SerializationOptionDefinition.of(\n");
+		sb.append("\t\t\t\tSaveOptionKeyType.OPTION_ENCODING, OptionDataType.STRING, \"UTF-8\"));\n");
+		sb.append("\t\treturn options;\n\t}\n\n");
 
 		sb.append("\t@Override\n");
 		sb.append("\tpublic List<ContentHandlerDefinition> contentHandlers() {\n");
