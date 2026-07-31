@@ -82,6 +82,7 @@ public final class Messages extends NLS {
 	public static String pref_check_runtimeAdapter;
 	public static String pref_check_artifactDrift;
 	public static String pref_check_generatedCode;
+	public static String pref_check_corpus;
 
 	// Per-project properties page + the shared re-check job.
 	public static String projprop_description;

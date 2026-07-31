@@ -277,6 +277,51 @@ class ProjectCheckEngineTest {
 				"once the generated class resolves, the invariant holds");
 	}
 
+	/** A single-project plugin.xml declaring a frozen dynamic 1.0.0 + a generated tip 2.0.0 (native-PDE location). */
+	private void frozenPlusGeneratedTipPluginXml(Path root) throws Exception {
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "   <extension id=\"Widget-1.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "      <resource location=\"model/acme.com/Widget/1.0.0/widget.ecore\" uri=\"http://acme.com/Widget/1.0.0\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "      <package uri=\"http://acme.com/Widget/2.0.0\" class=\"com.acme.widgets.widget.WidgetPackage\""
+				+ " genModel=\"model/widget.genmodel\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "      <resource location=\"widget.evolution\" uri=\"http://acme.com/Widget/2.0.0\"/>\n"
+				+ "   </extension>\n</plugin>\n";
+		Files.write(root.resolve("plugin.xml"), xml.getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void flagsACorpusEcoreWhoseNsUriDriftedFromItsVersion(@TempDir Path root) throws Exception {
+		frozenPlusGeneratedTipPluginXml(root);
+		// The 1.0.0 snapshot exists, but its ecore declares the wrong nsURI (hand-edited / mis-frozen).
+		ecore(root.resolve("model/acme.com/Widget/1.0.0"), "http://acme.com/Widget/9.9.9");
+
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_CORPUS, Severity.WARNING),
+				"an ecore whose nsURI drifted from its filed version -> a corpus-integrity WARNING");
+	}
+
+	@Test
+	void aConsistentCorpusPassesTheIntegrityCheck(@TempDir Path root) throws Exception {
+		frozenPlusGeneratedTipPluginXml(root);
+		// The 1.0.0 snapshot exists and declares the nsURI its version implies.
+		ecore(root.resolve("model/acme.com/Widget/1.0.0"), "http://acme.com/Widget/1.0.0");
+
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_CORPUS, Severity.WARNING),
+				"a corpus whose ecore nsURIs match their versions is clean");
+	}
+
+	@Test
+	void flagsARegisteredFrozenVersionWithNoCorpusOnDisk(@TempDir Path root) throws Exception {
+		// plugin.xml registers a dynamic 1.0.0 but its frozen corpus ecore was never written (dangling package).
+		frozenPlusGeneratedTipPluginXml(root);
+
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_CORPUS, Severity.WARNING),
+				"a registered frozen version with no corpus ecore -> a corpus-integrity WARNING");
+	}
+
 	@Test
 	void doesNotFlagGeneratedCodeForADynamicTip(@TempDir Path root) throws Exception {
 		// A dynamic (.ecore-only) tip has no generated_package class to resolve, so it is never flagged.

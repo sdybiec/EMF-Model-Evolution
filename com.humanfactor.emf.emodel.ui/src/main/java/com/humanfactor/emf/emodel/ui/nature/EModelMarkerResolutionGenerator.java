@@ -20,7 +20,7 @@ import com.humanfactor.emf.emodel.ui.Messages;
  *   <li>version-free baseline → <b>Re-version (Strategy B)</b> via the Adopt wizard;</li>
  *   <li>artifact drift → <b>Reconcile Project</b> (plugin.xml / MANIFEST.MF / build.properties back to canonical);</li>
  *   <li>generated tip code missing → <b>Generate Model Code</b>;</li>
- *   <li>lineage integrity / stale terminal uri → explain the finding.</li>
+ *   <li>lineage integrity / stale terminal uri / corpus integrity → explain the finding.</li>
  * </ul>
  * Every actionable finding proposes its own next step, so the tool pulls the developer to the fix.
  */
@@ -60,7 +60,8 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 		if (ProjectCheckEngine.CAT_GENERATED_CODE.equals(category)) {
 			return new IMarkerResolution[] { new GenerateModelCodeResolution() };
 		}
-		if (ProjectCheckEngine.CAT_LINEAGE.equals(category) || ProjectCheckEngine.CAT_TERMINAL_URI.equals(category)) {
+		if (ProjectCheckEngine.CAT_LINEAGE.equals(category) || ProjectCheckEngine.CAT_TERMINAL_URI.equals(category)
+				|| ProjectCheckEngine.CAT_CORPUS.equals(category)) {
 			return new IMarkerResolution[] { new ExplainResolution() };
 		}
 		return new IMarkerResolution[0];

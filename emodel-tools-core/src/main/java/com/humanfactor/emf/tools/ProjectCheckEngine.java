@@ -37,6 +37,8 @@ public final class ProjectCheckEngine {
 	public static final String CAT_ARTIFACT_DRIFT = "artifact-drift";
 	/** A disk-dependent model invariant: a generated tip's {@code generated_package} class has no {@code .java} on disk. */
 	public static final String CAT_GENERATED_CODE = "generated-code";
+	/** A disk-dependent model invariant: a registered version's corpus ecore is missing, or its nsURI drifted from its version. */
+	public static final String CAT_CORPUS = "corpus-integrity";
 
 	/**
 	 * Every check category, in a stable display order. The {@code severity.<category>} setting (or the
@@ -45,7 +47,7 @@ public final class ProjectCheckEngine {
 	 */
 	public static final List<String> CATEGORIES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
 			CAT_LINEAGE, CAT_MISSING_MIGRATOR, CAT_COVERAGE, CAT_STUB, CAT_BASELINE, CAT_EVOLUTION, CAT_MISSING_TEST,
-			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT, CAT_GENERATED_CODE));
+			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT, CAT_GENERATED_CODE, CAT_CORPUS));
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -138,6 +140,7 @@ public final class ProjectCheckEngine {
 		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
 		checkArtifactDrift(projectRoot, settings, raw, maven);
 		checkGeneratedTipCode(projectRoot, settings, basePackage, raw, maven);
+		checkCorpusIntegrity(projectRoot, settings, host, segment, base, modelDir, versions, ecores, raw);
 
 		boolean keep = "keep".equalsIgnoreCase(settings.get(EModelSettings.NS_URI_STRATEGY));
 		if (versions.size() < 2) {
@@ -274,6 +277,56 @@ public final class ProjectCheckEngine {
 				"The generated tip " + tip.number() + " registers " + fqn + " but its .java is not on disk — run "
 						+ (maven ? "Generate Model Code (or mvn emodel:generate-all)" : "Generate Model Code")
 						+ " so the generated_package class resolves at the runtime registry scan."));
+	}
+
+	/**
+	 * Flags (WARNING) the remaining disk-dependent model invariants the {@code LineageDoctor} names but leaves to
+	 * a filesystem-aware caller (§7), reconstructing the model from the project's {@code plugin.xml}:
+	 * <ul>
+	 * <li><b>a frozen version's corpus exists</b> — every non-tip version the {@code plugin.xml} registers has its
+	 *     frozen corpus ecore on disk; a registration with no ecore is a dangling package the runtime cannot load
+	 *     (a stale registration, or an un-frozen snapshot);</li>
+	 * <li><b>the living nsURI matches its Ecore</b> — every discovered corpus ecore declares the nsURI its filed
+	 *     version implies; an ecore whose internal nsURI drifted from its version (hand-edited, or a mis-frozen
+	 *     snapshot) is registered under one uri but resolves under another.</li>
+	 * </ul>
+	 * A project with no reconstructable model is not checked; both self-clear once the corpus is consistent.
+	 */
+	private static void checkCorpusIntegrity(Path projectRoot, EModelSettings settings, String host, String segment,
+			String base, Path modelDir, List<Version> versions, List<Path> ecores, List<Finding> raw)
+			throws IOException {
+		Lineage lineage;
+		try {
+			EModelProjectSpec.PackagingStyle packaging = SplitLayout.isNativePde(settings)
+					? EModelProjectSpec.PackagingStyle.PDE : EModelProjectSpec.PackagingStyle.MAVEN;
+			lineage = LineageImporter.fromSingleProject(BundleLayout.of(packaging).pluginXml(projectRoot));
+		} catch (Exception e) {
+			return; // no reconstructable model — advisory, never fatal
+		}
+		// Every registered frozen (non-tip) version must have its corpus ecore on disk.
+		for (Lineage.ModelVersion v : lineage.versions()) {
+			if (v.status() == Lineage.Status.LIVING) {
+				continue; // the tip's living ecore is flat/edited; its terminal uri is covered by checkTerminalUri
+			}
+			if (ModelDiscovery.findVersionEcore(modelDir, host, segment, v.number().toString(), base) == null) {
+				raw.add(new Finding(CAT_CORPUS, Severity.WARNING, null,
+						"Version " + v.number() + " is registered in plugin.xml but has no frozen corpus ecore under "
+								+ "model/" + host + "/" + segment + "/" + v.number()
+								+ " — the runtime cannot load it (re-freeze the snapshot, or remove the stale "
+								+ "registration)."));
+			}
+		}
+		// Every discovered corpus ecore must declare the nsURI its filed version implies (the living Ecore match).
+		for (int i = 0; i < versions.size() && i < ecores.size(); i++) {
+			String actual = nsUriOf(ecores.get(i));
+			String expected = lineage.nsUri(versions.get(i));
+			if (actual != null && expected != null && !actual.equals(expected)) {
+				raw.add(new Finding(CAT_CORPUS, Severity.WARNING, relativize(projectRoot, ecores.get(i)),
+						"The corpus ecore for " + versions.get(i) + " declares nsURI " + actual + " but the model "
+								+ "registers " + expected + " — its nsURI drifted from its version (re-freeze the "
+								+ "snapshot, or fix the ecore's nsURI)."));
+			}
+		}
 	}
 
 	/**

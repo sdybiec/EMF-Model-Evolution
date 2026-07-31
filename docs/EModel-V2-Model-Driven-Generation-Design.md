@@ -705,9 +705,23 @@ model code" gap — surfaced at authoring time instead. Like the drift check it 
 early-out and self-clears once the code is generated; its quick-fix (`GenerateModelCodeResolution`) runs the
 **Generate Model Code** command, so a second doctor finding gets its own one-click fix.
 
+The remaining two disk-invariants the doctor names land as the `corpus-integrity` category (also reconstructed
+from the `plugin.xml`):
+
+- **a frozen version's corpus exists** — every non-tip version the `plugin.xml` registers has its frozen corpus
+  ecore on disk (`ModelDiscovery.findVersionEcore`); a registration with no ecore is a dangling package the
+  runtime cannot load (a stale registration, or an un-frozen snapshot);
+- **the living nsURI matches its Ecore** — every discovered corpus ecore declares the nsURI its filed version
+  implies (`Lineage.nsUri(version)` vs the ecore's introspected nsURI); an ecore whose internal nsURI drifted
+  from its version is registered under one uri but resolves under another.
+
+Both are diagnostic — the fix is to re-freeze a specific snapshot or correct an ecore's nsURI, not a single
+automatable action — so their quick-fix is the `ExplainResolution` dialog, like the lineage-integrity and
+terminal-uri findings. With this the doctor's three named disk-invariants (`generated-code` + the two
+`corpus-integrity` checks) all run on the `ProjectCheckEngine` seam, each self-clearing and tunable through the
+same severity machinery.
+
 ### 14.16 What remains
 
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
-- **Further disk-invariants** — the living nsURI matching the living Ecore, and a frozen version's corpus
-  directory existing, on the same `ProjectCheckEngine` seam as `generated-code`.
