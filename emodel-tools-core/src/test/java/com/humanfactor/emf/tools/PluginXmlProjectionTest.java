@@ -19,6 +19,9 @@ import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
 import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.spec.CopierStyle;
+import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 
 /**
  * The render-don't-patch projection: {@link PluginXmlModel} + {@link PluginXmlRenderer} produce a canonical

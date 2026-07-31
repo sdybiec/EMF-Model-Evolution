@@ -6,6 +6,7 @@ import java.util.List;
 import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
 import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
+import com.humanfactor.emf.tools.spec.MigrationScenario;
 
 /**
  * Cross-references a {@link SchemaDelta} against a copier's source to flag schema changes that

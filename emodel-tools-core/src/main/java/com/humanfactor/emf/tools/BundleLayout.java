@@ -4,7 +4,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The one place that maps a bundle's <b>packaging</b> to its <b>file locations</b> — where the {@code

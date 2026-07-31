@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.spec;
 
 /**
  * The inputs for wiring one migrator step into a project's {@code plugin.xml} — the registration

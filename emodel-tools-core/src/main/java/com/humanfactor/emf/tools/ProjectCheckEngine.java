@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * Runs the EModel checks for a project and returns typed {@link Finding}s — the UI-agnostic core the

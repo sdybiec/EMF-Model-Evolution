@@ -8,6 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.humanfactor.emf.tools.BundleDependencies.Requirements;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The bundle-dependency content model (§8): the Require-Bundle a split bundle needs and the Export-Package it

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.humanfactor.emf.tools.Lineage.Role;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The content-half reconcile tail (§5/§8): {@link ManifestPlan} projects each split/single bundle's managed

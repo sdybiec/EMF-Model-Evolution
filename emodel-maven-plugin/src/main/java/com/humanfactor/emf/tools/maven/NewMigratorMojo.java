@@ -11,14 +11,14 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
-import com.humanfactor.emf.tools.CopierStyle;
+import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.detect.DetectedRenames;
-import com.humanfactor.emf.tools.MigrationScenario;
+import com.humanfactor.emf.tools.spec.MigrationScenario;
 import com.humanfactor.emf.tools.MigratorScaffold;
-import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.detect.RenameDetector;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Scaffolds a migrator + copier pair for one EModel version step — the

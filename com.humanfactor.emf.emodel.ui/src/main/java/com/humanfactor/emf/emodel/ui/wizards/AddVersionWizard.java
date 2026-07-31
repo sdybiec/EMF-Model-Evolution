@@ -14,7 +14,7 @@ import org.eclipse.jface.wizard.WizardPage;
 
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.VersionScaffold;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;

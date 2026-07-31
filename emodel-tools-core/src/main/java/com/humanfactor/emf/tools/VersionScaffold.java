@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Generates the model-side skeleton for a new EModel version — the versioned

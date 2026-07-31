@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.humanfactor.emf.tools.Lineage.Role;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * A plan for reconciling an existing project's {@code build.properties}(s) with the framework-managed {@code

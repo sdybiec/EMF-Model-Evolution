@@ -11,8 +11,8 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.EModelProjectSpec;
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.ProjectReconcile;
 import com.humanfactor.emf.tools.ScaffoldException;
 

@@ -10,7 +10,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
-import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.ModelIntrospector;
 import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;

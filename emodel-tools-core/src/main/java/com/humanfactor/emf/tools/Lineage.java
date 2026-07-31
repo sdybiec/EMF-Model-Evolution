@@ -11,6 +11,7 @@ import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
 import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.PackageCoordinate;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The canonical, in-memory model of one model's evolution — the single source of truth the v2 generation

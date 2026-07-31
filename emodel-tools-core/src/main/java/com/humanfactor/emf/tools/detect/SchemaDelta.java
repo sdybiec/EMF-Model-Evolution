@@ -6,7 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import com.humanfactor.emf.tools.MigrationScenario;
+import com.humanfactor.emf.tools.spec.MigrationScenario;
 
 /**
  * The structural difference between two versions of an Ecore package: which classifiers and

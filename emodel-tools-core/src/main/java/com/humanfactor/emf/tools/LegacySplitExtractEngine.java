@@ -20,6 +20,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * Extracts an existing single-project (live-model) EModel project into the Option B

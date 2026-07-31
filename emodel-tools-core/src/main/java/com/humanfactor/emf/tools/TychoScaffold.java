@@ -1,6 +1,7 @@
 package com.humanfactor.emf.tools;
 
 import java.util.List;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * Renders the <b>Tycho / PDE</b> flavor of the split modules — the alternative to {@link ProjectScaffold}'s

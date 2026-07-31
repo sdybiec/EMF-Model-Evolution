@@ -13,6 +13,9 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import com.humanfactor.emf.tools.spec.CopierStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 
 class FreezeAndBumpEngineTest {
 

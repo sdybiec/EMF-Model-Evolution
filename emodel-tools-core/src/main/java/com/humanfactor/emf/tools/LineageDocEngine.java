@@ -8,6 +8,7 @@ import java.util.List;
 import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
 import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
+import com.humanfactor.emf.tools.spec.MigrationScenario;
 
 /**
  * Generates lineage documentation from the models themselves: a Mermaid version graph plus a

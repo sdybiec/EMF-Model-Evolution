@@ -9,14 +9,14 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.detect.DetectedRenames;
-import com.humanfactor.emf.tools.MigrationScenario;
+import com.humanfactor.emf.tools.spec.MigrationScenario;
 import com.humanfactor.emf.tools.MigratorScaffold;
-import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.detect.RenameDetector;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Re-syncs a step's copier to the <b>current</b> schema delta — the iterative-development companion

@@ -15,6 +15,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 
 class LineageStatusEngineTest {
 

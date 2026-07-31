@@ -10,7 +10,7 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
 
-import com.humanfactor.emf.tools.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;

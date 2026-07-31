@@ -11,7 +11,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.SchemaShapeLintEngine;
 import com.humanfactor.emf.tools.SchemaShapeLintEngine.LintReport;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Lints a version's Ecore for <b>performance-risky schema shapes</b> — feature maps (mixed content,

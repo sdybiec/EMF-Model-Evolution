@@ -1,4 +1,5 @@
 package com.humanfactor.emf.tools;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The fixed skeleton every generated {@code pom.xml} opens with — the {@code <?xml>}/{@code <project>} preamble

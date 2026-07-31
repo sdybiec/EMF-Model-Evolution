@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * Scaffolds a brand-new EModel project — the JDK-only engine behind the Eclipse <b>New EModel

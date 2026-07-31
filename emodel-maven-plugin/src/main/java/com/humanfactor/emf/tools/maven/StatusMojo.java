@@ -17,7 +17,7 @@ import com.humanfactor.emf.tools.LineageStatusEngine;
 import com.humanfactor.emf.tools.LineageStatusEngine.Report;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * A whole-lineage health dashboard for a model. It discovers every version under the corpus layout

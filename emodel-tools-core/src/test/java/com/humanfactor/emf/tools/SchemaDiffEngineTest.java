@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
 import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
+import com.humanfactor.emf.tools.spec.MigrationScenario;
 
 class SchemaDiffEngineTest {
 

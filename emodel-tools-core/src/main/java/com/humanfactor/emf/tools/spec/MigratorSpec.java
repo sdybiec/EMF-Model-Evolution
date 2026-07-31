@@ -1,10 +1,11 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.spec;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * The inputs for scaffolding a migrator + copier pair for one version step.

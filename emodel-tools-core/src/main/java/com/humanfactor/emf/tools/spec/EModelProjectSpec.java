@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.spec;
 
 /**
  * The inputs for scaffolding a brand-new EModel project ({@link ProjectScaffold}) — the same

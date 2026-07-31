@@ -10,12 +10,12 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import com.humanfactor.emf.tools.CopierStyle;
-import com.humanfactor.emf.tools.EModelProjectSpec;
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.CopierStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
-import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 

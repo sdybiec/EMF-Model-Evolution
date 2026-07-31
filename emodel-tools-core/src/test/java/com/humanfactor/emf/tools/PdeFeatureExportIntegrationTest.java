@@ -17,6 +17,7 @@ import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * Heavyweight integration test: it proves the <b>native-PDE feature + category</b> a split generates

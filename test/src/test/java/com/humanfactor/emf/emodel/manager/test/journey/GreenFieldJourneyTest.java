@@ -5,10 +5,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.humanfactor.emf.emodel.registry.IMigrator;
-import com.humanfactor.emf.tools.CopierStyle;
-import com.humanfactor.emf.tools.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.CopierStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
-import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 
 

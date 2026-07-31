@@ -17,10 +17,10 @@ import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 
 import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;
-import com.humanfactor.emf.tools.CopierStyle;
-import com.humanfactor.emf.tools.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.CopierStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
-import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ProjectScaffold;
 
 

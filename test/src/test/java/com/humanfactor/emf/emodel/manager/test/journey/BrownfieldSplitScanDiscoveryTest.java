@@ -10,10 +10,10 @@ import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
 import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
 import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URISegmentMetadataExtractor;
 import com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginEPackageEvolutionBuilder;
-import com.humanfactor.emf.tools.CopierStyle;
-import com.humanfactor.emf.tools.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.CopierStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
-import com.humanfactor.emf.tools.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.LegacySplitExtractEngine;
 
 /**

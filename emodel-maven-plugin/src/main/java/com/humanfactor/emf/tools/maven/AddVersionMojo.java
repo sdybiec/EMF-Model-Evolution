@@ -13,7 +13,7 @@ import org.sonatype.plexus.build.incremental.BuildContext;
 
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.VersionScaffold;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Scaffolds the model side of a new EModel version — the "add a version" on-ramp.

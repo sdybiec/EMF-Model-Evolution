@@ -11,7 +11,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The build.properties reconcile tail (§5/§8): {@link BuildPropertiesPlan} projects each bundle's managed {@code

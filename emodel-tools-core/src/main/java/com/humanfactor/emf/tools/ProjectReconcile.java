@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The combined full-project reconcile: one read-only plan over all three framework-owned artifacts of a bundle

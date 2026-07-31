@@ -12,12 +12,12 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.MigrationCoverageEngine;
 import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
-import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Checks that a step's copier addresses the schema changes of that step. It diffs the two

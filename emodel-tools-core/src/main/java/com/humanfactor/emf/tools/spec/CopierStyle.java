@@ -1,4 +1,5 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.spec;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * How a scaffolded copier accesses model objects.

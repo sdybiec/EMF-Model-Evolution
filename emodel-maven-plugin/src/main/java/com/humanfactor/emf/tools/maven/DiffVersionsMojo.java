@@ -13,7 +13,7 @@ import com.humanfactor.emf.tools.detect.RenameDetector;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Reports the structural schema delta between two versions of a model's Ecore — which

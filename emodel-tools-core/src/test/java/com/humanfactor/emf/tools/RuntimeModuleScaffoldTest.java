@@ -11,7 +11,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * A Maven/Tycho split's runtime adapter lives in a dedicated runtime MODULE (sibling of migration), mirroring

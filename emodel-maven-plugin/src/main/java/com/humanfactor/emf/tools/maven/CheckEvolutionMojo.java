@@ -15,7 +15,7 @@ import com.humanfactor.emf.tools.EvolutionResourceCheckEngine;
 import com.humanfactor.emf.tools.EvolutionResourceCheckEngine.Report;
 import com.humanfactor.emf.tools.ModelDiscovery;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Checks that a committed {@code <model>.evolution} snapshot agrees with the model's authored reality,

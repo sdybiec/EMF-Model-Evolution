@@ -18,7 +18,7 @@ import com.humanfactor.emf.tools.LineageIntegrityEngine.Report;
 import com.humanfactor.emf.tools.LineageIntegrityEngine.Violation;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Checks a model lineage's structural integrity as a build gate ({@link LineageIntegrityEngine}):

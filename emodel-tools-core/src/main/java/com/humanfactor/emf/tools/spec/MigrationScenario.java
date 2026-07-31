@@ -1,4 +1,5 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.spec;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * The kind of schema change a migration step performs, used to pre-stub the copier hook

@@ -15,7 +15,7 @@ import com.humanfactor.emf.tools.MigrationTestScaffold;
 import com.humanfactor.emf.tools.SampleInstanceEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Scaffolds a round-trip test for a migration step: a sample source-version instance fixture

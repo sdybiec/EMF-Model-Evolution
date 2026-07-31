@@ -9,7 +9,8 @@ import java.nio.file.Paths;
 
 import org.junit.jupiter.api.Test;
 
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The BundleLayout seam (§8): the one mapping from packaging to file locations. Native PDE uses the

@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.spec.MigrationScenario;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 
 /**
  * Generates a migrator + copier pair for one EModel version step, following the

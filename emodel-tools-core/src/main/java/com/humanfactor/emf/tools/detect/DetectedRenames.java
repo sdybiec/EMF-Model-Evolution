@@ -2,7 +2,7 @@ package com.humanfactor.emf.tools.detect;
 
 import java.util.ArrayList;
 import java.util.List;
-import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 
 /**
  * The renames a {@link RenameDetector} found between two Ecore versions — the raw material for

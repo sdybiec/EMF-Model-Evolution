@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Badge;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 
 class LineageOverviewEngineTest {
 

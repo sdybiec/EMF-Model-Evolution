@@ -17,7 +17,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import com.humanfactor.emf.tools.LineageDocEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
-import com.humanfactor.emf.tools.VersionSpec;
+import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**
  * Generates lineage documentation for a model from its version Ecores — a Mermaid version graph

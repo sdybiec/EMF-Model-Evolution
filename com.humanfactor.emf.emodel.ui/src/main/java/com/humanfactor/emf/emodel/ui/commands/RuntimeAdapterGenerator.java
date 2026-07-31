@@ -18,8 +18,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
-import com.humanfactor.emf.tools.EModelProjectSpec;
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.identity.LegacyAliases;

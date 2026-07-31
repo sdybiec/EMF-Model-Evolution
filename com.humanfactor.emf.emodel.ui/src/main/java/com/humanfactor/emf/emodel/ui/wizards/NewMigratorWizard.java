@@ -18,7 +18,7 @@ import org.eclipse.osgi.util.NLS;
 import com.humanfactor.emf.tools.EModelSettings;
 import com.humanfactor.emf.tools.EvolutionWiringEngine;
 import com.humanfactor.emf.tools.MigratorScaffold;
-import com.humanfactor.emf.tools.MigratorSpec;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.ModelDiscovery;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.detect.SchemaDelta;

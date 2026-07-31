@@ -1,4 +1,5 @@
 package com.humanfactor.emf.tools;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * Renders the <b>native Eclipse PDE</b> flavor of the split modules — plug-in projects with <b>no {@code

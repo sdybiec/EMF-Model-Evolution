@@ -12,11 +12,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.Lineage.Kind;
 import com.humanfactor.emf.tools.Lineage.Role;
 import com.humanfactor.emf.tools.Lineage.Status;
 import com.humanfactor.emf.tools.Lineage.Topology;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**
  * The combined full-project reconcile (§14): one plan over a bundle's three framework-owned artifacts —

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.detect.DetectedRenames;
 import com.humanfactor.emf.tools.detect.HeuristicRenameDetector;
 import com.humanfactor.emf.tools.detect.RenameDetector;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 
 class HeuristicRenameDetectorTest {
 

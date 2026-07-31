@@ -11,6 +11,8 @@ import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
 import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.spec.EvolutionWiringSpec;
+import com.humanfactor.emf.tools.spec.MigratorSpec;
 
 /**
  * Wires the framework's registrations into a project's {@code plugin.xml}: the {@code emodel_migrator}
