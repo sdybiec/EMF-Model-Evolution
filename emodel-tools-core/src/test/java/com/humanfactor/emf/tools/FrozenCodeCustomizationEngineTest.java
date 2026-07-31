@@ -184,6 +184,98 @@ class FrozenCodeCustomizationEngineTest {
 				"the gap closes once migrated");
 	}
 
+	/** A minimal ecore declaring EClass Book with a single EOperation, plus a plain feature. */
+	private static String bookEcore(String opName) {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<ecore:EPackage xmlns:xmi=\"http://www.omg.org/XMI\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\""
+				+ " xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\" name=\"library\""
+				+ " nsURI=\"http://acme.com/library/1.0.0\" nsPrefix=\"library\">\n"
+				+ "  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Book\">\n"
+				+ "    <eOperations name=\"" + opName + "\"/>\n"
+				+ "    <eStructuralFeatures xsi:type=\"ecore:EAttribute\" name=\"title\"/>\n"
+				+ "  </eClassifiers>\n"
+				+ "</ecore:EPackage>\n";
+	}
+
+	/** BookImpl with an @generated NOT EOperation (borrow) and an @generated NOT feature getter (getTitle). */
+	private static String livingBookImplWithOperation() {
+		return "package com.example.library.impl;\n\npublic class BookImpl {\n"
+				+ "\t/** @generated NOT */\n\tpublic boolean borrow() {\n\t\treturn isAvailable();\n\t}\n\n"
+				+ "\t/** @generated NOT */\n\tpublic String getTitle() {\n\t\treturn \"x\";\n\t}\n}\n";
+	}
+
+	@Test
+	void classifiesEOperationVersusFeatureAccessor(@TempDir Path tmp) throws IOException {
+		src = tmp.resolve("src");
+		write(src, "com/example/library/impl", "BookImpl.java", livingBookImplWithOperation());
+		write(src, "com/example/library230/impl", "BookImpl.java",
+				"package com.example.library230.impl;\npublic class BookImpl {}\n");
+		Path ecore = tmp.resolve("book.ecore");
+		Files.write(ecore, bookEcore("borrow").getBytes(StandardCharsets.UTF_8));
+
+		List<FrozenGap> gaps = FrozenCodeCustomizationEngine.detect(src, BASE);
+		assertEquals(1, gaps.size());
+		FrozenCodeCustomizationEngine.tagEOperations(gaps.get(0).getMissing(),
+				FrozenCodeCustomizationEngine.eOperationKeys(ecore));
+
+		boolean sawBorrow = false, sawTitle = false;
+		for (Customization c : gaps.get(0).getMissing()) {
+			if (c.getMemberName().equals("borrow")) {
+				assertTrue(c.isEOperation(), "borrow is an EOperation");
+				sawBorrow = true;
+			}
+			if (c.getMemberName().equals("getTitle")) {
+				assertFalse(c.isEOperation(), "getTitle is a feature accessor, not an EOperation");
+				sawTitle = true;
+			}
+		}
+		assertTrue(sawBorrow && sawTitle);
+		assertEquals("Book", FrozenCodeCustomizationEngine.eclassOf("BookImpl"));
+	}
+
+	@Test
+	void movesOperationBodyIntoTheModelAndReMarksGenerated(@TempDir Path tmp) throws IOException {
+		src = tmp.resolve("src");
+		write(src, "com/example/library/impl", "BookImpl.java", livingBookImplWithOperation());
+		Path ecore = tmp.resolve("library.ecore");
+		Files.write(ecore, bookEcore("borrow").getBytes(StandardCharsets.UTF_8));
+
+		FrozenCodeCustomizationEngine.MoveResult result = FrozenCodeCustomizationEngine
+				.moveOperationBodiesToModel(ecore, src.resolve("com/example/library"));
+		assertTrue(result.getMoved().contains("BookImpl.borrow()"), "the operation body moved into the model");
+		assertTrue(result.getSkipped().isEmpty(), "nothing skipped");
+
+		String ecoreAfter = new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8);
+		assertTrue(ecoreAfter.contains("http://www.eclipse.org/emf/2002/GenModel"), "the GenModel annotation was added");
+		assertTrue(ecoreAfter.contains("key=\"body\""), "a body detail was written");
+		assertTrue(ecoreAfter.contains("return isAvailable();"), "the operation body is in the annotation");
+
+		String implAfter = new String(Files.readAllBytes(src.resolve("com/example/library/impl/BookImpl.java")),
+				StandardCharsets.UTF_8);
+		// The operation is re-marked @generated (single source of truth); the feature getter stays @generated NOT.
+		assertFalse(implAfter.contains("@generated NOT */\n\tpublic boolean borrow()"),
+				"the borrow doc is no longer @generated NOT");
+		assertTrue(implAfter.contains("@generated */\n\tpublic boolean borrow()"),
+				"the borrow doc is now plain @generated");
+		assertTrue(implAfter.contains("@generated NOT */\n\tpublic String getTitle()"),
+				"the feature getter stays @generated NOT");
+	}
+
+	@Test
+	void moveIsANoOpForNonOperationCustomizations(@TempDir Path tmp) throws IOException {
+		src = tmp.resolve("src");
+		// getTitle is a feature accessor, not in the ecore's EOperations.
+		write(src, "com/example/library/impl", "BookImpl.java", livingBookImpl(BASE + ".library.impl"));
+		Path ecore = tmp.resolve("library.ecore");
+		Files.write(ecore, bookEcore("borrow").getBytes(StandardCharsets.UTF_8));
+
+		FrozenCodeCustomizationEngine.MoveResult result = FrozenCodeCustomizationEngine
+				.moveOperationBodiesToModel(ecore, src.resolve("com/example/library"));
+		assertTrue(result.getMoved().isEmpty(), "getTitle is not an EOperation — nothing moves");
+		String ecoreAfter = new String(Files.readAllBytes(ecore), StandardCharsets.UTF_8);
+		assertFalse(ecoreAfter.contains("key=\"body\""), "no body annotation written for a non-operation");
+	}
+
 	@Test
 	void extractsFieldCustomization(@TempDir Path tmp) throws IOException {
 		src = tmp.resolve("src");

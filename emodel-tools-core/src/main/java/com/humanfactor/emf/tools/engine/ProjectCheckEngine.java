@@ -405,11 +405,12 @@ public final class ProjectCheckEngine {
 	private static void checkFrozenCodeCustomizationsAcross(Path livingProjectRoot, Path legacyProjectRoot,
 			EModelSettings settings, String basePackage, List<Finding> raw) {
 		try {
-			for (FrozenCodeCustomizationEngine.FrozenGap gap : FrozenCodeCustomizationEngine.detectAcrossProjects(
-					livingProjectRoot, legacyProjectRoot, basePackage, settings.get(EModelSettings.OUTPUT_DIRECTORY))) {
-				raw.add(new Finding(CAT_FROZEN_CUSTOMIZATION, Severity.INFO,
-						relativize(legacyProjectRoot, gap.getFrozenRootDir()), frozenCustomizationMessage(gap)));
-			}
+			// Anchor the findings on the legacy sibling (where the frozen code + copy fix live), but classify against
+			// the living project's model (where the EOperations + the move-to-model fix live).
+			reportFrozenGaps(legacyProjectRoot, livingTipEcore(livingProjectRoot, settings),
+					FrozenCodeCustomizationEngine.detectAcrossProjects(livingProjectRoot, legacyProjectRoot, basePackage,
+							settings.get(EModelSettings.OUTPUT_DIRECTORY)),
+					raw);
 		} catch (Exception ignored) {
 			// advisory check; never fail the whole run over it
 		}
@@ -529,13 +530,41 @@ public final class ProjectCheckEngine {
 		try {
 			// The frozen twins live beside the living code in one source root; detectInProject takes the first
 			// productive root, so a stray convention dir can't double-report.
-			for (FrozenCodeCustomizationEngine.FrozenGap gap : FrozenCodeCustomizationEngine.detectInProject(projectRoot,
-					basePackage, settings.get(EModelSettings.OUTPUT_DIRECTORY))) {
-				raw.add(new Finding(CAT_FROZEN_CUSTOMIZATION, Severity.INFO,
-						relativize(projectRoot, gap.getFrozenRootDir()), frozenCustomizationMessage(gap)));
-			}
+			reportFrozenGaps(projectRoot, livingTipEcore(projectRoot, settings),
+					FrozenCodeCustomizationEngine.detectInProject(projectRoot, basePackage,
+							settings.get(EModelSettings.OUTPUT_DIRECTORY)),
+					raw);
 		} catch (Exception ignored) {
 			// advisory check; never fail the whole run over it
+		}
+	}
+
+	/**
+	 * Classifies each gap's missing members against the living model's {@code EOperation}s (so the message can name
+	 * the operation ones, whose durable fix is the model), and reports one finding per gap anchored on {@code
+	 * anchorRoot}.
+	 */
+	private static void reportFrozenGaps(Path anchorRoot, Path livingEcore,
+			List<FrozenCodeCustomizationEngine.FrozenGap> gaps, List<Finding> raw) {
+		java.util.Set<String> operationKeys = FrozenCodeCustomizationEngine.eOperationKeys(livingEcore);
+		for (FrozenCodeCustomizationEngine.FrozenGap gap : gaps) {
+			FrozenCodeCustomizationEngine.tagEOperations(gap.getMissing(), operationKeys);
+			raw.add(new Finding(CAT_FROZEN_CUSTOMIZATION, Severity.INFO,
+					relativize(anchorRoot, gap.getFrozenRootDir()), frozenCustomizationMessage(gap)));
+		}
+	}
+
+	/** The living model's tip {@code .ecore} under a project (for EOperation classification), or {@code null}. */
+	private static Path livingTipEcore(Path projectRoot, EModelSettings settings) {
+		try {
+			String host = hostOf(settings);
+			String segment = SplitLayout.corpusSegment(settings);
+			Path modelDir = projectRoot.resolve(ProjectLayout.detectModelDirectory(projectRoot, host, segment,
+					settings.get(EModelSettings.MODEL_DIRECTORY)));
+			Path ecore = modelDir.resolve(SplitLayout.modelFileBaseName(settings) + ".ecore");
+			return Files.isRegularFile(ecore) ? ecore : null;
+		} catch (Exception e) {
+			return null;
 		}
 	}
 
@@ -544,22 +573,32 @@ public final class ProjectCheckEngine {
 		List<FrozenCodeCustomizationEngine.Customization> missing = gap.getMissing();
 		int cap = 12;
 		StringBuilder names = new StringBuilder();
-		for (int i = 0; i < missing.size() && i < cap; i++) {
-			if (names.length() > 0) {
-				names.append(", ");
+		StringBuilder operations = new StringBuilder();
+		for (int i = 0; i < missing.size(); i++) {
+			FrozenCodeCustomizationEngine.Customization c = missing.get(i);
+			if (i < cap) {
+				names.append(names.length() > 0 ? ", " : "").append(c.label());
 			}
-			names.append(missing.get(i).label());
+			if (c.isEOperation()) {
+				operations.append(operations.length() > 0 ? ", " : "").append(c.label());
+			}
 		}
 		if (missing.size() > cap) {
 			names.append(", and ").append(missing.size() - cap).append(" more");
 		}
-		return missing.size() + " living @generated NOT customization(s) are not carried into the frozen generated "
-				+ "code " + gap.getFrozenRoot() + " (the freeze-and-bump snapshot regenerated it as plain "
+		String message = missing.size() + " living @generated NOT customization(s) are not carried into the frozen "
+				+ "generated code " + gap.getFrozenRoot() + " (the freeze-and-bump snapshot regenerated it as plain "
 				+ "@generated): " + names + ". A migrator that casts to a " + gap.getFrozenRoot() + " class and relies "
-				+ "on one loses it — run the migrate-customizations quick-fix to copy them across (kept @generated NOT). "
-				+ "For an operation body, prefer instead moving the implementation into that EOperation's genmodel "
-				+ "'body' annotation (source " + GENMODEL_ANNOTATION_SOURCE + "): EMF then regenerates it into every "
-				+ "version, living and frozen, so a freeze carries it automatically and no per-version copy is needed.";
+				+ "on one loses it — run the migrate-customizations quick-fix to copy them across (kept @generated NOT).";
+		if (operations.length() > 0) {
+			// The "Move operation bodies to the model" phrase is the signal the marker-resolution generator keys on
+			// to offer the body-annotation quick-fix, so keep it verbatim.
+			message += " Of these, " + operations + " implement EOperation(s), whose durable fix is the model: the "
+					+ "'Move operation bodies to the model' quick-fix writes each body into its EOperation's genmodel "
+					+ "'body' annotation (source " + GENMODEL_ANNOTATION_SOURCE + ") so every future freeze regenerates "
+					+ "it. Forward-looking — re-freeze the already-frozen versions to carry it into their code.";
+		}
+		return message;
 	}
 
 	/**

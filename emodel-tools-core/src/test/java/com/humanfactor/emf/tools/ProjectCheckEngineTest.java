@@ -471,6 +471,44 @@ class ProjectCheckEngineTest {
 				Severity.INFO), "once the frozen twin carries the customization, the invariant holds");
 	}
 
+	/** The finding of a given category, or {@code null}. */
+	private static Finding find(List<Finding> fs, String category) {
+		for (Finding f : fs) {
+			if (f.getCategory().equals(category)) {
+				return f;
+			}
+		}
+		return null;
+	}
+
+	@Test
+	void namesTheEOperationAndOffersTheModelFixInTheMessage(@TempDir Path root) throws Exception {
+		// A living tip customization that implements an EOperation (recompute), missing from its frozen twin.
+		String living = "package com.acme.widgets.widget.impl;\npublic class WidgetImpl {\n"
+				+ "\t/** @generated NOT */\n\tpublic int recompute() { return 1; }\n"
+				+ "\t/** @generated NOT */\n\tpublic String getLabel() { return \"x\"; }\n}\n";
+		String frozen = "package com.acme.widgets.widget100.impl;\npublic class WidgetImpl {}\n";
+		Files.createDirectories(root.resolve("src/com/acme/widgets/widget/impl"));
+		Files.createDirectories(root.resolve("src/com/acme/widgets/widget100/impl"));
+		Files.write(root.resolve("src/com/acme/widgets/widget/impl/WidgetImpl.java"), living.getBytes(StandardCharsets.UTF_8));
+		Files.write(root.resolve("src/com/acme/widgets/widget100/impl/WidgetImpl.java"), frozen.getBytes(StandardCharsets.UTF_8));
+		// The living ecore declares Widget with an EOperation 'recompute' (getLabel is a feature accessor).
+		Files.createDirectories(root.resolve("model"));
+		Files.write(root.resolve("model/widget.ecore"),
+				("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ecore:EPackage xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\""
+						+ " xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\" name=\"widget\""
+						+ " nsURI=\"http://acme.com/Widget/3.0.0\" nsPrefix=\"widget\">\n"
+						+ "  <eClassifiers xsi:type=\"ecore:EClass\" name=\"Widget\">\n"
+						+ "    <eOperations name=\"recompute\"/>\n"
+						+ "  </eClassifiers>\n</ecore:EPackage>\n").getBytes(StandardCharsets.UTF_8));
+
+		Finding f = find(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION);
+		assertTrue(f != null, "a frozen-customization finding is produced");
+		assertTrue(f.getMessage().contains("Move operation bodies to the model"),
+				"the message offers the model fix (the phrase the quick-fix generator keys on): " + f.getMessage());
+		assertTrue(f.getMessage().contains("recompute"), "the operation is named");
+	}
+
 	@Test
 	void flagsAcrossASplitSibling(@TempDir Path tmp) throws Exception {
 		// The living customization is in the living project; the frozen twin was extracted to the legacy sibling.

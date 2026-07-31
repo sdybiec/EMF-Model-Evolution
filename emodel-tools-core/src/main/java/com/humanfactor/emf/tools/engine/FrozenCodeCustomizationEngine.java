@@ -13,6 +13,17 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
 /**
  * Finds the hand-authored {@code @generated NOT} customizations in a model's <em>living</em> generated
@@ -58,12 +69,28 @@ public final class FrozenCodeCustomizationEngine {
 		private final String simpleClassName;
 		private final String memberName;
 		private final boolean method;
+		private boolean eOperation;
 
 		Customization(String classRelPath, String simpleClassName, String memberName, boolean method) {
 			this.classRelPath = classRelPath;
 			this.simpleClassName = simpleClassName;
 			this.memberName = memberName;
 			this.method = method;
+		}
+
+		/**
+		 * {@code true} when this member is a method that implements an {@code EOperation} of its class's
+		 * {@code EClass} — the case whose durable fix is the operation's genmodel {@code body} annotation (rather
+		 * than a per-version copy). Set by {@link FrozenCodeCustomizationEngine#tagEOperations}; {@code false}
+		 * until classified (a feature accessor, a field, or when the {@code .ecore} was not consulted).
+		 */
+		public boolean isEOperation() {
+			return eOperation;
+		}
+
+		/** Package-private: the classifier (ProjectCheckEngine / the engine) marks operation members. */
+		void setEOperation(boolean eOperation) {
+			this.eOperation = eOperation;
 		}
 
 		/** The living class's path relative to its root package directory (e.g. {@code impl/BookImpl.java}). */
@@ -599,6 +626,276 @@ public final class FrozenCodeCustomizationEngine {
 			return null;
 		}
 		return src.substring(0, close) + memberText + src.substring(close);
+	}
+
+	// ---- EOperation classification (C) -----------------------------------------------------------------
+
+	/** The EMF GenModel EAnnotation source whose {@code body} detail holds an EOperation's generated implementation. */
+	public static final String GENMODEL_ANNOTATION_SOURCE = "http://www.eclipse.org/emf/2002/GenModel";
+
+	/**
+	 * The {@code <EClassName>#<opName>} keys of every {@code EOperation} declared in an {@code .ecore} (across all
+	 * nested {@code EPackage}s), so a customization can be classified as an operation implementation. Empty when
+	 * the ecore is absent or unreadable — the classification then defaults to "not an operation", which only costs
+	 * the operation-specific hint, never a false positive.
+	 */
+	public static Set<String> eOperationKeys(Path ecore) {
+		Set<String> keys = new LinkedHashSet<String>();
+		if (ecore == null || !Files.isRegularFile(ecore)) {
+			return keys;
+		}
+		try {
+			Document doc = parseXml(read(ecore));
+			collectOperationKeys(doc.getDocumentElement(), keys);
+		} catch (Exception ignored) {
+			// advisory classification — an unreadable ecore just yields no operation keys
+		}
+		return keys;
+	}
+
+	/** Walks the ecore DOM, keying each {@code eOperations} by its owning {@code eClassifiers} name. */
+	private static void collectOperationKeys(Element pkg, Set<String> keys) {
+		for (Element eclass : childElements(pkg, "eClassifiers")) {
+			String className = eclass.getAttribute("name");
+			if (className.isEmpty()) {
+				continue;
+			}
+			for (Element op : childElements(eclass, "eOperations")) {
+				String opName = op.getAttribute("name");
+				if (!opName.isEmpty()) {
+					keys.add(className + "#" + opName);
+				}
+			}
+		}
+		for (Element sub : childElements(pkg, "eSubpackages")) {
+			collectOperationKeys(sub, keys);
+		}
+	}
+
+	/**
+	 * The {@code EClass} a generated class implements: the simple class name with a trailing {@code Impl}
+	 * dropped ({@code BookImpl} → {@code Book}); an interface class ({@code Book}) maps to itself.
+	 */
+	public static String eclassOf(String simpleClassName) {
+		return simpleClassName.endsWith("Impl") ? simpleClassName.substring(0, simpleClassName.length() - "Impl".length())
+				: simpleClassName;
+	}
+
+	/** Marks each customization whose {@code <EClass>#<member>} is one of {@code operationKeys} as an EOperation. */
+	public static void tagEOperations(List<Customization> customizations, Set<String> operationKeys) {
+		for (Customization c : customizations) {
+			c.setEOperation(c.isMethod() && operationKeys.contains(eclassOf(c.getSimpleClassName()) + "#" + c.getMemberName()));
+		}
+	}
+
+	// ---- move operation bodies into the model (B) ------------------------------------------------------
+
+	/** The outcome of {@link #moveOperationBodiesToModel}: what moved into the model, and what was skipped and why. */
+	public static final class MoveResult {
+		private final List<String> moved = new ArrayList<String>();
+		private final List<String> skipped = new ArrayList<String>();
+
+		/** Labels ({@code BookImpl.label()}) of the operations whose body moved into the model. */
+		public List<String> getMoved() {
+			return moved;
+		}
+
+		/** Human-readable {@code "<label>: <reason>"} for each operation that could not be moved. */
+		public List<String> getSkipped() {
+			return skipped;
+		}
+	}
+
+	/**
+	 * The durable fix: for each living {@code @generated NOT} method under {@code livingRootDir} that implements an
+	 * {@code EOperation} of {@code livingEcore}, moves its body into that operation's GenModel {@code body}
+	 * annotation in {@code livingEcore} (so every future freeze and regeneration re-emits it) and re-marks the
+	 * living method {@code @generated} (the model becomes the single source of truth). Best-effort and idempotent:
+	 * a method whose operation is not found, whose body cannot be read, or that is not an EOperation, is left
+	 * untouched and reported as skipped. <b>Forward-looking</b>: it edits the living model only — already-frozen
+	 * snapshots need a re-freeze (or the copy quick-fix) to carry it.
+	 *
+	 * @param livingEcore   the living model's {@code .ecore} (edited in place).
+	 * @param livingRootDir the living generated-source root package (its {@code .java} are scanned for the methods).
+	 */
+	public static MoveResult moveOperationBodiesToModel(Path livingEcore, Path livingRootDir) throws IOException {
+		MoveResult result = new MoveResult();
+		if (livingEcore == null || !Files.isRegularFile(livingEcore) || livingRootDir == null
+				|| !Files.isDirectory(livingRootDir)) {
+			return result;
+		}
+		Set<String> operationKeys = eOperationKeys(livingEcore);
+		Document doc;
+		try {
+			doc = parseXml(read(livingEcore));
+		} catch (Exception e) {
+			return result; // an unreadable/unparseable ecore — nothing to edit
+		}
+		boolean docChanged = false;
+		for (Customization c : livingCustomizations(livingRootDir)) {
+			if (!c.isMethod() || !operationKeys.contains(eclassOf(c.getSimpleClassName()) + "#" + c.getMemberName())) {
+				continue; // only EOperation methods qualify for the body annotation
+			}
+			Path livingClass = livingRootDir.resolve(c.getClassRelPath());
+			if (!Files.isRegularFile(livingClass)) {
+				result.getSkipped().add(c.label() + ": its source file was not found");
+				continue;
+			}
+			String src = read(livingClass);
+			String body = extractMethodBody(src, c.getMemberName());
+			if (body == null) {
+				result.getSkipped().add(c.label() + ": its body could not be read");
+				continue;
+			}
+			Element op = findOperation(doc.getDocumentElement(), eclassOf(c.getSimpleClassName()), c.getMemberName());
+			if (op == null) {
+				result.getSkipped().add(c.label() + ": its EOperation was not found in the model");
+				continue;
+			}
+			setBodyAnnotation(doc, op, body);
+			docChanged = true;
+			// Re-mark the living method @generated so the model body is authoritative (the code text is unchanged,
+			// so it still compiles; the next codegen regenerates it from the annotation).
+			Files.write(livingClass, markGenerated(src, c.getMemberName()).getBytes(StandardCharsets.UTF_8));
+			result.getMoved().add(c.label());
+		}
+		if (docChanged) {
+			writeXml(doc, livingEcore);
+		}
+		return result;
+	}
+
+	/** The statements between a method's outer braces (the {@code body} annotation value), trimmed; {@code null} if none. */
+	static String extractMethodBody(String src, String memberName) {
+		Matcher marker = GENERATED_NOT.matcher(src);
+		while (marker.find()) {
+			int docClose = src.indexOf("*/", marker.end());
+			if (docClose < 0) {
+				continue;
+			}
+			int regionStart = docClose + 2;
+			int nextDoc = src.indexOf("/**", regionStart);
+			int regionEnd = nextDoc < 0 ? src.length() : nextDoc;
+			String region = stripAnnotationLines(src.substring(regionStart, regionEnd));
+			Matcher method = METHOD_NAME.matcher(region);
+			if (!method.find() || !method.group(1).equals(memberName)) {
+				continue;
+			}
+			int open = src.indexOf('{', regionStart);
+			if (open < 0) {
+				return null; // abstract/interface declaration — no body to move
+			}
+			int depth = 0;
+			for (int i = open; i < src.length(); i++) {
+				char ch = src.charAt(i);
+				if (ch == '{') {
+					depth++;
+				} else if (ch == '}') {
+					depth--;
+					if (depth == 0) {
+						return src.substring(open + 1, i).trim();
+					}
+				}
+			}
+			return null;
+		}
+		return null;
+	}
+
+	/** Re-marks the {@code @generated NOT} doc of the method named {@code memberName} back to {@code @generated}. */
+	static String markGenerated(String src, String memberName) {
+		Matcher marker = GENERATED_NOT.matcher(src);
+		while (marker.find()) {
+			int docClose = src.indexOf("*/", marker.end());
+			if (docClose < 0) {
+				continue;
+			}
+			int regionStart = docClose + 2;
+			int nextDoc = src.indexOf("/**", regionStart);
+			int regionEnd = nextDoc < 0 ? src.length() : nextDoc;
+			String region = stripAnnotationLines(src.substring(regionStart, regionEnd));
+			Matcher method = METHOD_NAME.matcher(region);
+			if (method.find() && method.group(1).equals(memberName)) {
+				return src.substring(0, marker.start()) + "@generated" + src.substring(marker.end());
+			}
+		}
+		return src;
+	}
+
+	/** The {@code eOperations} element named {@code opName} within the {@code eClassifiers} named {@code className}. */
+	private static Element findOperation(Element pkg, String className, String opName) {
+		for (Element eclass : childElements(pkg, "eClassifiers")) {
+			if (className.equals(eclass.getAttribute("name"))) {
+				for (Element op : childElements(eclass, "eOperations")) {
+					if (opName.equals(op.getAttribute("name"))) {
+						return op;
+					}
+				}
+			}
+		}
+		for (Element sub : childElements(pkg, "eSubpackages")) {
+			Element found = findOperation(sub, className, opName);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
+	}
+
+	/** Sets (creating or replacing) the GenModel {@code body} detail on an {@code eOperations} element. */
+	private static void setBodyAnnotation(Document doc, Element op, String body) {
+		for (Element ann : childElements(op, "eAnnotations")) {
+			if (GENMODEL_ANNOTATION_SOURCE.equals(ann.getAttribute("source"))) {
+				for (Element detail : childElements(ann, "details")) {
+					if ("body".equals(detail.getAttribute("key"))) {
+						detail.setAttribute("value", body);
+						return;
+					}
+				}
+				Element detail = doc.createElement("details");
+				detail.setAttribute("key", "body");
+				detail.setAttribute("value", body);
+				ann.appendChild(detail);
+				return;
+			}
+		}
+		Element ann = doc.createElement("eAnnotations");
+		ann.setAttribute("source", GENMODEL_ANNOTATION_SOURCE);
+		Element detail = doc.createElement("details");
+		detail.setAttribute("key", "body");
+		detail.setAttribute("value", body);
+		ann.appendChild(detail);
+		// EMF serializes eAnnotations before other operation children; prepend to match that ordering.
+		op.insertBefore(ann, op.getFirstChild());
+	}
+
+	private static List<Element> childElements(Element parent, String name) {
+		List<Element> out = new ArrayList<Element>();
+		NodeList children = parent.getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			Node n = children.item(i);
+			if (n.getNodeType() == Node.ELEMENT_NODE && name.equals(n.getNodeName())) {
+				out.add((Element) n);
+			}
+		}
+		return out;
+	}
+
+	private static Document parseXml(String xml) throws Exception {
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setNamespaceAware(true);
+		DocumentBuilder builder = factory.newDocumentBuilder();
+		return builder.parse(new java.io.ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+	}
+
+	private static void writeXml(Document doc, Path file) throws IOException {
+		try {
+			Transformer transformer = TransformerFactory.newInstance().newTransformer();
+			transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
+			transformer.transform(new DOMSource(doc), new StreamResult(file.toFile()));
+		} catch (Exception e) {
+			throw new IOException("Could not write " + file + ": " + e.getMessage(), e);
+		}
 	}
 
 	private static String read(Path file) throws IOException {
