@@ -1,6 +1,8 @@
 package com.humanfactor.emf.tools;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.humanfactor.emf.tools.EModelProjectSpec.PackagingStyle;
 
@@ -89,5 +91,27 @@ public final class BundleLayout {
 	 */
 	public String resourceSourceDir() {
 		return nativePde ? modelDir() : resourceRoot();
+	}
+
+	/**
+	 * The framework-managed {@code build.properties} {@code bin.includes} entries a bundle must ship: always
+	 * {@code META-INF/} and the bundle root ({@code .}), plus — for a <em>native PDE</em> corpus-bearing bundle —
+	 * the {@code model/} corpus directory. On native PDE there is no resources copy, so the Ecores ship only if
+	 * {@code bin.includes} names {@code model/}; on Maven/Tycho the corpus is copied to the output root and ships
+	 * through {@code .}, so listing {@code model/} (i.e. {@code src/main/resources/}) would package a stray second
+	 * copy — hence it is omitted. This is the {@code build.properties} counterpart to {@link
+	 * BundleDependencies}'s manifest content: the layout half of a bundle's managed shipping set.
+	 *
+	 * @param shipsCorpus whether the bundle carries the Ecore corpus (the model/legacy/migration bundles do; a
+	 *            dedicated runtime bundle does not)
+	 */
+	public List<String> managedBinIncludes(boolean shipsCorpus) {
+		List<String> entries = new ArrayList<String>();
+		entries.add("META-INF/");
+		entries.add(".");
+		if (nativePde && shipsCorpus) {
+			entries.add(jarResourceDir() + "/");
+		}
+		return entries;
 	}
 }

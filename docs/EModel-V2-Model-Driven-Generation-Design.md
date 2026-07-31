@@ -591,14 +591,38 @@ and an explicit `apply()` that writes the reconciled content back (the plan/appl
 A canonical bundle plans clean and the reconcile is idempotent (`ManifestPlanTest`).
 
 With this, both a project's `plugin.xml`s and its `MANIFEST.MF`s have a spec-driven plan/apply reconcile;
-`build.properties` is the remaining artifact to give the same treatment.
+`build.properties` (§14.10) completes the set.
 
-### 14.10 What remains
+### 14.10 The build.properties reconcile tail (§5/§8, the third plan)
 
-- **Extend the reconcile plan to `build.properties`.** `BuildPropertiesRenderer` already reconciles additively;
-  the gap is the plan/apply wrapper (a `BuildPropertiesPlan` mirroring `LineagePlan` / `ManifestPlan`) and then
-  a combined full-project reconcile that runs all three (`plugin.xml` + `MANIFEST.MF` + `build.properties`) from
-  the spec-plus-lineage pair.
+`BuildPropertiesPlan` is the third spec-driven plan, alongside `LineagePlan` (`plugin.xml`) and `ManifestPlan`
+(`MANIFEST.MF`). Its managed content is the `bin.includes` a bundle must ship, and that is a *layout* fact, so it
+comes from a new `BundleLayout.managedBinIncludes(shipsCorpus)` — the `build.properties` counterpart to
+`BundleDependencies`'s manifest content. The packaging split is the crux: a native-PDE bundle has no resources
+copy, so its Ecores ship only if `bin.includes` names `model/`; a Maven/Tycho bundle copies the corpus to the
+output root and ships it via `.`, so listing `model/` there would package a stray second copy — hence
+`managedBinIncludes` adds `model/` only for native PDE. Every lineage bundle (`MODEL`/`LIVING`/`LEGACY`/
+`MIGRATION`) carries the corpus, matching the single `PdeScaffold.buildProperties()` / `TychoScaffold.buildProperties()`
+the split scaffold writes for all three modules.
+
+The plan folds the managed entries in *additively* via `BuildPropertiesRenderer.reconcile` (developer-added
+entries — icons, `about.html`, schemas — preserved) and leaves the `jre.compilation.profile` floor untouched
+(raised at freeze time, mirroring the manifest EE floor). Because a `build.properties` is a PDE/Tycho artifact —
+a plain-Maven-jar bundle has none — the `Path` factories *skip an absent file* rather than create one, mirroring
+`BuildPropertiesEngine`'s no-op-when-absent semantics: whether a bundle even carries a `build.properties` stays a
+packaging decision the scaffold already made. Same plan/apply shape as its siblings (`forSingleProject` /
+`forSplit` content and `Path` overloads, read-only plan with path retention, explicit `apply()`). A canonical
+bundle plans clean, a Tycho bundle never gets `model/`, and the reconcile is idempotent (`BuildPropertiesPlanTest`,
+`BundleLayoutTest`).
+
+All three framework-owned artifacts now have a spec-driven, read-only plan with an explicit apply. The last step
+is a **combined full-project reconcile** that runs `LineagePlan` + `ManifestPlan` + `BuildPropertiesPlan` from
+the one spec-plus-lineage pair and reports/applies them together.
+
+### 14.11 What remains
+
+- **A combined full-project reconcile** over the three plans (`plugin.xml` + `MANIFEST.MF` + `build.properties`),
+  reported and applied as one unit behind the single `--dry-run` flag.
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
 - **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.

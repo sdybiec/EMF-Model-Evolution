@@ -62,6 +62,21 @@ class BundleLayoutTest {
 	}
 
 	@Test
+	void managedBinIncludesShipsModelOnlyForNativePdeCorpusBundles() {
+		// Native PDE has no resources copy, so a corpus bundle must name model/ in bin.includes.
+		assertEquals(java.util.List.of("META-INF/", ".", "model/"),
+				BundleLayout.of(PackagingStyle.PDE).managedBinIncludes(true));
+		// A native-PDE non-corpus bundle (e.g. a runtime bundle) ships no model/.
+		assertEquals(java.util.List.of("META-INF/", "."),
+				BundleLayout.of(PackagingStyle.PDE).managedBinIncludes(false));
+		// Maven/Tycho copy the corpus to the output root, so it ships via '.'; listing model/ would duplicate it.
+		for (PackagingStyle style : new PackagingStyle[] { PackagingStyle.MAVEN, PackagingStyle.TYCHO }) {
+			assertEquals(java.util.List.of("META-INF/", "."), BundleLayout.of(style).managedBinIncludes(true),
+					style + " ships its corpus via the resources copy, not a bin.includes model/ entry");
+		}
+	}
+
+	@Test
 	void ofSpecReadsThePackagingFromTheSpec() {
 		assertTrue(BundleLayout.of(new EModelProjectSpec().setPackaging(PackagingStyle.PDE)).isNativePde());
 		assertFalse(BundleLayout.of(new EModelProjectSpec().setPackaging(PackagingStyle.TYCHO)).isNativePde());
