@@ -1,6 +1,5 @@
 package com.humanfactor.emf.tools;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -27,16 +26,19 @@ class AdoptionScaffoldTest {
 				"the expected base copier class");
 		assertTrue(src.contains("public BaseFooVersionCopier(EModel targetEModel)"), "the ctor");
 		assertTrue(src.contains("protected MetadataExtractor getMetadataExtractor()"), "the metadata hook");
-		// Offsets derived from the nsURI (host/segment/version -> packageId at 0, version at 1),
-		// matching the generated evolution builder.
-		assertTrue(src.contains("new URISegmentMetadataExtractor(0, 0, 1, \"http\")"), "the derived offsets");
+		// The version/packageId are read by the trailing-segment convention (last / second-to-last),
+		// the same one the write side uses — no derived offsets. Matches the generated evolution builder.
+		assertTrue(src.contains("new TrailingSegmentMetadataExtractor()"), "the shared trailing-segment extractor");
 	}
 
 	@Test
-	void baseCopierOffsetsTrackADeeperNsUri() {
-		String src = AdoptionScaffold.renderBaseCopier("Foo", "com.acme.model", "http://acme.com/models/foo");
-		assertTrue(src.contains("new URISegmentMetadataExtractor(0, 1, 2, \"http\")"),
-				"a deeper nsURI shifts the packageId/version segments out by one");
+	void baseCopierExtractorIsDepthIndependent() {
+		// §11.6: the trailing-segment extractor reads per-URI, so a deeper nsURI renders the SAME extractor —
+		// no offsets to shift. This is what lets one extractor handle packages at different nsURI depths.
+		String shallow = AdoptionScaffold.renderBaseCopier("Foo", "com.acme.model", "http://acme.com/foo");
+		String deep = AdoptionScaffold.renderBaseCopier("Foo", "com.acme.model", "http://acme.com/models/foo");
+		assertTrue(shallow.contains("new TrailingSegmentMetadataExtractor()"), "shallow nsURI");
+		assertTrue(deep.contains("new TrailingSegmentMetadataExtractor()"), "deeper nsURI renders the same extractor");
 	}
 
 	@Test
@@ -77,8 +79,8 @@ class AdoptionScaffoldTest {
 				"the version prefix");
 		assertTrue(src.contains("private static final String MIGRATOR_PACKAGE = \"com.acme.model.migrator\";"),
 				"scans the migrator package");
-		// host/segment/version -> the packageId sits at segment 0, the version at segment 1.
-		assertTrue(src.contains("new URISegmentMetadataExtractor(0, 0, 1, \"http\")"), "the segment offsets");
+		// The version/packageId come from the nsURI's trailing segments (last / second-to-last) — no offsets.
+		assertTrue(src.contains("new TrailingSegmentMetadataExtractor()"), "the shared trailing-segment extractor");
 		assertTrue(src.contains("return NS_URI_VERSION_PREFIX + \"/\\\\d+\\\\.\\\\d+\\\\.\\\\d+$\";"),
 				"the version regex");
 		assertTrue(src.contains("buildEModelsFromScan(PACKAGE_ID, MIGRATOR_PACKAGE);"), "scan-derived buildEModels");
@@ -142,12 +144,11 @@ class AdoptionScaffoldTest {
 	}
 
 	@Test
-	void derivesSegmentOffsetsFromTheNsUriDepth() {
-		// http://host/segment/version -> packageId at 0, version at 1.
-		assertArrayEquals(new int[] { 0, 1 }, AdoptionScaffold.segmentOffsets("http://acme.com/foo"));
-		// A deeper path pushes both offsets out by one.
-		assertArrayEquals(new int[] { 1, 2 }, AdoptionScaffold.segmentOffsets("http://acme.com/models/foo"));
+	void readsThePackageIdAsTheLastNsUriSegment() {
+		// The packageId is the last segment of the version-free prefix — the second-to-last of a versioned
+		// nsURI. (The read-side extractor no longer needs derived offsets; see baseCopierExtractorIsDepthIndependent.)
 		assertEquals("foo", AdoptionScaffold.lastSegment("http://acme.com/models/foo"));
+		assertEquals("foo", AdoptionScaffold.lastSegment("http://acme.com/foo"));
 	}
 
 	@Test

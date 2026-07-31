@@ -34,15 +34,13 @@ public final class AdoptionScaffold {
 	 */
 	public static String renderBaseCopier(String modelName, String basePackage, String nsUriVersionPrefix) {
 		String className = baseCopierClassName(modelName);
-		int[] offsets = segmentOffsets(nsUriVersionPrefix);
-		int packageIdOffset = offsets[0];
-		int versionOffset = offsets[1];
 		String packageId = lastSegment(nsUriVersionPrefix);
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".upgrade;\n\n");
 		sb.append("import com.humanfactor.emf.emodel.EModel;\n");
 		sb.append("import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.MetadataExtractor;\n");
-		sb.append("import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URISegmentMetadataExtractor;\n");
+		sb.append("import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor."
+				+ "TrailingSegmentMetadataExtractor;\n");
 		sb.append("import com.humanfactor.emf.emodel.upgrade.copier.NameMatchingVersionCopier;\n\n");
 		sb.append("/**\n");
 		sb.append(" * Base copier for ").append(modelName).append(" version steps. It matches source and target\n");
@@ -59,11 +57,10 @@ public final class AdoptionScaffold {
 		sb.append("\t@Override\n");
 		sb.append("\tprotected MetadataExtractor getMetadataExtractor() {\n");
 		sb.append("\t\tif (extractor == null) {\n");
-		sb.append("\t\t\t// Read the version from the nsURI, e.g. ").append(nsUriVersionPrefix)
-				.append("/1.0.0 -> packageId '").append(packageId).append("' at segment ").append(packageIdOffset)
-				.append(", version at segment ").append(versionOffset).append("\n");
-		sb.append("\t\t\textractor = new URISegmentMetadataExtractor(0, ").append(packageIdOffset).append(", ")
-				.append(versionOffset).append(", \"http\");\n");
+		sb.append("\t\t\t// Read the version from the nsURI's trailing segments, e.g. ").append(nsUriVersionPrefix)
+				.append("/1.0.0 -> packageId '").append(packageId)
+				.append("' (second-to-last segment), version '1.0.0' (last segment).\n");
+		sb.append("\t\t\textractor = new TrailingSegmentMetadataExtractor();\n");
 		sb.append("\t\t}\n");
 		sb.append("\t\treturn extractor;\n");
 		sb.append("\t}\n");
@@ -208,9 +205,6 @@ public final class AdoptionScaffold {
 			String modelFileExtension, String initialVersion, List<String> projectNames, boolean versionFreeBaseline) {
 		String cls = evolutionBuilderClassName(modelName);
 		String packageId = lastSegment(nsUriVersionPrefix);
-		int[] offsets = segmentOffsets(nsUriVersionPrefix);
-		int packageIdOffset = offsets[0];
-		int versionOffset = offsets[1];
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".builder;\n\n");
 		List<String> imports = new ArrayList<String>(java.util.Arrays.asList(
@@ -224,7 +218,7 @@ public final class AdoptionScaffold {
 				"com.humanfactor.emf.emodel.packageevolution.factory.VersionedEPackageEvolutionBuilder",
 				"com.humanfactor.emf.emodel.packageevolution.factory.directory.EPackageEvolutionBuilderFactory",
 				"com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.MetadataExtractor",
-				"com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URISegmentMetadataExtractor",
+				"com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.TrailingSegmentMetadataExtractor",
 				"com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginEPackageEvolutionBuilder",
 				"com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginXMLScanningEPackageEvolutionBuilderFactory",
 				"com.humanfactor.emf.upgrade.VersionException",
@@ -285,18 +279,16 @@ public final class AdoptionScaffold {
 		sb.append("\t\t@Override\n");
 		sb.append("\t\tprotected MetadataExtractor getMetadataExtractor(String packageId) {\n");
 		if (versionFreeBaseline) {
-			// Declare the version-free tip at BASELINE_VERSION; the segment extractor handles every
-			// versioned corpus nsURI freeze-and-bump adds later.
-			sb.append("\t\t\tMetadataExtractor segments = new URISegmentMetadataExtractor(0, ")
-					.append(packageIdOffset).append(", ").append(versionOffset).append(", \"http\");\n");
+			// Declare the version-free tip at BASELINE_VERSION; the trailing-segment extractor handles every
+			// versioned corpus nsURI freeze-and-bump adds later, at whatever depth.
+			sb.append("\t\t\tMetadataExtractor segments = new TrailingSegmentMetadataExtractor();\n");
 			sb.append("\t\t\ttry {\n");
 			sb.append("\t\t\t\treturn new BaselineMetadataExtractor(segments, NS_URI_VERSION_PREFIX, BASELINE_VERSION);\n");
 			sb.append("\t\t\t} catch (VersionException e) {\n");
 			sb.append("\t\t\t\tthrow new IllegalStateException(\"Bad baseline version literal\", e);\n");
 			sb.append("\t\t\t}\n\t\t}\n");
 		} else {
-			sb.append("\t\t\treturn new URISegmentMetadataExtractor(0, ").append(packageIdOffset).append(", ")
-					.append(versionOffset).append(", \"http\");\n\t\t}\n");
+			sb.append("\t\t\treturn new TrailingSegmentMetadataExtractor();\n\t\t}\n");
 		}
 		sb.append("\t};\n\n");
 		sb.append("\t@Override\n");
@@ -407,23 +399,6 @@ public final class AdoptionScaffold {
 	 */
 	public static String nsUriVersionPrefixOf(String nsUri) {
 		return PackageCoordinate.versionPrefixOf(nsUri);
-	}
-
-	/**
-	 * The {@code URISegmentMetadataExtractor} {packageId, version} segment offsets for an nsURI version
-	 * prefix: the packageId sits at the last path segment, the version one past it. For
-	 * {@code http://acme.com/foo} → {@code {0, 1}}; for {@code http://acme.com/models/foo} → {@code {1, 2}}.
-	 */
-	static int[] segmentOffsets(String nsUriVersionPrefix) {
-		String noScheme = nsUriVersionPrefix.replaceFirst("^[a-zA-Z][a-zA-Z0-9+.-]*://", "");
-		int slash = noScheme.indexOf('/');
-		String path = slash < 0 ? "" : noScheme.substring(slash + 1);
-		if (path.endsWith("/")) {
-			path = path.substring(0, path.length() - 1);
-		}
-		int count = path.isEmpty() ? 0 : path.split("/").length;
-		int packageIdOffset = count <= 0 ? 0 : count - 1;
-		return new int[] { packageIdOffset, packageIdOffset + 1 };
 	}
 
 	/**

@@ -741,9 +741,14 @@ fixed offsets from a sample nsURI. With this the read and write sides share one 
 longer disagree about where the version segment is; the full runtime upgrade corpus (the `test` module journeys,
 including the brownfield split scan discovery) stays green.
 
-The fixed-offset `URISegmentMetadataExtractor` remains for the legacy directory builders that scan a known,
-uniform layout (and for the generated per-model builders `AdoptionScaffold` still emits) — those are compiled for
-one fixed depth and are not the re-derivation hazard; the model-driven scan path is the one §11.6 targets.
+`AdoptionScaffold` now emits `TrailingSegmentMetadataExtractor` too — the generated `Base<Model>VersionCopier`
+and `<Model>EvolutionBuilder` (both the versioned and the version-free-baseline shapes) read by the same
+trailing-segment convention, so newly-adopted models share the read scheme end-to-end. That retired the
+write-side `AdoptionScaffold.segmentOffsets` derivation (the last place the generation layer computed absolute
+read-side offsets from an nsURI's depth); the generated code is verified to compile against the runtime, and the
+golden-string tests assert the shared extractor. The fixed-offset `URISegmentMetadataExtractor` remains only for
+the legacy directory builders that scan a known, uniform layout — compiled for one fixed depth, not the
+re-derivation hazard.
 
 ### 14.18 What remains
 
@@ -752,9 +757,6 @@ artifact is a projection of the canonical model, the reconcile has a plan/apply 
 CLI and the IDE, and the doctor's model- and disk-level invariants each surface as a self-clearing marker with a
 quick-fix. What is left is breadth, not new architecture:
 
-- **Extend the runtime switch to the generated builders** — have `AdoptionScaffold` emit
-  `TrailingSegmentMetadataExtractor` (no derived offsets) for new models, so generated code shares the read
-  convention too, retiring the last fixed-offset construction sites.
 - **The two `corpus-integrity` sub-checks and `generated-code` on the split siblings** — today they run on the
   EModel-natured (living/model) project; a split's legacy/migration siblings are checked only through the
   reactor, not the per-project builder.

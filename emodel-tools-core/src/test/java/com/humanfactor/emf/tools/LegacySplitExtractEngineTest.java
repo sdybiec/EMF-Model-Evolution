@@ -715,9 +715,10 @@ class LegacySplitExtractEngineTest {
 				"the builder's PACKAGE_ID is the actual nsURI segment, not the model name:\n" + builder);
 		assertTrue(builder.contains("NS_URI_VERSION_PREFIX = \"" + prefix + "\""),
 				"the prefix is the actual nsURI base, without a spurious /EXTLibrary segment:\n" + builder);
-		// ...and the segment offsets match (packageId at 5, version at 6), not the model-name-appended (6, 7).
-		assertTrue(builder.contains("new URISegmentMetadataExtractor(0, 5, 6, \"http\")"),
-				"the segment offsets match the real nsURI shape:\n" + builder);
+		// ...and the read-side extractor is the shared trailing-segment one (no fixed offsets to get wrong for
+		// this brownfield nsURI — the version is always the last segment, the packageId the one before it).
+		assertTrue(builder.contains("new TrailingSegmentMetadataExtractor()"),
+				"the generated builder reads by the trailing-segment convention:\n" + builder);
 		assertFalse(builder.contains("extlibrary.ecore/EXTLibrary"),
 				"the model name is NOT appended as an extra nsURI segment");
 	}
