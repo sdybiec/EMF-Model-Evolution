@@ -60,6 +60,9 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 		if (ProjectCheckEngine.CAT_GENERATED_CODE.equals(category)) {
 			return new IMarkerResolution[] { new GenerateModelCodeResolution() };
 		}
+		if (ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION.equals(category)) {
+			return new IMarkerResolution[] { new MigrateCustomizationsResolution() };
+		}
 		if (ProjectCheckEngine.CAT_LINEAGE.equals(category) || ProjectCheckEngine.CAT_TERMINAL_URI.equals(category)
 				|| ProjectCheckEngine.CAT_CORPUS.equals(category)) {
 			return new IMarkerResolution[] { new ExplainResolution() };

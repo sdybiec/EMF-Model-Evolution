@@ -186,6 +186,36 @@ public final class FrozenCodeCustomizationEngine {
 	}
 
 	/**
+	 * Detects frozen gaps against a whole project, resolving the generated-source root the way the checks do:
+	 * the persisted {@code outputDirectory} (when it holds the base package) else the {@code src} /
+	 * {@code src-gen} / {@code src/main/java} conventions, taking the first root that yields any frozen roots
+	 * (a project has one generated-source layout). Shared by the doctor check and the migrate quick-fix so both
+	 * see the same gaps.
+	 *
+	 * @param projectRoot     the project's on-disk root.
+	 * @param basePackage     the model's base package.
+	 * @param outputDirectory the persisted {@code OUTPUT_DIRECTORY} setting, or {@code null} to rely on conventions.
+	 */
+	public static List<FrozenGap> detectInProject(Path projectRoot, String basePackage, String outputDirectory)
+			throws IOException {
+		List<String> sourceRoots = new ArrayList<String>();
+		sourceRoots.add(com.humanfactor.emf.tools.project.ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
+				outputDirectory));
+		for (String convention : new String[] { "src", "src-gen", "src/main/java" }) {
+			if (!sourceRoots.contains(convention)) {
+				sourceRoots.add(convention);
+			}
+		}
+		for (String root : sourceRoots) {
+			List<FrozenGap> gaps = detect(projectRoot.resolve(root), basePackage);
+			if (!gaps.isEmpty()) {
+				return gaps;
+			}
+		}
+		return new ArrayList<FrozenGap>();
+	}
+
+	/**
 	 * Copies each missing customization into its matching frozen class — a best-effort textual splice that
 	 * keeps the member {@code @generated NOT} and rewrites its living-root package reference
 	 * ({@code <living>.} → {@code <frozen>.}) so cross-references land in the frozen package. A member whose

@@ -292,6 +292,12 @@ public final class Messages extends NLS {
 	public static String resolution_generateModelCode_label;
 	public static String resolution_generateModelCode_description;
 	public static String resolution_generateModelCode_error;
+	public static String resolution_migrateCustomizations_label;
+	public static String resolution_migrateCustomizations_description;
+	/** Result dialog: {@code {0}} migrated count, {@code {1}} frozen root, {@code {2}} unplaced count. */
+	public static String resolution_migrateCustomizations_done;
+	public static String resolution_migrateCustomizations_none;
+	public static String resolution_migrateCustomizations_error;
 	public static String resolution_explain_label;
 	public static String resolution_explain_description;
 	public static String resolution_explain_dialogTitle;

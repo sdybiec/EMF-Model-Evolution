@@ -493,28 +493,12 @@ public final class ProjectCheckEngine {
 	private static void checkFrozenCodeCustomizations(Path projectRoot, EModelSettings settings, String basePackage,
 			List<Finding> raw) {
 		try {
-			List<String> sourceRoots = new ArrayList<String>();
-			sourceRoots.add(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
-					settings.get(EModelSettings.OUTPUT_DIRECTORY)));
-			for (String convention : new String[] { "src", "src-gen", "src/main/java" }) {
-				if (!sourceRoots.contains(convention)) {
-					sourceRoots.add(convention);
-				}
-			}
-			// The frozen twins live beside the living code in one source root; take the first root that yields any
-			// (a project has a single generated-source layout), so a stray convention dir can't double-report.
-			for (String root : sourceRoots) {
-				List<FrozenCodeCustomizationEngine.FrozenGap> gaps = FrozenCodeCustomizationEngine
-						.detect(projectRoot.resolve(root), basePackage);
-				if (gaps.isEmpty()) {
-					continue;
-				}
-				for (FrozenCodeCustomizationEngine.FrozenGap gap : gaps) {
-					raw.add(new Finding(CAT_FROZEN_CUSTOMIZATION, Severity.INFO,
-							relativize(projectRoot, gap.getFrozenRootDir()),
-							frozenCustomizationMessage(gap)));
-				}
-				return;
+			// The frozen twins live beside the living code in one source root; detectInProject takes the first
+			// productive root, so a stray convention dir can't double-report.
+			for (FrozenCodeCustomizationEngine.FrozenGap gap : FrozenCodeCustomizationEngine.detectInProject(projectRoot,
+					basePackage, settings.get(EModelSettings.OUTPUT_DIRECTORY))) {
+				raw.add(new Finding(CAT_FROZEN_CUSTOMIZATION, Severity.INFO,
+						relativize(projectRoot, gap.getFrozenRootDir()), frozenCustomizationMessage(gap)));
 			}
 		} catch (Exception ignored) {
 			// advisory check; never fail the whole run over it

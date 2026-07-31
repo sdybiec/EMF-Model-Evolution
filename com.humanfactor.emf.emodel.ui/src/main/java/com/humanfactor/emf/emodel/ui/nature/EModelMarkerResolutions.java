@@ -308,6 +308,83 @@ class GenerateModelCodeResolution implements IMarkerResolution2 {
 	}
 }
 
+/**
+ * "Fix all for this version": copies the living {@code @generated NOT} customizations a freeze-and-bump's
+ * frozen code did not carry into the matching frozen classes — the fix for the {@code frozen-customization}
+ * finding. It re-runs {@link com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine#detectInProject}
+ * (fresh state, not the stale marker) and migrates the frozen root this marker names (parsed from the
+ * message), best-effort: each member is spliced in kept {@code @generated NOT}, its living-root reference
+ * rewritten to the frozen root. Members whose frozen class is absent are reported as unplaced. The builder
+ * re-runs its check on the result and the marker self-clears once the customization is present.
+ */
+class MigrateCustomizationsResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return Messages.resolution_migrateCustomizations_label;
+	}
+
+	public String getDescription() {
+		return Messages.resolution_migrateCustomizations_description;
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject project = marker.getResource().getProject();
+		try {
+			com.humanfactor.emf.emodel.ui.EModelProjectContext ctx =
+					com.humanfactor.emf.emodel.ui.EModelProjectContext.of(project);
+			String basePackage = ctx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.BASE_PACKAGE);
+			java.util.List<com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap> gaps =
+					com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.detectInProject(ctx.root(), basePackage,
+							ctx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.OUTPUT_DIRECTORY));
+			String targetRoot = frozenRootOf(marker.getAttribute(IMarker.MESSAGE, ""));
+			int migrated = 0;
+			int unplaced = 0;
+			boolean matched = false;
+			for (com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap gap : gaps) {
+				if (targetRoot != null && !targetRoot.equals(gap.getFrozenRoot())) {
+					continue;
+				}
+				matched = true;
+				int before = gap.getMissing().size();
+				int couldNot = com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.migrate(gap).size();
+				migrated += before - couldNot;
+				unplaced += couldNot;
+			}
+			ctx.refresh();
+			if (!matched) {
+				MessageDialog.openInformation(shell(), Messages.dialogTitle, Messages.resolution_migrateCustomizations_none);
+				return;
+			}
+			MessageDialog.openInformation(shell(), Messages.dialogTitle,
+					NLS.bind(Messages.resolution_migrateCustomizations_done,
+							new Object[] { Integer.valueOf(migrated), targetRoot == null ? "" : targetRoot,
+									Integer.valueOf(unplaced) }));
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.resolution_migrateCustomizations_error, e.getMessage()), e);
+		}
+	}
+
+	/** Recovers the frozen root the marker names from {@code "...frozen generated code <root> (..."}, or {@code null}. */
+	static String frozenRootOf(String message) {
+		String key = "frozen generated code ";
+		int i = message.indexOf(key);
+		if (i < 0) {
+			return null;
+		}
+		int start = i + key.length();
+		int end = message.indexOf(" (", start);
+		return end < 0 ? null : message.substring(start, end).trim();
+	}
+
+	private static Shell shell() {
+		return PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+	}
+}
+
 /** Explains a lineage-integrity violation in a dialog. */
 class ExplainResolution implements IMarkerResolution2 {
 
