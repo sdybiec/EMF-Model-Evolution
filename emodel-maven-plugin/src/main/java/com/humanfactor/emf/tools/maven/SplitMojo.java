@@ -123,6 +123,9 @@ public class SplitMojo extends AbstractScaffoldMojo {
 				.setBasePackage(basePackage).setModelName(modelName)
 				.setNsUriBase(nsUriBase).setHost(host)
 				.setModelFileBaseName(modelFileBaseName)
+				// Brown-field: carry the nsURI segment so the generated living module records NS_URI_SEGMENT and its
+				// corpus reads resolve <host>/<segment>/ rather than <host>/<modelName>/ (else Lineage shows 0).
+				.setNsUriSegment(settings.get(EModelSettings.NS_URI_SEGMENT))
 				.setEmodelVersion(emodelVersion)
 				.setLivingProjectName(coalesce(livingProjectName, artifactId))
 				.setFrameworkP2Repo(frameworkP2Repo);

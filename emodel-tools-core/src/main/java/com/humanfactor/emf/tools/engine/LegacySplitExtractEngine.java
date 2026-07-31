@@ -286,6 +286,14 @@ public final class LegacySplitExtractEngine {
 		String[] corpus = ModelDiscovery.corpusCoordinates(srcModelDir);
 		String host = corpus != null ? corpus[0] : spec.getHost();
 		String segment = corpus != null ? corpus[1] : modelName;
+		// Brown-field safety net: the corpus lives under its nsURI segment (packageId), which differs from the
+		// model name (e.g. extlibrary vs EXTLibrary). Carry the discovered segment into the spec so the generated
+		// living module records NS_URI_SEGMENT and its Lineage/read resolves <host>/<segment>/ — regardless of
+		// whether the caller populated it. An explicit spec value wins; a green-field segment (= model name) is left
+		// unset so corpusSegment keeps falling back to the model name.
+		if ((spec.getNsUriSegment() == null || spec.getNsUriSegment().trim().isEmpty()) && !segment.equals(modelName)) {
+			spec.setNsUriSegment(segment);
+		}
 		Path srcPkgDir = sourceRoot.resolve(outputDir).resolve(pkgPath);
 		String srcResourceDir = ProjectLayout.resolveResourceDirectory(modelDir);
 

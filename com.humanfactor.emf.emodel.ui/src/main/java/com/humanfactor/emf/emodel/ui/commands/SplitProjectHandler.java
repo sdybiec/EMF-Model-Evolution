@@ -161,6 +161,9 @@ public class SplitProjectHandler extends AbstractHandler {
 				.setNsUriBase(firstNonBlank(settings.get(EModelSettings.NS_URI_BASE), "http://www.example.com"))
 				.setHost(ctx.host())
 				.setModelFileBaseName(ctx.modelFileBaseName())
+				// Brown-field: carry the nsURI segment so the generated living module records NS_URI_SEGMENT and its
+				// Lineage/read resolves the legacy corpus under <host>/<segment>/ (else it shows 0 versions).
+				.setNsUriSegment(settings.get(EModelSettings.NS_URI_SEGMENT))
 				.setEmodelVersion(firstNonBlank(coords[2], toolingFrameworkVersion()))
 				.setLivingProjectName(project.getName())
 				.setPackaging(style);

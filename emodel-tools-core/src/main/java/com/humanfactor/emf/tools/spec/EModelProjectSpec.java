@@ -12,6 +12,7 @@ public final class EModelProjectSpec {
 	private String artifactId = "my-model";
 	private String basePackage = "com.example.mymodel";
 	private String modelName = "MyModel";
+	private String nsUriSegment; // null => the model name (green-field); the brown-field nsURI packageId otherwise
 	private String initialVersion = "1.0.0";
 	private String nsUriBase = "http://www.example.com";
 	private String host = "www.example.com";
@@ -75,6 +76,22 @@ public final class EModelProjectSpec {
 
 	public EModelProjectSpec setModelName(String modelName) {
 		this.modelName = modelName;
+		return this;
+	}
+
+	/**
+	 * The nsURI packageId segment the versioned corpus lives under ({@code <host>/<segment>/<version>/}). For a
+	 * green-field model this equals the model name and is left {@code null}; a <b>brown-field</b> adopt records a
+	 * segment that differs (e.g. {@code extlibrary} for model {@code EXTLibrary}) so the corpus is keyed off the
+	 * nsURI, not the name — carrying it through a split keeps the living module's {@code NS_URI_SEGMENT}, without
+	 * which a split's Lineage/read would look under {@code <host>/<modelName>/} and find no versions.
+	 */
+	public String getNsUriSegment() {
+		return nsUriSegment;
+	}
+
+	public EModelProjectSpec setNsUriSegment(String nsUriSegment) {
+		this.nsUriSegment = nsUriSegment;
 		return this;
 	}
 

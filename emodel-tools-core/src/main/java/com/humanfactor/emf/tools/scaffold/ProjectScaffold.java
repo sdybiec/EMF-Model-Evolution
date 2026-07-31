@@ -717,6 +717,14 @@ public final class ProjectScaffold {
 		if (spec.isPde()) {
 			settings.set(EModelSettings.MIGRATION_BASE_PACKAGE, migrationBasePackage(spec));
 		}
+		// Brown-field: the corpus lives under the nsURI segment (packageId), which differs from the model name
+		// (e.g. extlibrary vs EXTLibrary). Carry it through so the living module's Lineage/read resolves the legacy
+		// corpus under <host>/<segment>/ rather than <host>/<modelName>/ (else it finds 0 versions). Absent for a
+		// green-field model, where corpusSegment already falls back to the model name.
+		String segment = spec.getNsUriSegment();
+		if (segment != null && !segment.trim().isEmpty() && !segment.equals(spec.getModelName())) {
+			settings.set(EModelSettings.NS_URI_SEGMENT, segment.trim());
+		}
 		return settings.render();
 	}
 

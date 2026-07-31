@@ -23,6 +23,7 @@ import com.humanfactor.emf.tools.project.SplitLayout;
 import com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine;
 import com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap;
 import com.humanfactor.emf.tools.engine.LegacySplitExtractEngine;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine;
 
 class LegacySplitExtractEngineTest {
 
@@ -406,6 +407,75 @@ class LegacySplitExtractEngineTest {
 		String legacyDir = settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY);
 		assertTrue(legacyDir != null && legacyDir.contains("reactor/legacy") && legacyDir.startsWith(".."),
 				"the legacy dir is a relative route from the original to the sibling: " + legacyDir);
+	}
+
+	/** A brown-field single project: model {@code EXTLibrary} but nsURI segment {@code extlibrary} (they differ). */
+	private Path brownfieldProject(Path root) throws Exception {
+		String model = "src/main/resources/model";
+		write(root.resolve(model + "/extlibrary.ecore"),
+				"<ecore:EPackage name=\"extlibrary\" nsURI=\"http://acme.com/extlibrary/3.0.0\"/>\n");
+		write(root.resolve(model + "/extlibrary.genmodel"), "<genmodel/>\n");
+		for (String v : new String[] { "1.0.0", "2.0.0" }) {
+			write(root.resolve(model + "/acme.com/extlibrary/" + v + "/extlibrary.ecore"),
+					"<ecore:EPackage name=\"extlibrary" + v.replace(".", "") + "\" nsURI=\"http://acme.com/extlibrary/"
+							+ v + "\"/>\n");
+			write(root.resolve(model + "/acme.com/extlibrary/" + v + "/extlibrary.genmodel"),
+					"<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\""
+							+ " modelDirectory=\"/extlibrary/src/main/java\" modelPluginID=\"com.acme.extlibrary\"/>\n");
+		}
+		write(root.resolve("src/main/resources/plugin.xml"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+						+ "  <extension point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+						+ "    <resource uri=\"http://acme.com/extlibrary/1.0.0\" location=\"model/acme.com/extlibrary/1.0.0/extlibrary.ecore\"/>\n"
+						+ "  </extension>\n</plugin>\n");
+		write(root.resolve("src/main/java/com/acme/extlibrary/extlibrary/EXTLibrary.java"),
+				"package com.acme.extlibrary.extlibrary;\n");
+		write(root.resolve("src/main/java/com/acme/extlibrary/extlibrary100/EXTLibrary.java"),
+				"package com.acme.extlibrary.extlibrary100;\n");
+		write(root.resolve("src/main/java/com/acme/extlibrary/extlibrary200/EXTLibrary.java"),
+				"package com.acme.extlibrary.extlibrary200;\n");
+		return root;
+	}
+
+	private EModelProjectSpec brownfieldSpec() {
+		return new EModelProjectSpec().setGroupId("com.acme").setArtifactId("extlibrary")
+				.setBasePackage("com.acme.extlibrary").setModelName("EXTLibrary").setInitialVersion("1.0.0")
+				.setNsUriBase("http://acme.com").setHost("acme.com").setModelFileBaseName("extlibrary");
+	}
+
+	@Test
+	void standardSplitCarriesTheBrownfieldSegmentSoLineageStillSeesTheVersions(@TempDir Path root) throws Exception {
+		// Regression: a brown-field standard split used to drop NS_URI_SEGMENT from the living module, so its
+		// corpusSegment fell back to the model name (EXTLibrary) and the Lineage read looked under <host>/EXTLibrary/
+		// instead of <host>/extlibrary/ and found 0 versions. The spec here does NOT carry the segment — the engine
+		// must recover it from the on-disk corpus.
+		Path source = brownfieldProject(root.resolve("source"));
+		Path reactor = root.resolve("reactor");
+		LegacySplitExtractEngine.extract(source, brownfieldSpec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(false));
+
+		Path model = reactor.resolve("model");
+		EModelSettings living = EModelSettings.parse(new String(
+				Files.readAllBytes(model.resolve(EModelSettings.SETTINGS_PATH)), StandardCharsets.UTF_8));
+		assertEquals("extlibrary", living.get(EModelSettings.NS_URI_SEGMENT),
+				"the living module records the brown-field nsURI segment");
+		assertEquals(java.util.Arrays.asList("1.0.0", "2.0.0"),
+				LineageOverviewEngine.build(model, living).getVersions(),
+				"the Lineage read resolves the legacy corpus and sees both versions");
+	}
+
+	@Test
+	void greenfieldSplitLeavesTheSegmentUnset(@TempDir Path root) throws Exception {
+		// A green-field model (segment == model name) needs no NS_URI_SEGMENT — corpusSegment falls back correctly.
+		Path source = singleProject(root.resolve("source"));
+		Path reactor = root.resolve("reactor");
+		LegacySplitExtractEngine.extract(source, spec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(false));
+		EModelSettings living = EModelSettings.parse(new String(
+				Files.readAllBytes(reactor.resolve("model").resolve(EModelSettings.SETTINGS_PATH)),
+				StandardCharsets.UTF_8));
+		assertTrue(living.get(EModelSettings.NS_URI_SEGMENT) == null
+				|| living.get(EModelSettings.NS_URI_SEGMENT).isEmpty(), "no segment recorded for a green-field split");
 	}
 
 	@Test
