@@ -23,7 +23,8 @@ final class WriteEvolutionLauncher {
 	private WriteEvolutionLauncher() {
 	}
 
-	static void launch(IProject classpathProject, String facadeFqn, File outputFile) throws Exception {
+	static void launch(IProject classpathProject, IProject outputProject, String facadeFqn, File outputFile)
+			throws Exception {
 		ILaunchManager manager = DebugPlugin.getDefault().getLaunchManager();
 		ILaunchConfigurationType type = manager.getLaunchConfigurationType(LAUNCH_TYPE_ID);
 		String name = manager.generateLaunchConfigurationName("Write evolution " + classpathProject.getName());
@@ -38,8 +39,13 @@ final class WriteEvolutionLauncher {
 		LaunchClasspaths.addFrameworkRuntime(wc);
 		// The CLI writes the .evolution straight to disk, so the workspace is out of sync until refreshed. Let
 		// the debug platform refresh the output's container when the launch terminates (the built-in launch
-		// refresh scope), so the file appears without the developer running Refresh (F5) by hand.
-		LaunchRefresh.onTerminate(wc, LaunchRefresh.containerOfFileParent(outputFile), false);
+		// refresh scope), so the file appears without the developer running Refresh (F5) by hand. Resolve the
+		// container from the OUTPUT project (which owns the .evolution — the model project, not the classpath/
+		// runtime project it runs on) via the project handle, so the project root resolves reliably (a plain
+		// findContainersForLocationURI on the root can come back empty, silently dropping the refresh), and
+		// refresh recursively so a file written a level down is caught too — mirroring the Batch Upgrade launch.
+		LaunchRefresh.onTerminate(wc,
+				LaunchRefresh.containerForDirectory(outputProject, outputFile.getParentFile()), true);
 		ILaunchConfiguration config = wc.doSave();
 		// Surface a non-zero exit as a dialog, so a failure isn't missed on a hidden Console.
 		LaunchFeedback.install(config.launch(ILaunchManager.RUN_MODE, null), "Cambium: Write Evolution");

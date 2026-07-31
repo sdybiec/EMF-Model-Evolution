@@ -64,7 +64,9 @@ public class WriteEvolutionResourceHandler extends AbstractHandler {
 
 			// The .evolution belongs at THIS (the model) project's resource root — one shared derivation
 			// (EModelProjectContext), so it stays put even when the facade runs off the runtime project's classpath.
-			WriteEvolutionLauncher.launch(classpathProject, facadeFqn, ctx.evolutionResourceFile());
+			// Pass this model project too: it owns the output file, so the launch refresh resolves the container to
+			// refresh from it (the runtime/classpath project need not even contain the .evolution).
+			WriteEvolutionLauncher.launch(classpathProject, project, facadeFqn, ctx.evolutionResourceFile());
 		} catch (Exception e) {
 			// Show it — a handler that throws ExecutionException is only logged, so the command would
 			// otherwise look like it did nothing.

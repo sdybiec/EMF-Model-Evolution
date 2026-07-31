@@ -34,16 +34,6 @@ final class LaunchRefresh {
 		wc.setAttribute(RefreshUtil.ATTR_REFRESH_RECURSIVE, recursive);
 	}
 
-	/** The workspace container holding {@code file}'s parent folder, or {@code null} when it is outside the workspace. */
-	static IContainer containerOfFileParent(File file) {
-		File parent = file.getParentFile();
-		if (parent == null) {
-			return null;
-		}
-		IContainer[] containers = ResourcesPlugin.getWorkspace().getRoot().findContainersForLocationURI(parent.toURI());
-		return containers.length > 0 ? containers[0] : null;
-	}
-
 	/**
 	 * The workspace container for {@code dir}. For a path inside {@code project} the handle is built from the
 	 * project so a not-yet-created output folder still resolves; otherwise the workspace location map is
