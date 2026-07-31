@@ -1,5 +1,7 @@
 package com.humanfactor.emf.emodel.ui.commands;
 
+import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IResource;
 import org.eclipse.debug.core.DebugEvent;
 import org.eclipse.debug.core.DebugException;
 import org.eclipse.debug.core.DebugPlugin;
@@ -32,6 +34,18 @@ final class LaunchFeedback {
 
 	/** Installs the outcome watcher on {@code launch}; {@code title} names the action in the dialog. */
 	static void install(final ILaunch launch, final String title) {
+		install(launch, title, null);
+	}
+
+	/**
+	 * Installs the outcome watcher on {@code launch}, and — when {@code refreshTarget} is given — refreshes that
+	 * file from disk on process termination, on the UI thread. The launched CLI writes {@code refreshTarget}
+	 * straight to disk in another JVM, so the workspace copy is stale until refreshed; doing the refresh here,
+	 * at the terminate event and on the UI thread, is exactly what a manual {@code Refresh (F5)} does — so it
+	 * updates the Project Explorer <em>and</em> reloads a clean open editor on the file, which the debug
+	 * platform's background refresh scope does not reliably do. {@code title} names the action in the dialog.
+	 */
+	static void install(final ILaunch launch, final String title, final IFile refreshTarget) {
 		if (launch == null) {
 			return;
 		}
@@ -54,7 +68,7 @@ final class LaunchFeedback {
 						hook(process, captured); // a late-registered process — capture from its start
 					} else if (event.getKind() == DebugEvent.TERMINATE) {
 						DebugPlugin.getDefault().removeDebugEventListener(this);
-						report(process, title, captured);
+						report(process, title, captured, refreshTarget);
 					}
 				}
 			}
@@ -84,7 +98,8 @@ final class LaunchFeedback {
 		});
 	}
 
-	private static void report(IProcess process, final String title, StringBuilder captured) {
+	private static void report(IProcess process, final String title, StringBuilder captured,
+			final IFile refreshTarget) {
 		final int code;
 		try {
 			code = process.getExitValue();
@@ -103,6 +118,9 @@ final class LaunchFeedback {
 			if (display.isDisposed()) {
 				return;
 			}
+			// Bring the just-written file into the workspace first, so the explorer and any open editor on it
+			// reflect the new content — the same effect as the developer pressing Refresh (F5) on it by hand.
+			refresh(refreshTarget);
 			if (code == 0) {
 				// Success: a non-modal, non-focus-stealing confirmation on the status line (the console already
 				// carries any detail); a modal dialog would be overkill for the common, happy path.
@@ -113,6 +131,22 @@ final class LaunchFeedback {
 						title + " failed (exit code " + code + "):\n\n" + detail);
 			}
 		});
+	}
+
+	/**
+	 * Refreshes {@code file} from disk (best-effort). Replicates a manual {@code Refresh (F5)}: the resulting
+	 * content-change notification updates the Project Explorer and reloads a non-dirty open editor on the file.
+	 * A dirty editor is deliberately left alone — the platform will prompt on the developer's next save.
+	 */
+	private static void refresh(IFile file) {
+		if (file == null) {
+			return;
+		}
+		try {
+			file.refreshLocal(IResource.DEPTH_ZERO, null);
+		} catch (Exception ignored) {
+			// a stale editor is a nuisance, not a failure — never let a refresh problem mask the outcome
+		}
 	}
 
 	/** Best-effort status-line message on the active view/editor; a no-op if there is no suitable part. */

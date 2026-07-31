@@ -2,7 +2,10 @@ package com.humanfactor.emf.emodel.ui.commands;
 
 import java.io.File;
 
+import org.eclipse.core.resources.IContainer;
+import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.runtime.Path;
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.debug.core.ILaunchConfiguration;
 import org.eclipse.debug.core.ILaunchConfigurationType;
@@ -37,18 +40,18 @@ final class WriteEvolutionLauncher {
 		// The main class (WriteEvolutionCli) lives in the framework, not the project — put the framework
 		// runtime on the classpath so it resolves even when the project doesn't depend on the framework.
 		LaunchClasspaths.addFrameworkRuntime(wc);
-		// The CLI writes the .evolution straight to disk, so the workspace is out of sync until refreshed. Let
-		// the debug platform refresh the output's container when the launch terminates (the built-in launch
-		// refresh scope), so the file appears without the developer running Refresh (F5) by hand. Resolve the
-		// container from the OUTPUT project (which owns the .evolution — the model project, not the classpath/
-		// runtime project it runs on) via the project handle, so the project root resolves reliably (a plain
-		// findContainersForLocationURI on the root can come back empty, silently dropping the refresh), and
-		// refresh recursively so a file written a level down is caught too — mirroring the Batch Upgrade launch.
-		LaunchRefresh.onTerminate(wc,
-				LaunchRefresh.containerForDirectory(outputProject, outputFile.getParentFile()), true);
 		ILaunchConfiguration config = wc.doSave();
+		// The CLI writes the .evolution straight to disk in another JVM, so the workspace is out of sync until
+		// refreshed. Resolve the output as a workspace file — from the OUTPUT project (which owns the .evolution;
+		// the CLI runs on the runtime/classpath project, which need not contain it) via the project handle, so the
+		// project root resolves reliably even before the file exists. LaunchFeedback then refreshes it (F5) on the
+		// UI thread when the launch terminates: that updates the explorer AND reloads a clean open editor on the
+		// file — which the debug platform's background launch-refresh scope does not reliably do.
+		IContainer container = LaunchRefresh.containerForDirectory(outputProject, outputFile.getParentFile());
+		IFile outputResource = container == null ? null : container.getFile(new Path(outputFile.getName()));
 		// Surface a non-zero exit as a dialog, so a failure isn't missed on a hidden Console.
-		LaunchFeedback.install(config.launch(ILaunchManager.RUN_MODE, null), "Cambium: Write Evolution");
+		LaunchFeedback.install(config.launch(ILaunchManager.RUN_MODE, null), "Cambium: Write Evolution",
+				outputResource);
 	}
 
 	private static String programArgs(String facadeFqn, File outputFile) {
