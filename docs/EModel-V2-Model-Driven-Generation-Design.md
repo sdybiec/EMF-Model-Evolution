@@ -915,7 +915,21 @@ split-aware the same way the check is: when the marker sits on a legacy sibling 
 owner (`EModelProjects.livingOwnerOf`), detects across the two projects, writes into the legacy project's frozen
 classes, and refreshes that project.
 
-**The durable fix.** Copying is a point fix for one version. For an **operation body**, both the marker message
-and the quick-fix result point at the root-cause remedy: move the implementation into that `EOperation`'s genmodel
-`body` annotation (source `http://www.eclipse.org/emf/2002/GenModel`). EMF then regenerates the body into *every*
-version, living and frozen — a freeze carries it automatically and no per-version copy is ever needed.
+**The durable fix.** Copying is a point fix for one version. For an **operation body**, the root-cause remedy is
+the model: move the implementation into that `EOperation`'s genmodel `body` annotation (source
+`http://www.eclipse.org/emf/2002/GenModel`). EMF then regenerates the body into *every* version, living and frozen
+— a freeze carries it automatically and no per-version copy is ever needed. Two pieces make this actionable:
+
+- **Precise classification (C).** The check reads the living tip `.ecore` and tags each missing member as an
+  `EOperation` or not (`eOperationKeys` keys `<EClass>#<op>`; `eclassOf` maps `BookImpl` → `Book`). The marker
+  then names the operation members specifically — feature accessors and fields are left out of that clause — and
+  carries the signal phrase the resolution generator keys on.
+- **The `MoveOperationBodiesResolution` quick-fix (B).** Offered *alongside* the copy fix (never instead of it),
+  only when the finding names operations. It re-detects the gap to reach the living root — split-aware via
+  `EModelProjects.livingOwnerOf` — then `FrozenCodeCustomizationEngine.moveOperationBodiesToModel` writes each
+  operation body into its `EOperation`'s GenModel `body` annotation in the living `.ecore` (a DOM edit) and
+  re-marks the living method `@generated`, so the model is the single source of truth. It is deliberately
+  **forward-looking and best-effort**: it edits the living model only, reports what it moved and what it skipped
+  (a member whose operation is not found, or whose body can't be read), and the result dialog states plainly that
+  the already-frozen versions still need a re-freeze (or the copy quick-fix) to carry it into their code. A
+  non-operation customization is a no-op — the copy fix remains its route.

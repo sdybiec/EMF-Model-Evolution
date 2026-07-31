@@ -298,6 +298,12 @@ public final class Messages extends NLS {
 	public static String resolution_migrateCustomizations_done;
 	public static String resolution_migrateCustomizations_none;
 	public static String resolution_migrateCustomizations_error;
+	public static String resolution_moveOperationBodies_label;
+	public static String resolution_moveOperationBodies_description;
+	/** Result dialog: {@code {0}} moved count, {@code {1}} skipped count, {@code {2}} skipped detail (or empty). */
+	public static String resolution_moveOperationBodies_done;
+	public static String resolution_moveOperationBodies_none;
+	public static String resolution_moveOperationBodies_error;
 	public static String resolution_explain_label;
 	public static String resolution_explain_description;
 	public static String resolution_explain_dialogTitle;

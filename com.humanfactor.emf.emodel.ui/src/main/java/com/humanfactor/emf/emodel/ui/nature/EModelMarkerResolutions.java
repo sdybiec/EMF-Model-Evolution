@@ -399,6 +399,95 @@ class MigrateCustomizationsResolution implements IMarkerResolution2 {
 	}
 }
 
+/**
+ * The <b>durable</b> fix for the {@code frozen-customization} finding when the missing members are EOperations:
+ * moves each living {@code @generated NOT} operation body into that operation's genmodel {@code body} annotation
+ * in the living {@code .ecore} (so every future freeze/regeneration re-emits it) and re-marks the living method
+ * {@code @generated}. It re-detects the gap to reach the living root (split-aware, via
+ * {@link com.humanfactor.emf.emodel.ui.EModelProjects#livingOwnerOf}) and edits the <em>living</em> project.
+ * <b>Forward-looking</b>: the already-frozen versions still need a re-freeze (or the copy quick-fix) to carry it,
+ * so this is offered alongside — not instead of — the copy fix.
+ */
+class MoveOperationBodiesResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return Messages.resolution_moveOperationBodies_label;
+	}
+
+	public String getDescription() {
+		return Messages.resolution_moveOperationBodies_description;
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject frozenProject = marker.getResource().getProject();
+		try {
+			IProject livingProject = com.humanfactor.emf.emodel.ui.EModelProjects.livingOwnerOf(frozenProject);
+			boolean crossProject = livingProject != null;
+			if (livingProject == null) {
+				livingProject = frozenProject;
+			}
+			com.humanfactor.emf.emodel.ui.EModelProjectContext livingCtx =
+					com.humanfactor.emf.emodel.ui.EModelProjectContext.of(livingProject);
+			com.humanfactor.emf.emodel.ui.EModelProjectContext frozenCtx =
+					com.humanfactor.emf.emodel.ui.EModelProjectContext.of(frozenProject);
+			String basePackage =
+					livingCtx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.BASE_PACKAGE);
+			String outputDirectory =
+					livingCtx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.OUTPUT_DIRECTORY);
+			java.util.List<com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap> gaps = crossProject
+					? com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.detectAcrossProjects(
+							livingCtx.root(), frozenCtx.root(), basePackage, outputDirectory)
+					: com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.detectInProject(livingCtx.root(),
+							basePackage, outputDirectory);
+			String targetRoot = MigrateCustomizationsResolution.frozenRootOf(marker.getAttribute(IMarker.MESSAGE, ""));
+			com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap gap = pickGap(gaps, targetRoot);
+			if (gap == null) {
+				MessageDialog.openInformation(shell(), Messages.dialogTitle,
+						Messages.resolution_moveOperationBodies_none);
+				return;
+			}
+			java.io.File livingEcore = new java.io.File(livingCtx.modelDir().toFile(),
+					livingCtx.modelFileBaseName() + ".ecore");
+			com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.MoveResult result =
+					com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.moveOperationBodiesToModel(
+							livingEcore.toPath(), gap.getLivingRootDir());
+			livingCtx.refresh(); // the .ecore + living Impl(s) changed in the living project
+			if (result.getMoved().isEmpty() && result.getSkipped().isEmpty()) {
+				MessageDialog.openInformation(shell(), Messages.dialogTitle,
+						Messages.resolution_moveOperationBodies_none);
+				return;
+			}
+			String skipped = result.getSkipped().isEmpty() ? "" : "\n\nSkipped: " + String.join("; ", result.getSkipped());
+			MessageDialog.openInformation(shell(), Messages.dialogTitle,
+					NLS.bind(Messages.resolution_moveOperationBodies_done,
+							new Object[] { Integer.valueOf(result.getMoved().size()),
+									Integer.valueOf(result.getSkipped().size()), skipped }));
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.resolution_moveOperationBodies_error, e.getMessage()), e);
+		}
+	}
+
+	/** The gap the marker names, else the first (all gaps of one model share a living root). */
+	private static com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap pickGap(
+			java.util.List<com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap> gaps,
+			String targetRoot) {
+		for (com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap g : gaps) {
+			if (targetRoot != null && targetRoot.equals(g.getFrozenRoot())) {
+				return g;
+			}
+		}
+		return gaps.isEmpty() ? null : gaps.get(0);
+	}
+
+	private static Shell shell() {
+		return PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+	}
+}
+
 /** Explains a lineage-integrity violation in a dialog. */
 class ExplainResolution implements IMarkerResolution2 {
 

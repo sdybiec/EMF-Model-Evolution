@@ -61,6 +61,12 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 			return new IMarkerResolution[] { new GenerateModelCodeResolution() };
 		}
 		if (ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION.equals(category)) {
+			// The copy fix is always available; the durable model fix is offered only when the finding names
+			// EOperation members (the message carries the signal phrase from ProjectCheckEngine).
+			if (marker.getAttribute(IMarker.MESSAGE, "").contains("Move operation bodies to the model")) {
+				return new IMarkerResolution[] { new MigrateCustomizationsResolution(),
+						new MoveOperationBodiesResolution() };
+			}
 			return new IMarkerResolution[] { new MigrateCustomizationsResolution() };
 		}
 		if (ProjectCheckEngine.CAT_LINEAGE.equals(category) || ProjectCheckEngine.CAT_TERMINAL_URI.equals(category)
