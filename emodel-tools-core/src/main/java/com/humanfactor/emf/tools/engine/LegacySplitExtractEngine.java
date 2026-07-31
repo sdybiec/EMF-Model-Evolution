@@ -583,9 +583,16 @@ public final class LegacySplitExtractEngine {
 					written);
 			writeString(moduleRoot.resolve(".classpath"), ProjectScaffold.renderDotClasspath(), written);
 		}
+		// Every module of the split carries a Cambium .settings so all three read as one managed group: the
+		// living module's names the model (and leads), each sibling's is a lightweight role marker back-pointing
+		// to the living project. Only the living module owns the model, so only it enables model-authoring actions.
 		if (model) {
 			writeString(moduleRoot.resolve(EModelSettings.SETTINGS_PATH), ProjectScaffold.renderSplitLivingSettings(spec),
 					written);
+		} else {
+			EModelSettings.Role siblingRole = legacy ? EModelSettings.Role.LEGACY : EModelSettings.Role.MIGRATION;
+			writeString(moduleRoot.resolve(EModelSettings.SETTINGS_PATH),
+					ProjectScaffold.renderSplitSiblingSettings(siblingRole, livingBundle), written);
 		}
 		writeString(moduleRoot.resolve(ProjectScaffold.RESOURCES_PREFS_PATH), ProjectScaffold.renderResourcesPrefs(),
 				written);
@@ -613,6 +620,7 @@ public final class LegacySplitExtractEngine {
 				.set(EModelSettings.MODEL_DIRECTORY, modelDir)
 				.set(EModelSettings.OUTPUT_DIRECTORY, outputDir)
 				.set(EModelSettings.PROJECT_NAME, livingBundle)
+				.set(EModelSettings.ROLE, EModelSettings.Role.LIVING.wire())
 				.set(EModelSettings.LEGACY_PROJECT_NAME, ProjectScaffold.legacyArtifactId(spec))
 				.set(EModelSettings.LEGACY_MODEL_DIRECTORY,
 						relativePosix(sourceRoot, legacyRoot.resolve(ProjectScaffold.moduleModelDir(spec))))

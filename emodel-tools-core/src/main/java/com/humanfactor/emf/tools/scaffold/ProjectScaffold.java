@@ -703,6 +703,9 @@ public final class ProjectScaffold {
 				.set(EModelSettings.MODEL_DIRECTORY, moduleModelDir(spec))
 				.set(EModelSettings.OUTPUT_DIRECTORY, moduleJavaDir(spec))
 				.set(EModelSettings.PROJECT_NAME, modelArtifactId(spec))
+				// This module leads the managed group. Record the role explicitly (namesAModel would infer it,
+				// but being explicit keeps all three modules symmetric and future-proof).
+				.set(EModelSettings.ROLE, EModelSettings.Role.LIVING.wire())
 				// Option B: the sibling projects, resolved from here so the Lineage view / checks and the
 				// freeze-and-bump driver reach the legacy corpus and migration output directly from the living root.
 				.set(EModelSettings.LEGACY_PROJECT_NAME, legacyArtifactId(spec))
@@ -715,6 +718,21 @@ public final class ProjectScaffold {
 			settings.set(EModelSettings.MIGRATION_BASE_PACKAGE, migrationBasePackage(spec));
 		}
 		return settings.render();
+	}
+
+	/**
+	 * The Cambium {@code .settings} for a split's <b>legacy</b> or <b>migration</b> sibling: the role marker
+	 * plus a back-pointer to {@code livingProjectName} (the generated {@code <id>-model}, or the preserved
+	 * original's own name in a preserve-original split). This is what makes a sibling self-describing as
+	 * framework-managed — {@link EModelSettings#isManaged()} is true and {@link EModelSettings#role()} is the
+	 * given role — without it {@link EModelSettings#namesAModel() naming the model}, which only the living
+	 * project does. {@code role} must be {@link EModelSettings.Role#LEGACY} or {@link EModelSettings.Role#MIGRATION}.
+	 */
+	public static String renderSplitSiblingSettings(EModelSettings.Role role, String livingProjectName) {
+		return new EModelSettings()
+				.set(EModelSettings.ROLE, role.wire())
+				.set(EModelSettings.LIVING_PROJECT_NAME, livingProjectName)
+				.render();
 	}
 
 	/**

@@ -175,6 +175,34 @@ class LegacySplitExtractEngineTest {
 				"the living tip genmodel stays with the living module");
 	}
 
+	@Test
+	void stampsRoleMarkersOnAllThreeModulesSoTheGroupIsSelfDescribing(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+
+		LegacySplitExtractEngine.extract(source, spec(), target);
+
+		// The living module leads the group: it owns the model and is explicitly the living role.
+		EModelSettings living = EModelSettings.parse(read(target, "model/" + EModelSettings.SETTINGS_PATH));
+		assertEquals(EModelSettings.Role.LIVING, living.role(), "the model module is the living role");
+		assertTrue(living.namesAModel(), "the living module owns the model");
+		assertEquals("widgets-model", living.get(EModelSettings.PROJECT_NAME));
+
+		// Each sibling is self-describing as managed via its role marker, back-pointing to the living project,
+		// without itself naming the model — so it reads as part of the group but does not enable model authoring.
+		EModelSettings legacy = EModelSettings.parse(read(target, "legacy/" + EModelSettings.SETTINGS_PATH));
+		assertEquals(EModelSettings.Role.LEGACY, legacy.role(), "the legacy module is the legacy role");
+		assertTrue(legacy.isManaged(), "the legacy module is managed");
+		assertFalse(legacy.namesAModel(), "but the legacy module does not own the model");
+		assertEquals("widgets-model", legacy.get(EModelSettings.LIVING_PROJECT_NAME), "back-pointer to the living project");
+
+		EModelSettings migration = EModelSettings.parse(read(target, "migration/" + EModelSettings.SETTINGS_PATH));
+		assertEquals(EModelSettings.Role.MIGRATION, migration.role(), "the migration module is the migration role");
+		assertTrue(migration.isManaged());
+		assertFalse(migration.namesAModel());
+		assertEquals("widgets-model", migration.get(EModelSettings.LIVING_PROJECT_NAME));
+	}
+
 	/**
 	 * A brown-field PDE layout (the EMF sample): the model dir is {@code model/}, the tip is
 	 * {@code extlibrary.ecore}, and the frozen corpus lives under {@code library/extlibrary.ecore/<v>/} —

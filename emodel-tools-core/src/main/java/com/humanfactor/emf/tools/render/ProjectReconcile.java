@@ -33,12 +33,14 @@ public final class ProjectReconcile {
 	private final LineagePlan lineagePlan;
 	private final ManifestPlan manifestPlan;
 	private final BuildPropertiesPlan buildPropertiesPlan;
+	private final SettingsMarkerPlan settingsMarkerPlan;
 
 	private ProjectReconcile(LineagePlan lineagePlan, ManifestPlan manifestPlan,
-			BuildPropertiesPlan buildPropertiesPlan) {
+			BuildPropertiesPlan buildPropertiesPlan, SettingsMarkerPlan settingsMarkerPlan) {
 		this.lineagePlan = lineagePlan;
 		this.manifestPlan = manifestPlan;
 		this.buildPropertiesPlan = buildPropertiesPlan;
+		this.settingsMarkerPlan = settingsMarkerPlan;
 	}
 
 	/** Plans a single-project bundle's three artifacts from its module root and the spec. */
@@ -48,7 +50,8 @@ public final class ProjectReconcile {
 		return new ProjectReconcile(
 				LineagePlan.forSingleProject(pluginXml),
 				ManifestPlan.forSingleProject(spec, moduleRoot),
-				BuildPropertiesPlan.forSingleProject(spec, moduleRoot));
+				BuildPropertiesPlan.forSingleProject(spec, moduleRoot),
+				SettingsMarkerPlan.empty());
 	}
 
 	/**
@@ -88,7 +91,8 @@ public final class ProjectReconcile {
 				LineagePlan.forSplit(layout.pluginXml(livingRoot), layout.pluginXml(legacyRoot),
 						layout.pluginXml(migrationRoot)),
 				ManifestPlan.forSplit(spec, livingRoot, legacyRoot, migrationRoot),
-				BuildPropertiesPlan.forSplit(spec, livingRoot, legacyRoot, migrationRoot));
+				BuildPropertiesPlan.forSplit(spec, livingRoot, legacyRoot, migrationRoot),
+				SettingsMarkerPlan.forSplit(livingRoot, legacyRoot, migrationRoot));
 	}
 
 	/** The {@code plugin.xml} sub-plan. */
@@ -106,9 +110,15 @@ public final class ProjectReconcile {
 		return buildPropertiesPlan;
 	}
 
-	/** True when all three sub-plans are clean — the project needs no reconcile at all. */
+	/** The sibling role-marker sub-plan ({@code .settings}); empty for a single project. */
+	public SettingsMarkerPlan settingsMarkerPlan() {
+		return settingsMarkerPlan;
+	}
+
+	/** True when all sub-plans are clean — the project needs no reconcile at all. */
 	public boolean isClean() {
-		return lineagePlan.isClean() && manifestPlan.isClean() && buildPropertiesPlan.isClean();
+		return lineagePlan.isClean() && manifestPlan.isClean() && buildPropertiesPlan.isClean()
+				&& settingsMarkerPlan.isClean();
 	}
 
 	/** Every file a reconcile would rewrite, across all three artifacts (paths only; a content-only plan has none). */
@@ -129,6 +139,9 @@ public final class ProjectReconcile {
 				out.add(b.path());
 			}
 		}
+		for (SettingsMarkerPlan.Marker m : settingsMarkerPlan.changed()) {
+			out.add(m.path());
+		}
 		return out;
 	}
 
@@ -143,6 +156,7 @@ public final class ProjectReconcile {
 		written.addAll(lineagePlan.apply());
 		written.addAll(manifestPlan.apply());
 		written.addAll(buildPropertiesPlan.apply());
+		written.addAll(settingsMarkerPlan.apply());
 		return written;
 	}
 
@@ -160,6 +174,9 @@ public final class ProjectReconcile {
 		}
 		if (!buildPropertiesPlan.isClean()) {
 			sb.append("build.properties:\n").append(indent(buildPropertiesPlan.render()));
+		}
+		if (!settingsMarkerPlan.isClean()) {
+			sb.append(".settings (role markers):\n").append(indent(settingsMarkerPlan.render()));
 		}
 		return sb.toString();
 	}

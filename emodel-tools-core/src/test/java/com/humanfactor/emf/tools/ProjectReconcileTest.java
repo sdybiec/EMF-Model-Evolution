@@ -18,6 +18,7 @@ import com.humanfactor.emf.tools.model.Lineage.Role;
 import com.humanfactor.emf.tools.model.Lineage.Status;
 import com.humanfactor.emf.tools.model.Lineage.Topology;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.model.Lineage;
 import com.humanfactor.emf.tools.model.PluginXmlRenderer;
 import com.humanfactor.emf.tools.render.BundleLayout;
@@ -101,13 +102,16 @@ class ProjectReconcileTest {
 		ProjectReconcile plan = ProjectReconcile.forSplit(spec, living, legacy, migration);
 
 		// Every artifact that drifted is flagged: the one legacy plugin.xml + all three manifests + all three
-		// build.properties = 7 files.
+		// build.properties + the two sibling role markers (legacy/migration .settings, absent in a bare seed) = 9.
 		assertFalse(plan.isClean());
 		List<Path> changed = plan.changed();
-		assertEquals(7, changed.size(), "one plugin.xml + 3 manifests + 3 build.properties:\n" + plan.render());
+		assertEquals(9, changed.size(),
+				"one plugin.xml + 3 manifests + 3 build.properties + 2 sibling markers:\n" + plan.render());
 		assertTrue(changed.contains(legacy.resolve("plugin.xml")));
 		assertTrue(changed.contains(living.resolve("META-INF/MANIFEST.MF")));
 		assertTrue(changed.contains(migration.resolve("build.properties")));
+		assertTrue(changed.contains(legacy.resolve(EModelSettings.SETTINGS_PATH)), "the legacy role marker");
+		assertTrue(changed.contains(migration.resolve(EModelSettings.SETTINGS_PATH)), "the migration role marker");
 		assertFalse(changed.contains(living.resolve("plugin.xml")), "the canonical living plugin.xml is clean");
 
 		// The combined report groups the drift by artifact.
@@ -115,13 +119,14 @@ class ProjectReconcileTest {
 		assertTrue(report.contains("plugin.xml:"), report);
 		assertTrue(report.contains("MANIFEST.MF:"), report);
 		assertTrue(report.contains("build.properties:"), report);
+		assertTrue(report.contains(".settings (role markers):"), report);
 
 		// Dry run: computing the plan writes nothing.
 		assertEquals(legacyPluginBefore, read(legacy.resolve("plugin.xml")), "a plan writes nothing");
 
-		// Apply writes all seven, and a re-plan of the reconciled project is clean.
+		// Apply writes all nine, and a re-plan of the reconciled project is clean.
 		List<Path> written = plan.apply();
-		assertEquals(7, written.size());
+		assertEquals(9, written.size());
 		ProjectReconcile after = ProjectReconcile.forSplit(spec, living, legacy, migration);
 		assertTrue(after.isClean(), "the reconciled project plans clean:\n" + after.render());
 		assertEquals("clean — every managed artifact is canonical and consistent with the model", after.render());
