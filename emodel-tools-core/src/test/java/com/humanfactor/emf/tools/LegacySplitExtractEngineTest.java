@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import java.nio.charset.StandardCharsets;
@@ -17,6 +20,8 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.project.SplitLayout;
+import com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine;
+import com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap;
 import com.humanfactor.emf.tools.engine.LegacySplitExtractEngine;
 
 class LegacySplitExtractEngineTest {
@@ -401,6 +406,47 @@ class LegacySplitExtractEngineTest {
 		String legacyDir = settings.get(EModelSettings.LEGACY_MODEL_DIRECTORY);
 		assertTrue(legacyDir != null && legacyDir.contains("reactor/legacy") && legacyDir.startsWith(".."),
 				"the legacy dir is a relative route from the original to the sibling: " + legacyDir);
+	}
+
+	@Test
+	void preserveSplitDoesNotDoubleReportMissingFrozenCustomizations(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path reactor = root.resolve("reactor");
+		// Give the living tip a hand-edited @generated NOT customization the frozen twins will not carry.
+		write(source.resolve("src/main/java/com/acme/widget/widget/Widget.java"),
+				"package com.acme.widget.widget;\npublic class Widget {\n"
+						+ "\t/** @generated NOT */\n\tpublic String label() { return \"custom\"; }\n}\n");
+
+		LegacySplitExtractEngine.extract(source, spec(), reactor,
+				new LegacySplitExtractEngine.Options().setPreserveOriginal(true));
+
+		// Preserve deletes the version-stamped frozen packages from the living project — they now live in legacy.
+		assertFalse(Files.exists(source.resolve("src/main/java/com/acme/widget/widget100")),
+				"the frozen twin is removed from the preserved living project");
+		assertFalse(Files.exists(source.resolve("src/main/java/com/acme/widget/widget200")),
+				"the second frozen twin is removed too");
+		assertTrue(Files.exists(reactor.resolve("legacy/src/main/java/com/acme/widget/widget100/Widget.java")),
+				"the frozen twin lives in the legacy sibling");
+
+		// Co-located detection on the living project finds NOTHING (no frozen twin co-located) — no first report.
+		List<FrozenGap> coLocated = FrozenCodeCustomizationEngine.detectInProject(source, "com.acme.widget",
+				"src/main/java");
+		assertTrue(coLocated.isEmpty(), "the preserved living project has no co-located frozen twin to report");
+
+		// The cross-project check reports each frozen version once, on the legacy sibling.
+		List<FrozenGap> cross = FrozenCodeCustomizationEngine.detectAcrossProjects(source, reactor.resolve("legacy"),
+				"com.acme.widget", "src/main/java");
+		assertEquals(2, cross.size(), "one gap per frozen version (widget100, widget200)");
+
+		// The crisp no-double-report invariant: no frozen root is reported by both the living and the legacy check.
+		Set<String> coRoots = new LinkedHashSet<String>();
+		for (FrozenGap g : coLocated) {
+			coRoots.add(g.getFrozenRoot());
+		}
+		for (FrozenGap g : cross) {
+			assertFalse(coRoots.contains(g.getFrozenRoot()),
+					g.getFrozenRoot() + " must be reported by exactly one project, not both");
+		}
 	}
 
 	@Test

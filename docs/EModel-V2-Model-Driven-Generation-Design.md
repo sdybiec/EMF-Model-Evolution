@@ -899,6 +899,13 @@ siblings, and now threads the living project's root into `checkSiblingBundle`, s
 nothing after a split (the frozen twins moved out), so there is no double-report. The migration sibling (copiers
 only, no frozen packages) yields nothing.
 
+This holds for a **preserve-original** split too, not just the standard three-module extract:
+`LegacySplitExtractEngine` deletes the version-stamped (legacy) packages from the preserved original after copying
+them to the legacy project, so the frozen twins end up only in the legacy bundle either way. Pinned by
+`preserveSplitDoesNotDoubleReportMissingFrozenCustomizations` — it runs a real preserve split of a living tip that
+carries a `@generated NOT` method, then asserts the living project's co-located check reports nothing while the
+cross-project check reports each frozen version exactly once, with no frozen root reported by both.
+
 **The point fix.** The `MigrateCustomizationsResolution` quick-fix re-detects the gaps (fresh state, not the
 stale marker), migrates the frozen root the marker names — `FrozenCodeCustomizationEngine.migrate` splices each
 missing member into the matching frozen class, kept `@generated NOT`, its living-root package reference rewritten
