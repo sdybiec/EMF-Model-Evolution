@@ -636,10 +636,27 @@ clean — the reconcile is idempotent (`ProjectReconcileTest`). This is the endp
 toward: a caller (a mojo, the doctor, or a UI reconcile action) points it at a project and gets a single
 plan/apply over the full managed surface.
 
-### 14.12 What remains
+### 14.12 The `emodel:reconcile` mojo front-end (§14, the CLI)
+
+`ReconcileMojo` (goal `reconcile`) is the whole-project front-end over `ProjectReconcile`, superseding the
+per-artifact `reconcile-plugin-xml`: rather than three separate reconciles it runs the combined plan from a
+single spec-plus-lineage pair and reports / applies all three artifacts together. Because the manifest and
+`build.properties` content is spec-level knowledge a `plugin.xml` does not carry, the goal takes the model
+coordinates that key `BundleDependencies` / `BundleLayout` — `-Demf.modelName`, `-Demf.basePackage`,
+`-Demf.artifactId` (split only), `-Demf.packaging` (default `MAVEN`), `-Demf.generated` (default `true`) — plus
+the project layout: `-Demf.moduleRoot` for a single project or `-Demf.livingRoot` / `-Demf.legacyRoot` /
+`-Demf.migrationRoot` for a split, the module root being the one input that resolves all three artifact paths.
+Like its per-artifact predecessor it defaults to a **dry-run** (prints the grouped plan, writes nothing) and
+applies on `-Demf.dryRun=false`; applying is idempotent. The older `reconcile-plugin-xml` remains for a
+plugin.xml-only reconcile, but `reconcile` is the recommended whole-project entry point.
+
+With this the v2 model-driven reconcile is reachable from the build: every framework-owned artifact of a project
+is a projection of the canonical model, and one command plans or applies the drift across all of them.
+
+### 14.13 What remains
 
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
 - **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.
-- **A CLI/mojo front-end for `ProjectReconcile`** — a single `emodel:reconcile` goal over the whole project
-  (superseding the per-artifact `reconcile-plugin-xml`), with the shared `--dry-run` flag.
+- **A UI reconcile action** — surfacing `ProjectReconcile` in the Eclipse tooling (a dry-run preview + apply),
+  the IDE counterpart to the `reconcile` goal.
