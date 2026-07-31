@@ -52,6 +52,34 @@ class FreezeAndBumpEngineTest {
 				.setOutputDirectory(root.resolve("java"));
 	}
 
+	/** A version-free (Strategy-A) living Ecore — its nsURI has no {@code major.minor.patch} segment. */
+	private static final String VERSION_FREE_ECORE =
+			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+			+ "<ecore:EPackage xmi:version=\"2.0\" xmlns:xmi=\"http://www.omg.org/XMI\""
+			+ " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\""
+			+ " xmlns:ecore=\"http://www.eclipse.org/emf/2002/Ecore\""
+			+ " name=\"java\" nsURI=\"http://www.eclipse.org/emf/2002/Java\" nsPrefix=\"java\">\n"
+			+ "  <eClassifiers xsi:type=\"ecore:EClass\" name=\"JClass\"/>\n"
+			+ "</ecore:EPackage>\n";
+
+	@Test
+	void rejectsAVersionFreeBaselineWithActionableGuidance(@TempDir Path root) throws Exception {
+		// The EMF Java example: nsURI http://www.eclipse.org/emf/2002/Java has no version segment. Freeze-and-bump
+		// must not choke on parsing 'Java' as a version — it must explain the version-free Strategy-A baseline.
+		Path living = root.resolve("living/java.ecore");
+		Files.createDirectories(living.getParent());
+		Files.write(living, VERSION_FREE_ECORE.getBytes(StandardCharsets.UTF_8));
+		FreezeAndBumpSpec spec = new FreezeAndBumpSpec().setModelName("Java").setNewVersion("2.0.0")
+				.setBasePackage("org.eclipse.emf.java").setLivingEcore(living)
+				.setModelDirectory(root.resolve("corpus")).setOutputDirectory(root.resolve("java"));
+
+		com.humanfactor.emf.tools.ScaffoldException e = assertThrows(com.humanfactor.emf.tools.ScaffoldException.class,
+				() -> FreezeAndBumpEngine.run(spec));
+		assertFalse(e.getMessage().contains("malformed version"), "not the cryptic parse error: " + e.getMessage());
+		assertTrue(e.getMessage().contains("no version segment") && e.getMessage().contains("Strategy B"),
+				"explains the version-free baseline and the re-version remedy: " + e.getMessage());
+	}
+
 	@Test
 	void optionallyWiresThePluginXml(@TempDir Path root) throws Exception {
 		Path pluginXml = root.resolve("plugin.xml");

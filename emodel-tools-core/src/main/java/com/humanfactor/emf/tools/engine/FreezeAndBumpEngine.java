@@ -171,6 +171,19 @@ public final class FreezeAndBumpEngine {
 			throw new ScaffoldException("living Ecore root EPackage is missing nsURI/name: " + spec.getLivingEcore());
 		}
 
+		// A version-free nsURI (a Strategy-A baseline kept unchanged on adopt — e.g. the EMF Java example's
+		// 'http://www.eclipse.org/emf/2002/Java', which has no <major.minor.patch> segment) has no baseline
+		// version to freeze, and freeze-and-bump must not rewrite it (that would break the very instance
+		// compatibility Strategy A preserves). Guide the developer to re-version first (Strategy B), rather than
+		// letting the nsURI parse choke on the non-version trailing segment with a cryptic 'malformed version'.
+		if (PackageCoordinate.isVersionFree(oldNsUri)) {
+			throw new ScaffoldException("The living model's nsURI (" + oldNsUri + ") has no version segment, so "
+					+ "freeze-and-bump has no baseline version to freeze — this is a version-free Strategy-A "
+					+ "baseline. Re-version it first (re-adopt with Strategy B, which rewrites the nsURI to "
+					+ "<base>/<segment>/<version>), then freeze-and-bump. Strategy A deliberately keeps the "
+					+ "original nsURI so existing instances stay loadable, which is why it cannot be bumped in place.");
+		}
+
 		// The nsURI's second-to-last path part is the framework's packageId (segment). For a green-field
 		// model it equals the modelName; for a brown-field adopt it keeps the original nsURI segment (e.g.
 		// the EMF sample's 'extlibrary.ecore', not 'EXTLibrary'). Either way the freeze target dir, the
