@@ -278,6 +278,36 @@ class ReconcileResolution implements IMarkerResolution2 {
 	}
 }
 
+/**
+ * Generates the project's model code — the fix for the {@code generated-code} finding (a generated tip whose
+ * {@code generated_package} class has no {@code .java} on disk) — by running the <b>Generate Model Code</b>
+ * command against the marker's project through {@link EModelCommands}, identical to invoking it from the menu.
+ * The builder re-runs its check on the result and clears the marker once the generated class resolves.
+ */
+class GenerateModelCodeResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return Messages.resolution_generateModelCode_label;
+	}
+
+	public String getDescription() {
+		return Messages.resolution_generateModelCode_description;
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject project = marker.getResource().getProject();
+		try {
+			EModelCommands.runOnProject(project, "com.humanfactor.emf.emodel.ui.generateModelCode");
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.resolution_generateModelCode_error, e.getMessage()), e);
+		}
+	}
+}
+
 /** Explains a lineage-integrity violation in a dialog. */
 class ExplainResolution implements IMarkerResolution2 {
 

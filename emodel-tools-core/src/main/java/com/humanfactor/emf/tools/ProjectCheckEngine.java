@@ -35,6 +35,8 @@ public final class ProjectCheckEngine {
 	public static final String CAT_RUNTIME_ADAPTER = "runtime-adapter";
 	/** The project's framework-managed artifacts (plugin.xml / MANIFEST.MF / build.properties) drift from canonical. */
 	public static final String CAT_ARTIFACT_DRIFT = "artifact-drift";
+	/** A disk-dependent model invariant: a generated tip's {@code generated_package} class has no {@code .java} on disk. */
+	public static final String CAT_GENERATED_CODE = "generated-code";
 
 	/**
 	 * Every check category, in a stable display order. The {@code severity.<category>} setting (or the
@@ -43,7 +45,7 @@ public final class ProjectCheckEngine {
 	 */
 	public static final List<String> CATEGORIES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
 			CAT_LINEAGE, CAT_MISSING_MIGRATOR, CAT_COVERAGE, CAT_STUB, CAT_BASELINE, CAT_EVOLUTION, CAT_MISSING_TEST,
-			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT));
+			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT, CAT_GENERATED_CODE));
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -130,10 +132,12 @@ public final class ProjectCheckEngine {
 			}
 		}
 
-		// Artifact drift is independent of how many corpus versions exist (it reconciles from plugin.xml), so
-		// check it before the single-version early-out — a one-version project can still have a drifted manifest.
+		// Artifact drift and the disk-dependent model invariants are independent of how many corpus versions
+		// exist (both reconstruct the model from plugin.xml), so check them before the single-version early-out —
+		// a one-version project can still have a drifted manifest or an ungenerated tip class.
 		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
 		checkArtifactDrift(projectRoot, settings, raw, maven);
+		checkGeneratedTipCode(projectRoot, settings, basePackage, raw, maven);
 
 		boolean keep = "keep".equalsIgnoreCase(settings.get(EModelSettings.NS_URI_STRATEGY));
 		if (versions.size() < 2) {
@@ -224,6 +228,52 @@ public final class ProjectCheckEngine {
 		raw.add(new Finding(CAT_ARTIFACT_DRIFT, Severity.WARNING, null,
 				"Framework-managed artifacts have drifted from the model (plugin.xml / MANIFEST.MF / "
 						+ "build.properties). " + how + " to bring them back to canonical form."));
+	}
+
+	/**
+	 * Flags (WARNING) a disk-dependent model invariant the {@code LineageDoctor} names but leaves to a
+	 * filesystem-aware caller (§7): a <b>generated</b> tip whose {@code generated_package} class has no {@code
+	 * .java} on disk. This is the standing condition behind an opaque runtime {@code ClassNotFoundException} at
+	 * the registry scan — you bumped or added a generated version but did not regenerate its model code. It
+	 * reconstructs the model from the project's {@code plugin.xml}, and only for a {@link Lineage.Kind#GENERATED}
+	 * tip; a dynamic ({@code .ecore}-only) tip has no class to resolve. To avoid a false positive on a project
+	 * whose source layout it cannot pin down, it looks for the class under the detected source root <em>and</em>
+	 * the common conventions ({@code src}, {@code src-gen}, {@code src/main/java}) and flags only when the class
+	 * resolves under none of them. Self-clears once the model code is generated.
+	 */
+	private static void checkGeneratedTipCode(Path projectRoot, EModelSettings settings, String basePackage,
+			List<Finding> raw, boolean maven) {
+		Lineage lineage;
+		try {
+			EModelProjectSpec.PackagingStyle packaging = SplitLayout.isNativePde(settings)
+					? EModelProjectSpec.PackagingStyle.PDE : EModelProjectSpec.PackagingStyle.MAVEN;
+			lineage = LineageImporter.fromSingleProject(BundleLayout.of(packaging).pluginXml(projectRoot));
+		} catch (Exception e) {
+			return; // no reconstructable model — a disk-invariant check is advisory, never fatal
+		}
+		Lineage.ModelVersion tip = lineage.livingVersion();
+		if (tip == null || tip.kind() != Lineage.Kind.GENERATED) {
+			return; // only a generated tip has a class that must resolve on disk
+		}
+		String fqn = lineage.generatedClassFqn(tip);
+		String rel = fqn.replace('.', '/') + ".java";
+		List<String> roots = new ArrayList<String>();
+		roots.add(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
+				settings.get(EModelSettings.OUTPUT_DIRECTORY)));
+		for (String convention : new String[] { "src", "src-gen", "src/main/java" }) {
+			if (!roots.contains(convention)) {
+				roots.add(convention);
+			}
+		}
+		for (String root : roots) {
+			if (Files.isRegularFile(projectRoot.resolve(root).resolve(rel))) {
+				return; // the generated class resolves — nothing to flag
+			}
+		}
+		raw.add(new Finding(CAT_GENERATED_CODE, Severity.WARNING, null,
+				"The generated tip " + tip.number() + " registers " + fqn + " but its .java is not on disk — run "
+						+ (maven ? "Generate Model Code (or mvn emodel:generate-all)" : "Generate Model Code")
+						+ " so the generated_package class resolves at the runtime registry scan."));
 	}
 
 	/**

@@ -261,4 +261,34 @@ class ProjectCheckEngineTest {
 		List<Finding> findings = ProjectCheckEngine.check(root, settings());
 		assertFalse(has(findings, ProjectCheckEngine.CAT_ARTIFACT_DRIFT, Severity.WARNING));
 	}
+
+	@Test
+	void flagsAGeneratedTipWhoseModelCodeIsNotOnDiskAndSelfClears(@TempDir Path root) throws Exception {
+		generatedTipPluginXml(root); // generated_package class="com.acme.widgets.widget.WidgetPackage"
+
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_GENERATED_CODE, Severity.WARNING),
+				"a generated tip with no generated .java on disk -> a generated-code WARNING");
+
+		// Generating the model code (the class the generated_package registers) clears it — self-clears each build.
+		Path java = root.resolve("src/com/acme/widgets/widget/WidgetPackage.java");
+		Files.createDirectories(java.getParent());
+		Files.write(java, "package com.acme.widgets.widget;\npublic class WidgetPackage {}\n".getBytes(StandardCharsets.UTF_8));
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_GENERATED_CODE, Severity.WARNING),
+				"once the generated class resolves, the invariant holds");
+	}
+
+	@Test
+	void doesNotFlagGeneratedCodeForADynamicTip(@TempDir Path root) throws Exception {
+		// A dynamic (.ecore-only) tip has no generated_package class to resolve, so it is never flagged.
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "   <extension id=\"Widget-2.0.0\" point=\"org.eclipse.emf.ecore.dynamic_package\">\n"
+				+ "      <resource location=\"model/widget.ecore\" uri=\"http://acme.com/Widget/2.0.0\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "      <resource location=\"widget.evolution\" uri=\"http://acme.com/Widget/2.0.0\"/>\n"
+				+ "   </extension>\n</plugin>\n";
+		Files.write(root.resolve("plugin.xml"), xml.getBytes(StandardCharsets.UTF_8));
+
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_GENERATED_CODE, Severity.WARNING));
+	}
 }

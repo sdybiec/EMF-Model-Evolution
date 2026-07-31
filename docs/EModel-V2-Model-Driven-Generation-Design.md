@@ -690,9 +690,24 @@ undoable apply rather than writing silently. The new category flows through the 
 check. This is the doctor→reconcile bridge the previous milestone pointed at: the drift is a finding, and the
 finding proposes its own fix.
 
-### 14.15 What remains
+### 14.15 The doctor disk-invariants (§7, model ↔ disk)
+
+`LineageDoctor` runs the model's <em>internal</em> invariants (one tip, no duplicate version, every step
+advances and connects) with no disk access, and its javadoc explicitly leaves the <em>disk-dependent</em> ones
+"to the filesystem-aware check engines". `ProjectCheckEngine` is that engine, so the first of those lands here as
+the `generated-code` category: a <b>generated</b> tip whose `generated_package` class has no `.java` on disk. It
+reconstructs the model from the project's `plugin.xml` (only a `GENERATED` tip has a class to resolve — a dynamic
+`.ecore`-only tip is skipped) and, to avoid a false positive on a layout it cannot pin down, looks for the class
+under the detected source root <em>and</em> the common conventions (`src`, `src-gen`, `src/main/java`), flagging
+only when it resolves under none. This is the standing condition behind an opaque runtime
+`ClassNotFoundException` at the registry scan — the "you bumped a generated version but didn't regenerate its
+model code" gap — surfaced at authoring time instead. Like the drift check it runs before the single-version
+early-out and self-clears once the code is generated; its quick-fix (`GenerateModelCodeResolution`) runs the
+**Generate Model Code** command, so a second doctor finding gets its own one-click fix.
+
+### 14.16 What remains
 
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
-- **Doctor disk-invariants** — the remaining disk-dependent checks (the living nsURI matching the living Ecore,
-  a generated class resolving) that `LineageDoctor` names but leaves to a disk-aware caller.
+- **Further disk-invariants** — the living nsURI matching the living Ecore, and a frozen version's corpus
+  directory existing, on the same `ProjectCheckEngine` seam as `generated-code`.
