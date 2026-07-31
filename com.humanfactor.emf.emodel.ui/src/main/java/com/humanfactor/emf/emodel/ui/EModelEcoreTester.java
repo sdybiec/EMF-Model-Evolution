@@ -22,8 +22,10 @@ import com.humanfactor.emf.tools.identity.Version;
  * <ul>
  *   <li>{@code adoptableEcore} — a non-snapshot {@code .ecore} whose project is <em>not yet</em> an EModel
  *       project: the pre-adoption on-ramp for <b>Add EModel Evolution</b>.</li>
- *   <li>{@code freezableEcore} — a non-snapshot {@code .ecore} whose project <em>is</em> an EModel project:
- *       the living tip that <b>Freeze and Bump</b> cuts the next version from.</li>
+ *   <li>{@code freezableEcore} — a non-snapshot {@code .ecore} whose project <em>is</em> an EModel project
+ *       <em>and whose nsURI carries a version</em>: the living tip that <b>Freeze and Bump</b> cuts the next
+ *       version from. A version-free tip is deliberately excluded — freeze-and-bump has no baseline version to
+ *       bump, so offering it there only leads to a failure; the {@code reversionableEcore} on-ramp covers it.</li>
  *   <li>{@code reversionableEcore} — a freezable tip whose nsURI is <em>version-free</em> (a Strategy-A
  *       baseline kept unchanged on adopt, e.g. {@code http://www.eclipse.org/emf/2002/Java}): freeze-and-bump
  *       cannot bump it in place, so this gates the <b>Add Version (Strategy B)</b> on-ramp — the only way back
@@ -49,7 +51,9 @@ public class EModelEcoreTester extends PropertyTester {
 			return !frozenSnapshot && !adopted;
 		}
 		if ("freezableEcore".equals(property)) {
-			return !frozenSnapshot && adopted;
+			// Only a versioned living tip can freeze-and-bump; a version-free tip routes to reversionableEcore
+			// instead (Add Version / Strategy B). Reading the nsURI is gated behind the cheap checks first.
+			return !frozenSnapshot && adopted && !isVersionFree(file);
 		}
 		if ("reversionableEcore".equals(property)) {
 			// The stuck case: an adopted living tip whose nsURI has no version segment, so freeze-and-bump can't
