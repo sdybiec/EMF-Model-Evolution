@@ -16,7 +16,7 @@ def projectDir = new File(request.outputDirectory, artifactId)
 //     freshly-installed framework SNAPSHOT would be ignored on the next generate.
 Grape.grab(group: 'com.humanfactor.emf', module: 'emodel-tools-core', version: emodelVersion,
         changing: true, classLoader: this.class.classLoader)
-def specClass = Class.forName('com.humanfactor.emf.tools.EModelProjectSpec')
+def specClass = Class.forName('com.humanfactor.emf.tools.spec.EModelProjectSpec')
 def scaffoldClass = Class.forName('com.humanfactor.emf.tools.ProjectScaffold')
 
 // (2) Build the spec from the archetype properties.
@@ -38,7 +38,7 @@ spec.setSplit(Boolean.parseBoolean(props['split'] ?: 'false'))
 // (native pom-less Eclipse PDE plug-ins), else Maven.
 def pkg = (props['packaging'] ?: 'maven').trim().toLowerCase()
 if (pkg == 'tycho' || pkg == 'pde') {
-	def styleClass = Class.forName('com.humanfactor.emf.tools.EModelProjectSpec$PackagingStyle')
+	def styleClass = Class.forName('com.humanfactor.emf.tools.spec.EModelProjectSpec$PackagingStyle')
 	spec.setPackaging(Enum.valueOf(styleClass, pkg.toUpperCase()))
 	// The framework runtime p2 site a Tycho/PDE split's .target resolves the framework bundles from.
 	if (props['frameworkP2Repo']) {
