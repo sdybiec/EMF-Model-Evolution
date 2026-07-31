@@ -316,7 +316,16 @@ public final class LegacySplitExtractEngine {
 		// common starting point) has no <host>/ subtree, and a blank host would otherwise resolve to the whole
 		// model dir and copy the living tip into legacy.
 		if (host != null && !host.isEmpty()) {
-			copyTree(srcModelDir.resolve(host), legacyRoot.resolve(moduleModelDir).resolve(host), written);
+			Path legacyHost = legacyRoot.resolve(moduleModelDir).resolve(host);
+			copyTree(srcModelDir.resolve(host), legacyHost, written);
+			// Re-home each frozen genmodel onto the legacy project. Their modelDirectory was stamped when the
+			// snapshot was frozen — and a plain single-project freeze (the common case: freeze/bump in place,
+			// then split) points it at the project the freeze ran in, i.e. the living project. Left as-is, a
+			// later Generate Model Code would emit the frozen legacy types into the living project (the reported
+			// bug). Re-stamp modelDirectory + modelPluginID onto the legacy bundle so codegen lands them there.
+			restampFrozenGenmodels(legacyHost,
+					"/" + ProjectScaffold.legacyArtifactId(spec) + "/" + moduleJavaDir,
+					ProjectScaffold.legacyArtifactId(spec));
 		}
 
 		// 2. plugin.xml: split the shared file across the modules by extension point — the terminal
@@ -921,6 +930,35 @@ public final class LegacySplitExtractEngine {
 			for (Path p : (Iterable<Path>) walk::iterator) {
 				if (Files.isRegularFile(p)) {
 					copyFile(p, dst.resolve(src.relativize(p).toString()), written);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Re-stamps every frozen {@code .genmodel} under {@code legacyHostDir} to emit into the legacy bundle: its
+	 * {@code modelDirectory} to {@code eclipseModelDir} ({@code /<legacyProject>/<sourceFolder>}) and its {@code
+	 * modelPluginID} to {@code pluginId}. The snapshots were frozen with a {@code modelDirectory} pointing at the
+	 * project the freeze ran in — for the common freeze-in-place-then-split flow, that is the living project — so
+	 * without this, a later Generate Model Code would land the frozen legacy types in the living project. Only the
+	 * two routing attributes change; the {@link GenmodelRenderer#reconcile targeted edit} preserves everything else
+	 * (frozen gen-package renames, foreignModel refs). Idempotent — restamping an already-legacy genmodel is a no-op.
+	 */
+	private static void restampFrozenGenmodels(Path legacyHostDir, String eclipseModelDir, String pluginId)
+			throws IOException {
+		if (!Files.isDirectory(legacyHostDir)) {
+			return;
+		}
+		try (Stream<Path> walk = Files.walk(legacyHostDir)) {
+			for (Path p : (Iterable<Path>) walk::iterator) {
+				if (!Files.isRegularFile(p) || !p.getFileName().toString().endsWith(".genmodel")) {
+					continue;
+				}
+				String xml = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+				String restamped = GenmodelRenderer.reconcile(xml,
+						new GenmodelModel(java.util.Map.of(), eclipseModelDir, pluginId, null));
+				if (!restamped.equals(xml)) {
+					Files.write(p, restamped.getBytes(StandardCharsets.UTF_8));
 				}
 			}
 		}

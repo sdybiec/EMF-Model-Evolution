@@ -39,11 +39,19 @@ class LegacySplitExtractEngineTest {
 		write(root.resolve(model + "/widget.ecore"),
 				"<ecore:EPackage name=\"widget\" nsURI=\"http://acme.com/Widget/3.0.0\"/>\n");
 		write(root.resolve(model + "/widget.genmodel"), "<genmodel/>\n");
-		// Frozen versions under <host>/<Model>/<version>/.
+		// Frozen versions under <host>/<Model>/<version>/, each with its snapshot genmodel. A freeze-in-place
+		// (the common pre-split flow) stamps each frozen genmodel's modelDirectory at the project the freeze ran
+		// in — here the single living project "widgets" — so the split must re-home them onto the legacy bundle.
 		write(root.resolve(model + "/acme.com/Widget/1.0.0/widget.ecore"),
 				"<ecore:EPackage name=\"widget100\" nsURI=\"http://acme.com/Widget/1.0.0\"/>\n");
+		write(root.resolve(model + "/acme.com/Widget/1.0.0/widget.genmodel"),
+				"<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\""
+				+ " modelDirectory=\"/widgets/src/main/java\" modelPluginID=\"com.acme.widget\"/>\n");
 		write(root.resolve(model + "/acme.com/Widget/2.0.0/widget.ecore"),
 				"<ecore:EPackage name=\"widget200\" nsURI=\"http://acme.com/Widget/2.0.0\"/>\n");
+		write(root.resolve(model + "/acme.com/Widget/2.0.0/widget.genmodel"),
+				"<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\""
+				+ " modelDirectory=\"/widgets/src/main/java\" modelPluginID=\"com.acme.widget\"/>\n");
 		// A realistic plugin.xml: a frozen dynamic_package (1.0.0), the step migrator, and the terminal
 		// (3.0.0) emodel_evolution wiring — the three point types the extract partitions across the modules.
 		write(root.resolve("src/main/resources/plugin.xml"),
@@ -134,6 +142,33 @@ class LegacySplitExtractEngineTest {
 		assertTrue(result.getMigrationPackages().contains("upgrade"), "upgrade classified migration");
 		assertTrue(Files.exists(source.resolve("src/main/java/com/acme/widget/widget200/Widget.java")),
 				"the source project is preserved (copy, not move)");
+	}
+
+	/**
+	 * Regression: a freeze-in-place stamps each frozen genmodel's {@code modelDirectory} at the project the
+	 * freeze ran in — the living project. Copied verbatim into the legacy module, a later <i>Generate Model
+	 * Code</i> would then emit the frozen legacy types back into the living project. The split must re-home each
+	 * frozen genmodel onto the legacy bundle so codegen lands there.
+	 */
+	@Test
+	void reHomesFrozenGenmodelsOntoTheLegacyBundleSoCodegenLandsThere(@TempDir Path root) throws Exception {
+		Path source = singleProject(root.resolve("source"));
+		Path target = root.resolve("target");
+
+		LegacySplitExtractEngine.extract(source, spec(), target);
+
+		for (String v : new String[] { "1.0.0", "2.0.0" }) {
+			Path frozen = target.resolve("legacy/src/main/resources/model/acme.com/Widget/" + v + "/widget.genmodel");
+			assertTrue(Files.exists(frozen), "frozen " + v + " genmodel -> legacy");
+			String xml = new String(Files.readAllBytes(frozen), StandardCharsets.UTF_8);
+			assertTrue(xml.contains("modelDirectory=\"/widgets-legacy/src/main/java\""),
+					"frozen " + v + " genmodel is re-homed onto the legacy project, not left pointing at living: " + xml);
+			assertTrue(xml.contains("modelPluginID=\"widgets-legacy\""),
+					"frozen " + v + " genmodel's plug-in id is re-stamped to the legacy bundle: " + xml);
+		}
+		// The living tip's own genmodel stays in the living module, untouched by the legacy re-home.
+		assertTrue(Files.exists(target.resolve("model/src/main/resources/model/widget.genmodel")),
+				"the living tip genmodel stays with the living module");
 	}
 
 	/**
