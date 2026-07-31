@@ -1,0 +1,505 @@
+package com.humanfactor.emf.tools.engine;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * Finds the hand-authored {@code @generated NOT} customizations in a model's <em>living</em> generated
+ * code that are <b>absent</b> from the version-stamped <em>frozen</em> generated code a freeze-and-bump
+ * produced — and (opt-in) copies them across.
+ *
+ * <p>When {@code freeze-and-bump} snapshots the living model at version <i>v</i>, it regenerates that
+ * version's Java into a version-suffixed root package (the living {@code library} package's frozen twin
+ * is {@code library230} for {@code 2.3.0} — see
+ * {@link FreezeAndBumpEngine#versionedPackageName(String, com.humanfactor.emf.tools.identity.Version)}).
+ * That regenerated code is <b>plain {@code @generated}</b>: any method the developer hand-edited and
+ * marked {@code @generated NOT} in the living {@code <Prefix>Impl} — an overridden operation body, a
+ * derived-feature getter, a custom {@code equals} — is not carried into the frozen twin. A migrator that
+ * casts to the frozen generated class and relies on that behaviour then compiles against a stock
+ * implementation and silently loses it.
+ *
+ * <p>Reporting every missing customization against every frozen version would be
+ * <i>#customizations × #versions</i> markers. Instead {@link #detect(Path, String)} <b>aggregates</b> to
+ * one {@link FrozenGap} per frozen root, each listing only that version's missing members — at most
+ * <i>#versions</i> findings, and only for genuinely customized methods. {@link #migrate(FrozenGap)} is
+ * the copy step behind the quick-fix: it splices each missing member (kept {@code @generated NOT}, with
+ * its root package reference rewritten to the frozen root) into the matching frozen class, best-effort,
+ * and reports what it could and could not place.
+ *
+ * <p>JDK-only and {@code Path}-based (tools-core carries no JDT/EMF); the parse is deliberately a
+ * lightweight textual scan of the EMF {@code @generated NOT} Javadoc convention, not a full parser.
+ */
+public final class FrozenCodeCustomizationEngine {
+
+	/** Matches the EMF {@code @generated NOT} Javadoc marker (any inner whitespace). */
+	private static final Pattern GENERATED_NOT = Pattern.compile("@generated\\s+NOT\\b");
+	/** First {@code identifier(} in a declaration region — the method name (annotation lines stripped first). */
+	private static final Pattern METHOD_NAME = Pattern.compile("([A-Za-z_$][\\w$]*)\\s*\\(");
+	/** First {@code identifier} immediately preceding {@code =} or {@code ;} — a field name, when no method is present. */
+	private static final Pattern FIELD_NAME = Pattern.compile("([A-Za-z_$][\\w$]*)\\s*[=;]");
+
+	private FrozenCodeCustomizationEngine() {
+	}
+
+	/** A hand-authored {@code @generated NOT} member in a living generated class. */
+	public static final class Customization {
+		private final String classRelPath;
+		private final String simpleClassName;
+		private final String memberName;
+		private final boolean method;
+
+		Customization(String classRelPath, String simpleClassName, String memberName, boolean method) {
+			this.classRelPath = classRelPath;
+			this.simpleClassName = simpleClassName;
+			this.memberName = memberName;
+			this.method = method;
+		}
+
+		/** The living class's path relative to its root package directory (e.g. {@code impl/BookImpl.java}). */
+		public String getClassRelPath() {
+			return classRelPath;
+		}
+
+		public String getSimpleClassName() {
+			return simpleClassName;
+		}
+
+		public String getMemberName() {
+			return memberName;
+		}
+
+		/** {@code true} for a method (name followed by {@code (}), {@code false} for a field. */
+		public boolean isMethod() {
+			return method;
+		}
+
+		/** A compact display label, e.g. {@code BookImpl.getBooks()} or {@code BookImpl.SOME_CONSTANT}. */
+		public String label() {
+			return simpleClassName + "." + memberName + (method ? "()" : "");
+		}
+
+		@Override
+		public String toString() {
+			return label();
+		}
+	}
+
+	/** The living customizations missing from one frozen version-stamped root, with the roots that pair them. */
+	public static final class FrozenGap {
+		private final String frozenRoot;
+		private final String livingRoot;
+		private final Path frozenRootDir;
+		private final Path livingRootDir;
+		private final List<Customization> missing;
+
+		FrozenGap(String frozenRoot, String livingRoot, Path frozenRootDir, Path livingRootDir,
+				List<Customization> missing) {
+			this.frozenRoot = frozenRoot;
+			this.livingRoot = livingRoot;
+			this.frozenRootDir = frozenRootDir;
+			this.livingRootDir = livingRootDir;
+			this.missing = missing;
+		}
+
+		/** The frozen root package's simple name, e.g. {@code library230}. */
+		public String getFrozenRoot() {
+			return frozenRoot;
+		}
+
+		/** The living root package's simple name, e.g. {@code library}. */
+		public String getLivingRoot() {
+			return livingRoot;
+		}
+
+		/** The frozen root package directory on disk. */
+		public Path getFrozenRootDir() {
+			return frozenRootDir;
+		}
+
+		/** The living root package directory on disk. */
+		public Path getLivingRootDir() {
+			return livingRootDir;
+		}
+
+		/** The living customizations not carried into this frozen root, in a stable order. */
+		public List<Customization> getMissing() {
+			return missing;
+		}
+	}
+
+	/**
+	 * Detects the frozen roots under {@code sourceRoot/basePackage} and, for each, the living
+	 * {@code @generated NOT} customizations that are not present (as {@code @generated NOT}) in the
+	 * corresponding frozen class.
+	 *
+	 * @param sourceRoot  the generated-source root (e.g. {@code <project>/src} or {@code src/main/java}).
+	 * @param basePackage the model's base package (scopes the scan); may be {@code null} to scan the whole root.
+	 * @return one {@link FrozenGap} per frozen root that has at least one missing customization, ordered by
+	 *         frozen root name; empty when the root has no frozen siblings or nothing is missing.
+	 */
+	public static List<FrozenGap> detect(Path sourceRoot, String basePackage) throws IOException {
+		List<FrozenGap> gaps = new ArrayList<FrozenGap>();
+		if (sourceRoot == null || !Files.isDirectory(sourceRoot)) {
+			return gaps;
+		}
+		Path scanRoot = basePackage == null || basePackage.isEmpty() ? sourceRoot
+				: sourceRoot.resolve(basePackage.replace('.', '/'));
+		if (!Files.isDirectory(scanRoot)) {
+			return gaps;
+		}
+		for (RootPair pair : findRootPairs(scanRoot)) {
+			List<Customization> livingCustomizations = livingCustomizations(pair.living);
+			if (livingCustomizations.isEmpty()) {
+				continue;
+			}
+			List<Customization> missing = new ArrayList<Customization>();
+			Map<Path, Set<String>> frozenNotMembersCache = new LinkedHashMap<Path, Set<String>>();
+			for (Customization c : livingCustomizations) {
+				Path frozenClass = pair.frozen.resolve(c.getClassRelPath());
+				Set<String> frozenNot = frozenNotMembersCache.get(frozenClass);
+				if (frozenNot == null) {
+					frozenNot = Files.isRegularFile(frozenClass) ? notMemberNames(read(frozenClass))
+							: new LinkedHashSet<String>();
+					frozenNotMembersCache.put(frozenClass, frozenNot);
+				}
+				if (!frozenNot.contains(c.getMemberName())) {
+					missing.add(c);
+				}
+			}
+			if (!missing.isEmpty()) {
+				gaps.add(new FrozenGap(pair.frozen.getFileName().toString(), pair.living.getFileName().toString(),
+						pair.frozen, pair.living, missing));
+			}
+		}
+		return gaps;
+	}
+
+	/**
+	 * Copies each missing customization into its matching frozen class — a best-effort textual splice that
+	 * keeps the member {@code @generated NOT} and rewrites its living-root package reference
+	 * ({@code <living>.} → {@code <frozen>.}) so cross-references land in the frozen package. A member whose
+	 * frozen class file is absent, or whose living source can no longer be located, is left unplaced.
+	 *
+	 * @return the customizations that could not be placed (empty on full success); the frozen files are
+	 *         rewritten in place for the ones that were.
+	 */
+	public static List<Customization> migrate(FrozenGap gap) throws IOException {
+		List<Customization> unplaced = new ArrayList<Customization>();
+		// Group by frozen class file so each file is read/parsed/written once.
+		Map<Path, List<Customization>> byFrozenFile = new LinkedHashMap<Path, List<Customization>>();
+		for (Customization c : gap.getMissing()) {
+			Path frozenClass = gap.getFrozenRootDir().resolve(c.getClassRelPath());
+			List<Customization> list = byFrozenFile.get(frozenClass);
+			if (list == null) {
+				list = new ArrayList<Customization>();
+				byFrozenFile.put(frozenClass, list);
+			}
+			list.add(c);
+		}
+		for (Map.Entry<Path, List<Customization>> entry : byFrozenFile.entrySet()) {
+			Path frozenClass = entry.getKey();
+			if (!Files.isRegularFile(frozenClass)) {
+				unplaced.addAll(entry.getValue());
+				continue;
+			}
+			String frozenSrc = read(frozenClass);
+			Set<String> alreadyNot = notMemberNames(frozenSrc);
+			StringBuilder toSplice = new StringBuilder();
+			List<Customization> placed = new ArrayList<Customization>();
+			for (Customization c : entry.getValue()) {
+				if (alreadyNot.contains(c.getMemberName())) {
+					continue; // a prior run (or hand-edit) already placed it — idempotent
+				}
+				Path livingClass = gap.getLivingRootDir().resolve(c.getClassRelPath());
+				if (!Files.isRegularFile(livingClass)) {
+					unplaced.add(c);
+					continue;
+				}
+				String memberText = extractMemberText(read(livingClass), c.getMemberName());
+				if (memberText == null) {
+					unplaced.add(c);
+					continue;
+				}
+				memberText = rewriteRootReference(memberText, gap.getLivingRoot(), gap.getFrozenRoot());
+				toSplice.append('\n').append(memberText).append('\n');
+				placed.add(c);
+			}
+			if (placed.isEmpty()) {
+				continue;
+			}
+			String updated = spliceBeforeClassClose(frozenSrc, toSplice.toString());
+			if (updated == null) {
+				unplaced.addAll(placed); // couldn't find the class body's closing brace — leave untouched
+				continue;
+			}
+			Files.write(frozenClass, updated.getBytes(StandardCharsets.UTF_8));
+		}
+		return unplaced;
+	}
+
+	// ---- root-pairing ----------------------------------------------------------------------------------
+
+	/** A living root package directory and its version-stamped frozen twin (same parent). */
+	private static final class RootPair {
+		final Path living;
+		final Path frozen;
+
+		RootPair(Path living, Path frozen) {
+			this.living = living;
+			this.frozen = frozen;
+		}
+	}
+
+	/**
+	 * Every {@code (living, frozen)} directory pair under {@code scanRoot}: a frozen root is a directory whose
+	 * name is a sibling living root's name followed by one-or-more digits (the compact version), e.g.
+	 * {@code library} + {@code 230} = {@code library230}. Ordered by frozen root name.
+	 */
+	private static List<RootPair> findRootPairs(Path scanRoot) throws IOException {
+		Map<Path, List<Path>> byParent = new LinkedHashMap<Path, List<Path>>();
+		try (Stream<Path> walk = Files.walk(scanRoot)) {
+			walk.filter(Files::isDirectory).forEach(dir -> {
+				Path parent = dir.getParent();
+				List<Path> siblings = byParent.get(parent);
+				if (siblings == null) {
+					siblings = new ArrayList<Path>();
+					byParent.put(parent, siblings);
+				}
+				siblings.add(dir);
+			});
+		}
+		List<RootPair> pairs = new ArrayList<RootPair>();
+		for (List<Path> siblings : byParent.values()) {
+			for (Path candidate : siblings) {
+				String name = candidate.getFileName().toString();
+				for (Path living : siblings) {
+					if (living == candidate) {
+						continue;
+					}
+					String livingName = living.getFileName().toString();
+					if (name.length() > livingName.length() && name.startsWith(livingName)
+							&& isAllDigits(name.substring(livingName.length()))) {
+						pairs.add(new RootPair(living, candidate));
+						break; // one living twin per frozen root (the longest matching prefix wins via sibling reality)
+					}
+				}
+			}
+		}
+		pairs.sort((a, b) -> a.frozen.getFileName().toString().compareTo(b.frozen.getFileName().toString()));
+		return pairs;
+	}
+
+	private static boolean isAllDigits(String s) {
+		if (s.isEmpty()) {
+			return false;
+		}
+		for (int i = 0; i < s.length(); i++) {
+			if (!Character.isDigit(s.charAt(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// ---- scanning --------------------------------------------------------------------------------------
+
+	/** Every {@code @generated NOT} member across the {@code .java} under a living root, class-relative. */
+	private static List<Customization> livingCustomizations(Path livingRoot) throws IOException {
+		List<Customization> out = new ArrayList<Customization>();
+		List<Path> files = new ArrayList<Path>();
+		try (Stream<Path> walk = Files.walk(livingRoot)) {
+			walk.filter(Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().endsWith(".java"))
+					.sorted()
+					.forEach(files::add);
+		}
+		for (Path file : files) {
+			String rel = livingRoot.relativize(file).toString().replace('\\', '/');
+			String simpleName = file.getFileName().toString();
+			simpleName = simpleName.substring(0, simpleName.length() - ".java".length());
+			for (Member m : generatedNotMembers(read(file))) {
+				out.add(new Customization(rel, simpleName, m.name, m.method));
+			}
+		}
+		return out;
+	}
+
+	/** A parsed {@code @generated NOT} member: its name and whether it is a method. */
+	private static final class Member {
+		final String name;
+		final boolean method;
+
+		Member(String name, boolean method) {
+			this.name = name;
+			this.method = method;
+		}
+	}
+
+	/**
+	 * The {@code @generated NOT} members declared in one source: for each marker, the declaration that
+	 * follows the doc block's {@code *&#47;} — the first {@code identifier(} (a method), else the first
+	 * {@code identifier} before {@code =}/{@code ;} (a field). Annotation lines are stripped first so a
+	 * {@code @SuppressWarnings("all")} or {@code @Override} does not masquerade as the member.
+	 */
+	private static List<Member> generatedNotMembers(String src) {
+		List<Member> members = new ArrayList<Member>();
+		Matcher marker = GENERATED_NOT.matcher(src);
+		while (marker.find()) {
+			int docClose = src.indexOf("*/", marker.end());
+			if (docClose < 0) {
+				continue;
+			}
+			int start = docClose + 2;
+			int nextDoc = src.indexOf("/**", start);
+			int end = nextDoc < 0 ? src.length() : nextDoc;
+			String region = stripAnnotationLines(src.substring(start, end));
+			Matcher method = METHOD_NAME.matcher(region);
+			if (method.find()) {
+				members.add(new Member(method.group(1), true));
+				continue;
+			}
+			Matcher field = FIELD_NAME.matcher(region);
+			if (field.find()) {
+				members.add(new Member(field.group(1), false));
+			}
+		}
+		return members;
+	}
+
+	/** Just the member names marked {@code @generated NOT} in a source. */
+	private static Set<String> notMemberNames(String src) {
+		Set<String> names = new LinkedHashSet<String>();
+		for (Member m : generatedNotMembers(src)) {
+			names.add(m.name);
+		}
+		return names;
+	}
+
+	/** Drops whole lines whose first non-whitespace character is {@code @} (annotations). */
+	private static String stripAnnotationLines(String region) {
+		StringBuilder sb = new StringBuilder();
+		for (String line : region.split("\n", -1)) {
+			if (line.trim().startsWith("@")) {
+				continue;
+			}
+			sb.append(line).append('\n');
+		}
+		return sb.toString();
+	}
+
+	// ---- copy ------------------------------------------------------------------------------------------
+
+	/**
+	 * The full source text of the member named {@code memberName} — its leading Javadoc block (the one
+	 * carrying {@code @generated NOT}) through the matching closing brace of a method body, or through the
+	 * terminating {@code ;} of a field. {@code null} when the member cannot be located.
+	 */
+	static String extractMemberText(String src, String memberName) {
+		Matcher marker = GENERATED_NOT.matcher(src);
+		while (marker.find()) {
+			int docClose = src.indexOf("*/", marker.end());
+			if (docClose < 0) {
+				continue;
+			}
+			int regionStart = docClose + 2;
+			int nextDoc = src.indexOf("/**", regionStart);
+			int regionEnd = nextDoc < 0 ? src.length() : nextDoc;
+			String region = stripAnnotationLines(src.substring(regionStart, regionEnd));
+			Matcher method = METHOD_NAME.matcher(region);
+			boolean isThis;
+			boolean asMethod;
+			if (method.find()) {
+				isThis = method.group(1).equals(memberName);
+				asMethod = true;
+			} else {
+				Matcher field = FIELD_NAME.matcher(region);
+				isThis = field.find() && field.group(1).equals(memberName);
+				asMethod = false;
+			}
+			if (!isThis) {
+				continue;
+			}
+			int docStart = docStart(src, marker.start());
+			int declEnd = asMethod ? methodEnd(src, regionStart) : fieldEnd(src, regionStart);
+			if (declEnd < 0) {
+				return null;
+			}
+			return src.substring(docStart, declEnd);
+		}
+		return null;
+	}
+
+	/** The index of the {@code /**} that opens the doc block containing the marker at {@code markerPos}. */
+	private static int docStart(String src, int markerPos) {
+		int open = src.lastIndexOf("/**", markerPos);
+		return open < 0 ? markerPos : open;
+	}
+
+	/** The index just past the closing brace of the method body whose signature begins at/after {@code from}. */
+	private static int methodEnd(String src, int from) {
+		int brace = src.indexOf('{', from);
+		int semi = src.indexOf(';', from);
+		if (semi >= 0 && (brace < 0 || semi < brace)) {
+			return semi + 1; // abstract/interface method — no body
+		}
+		if (brace < 0) {
+			return -1;
+		}
+		int depth = 0;
+		for (int i = brace; i < src.length(); i++) {
+			char ch = src.charAt(i);
+			if (ch == '{') {
+				depth++;
+			} else if (ch == '}') {
+				depth--;
+				if (depth == 0) {
+					return i + 1;
+				}
+			}
+		}
+		return -1;
+	}
+
+	/** The index just past the terminating {@code ;} of a field declaration beginning at/after {@code from}. */
+	private static int fieldEnd(String src, int from) {
+		int semi = src.indexOf(';', from);
+		return semi < 0 ? -1 : semi + 1;
+	}
+
+	/**
+	 * Rewrites a living-root package reference to the frozen root: bare {@code <living>.} segments (import
+	 * lines, fully-qualified references) become {@code <frozen>.}. Deliberately conservative — it only
+	 * rewrites the exact {@code word-boundary living-root '.'} token, so an unrelated identifier that merely
+	 * contains the root name is untouched.
+	 */
+	public static String rewriteRootReference(String memberText, String livingRoot, String frozenRoot) {
+		if (livingRoot == null || livingRoot.isEmpty() || livingRoot.equals(frozenRoot)) {
+			return memberText;
+		}
+		return memberText.replaceAll("\\b" + Pattern.quote(livingRoot) + "\\.", Matcher.quoteReplacement(frozenRoot + "."));
+	}
+
+	/** Splices {@code memberText} in just before the frozen class's final closing brace. {@code null} if none. */
+	private static String spliceBeforeClassClose(String src, String memberText) {
+		int close = src.lastIndexOf('}');
+		if (close < 0) {
+			return null;
+		}
+		return src.substring(0, close) + memberText + src.substring(close);
+	}
+
+	private static String read(Path file) throws IOException {
+		return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+	}
+}

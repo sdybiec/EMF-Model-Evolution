@@ -447,4 +447,27 @@ class ProjectCheckEngineTest {
 
 		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_GENERATED_CODE, Severity.WARNING));
 	}
+
+	@Test
+	void flagsALivingCustomizationMissingFromAFrozenTwin(@TempDir Path root) throws Exception {
+		// The living tip carries a @generated NOT method; its frozen 1.0.0 twin (widget100) is plain @generated.
+		String living = "package com.acme.widgets.widget.impl;\npublic class WidgetImpl {\n"
+				+ "\t/** @generated NOT */\n\tpublic String label() { return \"custom\"; }\n}\n";
+		String frozen = "package com.acme.widgets.widget100.impl;\npublic class WidgetImpl {\n"
+				+ "\t/** @generated */\n\tpublic String label() { return null; }\n}\n";
+		Path livingFile = root.resolve("src/com/acme/widgets/widget/impl/WidgetImpl.java");
+		Path frozenFile = root.resolve("src/com/acme/widgets/widget100/impl/WidgetImpl.java");
+		Files.createDirectories(livingFile.getParent());
+		Files.createDirectories(frozenFile.getParent());
+		Files.write(livingFile, living.getBytes(StandardCharsets.UTF_8));
+		Files.write(frozenFile, frozen.getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION,
+				Severity.INFO), "the frozen twin regenerated label() as plain @generated -> a frozen-customization INFO");
+
+		// Marking the frozen twin's method @generated NOT (the customization was carried) clears it.
+		Files.write(frozenFile, frozen.replace("@generated", "@generated NOT").getBytes(StandardCharsets.UTF_8));
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION,
+				Severity.INFO), "once the frozen twin carries the customization, the invariant holds");
+	}
 }

@@ -57,6 +57,8 @@ public final class ProjectCheckEngine {
 	public static final String CAT_CORPUS = "corpus-integrity";
 	/** The evolution overlay sets a save option the genmodel's generated {@code Resource} owns — it overrides it during migration. */
 	public static final String CAT_RESOURCE_OPTIONS = "resource-options";
+	/** A living {@code @generated NOT} customization is not carried into a frozen version's regenerated code. */
+	public static final String CAT_FROZEN_CUSTOMIZATION = "frozen-customization";
 
 	/**
 	 * Every check category, in a stable display order. The {@code severity.<category>} setting (or the
@@ -66,7 +68,7 @@ public final class ProjectCheckEngine {
 	public static final List<String> CATEGORIES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
 			CAT_LINEAGE, CAT_MISSING_MIGRATOR, CAT_COVERAGE, CAT_STUB, CAT_BASELINE, CAT_EVOLUTION, CAT_MISSING_TEST,
 			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT, CAT_GENERATED_CODE, CAT_CORPUS,
-			CAT_RESOURCE_OPTIONS));
+			CAT_RESOURCE_OPTIONS, CAT_FROZEN_CUSTOMIZATION));
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -161,6 +163,7 @@ public final class ProjectCheckEngine {
 		checkGeneratedCode(projectRoot, settings, basePackage, raw, maven);
 		checkCorpusIntegrity(projectRoot, settings, host, segment, base, modelDir, versions, ecores, raw);
 		checkResourceOptionReconciliation(projectRoot, settings, modelName, basePackage, outputDir, modelDir, raw);
+		checkFrozenCodeCustomizations(projectRoot, settings, basePackage, raw);
 
 		boolean keep = "keep".equalsIgnoreCase(settings.get(EModelSettings.NS_URI_STRATEGY));
 		if (versions.size() < 2) {
@@ -472,6 +475,70 @@ public final class ProjectCheckEngine {
 		} catch (Exception ignored) {
 			// advisory check; never fail the whole run over it
 		}
+	}
+
+	/**
+	 * Flags (INFO), <b>one finding per frozen version</b>, the living {@code @generated NOT} customizations that a
+	 * freeze-and-bump's regenerated frozen code does not carry. When the developer hand-edits a living
+	 * {@code <Prefix>Impl} method (an overridden operation, a derived getter) and marks it {@code @generated NOT},
+	 * the frozen twin package a snapshot regenerates ({@code library} → {@code library230}) is plain
+	 * {@code @generated} — the customization is silently absent, and a migrator that casts to the frozen class and
+	 * relies on it compiles against stock behaviour. Rather than emit <i>#customizations × #versions</i> markers,
+	 * {@link FrozenCodeCustomizationEngine#detect} aggregates to one {@link FrozenCodeCustomizationEngine.FrozenGap}
+	 * per frozen root; each becomes a single finding listing that version's missing members, whose quick-fix copies
+	 * them across (kept {@code @generated NOT}). Advisory: a customization the migrator never needs is harmless.
+	 * A project with no frozen roots co-located under its generated source (not yet frozen, or a split whose frozen
+	 * code lives in a sibling project) yields nothing.
+	 */
+	private static void checkFrozenCodeCustomizations(Path projectRoot, EModelSettings settings, String basePackage,
+			List<Finding> raw) {
+		try {
+			List<String> sourceRoots = new ArrayList<String>();
+			sourceRoots.add(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
+					settings.get(EModelSettings.OUTPUT_DIRECTORY)));
+			for (String convention : new String[] { "src", "src-gen", "src/main/java" }) {
+				if (!sourceRoots.contains(convention)) {
+					sourceRoots.add(convention);
+				}
+			}
+			// The frozen twins live beside the living code in one source root; take the first root that yields any
+			// (a project has a single generated-source layout), so a stray convention dir can't double-report.
+			for (String root : sourceRoots) {
+				List<FrozenCodeCustomizationEngine.FrozenGap> gaps = FrozenCodeCustomizationEngine
+						.detect(projectRoot.resolve(root), basePackage);
+				if (gaps.isEmpty()) {
+					continue;
+				}
+				for (FrozenCodeCustomizationEngine.FrozenGap gap : gaps) {
+					raw.add(new Finding(CAT_FROZEN_CUSTOMIZATION, Severity.INFO,
+							relativize(projectRoot, gap.getFrozenRootDir()),
+							frozenCustomizationMessage(gap)));
+				}
+				return;
+			}
+		} catch (Exception ignored) {
+			// advisory check; never fail the whole run over it
+		}
+	}
+
+	/** The single aggregated marker message for one frozen version's missing customizations (member list capped). */
+	private static String frozenCustomizationMessage(FrozenCodeCustomizationEngine.FrozenGap gap) {
+		List<FrozenCodeCustomizationEngine.Customization> missing = gap.getMissing();
+		int cap = 12;
+		StringBuilder names = new StringBuilder();
+		for (int i = 0; i < missing.size() && i < cap; i++) {
+			if (names.length() > 0) {
+				names.append(", ");
+			}
+			names.append(missing.get(i).label());
+		}
+		if (missing.size() > cap) {
+			names.append(", and ").append(missing.size() - cap).append(" more");
+		}
+		return missing.size() + " living @generated NOT customization(s) are not carried into the frozen generated "
+				+ "code " + gap.getFrozenRoot() + " (the freeze-and-bump snapshot regenerated it as plain "
+				+ "@generated): " + names + ". A migrator that casts to a " + gap.getFrozenRoot() + " class and relies "
+				+ "on one loses it — run the migrate-customizations quick-fix to copy them across (kept @generated NOT).";
 	}
 
 	/**

@@ -130,6 +130,8 @@ public class CambiumPreferencePage extends FieldEditorPreferencePage implements 
 			return Messages.pref_check_corpus;
 		case ProjectCheckEngine.CAT_RESOURCE_OPTIONS:
 			return Messages.pref_check_resourceOptions;
+		case ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION:
+			return Messages.pref_check_frozenCustomization;
 		default:
 			return category;
 		}

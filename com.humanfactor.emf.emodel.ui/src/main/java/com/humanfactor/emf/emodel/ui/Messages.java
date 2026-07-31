@@ -89,6 +89,8 @@ public final class Messages extends NLS {
 	public static String pref_check_corpus;
 	/** Label for the resource-options reconcile check on the check-severity preference page. */
 	public static String pref_check_resourceOptions;
+	/** Label for the frozen-customization check on the check-severity preference page. */
+	public static String pref_check_frozenCustomization;
 
 	// Per-project properties page + the shared re-check job.
 	public static String projprop_description;
