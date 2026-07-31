@@ -308,11 +308,14 @@ A rewrite is unnecessary and risky. Introduce the model *behind* the existing en
 out incrementally, keeping the current test corpus as the acceptance gate throughout. (Status markers:
 ✅ done · ◑ partial · ○ not started — see [§14](#14-implementation-status-2026-07-30) for detail.)
 
-1. ◑ **Extract the identity type.** Land `PackageCoordinate` / `PackageCoordinateScheme`; route
-   `NsUri.parse`, `nsUriVersionPrefixOf`, `corpusHost`, and the runtime `URISegmentMetadataExtractor`
-   through it. Pure refactor, no behavior change, immediate consistency win. *(Write side done —
-   `PackageCoordinate` landed and `NsUri.parse` / `nsUriVersionPrefixOf` / `corpusHost` route through it;
-   the runtime `URISegmentMetadataExtractor` is still separate — that is step 6.)*
+1. ✅ **Extract the identity type.** Land `PackageCoordinate` / `PackageCoordinateScheme`; route
+   `NsUri.parse`, `nsUriVersionPrefixOf`, `corpusHost`, and the runtime read side through it. Pure refactor,
+   no behavior change, immediate consistency win. *(Done. The write side routes through `PackageCoordinate`
+   (`NsUri.parse` / `nsUriVersionPrefixOf` / `corpusHost`); the runtime read side reads by the same
+   trailing-segment convention via `TrailingSegmentMetadataExtractor` (step 6, §14.17). The two live in
+   separate modules on purpose — the runtime is not on the generation layer's JDK-only classpath, and vice
+   versa — so they share the **convention**, not the type; `ReadWriteIdentityAgreementTest` (§14.21) pins them
+   to agree on version + packageId so the read and write sides can never drift apart.)*
 2. ✅ **Introduce the model + renderers, shadowed.** Build the `Lineage` model and `renderPluginXml`. Have
    the existing engines *also* produce the model and assert the renderer's output equals what they
    emit (a differential test). This proves the renderer before it's load-bearing. *(Done:
@@ -330,18 +333,23 @@ out incrementally, keeping the current test corpus as the acceptance gate throug
    *(Done: `build.properties`, `MANIFEST.MF`, and the frozen-genmodel stamps each have a `*Model` +
    `*Renderer`; the engines are thin adapters over the renderer — see §14.4. Every artifact the
    freeze-and-bump / scaffold layer writes is now a projection.)*
-5. ◑ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(Done for
-   `plugin.xml`: `LineagePlan` retains each bundle's path and gains `apply()`, and the `emodel:reconcile-
-   plugin-xml` goal drives the plan/apply split behind `-Demf.dryRun` — see §14.5. Extending the plan to
-   `build.properties` / `MANIFEST.MF` needs the `BundleLayout` seam (§8) and is future work.)*
+5. ✅ **Add reconcile + `plan`/`--dry-run`** once all artifacts render from the model. *(Done. Each artifact
+   has a path-retaining plan with `apply()` — `LineagePlan` (`plugin.xml`), `ManifestPlan` (`MANIFEST.MF`),
+   `BuildPropertiesPlan` (`build.properties`), plus `SettingsMarkerPlan` (the split's group role markers);
+   `ProjectReconcile` composes them into one read-only plan applied as a unit behind `--dry-run`. The
+   `emodel:reconcile-plugin-xml` goal drives the plugin.xml slice and the combined `emodel:reconcile` goal
+   (and the IDE **Reconcile Project** action) drives the whole project — a single bundle or a split trio. The
+   `MANIFEST.MF` / `build.properties` extension rode the `BundleLayout` seam (§8) as planned. See §14.5/§14.21.)*
 6. ✅ **Point the runtime at the model** (or the canonically-rendered `plugin.xml`) via the shared scheme;
    remove the read-side re-derivation. *(Done for the plugin.xml scan path: `TrailingSegmentMetadataExtractor`
    reads version/packageId by the same trailing-segment convention the write-side `PackageCoordinate` uses,
    computed per-URI, and `ScanConfiguredEvolutionBuilder` no longer re-derives fixed segment offsets from a
    sample nsURI — see §14.17.)*
-7. ◑ **Add validators + `doctor`**, wired to the Eclipse markers. *(Done for the model-level invariants:
-   `LineageDoctor` checks a `Lineage`'s internal consistency and the `emodel:doctor` goal runs it over the
-   imported project — see §14.6. The disk-dependent invariants and the Eclipse-marker wiring remain.)*
+7. ✅ **Add validators + `doctor`**, wired to the Eclipse markers. *(Done. `LineageDoctor`'s model-level
+   invariants (§14.6) plus the disk-dependent checks — artifact drift, generated-code existence <em>and</em>
+   stale `eNS_URI`, corpus integrity — run in `ProjectCheckEngine`; the `emodel:doctor` goal runs them in the
+   reactor and the Eclipse builder surfaces every finding as a self-clearing marker with a quick-fix, on the
+   living project and its split legacy/migration siblings alike. See §14.6/§14.18/§14.19.)*
 
 Each step is shippable and independently valuable; the framework is never broken between steps.
 
@@ -385,11 +393,15 @@ continuously and the existing acceptance tests stay green throughout.
 
 ## 14. Implementation status (2026-07-30)
 
-The strangler migration (§11) has landed **steps 1–3 for the freeze-and-bump authoring path** — the
-engine that surfaced most of §1's bugs. Every `plugin.xml` a freeze-and-bump touches is now a pure
-projection of one canonical `Lineage`, not the product of in-place patches and a filesystem walk. The
-existing test corpus stayed the acceptance gate throughout (368 `emodel-tools-core` tests green at every
-step), and each seam was proven *by reproduction* against the real engine's output before the flip.
+The strangler migration (§11) has landed **all seven steps** — starting with the freeze-and-bump authoring
+path, the engine that surfaced most of §1's bugs. Every managed artifact a freeze-and-bump or scaffold touches
+(`plugin.xml`, `MANIFEST.MF`, `build.properties`, the frozen genmodel stamps, and the split's group role
+markers) is now a pure projection of one canonical `Lineage` / spec, not the product of in-place patches and a
+filesystem walk; the read side shares that identity by convention, pinned to agree (§14.21). The existing test
+corpus stayed the acceptance gate throughout — the `emodel-tools-core` suite grew from 368 to 439 tests as each
+step landed, green at every step — and each seam was proven *by reproduction* against the real engine's output
+before the flip. The subsections below narrate the steps in the order they landed; §14.20/§14.21 record the
+final state.
 
 ### 14.1 Foundation (§11.1–2, §4–5)
 
@@ -508,7 +520,8 @@ The `emodel:reconcile-plugin-xml` Maven goal drives it: point it at a single pro
 split trio, and it reports the drift — a mis-routed extension, a both-dynamic-and-generated version, a
 duplicate, or plain non-canonical formatting — writing nothing unless `-Demf.dryRun=false`. This turns the
 plan/diff machinery (§6) into the "show me what a reconcile would change, then fix it" UX, for the artifact
-that is fully model-projectable.
+that is fully model-projectable. (This was the first slice — `plugin.xml` only; §14.21 extends the same
+plan/apply shape to the manifest, `build.properties`, and the split role markers, composed by `ProjectReconcile`.)
 
 <p>(Building the goal also tripped §10's <b>stale-jar trap</b> directly: the plugin module first compiled
 against a pre-v2 `emodel-tools-core` in <code>~/.m2</code> and could not see `LineagePlan`'s new API until
@@ -531,9 +544,10 @@ Each finding carries a stable machine code (`no-living`, `duplicate-version`, `n
 defects were exactly such violations — found late by the runtime scan with an opaque symptom; the doctor
 surfaces them at authoring time. The `emodel:doctor` Maven goal reconstructs the `Lineage` from a project's
 `plugin.xml`(s) and runs the checks, failing the build on any `ERROR` (`-Demf.failOnError=false` to report
-only). The disk-dependent invariants (living nsURI vs the living Ecore, a generated class resolving, a frozen
-version's corpus directory) stay with the filesystem-aware check engines; the Eclipse-marker wiring is future
-work.
+only). The disk-dependent invariants (living nsURI vs the living Ecore, a generated class resolving <em>and</em>
+its `eNS_URI` matching, a frozen version's corpus directory) live in the filesystem-aware `ProjectCheckEngine`,
+and the Eclipse-marker wiring now surfaces every finding as a self-clearing marker with a quick-fix — see
+§14.18/§14.19 (disk checks + markers, on the living project and its split siblings).
 
 ### 14.7 The BundleLayout seam (§8, first slice)
 
@@ -798,3 +812,29 @@ The v2 strangler path (§11.1–7) is complete, and the doctor's model- and disk
 self-clearing marker with a quick-fix, on the living project and its split siblings alike. No architectural work
 is outstanding; further checks (e.g. surfacing corpus-integrity on the legacy sibling without the living-project
 double-report) would be incremental additions on the same `ProjectCheckEngine` seam.
+
+### 14.21 The full reconcile family + read↔write agreement pinned (§11.5, §11.1)
+
+Two loose ends from the earlier status closed here.
+
+**Reconcile beyond `plugin.xml` (§11.5).** §14.5 shipped the plan/apply reconcile for the one fully
+model-projectable artifact; every other managed artifact now has the same shape. `ManifestPlan` and
+`BuildPropertiesPlan` join `LineagePlan` — each retains its per-bundle path and gains `apply()`, computed
+read-only — with the additive semantics their artifact needs (the developer-owned manifest and
+`build.properties` reconcile a managed region, unlike the wholesale `plugin.xml`). `SettingsMarkerPlan` adds
+the split's group role markers (§ living/legacy/migration `.settings`), creating a missing one so a split
+generated before markers existed is repaired in place. `ProjectReconcile` composes all four into one read-only
+plan reported and applied as a unit behind `--dry-run`; the combined `emodel:reconcile` Maven goal and the IDE
+**Reconcile Project** action drive it for a single bundle or a split trio. The `MANIFEST.MF` / `build.properties`
+extension rode the `BundleLayout` seam (§8/§14.7) — the managed shipping set and file locations come from there —
+exactly as §11.5 anticipated.
+
+**Read↔write identity agreement pinned (§11.1).** §14.17 unified the runtime read side onto the trailing-segment
+convention `PackageCoordinate` encodes, but the two implementations live in different modules (the JDK-only
+generation layer and the EMF runtime, neither on the other's classpath) and so re-implement the convention
+independently — they share the rule, not the type. `ReadWriteIdentityAgreementTest` (in the `test` module, the
+one place both types are visible) is the seam that keeps them honest: it feeds representative nsURIs — greenfield
+with an authority, and the deep authority-less brownfield `extlibrary.ecore` shape — through both and asserts
+`TrailingSegmentMetadataExtractor` and `PackageCoordinate` extract the same version and packageId segment. A
+change to either side that drifts from the other now fails the build, so the "identity computed two ways that
+disagreed" defect class (§1) cannot reopen.
