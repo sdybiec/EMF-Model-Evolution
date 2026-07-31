@@ -11,7 +11,7 @@ import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.ProjectCheckEngine;
 import com.humanfactor.emf.tools.ProjectCheckEngine.Finding;
 import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;

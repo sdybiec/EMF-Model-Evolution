@@ -8,7 +8,7 @@ import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.handlers.HandlerUtil;
 
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EModelStatus;

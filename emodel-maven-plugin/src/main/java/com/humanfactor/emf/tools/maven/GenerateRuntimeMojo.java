@@ -12,8 +12,8 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.identity.LegacyAliases;
-import com.humanfactor.emf.tools.ModelIntrospector;
-import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
+import com.humanfactor.emf.tools.project.ModelIntrospector;
+import com.humanfactor.emf.tools.project.ModelIntrospector.ModelFacts;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;
 import com.humanfactor.emf.tools.ScaffoldException;
 

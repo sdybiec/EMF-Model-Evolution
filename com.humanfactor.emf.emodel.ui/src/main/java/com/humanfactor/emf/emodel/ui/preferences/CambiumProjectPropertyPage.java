@@ -21,7 +21,7 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.ui.dialogs.PropertyPage;
 
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.ProjectCheckEngine;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;

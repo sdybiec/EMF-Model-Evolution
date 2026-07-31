@@ -26,10 +26,10 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.LegacySplitExtractEngine;
-import com.humanfactor.emf.tools.ProjectLayout;
-import com.humanfactor.emf.tools.SplitLayout;
+import com.humanfactor.emf.tools.project.ProjectLayout;
+import com.humanfactor.emf.tools.project.SplitLayout;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.SelectionProjects;

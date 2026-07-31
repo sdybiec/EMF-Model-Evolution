@@ -17,7 +17,7 @@ import org.eclipse.ui.handlers.HandlerUtil;
 import com.humanfactor.emf.tools.BundleLayout;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.Lineage;
 import com.humanfactor.emf.tools.Lineage.Kind;
 import com.humanfactor.emf.tools.LineageImporter;

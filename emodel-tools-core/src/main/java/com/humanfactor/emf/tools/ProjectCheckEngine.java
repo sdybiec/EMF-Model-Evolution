@@ -10,6 +10,11 @@ import java.util.Map;
 import java.util.stream.Stream;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.ModelDiscovery;
+import com.humanfactor.emf.tools.project.ModelIntrospector;
+import com.humanfactor.emf.tools.project.ProjectLayout;
+import com.humanfactor.emf.tools.project.SplitLayout;
 
 /**
  * Runs the EModel checks for a project and returns typed {@link Finding}s — the UI-agnostic core the

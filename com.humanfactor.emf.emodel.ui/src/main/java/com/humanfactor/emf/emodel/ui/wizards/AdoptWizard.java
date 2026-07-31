@@ -15,10 +15,10 @@ import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.AdoptionScaffold;
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.identity.LegacyAliases;
-import com.humanfactor.emf.tools.ModelIntrospector;
-import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
+import com.humanfactor.emf.tools.project.ModelIntrospector;
+import com.humanfactor.emf.tools.project.ModelIntrospector.ModelFacts;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
@@ -311,7 +311,7 @@ class AdoptPage extends WizardPage {
 
 	/**
 	 * Seeds the Java-source and model folders from the project's actual layout: an existing setting wins
-	 * (a re-adopt keeps the earlier choice); otherwise {@link com.humanfactor.emf.tools.ProjectLayout}
+	 * (a re-adopt keeps the earlier choice); otherwise {@link com.humanfactor.emf.tools.project.ProjectLayout}
 	 * detects them from the selected Ecore's genmodel / {@code .classpath} (falling back to the Maven
 	 * convention). The developer can still override either field.
 	 */
@@ -325,14 +325,14 @@ class AdoptPage extends WizardPage {
 				java.nio.file.Path ecore = root.resolve(ecoreRel);
 				java.nio.file.Path genmodel = ecore.resolveSibling(
 						ecore.getFileName().toString().replaceAll("\\.ecore$", ".genmodel"));
-				detectedOutput = com.humanfactor.emf.tools.ProjectLayout.resolveOutputDirectory(root,
+				detectedOutput = com.humanfactor.emf.tools.project.ProjectLayout.resolveOutputDirectory(root,
 						java.nio.file.Files.isRegularFile(genmodel) ? genmodel : null, null, detectedOutput);
-				detectedModel = com.humanfactor.emf.tools.ProjectLayout.resolveModelDirectory(root, ecore, detectedModel);
+				detectedModel = com.humanfactor.emf.tools.project.ProjectLayout.resolveModelDirectory(root, ecore, detectedModel);
 			} catch (Exception ignored) {
 				// detection is best-effort; the developer can still type the folders
 			}
 		}
-		outputFolder.setText(context.setting(com.humanfactor.emf.tools.EModelSettings.OUTPUT_DIRECTORY, detectedOutput));
-		modelFolder.setText(context.setting(com.humanfactor.emf.tools.EModelSettings.MODEL_DIRECTORY, detectedModel));
+		outputFolder.setText(context.setting(com.humanfactor.emf.tools.project.EModelSettings.OUTPUT_DIRECTORY, detectedOutput));
+		modelFolder.setText(context.setting(com.humanfactor.emf.tools.project.EModelSettings.MODEL_DIRECTORY, detectedModel));
 	}
 }

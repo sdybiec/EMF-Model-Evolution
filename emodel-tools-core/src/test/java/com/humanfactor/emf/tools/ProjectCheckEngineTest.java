@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.humanfactor.emf.tools.ProjectCheckEngine.Finding;
 import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;
+import com.humanfactor.emf.tools.project.EModelSettings;
 
 class ProjectCheckEngineTest {
 

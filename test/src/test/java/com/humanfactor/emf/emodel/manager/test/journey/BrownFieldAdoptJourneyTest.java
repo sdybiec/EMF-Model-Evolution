@@ -22,8 +22,8 @@ import com.humanfactor.emf.tools.AdoptionScaffold;
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
-import com.humanfactor.emf.tools.ModelIntrospector;
-import com.humanfactor.emf.tools.ModelIntrospector.ModelFacts;
+import com.humanfactor.emf.tools.project.ModelIntrospector;
+import com.humanfactor.emf.tools.project.ModelIntrospector.ModelFacts;
 
 
 /**

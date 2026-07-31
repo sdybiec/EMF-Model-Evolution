@@ -7,7 +7,7 @@ import java.nio.file.Path;
 
 import org.eclipse.core.resources.IProject;
 
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.LineageOverviewEngine;
 
 /**

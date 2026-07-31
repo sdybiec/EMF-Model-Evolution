@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.project;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Discovers what a project contains for the Eclipse tooling's dropdowns and the Lineage view — the

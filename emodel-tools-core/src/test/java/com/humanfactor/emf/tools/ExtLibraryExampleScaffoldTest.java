@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import com.humanfactor.emf.tools.project.EModelSettings;
 
 /**
  * Structure test for {@link ExtLibraryExampleScaffold}: it drives the real adopt + freeze-and-bump engines,

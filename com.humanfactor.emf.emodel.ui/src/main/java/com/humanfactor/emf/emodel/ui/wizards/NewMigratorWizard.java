@@ -15,11 +15,11 @@ import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.osgi.util.NLS;
 
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.EvolutionWiringEngine;
 import com.humanfactor.emf.tools.MigratorScaffold;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
-import com.humanfactor.emf.tools.ModelDiscovery;
+import com.humanfactor.emf.tools.project.ModelDiscovery;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 
@@ -131,9 +131,9 @@ public class NewMigratorWizard extends EModelWizardBase {
 		String segment = context().corpusSegment();
 		String base = context().modelFileBaseName();
 		String host = context().host();
-		Path srcEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, segment,
+		Path srcEcore = com.humanfactor.emf.tools.project.ModelDiscovery.findVersionEcore(context().modelDir(), host, segment,
 				source, base);
-		Path tgtEcore = com.humanfactor.emf.tools.ModelDiscovery.findVersionEcore(context().modelDir(), host, segment,
+		Path tgtEcore = com.humanfactor.emf.tools.project.ModelDiscovery.findVersionEcore(context().modelDir(), host, segment,
 				target, base);
 		if (srcEcore == null || tgtEcore == null) {
 			return;

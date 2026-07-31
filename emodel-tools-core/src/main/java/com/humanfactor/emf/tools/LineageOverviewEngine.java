@@ -6,6 +6,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.ModelDiscovery;
+import com.humanfactor.emf.tools.project.ModelIntrospector;
+import com.humanfactor.emf.tools.project.ProjectLayout;
+import com.humanfactor.emf.tools.project.SplitLayout;
 
 /**
  * Builds the structured lineage overview the Eclipse <b>Lineage view</b> renders — versions, each

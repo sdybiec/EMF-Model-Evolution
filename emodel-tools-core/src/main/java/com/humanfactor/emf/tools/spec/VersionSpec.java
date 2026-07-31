@@ -1,6 +1,6 @@
 package com.humanfactor.emf.tools.spec;
 import com.humanfactor.emf.tools.identity.Version;
-import com.humanfactor.emf.tools.ProjectLayout;
+import com.humanfactor.emf.tools.project.ProjectLayout;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**

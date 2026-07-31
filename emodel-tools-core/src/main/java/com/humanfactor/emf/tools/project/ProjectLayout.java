@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.project;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -292,7 +292,7 @@ public final class ProjectLayout {
 	 * ({@code /MyModel/src}) with the leading {@code /<project>/} stripped — or {@code null} if the
 	 * genmodel is absent/unreadable or declares no usable {@code modelDirectory}.
 	 */
-	static String genmodelSourceDirectory(Path genmodel) throws IOException {
+	public static String genmodelSourceDirectory(Path genmodel) throws IOException {
 		if (genmodel == null || !Files.isRegularFile(genmodel)) {
 			return null;
 		}
@@ -329,7 +329,7 @@ public final class ProjectLayout {
 	 * with test source folders sorted last. Project-reference entries ({@code path="/OtherProject"}) are
 	 * skipped. Empty when there is no {@code .classpath} or it declares no source folders.
 	 */
-	static List<String> classpathSourceDirectories(Path projectRoot) throws IOException {
+	public static List<String> classpathSourceDirectories(Path projectRoot) throws IOException {
 		List<String> main = new ArrayList<String>();
 		List<String> test = new ArrayList<String>();
 		Path dotClasspath = projectRoot.resolve(".classpath");

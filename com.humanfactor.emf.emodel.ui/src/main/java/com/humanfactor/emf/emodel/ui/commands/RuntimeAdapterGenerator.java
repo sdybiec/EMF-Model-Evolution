@@ -20,7 +20,7 @@ import org.w3c.dom.NodeList;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.ProjectScaffold;
 import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.RuntimeAdapterScaffold;

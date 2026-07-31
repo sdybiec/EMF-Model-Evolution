@@ -53,7 +53,7 @@ import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.part.ViewPart;
 import org.eclipse.ui.wizards.newresource.BasicNewResourceWizard;
 
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.LineageOverviewEngine;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Step;

@@ -25,6 +25,7 @@ import com.humanfactor.emf.tools.identity.PackageCoordinate;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
+import com.humanfactor.emf.tools.project.ModelIntrospector;
 
 /**
  * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,

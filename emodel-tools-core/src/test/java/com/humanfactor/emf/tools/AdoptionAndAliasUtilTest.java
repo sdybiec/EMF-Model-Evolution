@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.SplitLayout;
 
 /**
  * Pins the shared adopt / legacy-alias / base-name derivations that were previously re-implemented (and

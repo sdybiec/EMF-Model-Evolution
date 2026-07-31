@@ -23,7 +23,7 @@ import org.eclipse.swt.widgets.Display;
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjects;
 import com.humanfactor.emf.emodel.ui.Messages;
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 
 /**
  * The at-a-glance mark that a workspace project has adopted the EModel framework: a small Cambium badge

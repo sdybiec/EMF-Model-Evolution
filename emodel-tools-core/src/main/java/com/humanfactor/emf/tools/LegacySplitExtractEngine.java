@@ -21,6 +21,9 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.ModelDiscovery;
+import com.humanfactor.emf.tools.project.ProjectLayout;
 
 /**
  * Extracts an existing single-project (live-model) EModel project into the Option B

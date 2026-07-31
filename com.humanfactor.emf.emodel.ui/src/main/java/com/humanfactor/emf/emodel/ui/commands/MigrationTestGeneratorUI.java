@@ -7,9 +7,9 @@ import java.util.List;
 
 import org.eclipse.core.resources.IProject;
 
-import com.humanfactor.emf.tools.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.MigrationTestGenerator;
-import com.humanfactor.emf.tools.ModelDiscovery;
+import com.humanfactor.emf.tools.project.ModelDiscovery;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
 

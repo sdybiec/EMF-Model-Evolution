@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.project;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

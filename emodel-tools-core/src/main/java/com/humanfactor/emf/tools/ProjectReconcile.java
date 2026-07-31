@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.SplitLayout;
 
 /**
  * The combined full-project reconcile: one read-only plan over all three framework-owned artifacts of a bundle

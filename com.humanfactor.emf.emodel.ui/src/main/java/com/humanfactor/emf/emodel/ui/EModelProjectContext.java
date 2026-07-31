@@ -8,9 +8,9 @@ import java.nio.file.Path;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 
-import com.humanfactor.emf.tools.EModelSettings;
-import com.humanfactor.emf.tools.ProjectLayout;
-import com.humanfactor.emf.tools.SplitLayout;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.ProjectLayout;
+import com.humanfactor.emf.tools.project.SplitLayout;
 
 /**
  * Adapts an {@code IProject} to what the engines need: its on-disk root {@link Path} and its

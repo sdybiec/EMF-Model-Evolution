@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.ModelIntrospector;
 
 /**
  * Generates a ready-to-explore <b>brown-field</b> example: EMF's familiar <i>Extended Library</i> model,
