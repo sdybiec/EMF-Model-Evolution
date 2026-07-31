@@ -190,7 +190,7 @@
             id="com.humanfactor.emf.emodel.ui.emodelEcoreTester"
             type="org.eclipse.core.resources.IFile"
             namespace="com.humanfactor.emf.emodel.ui"
-            properties="adoptableEcore,freezableEcore"
+            properties="adoptableEcore,freezableEcore,reversionableEcore"
             class="com.humanfactor.emf.emodel.ui.EModelEcoreTester"/>
    </extension>
    <extension point="org.eclipse.core.expressions.definitions">
@@ -237,6 +237,18 @@
             <iterate>
                <adapt type="org.eclipse.core.resources.IFile">
                   <test property="com.humanfactor.emf.emodel.ui.freezableEcore"/>
+               </adapt>
+            </iterate>
+         </with>
+      </definition>
+      <!-- A single .ecore that is an adopted living tip whose nsURI is version-free (Strategy A): freeze-and-bump
+           cannot bump it, so this is the on-ramp for Re-version (Strategy B). -->
+      <definition id="com.humanfactor.emf.emodel.ui.selectionIsReversionableEcore">
+         <with variable="selection">
+            <count value="1"/>
+            <iterate>
+               <adapt type="org.eclipse.core.resources.IFile">
+                  <test property="com.humanfactor.emf.emodel.ui.reversionableEcore"/>
                </adapt>
             </iterate>
          </with>
@@ -295,6 +307,10 @@
             id="com.humanfactor.emf.emodel.ui.freezeFromEcore"
             name="%command.freezeFromEcore.name"
             categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
+      <command
+            id="com.humanfactor.emf.emodel.ui.reversionFromEcore"
+            name="%command.reversionFromEcore.name"
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
    </extension>
    <extension point="org.eclipse.ui.handlers">
       <handler
@@ -303,6 +319,9 @@
       <handler
             commandId="com.humanfactor.emf.emodel.ui.freezeFromEcore"
             class="com.humanfactor.emf.emodel.ui.wizards.EcoreContextHandlers$FreezeFromEcore"/>
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.reversionFromEcore"
+            class="com.humanfactor.emf.emodel.ui.wizards.EcoreContextHandlers$ReversionFromEcore"/>
    </extension>
    <!-- The .ecore on-ramp actions (adopt / freeze) are contributed by the single consolidated "Cambium"
         submenu below, so they live in the same place as the project actions. -->
@@ -422,6 +441,14 @@
                   label="%command.freezeFromEcore.label" style="push">
                <visibleWhen checkEnabled="false">
                   <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsFreezableEcore"/>
+               </visibleWhen>
+            </command>
+            <!-- The escape hatch for a version-free Strategy-A baseline: freeze-and-bump can't bump it in place,
+                 so offer Re-version (Strategy B) right here rather than only via the Problems-view quick-fix. -->
+            <command commandId="com.humanfactor.emf.emodel.ui.reversionFromEcore"
+                  label="%command.reversionFromEcore.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsReversionableEcore"/>
                </visibleWhen>
             </command>
 

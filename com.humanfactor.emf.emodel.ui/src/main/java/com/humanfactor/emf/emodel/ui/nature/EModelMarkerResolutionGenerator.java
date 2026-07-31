@@ -40,7 +40,7 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 		if (ProjectCheckEngine.CAT_BASELINE.equals(category)) {
 			return new IMarkerResolution[] {
 					new OpenWizardResolution(Messages.resolution_reversion_label,
-							OpenWizardResolution.Kind.ADOPT) };
+							OpenWizardResolution.Kind.ADOPT, true) };
 		}
 		if (ProjectCheckEngine.CAT_STUB.equals(category) || ProjectCheckEngine.CAT_COVERAGE.equals(category)) {
 			return new IMarkerResolution[] { new OpenCopierResolution() };

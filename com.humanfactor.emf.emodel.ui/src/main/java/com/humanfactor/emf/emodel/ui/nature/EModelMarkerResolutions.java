@@ -32,10 +32,16 @@ class OpenWizardResolution implements IMarkerResolution2 {
 
 	private final String label;
 	private final Kind kind;
+	private final boolean recommendReversion;
 
 	OpenWizardResolution(String label, Kind kind) {
+		this(label, kind, false);
+	}
+
+	OpenWizardResolution(String label, Kind kind, boolean recommendReversion) {
 		this.label = label;
 		this.kind = kind;
+		this.recommendReversion = recommendReversion;
 	}
 
 	public String getLabel() {
@@ -54,7 +60,14 @@ class OpenWizardResolution implements IMarkerResolution2 {
 		IProject project = marker.getResource().getProject();
 		IWorkbench workbench = PlatformUI.getWorkbench();
 		Shell shell = workbench.getActiveWorkbenchWindow().getShell();
-		EModelWizardBase wizard = (kind == Kind.MIGRATOR) ? new NewMigratorWizard() : new AdoptWizard();
+		EModelWizardBase wizard;
+		if (kind == Kind.MIGRATOR) {
+			wizard = new NewMigratorWizard();
+		} else {
+			AdoptWizard adopt = new AdoptWizard();
+			adopt.setRecommendReversion(recommendReversion); // the baseline quick-fix defaults to Strategy B
+			wizard = adopt;
+		}
 		wizard.init(workbench, new StructuredSelection(project));
 		new WizardDialog(shell, wizard).open();
 	}

@@ -47,6 +47,28 @@ public final class EcoreContextHandlers {
 		}
 	}
 
+	/**
+	 * Opens the Adopt wizard <b>pre-selecting Strategy B (re-version)</b> for the selected {@code .ecore}. This is
+	 * the escape hatch for a version-free Strategy-A baseline (its nsURI has no version segment): freeze-and-bump
+	 * cannot bump it in place, so the developer re-versions it here — the same wizard as Adopt, but defaulted to
+	 * reversion. Shown on the menu only for that stuck case (see {@code EModelEcoreTester.reversionableEcore}).
+	 */
+	public static final class ReversionFromEcore extends AbstractHandler {
+		@Override
+		public Object execute(ExecutionEvent event) {
+			IFile ecore = selectedEcore(event);
+			if (ecore == null) {
+				return null;
+			}
+			AdoptWizard wizard = new AdoptWizard();
+			wizard.init(PlatformUI.getWorkbench(), new StructuredSelection(ecore.getProject()));
+			wizard.setInitialEcore(ecore.getProjectRelativePath().toString());
+			wizard.setRecommendReversion(true);
+			new WizardDialog(HandlerUtil.getActiveShell(event), wizard).open();
+			return null;
+		}
+	}
+
 	/** Opens the Freeze-and-Bump wizard with the selected {@code .ecore} as its living schema. */
 	public static final class FreezeFromEcore extends AbstractHandler {
 		@Override

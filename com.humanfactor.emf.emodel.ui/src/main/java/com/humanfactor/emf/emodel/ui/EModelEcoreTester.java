@@ -1,9 +1,15 @@
 package com.humanfactor.emf.emodel.ui;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import org.eclipse.core.expressions.PropertyTester;
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
 
+import com.humanfactor.emf.tools.identity.PackageCoordinate;
 import com.humanfactor.emf.tools.identity.Version;
 
 /**
@@ -18,9 +24,15 @@ import com.humanfactor.emf.tools.identity.Version;
  *       project: the pre-adoption on-ramp for <b>Add EModel Evolution</b>.</li>
  *   <li>{@code freezableEcore} — a non-snapshot {@code .ecore} whose project <em>is</em> an EModel project:
  *       the living tip that <b>Freeze and Bump</b> cuts the next version from.</li>
+ *   <li>{@code reversionableEcore} — a freezable tip whose nsURI is <em>version-free</em> (a Strategy-A
+ *       baseline kept unchanged on adopt, e.g. {@code http://www.eclipse.org/emf/2002/Java}): freeze-and-bump
+ *       cannot bump it in place, so this gates the <b>Re-version (Strategy B)</b> on-ramp — the only way back
+ *       to an evolvable, versioned baseline once the project is already adopted.</li>
  * </ul>
  */
 public class EModelEcoreTester extends PropertyTester {
+
+	private static final Pattern NS_URI = Pattern.compile("nsURI\\s*=\\s*\"([^\"]*)\"");
 
 	@Override
 	public boolean test(Object receiver, String property, Object[] args, Object expectedValue) {
@@ -39,7 +51,26 @@ public class EModelEcoreTester extends PropertyTester {
 		if ("freezableEcore".equals(property)) {
 			return !frozenSnapshot && adopted;
 		}
+		if ("reversionableEcore".equals(property)) {
+			// The stuck case: an adopted living tip whose nsURI has no version segment, so freeze-and-bump can't
+			// bump it. Reading the nsURI is gated behind the cheap adopted/non-snapshot checks so it runs rarely.
+			return !frozenSnapshot && adopted && isVersionFree(file);
+		}
 		return false;
+	}
+
+	/** Whether the {@code .ecore}'s root nsURI carries no {@code major.minor.patch} version segment. */
+	private static boolean isVersionFree(IFile file) {
+		try {
+			if (file.getLocation() == null) {
+				return false;
+			}
+			String xml = new String(Files.readAllBytes(file.getLocation().toFile().toPath()), StandardCharsets.UTF_8);
+			Matcher m = NS_URI.matcher(xml);
+			return m.find() && PackageCoordinate.isVersionFree(m.group(1));
+		} catch (Exception unreadable) {
+			return false; // if we can't read the nsURI, don't offer the re-version on-ramp
+		}
 	}
 
 	/** True when {@code container}'s name parses as a version — i.e. the Ecore is a frozen corpus snapshot. */
