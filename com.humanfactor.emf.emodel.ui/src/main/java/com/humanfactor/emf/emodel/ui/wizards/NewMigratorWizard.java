@@ -16,11 +16,11 @@ import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.osgi.util.NLS;
 
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.EvolutionWiringEngine;
+import com.humanfactor.emf.tools.engine.EvolutionWiringEngine;
 import com.humanfactor.emf.tools.scaffold.MigratorScaffold;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.project.ModelDiscovery;
-import com.humanfactor.emf.tools.SchemaDiffEngine;
+import com.humanfactor.emf.tools.engine.SchemaDiffEngine;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;

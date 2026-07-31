@@ -19,7 +19,7 @@ import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.wizard.WizardPage;
 
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;

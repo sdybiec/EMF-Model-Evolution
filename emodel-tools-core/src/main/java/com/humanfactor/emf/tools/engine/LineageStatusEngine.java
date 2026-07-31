@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -7,10 +7,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
+import com.humanfactor.emf.tools.engine.MigrationCoverageEngine.CoverageReport;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * A whole-lineage health report: for each consecutive version step it says whether the

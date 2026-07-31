@@ -8,7 +8,7 @@ import java.nio.file.Path;
 import org.eclipse.core.resources.IProject;
 
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.LineageOverviewEngine;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine;
 
 /**
  * The one place the tooling answers "has this project adopted the EModel framework?" — reused by the

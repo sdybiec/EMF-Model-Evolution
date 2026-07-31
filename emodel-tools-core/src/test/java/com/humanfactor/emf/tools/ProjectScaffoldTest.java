@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
+import com.humanfactor.emf.tools.engine.ProjectCheckEngine;
 
 class ProjectScaffoldTest {
 

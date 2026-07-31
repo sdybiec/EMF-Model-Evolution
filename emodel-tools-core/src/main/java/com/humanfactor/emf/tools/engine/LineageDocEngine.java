@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -9,6 +9,7 @@ import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
 import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.spec.MigrationScenario;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Generates lineage documentation from the models themselves: a Mermaid version graph plus a

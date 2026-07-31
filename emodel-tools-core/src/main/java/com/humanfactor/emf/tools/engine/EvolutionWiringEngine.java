@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +15,7 @@ import com.humanfactor.emf.tools.spec.EvolutionWiringSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.model.PluginXmlModel;
 import com.humanfactor.emf.tools.model.PluginXmlRenderer;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Wires the framework's registrations into a project's {@code plugin.xml}: the {@code emodel_migrator}

@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -14,6 +14,7 @@ import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.w3c.dom.Element;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Guards the type-safe-copier invariant of a live-model evolution: <b>only the terminal copier may

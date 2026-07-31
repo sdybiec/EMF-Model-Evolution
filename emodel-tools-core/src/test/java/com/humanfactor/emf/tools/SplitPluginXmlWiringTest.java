@@ -13,6 +13,7 @@ import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 
 /**
  * The living/legacy/migration split ships {@code plugin.xml} so its built bundles are discoverable by the

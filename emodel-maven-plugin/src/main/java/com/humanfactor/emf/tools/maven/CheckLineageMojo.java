@@ -13,9 +13,9 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.LineageIntegrityEngine;
-import com.humanfactor.emf.tools.LineageIntegrityEngine.Report;
-import com.humanfactor.emf.tools.LineageIntegrityEngine.Violation;
+import com.humanfactor.emf.tools.engine.LineageIntegrityEngine;
+import com.humanfactor.emf.tools.engine.LineageIntegrityEngine.Report;
+import com.humanfactor.emf.tools.engine.LineageIntegrityEngine.Violation;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.VersionSpec;

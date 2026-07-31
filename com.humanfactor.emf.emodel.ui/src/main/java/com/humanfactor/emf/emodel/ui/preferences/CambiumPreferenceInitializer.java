@@ -4,7 +4,7 @@ import org.eclipse.core.runtime.preferences.AbstractPreferenceInitializer;
 import org.eclipse.core.runtime.preferences.DefaultScope;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 
-import com.humanfactor.emf.tools.ProjectCheckEngine;
+import com.humanfactor.emf.tools.engine.ProjectCheckEngine;
 
 /**
  * Seeds the {@code DefaultScope} values for the Cambium preferences. Registered via the

@@ -7,9 +7,9 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.CopierTargetGuardEngine;
-import com.humanfactor.emf.tools.CopierTargetGuardEngine.Result;
-import com.humanfactor.emf.tools.CopierTargetGuardEngine.Violation;
+import com.humanfactor.emf.tools.engine.CopierTargetGuardEngine;
+import com.humanfactor.emf.tools.engine.CopierTargetGuardEngine.Result;
+import com.humanfactor.emf.tools.engine.CopierTargetGuardEngine.Violation;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**

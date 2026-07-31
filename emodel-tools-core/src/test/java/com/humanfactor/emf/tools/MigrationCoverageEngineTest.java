@@ -12,10 +12,12 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
+import com.humanfactor.emf.tools.engine.MigrationCoverageEngine.CoverageReport;
 import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
 import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
+import com.humanfactor.emf.tools.engine.MigrationCoverageEngine;
+import com.humanfactor.emf.tools.engine.SchemaDiffEngine;
 
 class MigrationCoverageEngineTest {
 

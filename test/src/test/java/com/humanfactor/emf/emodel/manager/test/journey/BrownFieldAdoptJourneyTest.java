@@ -20,7 +20,7 @@ import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 import com.humanfactor.emf.emodel.evolutionbuilder.projectmap.EModelUpgrades;
 import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 import com.humanfactor.emf.tools.spec.CopierStyle;
-import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
 import com.humanfactor.emf.tools.project.ModelIntrospector.ModelFacts;

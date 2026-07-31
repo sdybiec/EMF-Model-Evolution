@@ -24,6 +24,8 @@ import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.model.PluginXmlModel;
 import com.humanfactor.emf.tools.model.PluginXmlRenderer;
+import com.humanfactor.emf.tools.engine.EvolutionWiringEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 
 /**
  * The render-don't-patch projection: {@link PluginXmlModel} + {@link PluginXmlRenderer} produce a canonical

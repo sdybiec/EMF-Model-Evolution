@@ -15,7 +15,7 @@ import org.sonatype.plexus.build.incremental.BuildContext;
 
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
-import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.spec.MigrationScenario;
 import com.humanfactor.emf.tools.ScaffoldException;

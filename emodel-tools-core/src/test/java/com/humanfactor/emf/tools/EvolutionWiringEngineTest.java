@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.EvolutionWiringSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
+import com.humanfactor.emf.tools.engine.EvolutionWiringEngine;
 
 class EvolutionWiringEngineTest {
 

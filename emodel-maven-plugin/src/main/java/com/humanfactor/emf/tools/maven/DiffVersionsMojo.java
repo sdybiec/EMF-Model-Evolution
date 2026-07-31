@@ -11,7 +11,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import com.humanfactor.emf.tools.detect.DetectedRenames;
 import com.humanfactor.emf.tools.detect.RenameDetector;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
-import com.humanfactor.emf.tools.SchemaDiffEngine;
+import com.humanfactor.emf.tools.engine.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.spec.VersionSpec;
 

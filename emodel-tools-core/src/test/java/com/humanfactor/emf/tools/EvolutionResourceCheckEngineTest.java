@@ -14,7 +14,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.EvolutionResourceCheckEngine.Report;
+import com.humanfactor.emf.tools.engine.EvolutionResourceCheckEngine.Report;
+import com.humanfactor.emf.tools.engine.EvolutionResourceCheckEngine;
 
 class EvolutionResourceCheckEngineTest {
 

@@ -9,8 +9,8 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.SchemaShapeLintEngine;
-import com.humanfactor.emf.tools.SchemaShapeLintEngine.LintReport;
+import com.humanfactor.emf.tools.engine.SchemaShapeLintEngine;
+import com.humanfactor.emf.tools.engine.SchemaShapeLintEngine.LintReport;
 import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**

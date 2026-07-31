@@ -11,10 +11,10 @@ import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.ide.IDE;
 
-import com.humanfactor.emf.tools.LineageDocEngine;
-import com.humanfactor.emf.tools.LineageOverviewEngine;
-import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
-import com.humanfactor.emf.tools.LineageSvgEngine;
+import com.humanfactor.emf.tools.engine.LineageDocEngine;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine.Overview;
+import com.humanfactor.emf.tools.engine.LineageSvgEngine;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.EModelStatus;

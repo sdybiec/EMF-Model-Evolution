@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -22,6 +22,7 @@ import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
 import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.spec.MigrationScenario;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Computes the structural {@link SchemaDelta} between two versions of an Ecore package by

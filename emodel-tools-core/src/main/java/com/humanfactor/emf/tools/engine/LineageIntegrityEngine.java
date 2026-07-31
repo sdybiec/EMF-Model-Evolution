@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -15,6 +15,7 @@ import java.util.Set;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Checks a model lineage's structural integrity from the files alone — the same invariants the

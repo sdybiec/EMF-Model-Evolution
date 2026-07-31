@@ -12,8 +12,9 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.SchemaShapeLintEngine.LintReport;
-import com.humanfactor.emf.tools.SchemaShapeLintEngine.Shape;
+import com.humanfactor.emf.tools.engine.SchemaShapeLintEngine.LintReport;
+import com.humanfactor.emf.tools.engine.SchemaShapeLintEngine.Shape;
+import com.humanfactor.emf.tools.engine.SchemaShapeLintEngine;
 
 /**
  * {@link SchemaShapeLintEngine} flags feature-map-backed shapes and nothing else, and diff mode

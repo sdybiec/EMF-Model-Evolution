@@ -18,7 +18,7 @@ import org.eclipse.ui.IWorkbench;
 import org.eclipse.ui.IWorkbenchPreferencePage;
 import org.eclipse.ui.preferences.ScopedPreferenceStore;
 
-import com.humanfactor.emf.tools.ProjectCheckEngine;
+import com.humanfactor.emf.tools.engine.ProjectCheckEngine;
 
 import com.humanfactor.emf.emodel.ui.Messages;
 import com.humanfactor.emf.emodel.ui.nature.EModelBuilder;

@@ -12,9 +12,9 @@ import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URI
 import com.humanfactor.emf.emodel.packageevolution.factory.plugin.PluginEPackageEvolutionBuilder;
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
-import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
-import com.humanfactor.emf.tools.LegacySplitExtractEngine;
+import com.humanfactor.emf.tools.engine.LegacySplitExtractEngine;
 
 /**
  * End-to-end (headless) proof for the brown-field split evolution fix: split an extlibrary-shaped project,

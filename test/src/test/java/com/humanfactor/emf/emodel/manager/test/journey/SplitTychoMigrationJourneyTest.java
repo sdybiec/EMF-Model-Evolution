@@ -14,7 +14,7 @@ import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
 import com.humanfactor.emf.tools.scaffold.RuntimeAdapterScaffold;

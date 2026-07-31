@@ -10,9 +10,9 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.MigrationTestGenerator;
+import com.humanfactor.emf.tools.engine.MigrationTestGenerator;
 import com.humanfactor.emf.tools.scaffold.MigrationTestScaffold;
-import com.humanfactor.emf.tools.SampleInstanceEngine;
+import com.humanfactor.emf.tools.engine.SampleInstanceEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.VersionSpec;

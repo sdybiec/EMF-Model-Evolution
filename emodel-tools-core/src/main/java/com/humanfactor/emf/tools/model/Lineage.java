@@ -12,7 +12,7 @@ import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.PackageCoordinate;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
-import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**

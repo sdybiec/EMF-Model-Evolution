@@ -27,7 +27,7 @@ import org.w3c.dom.NodeList;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.LegacySplitExtractEngine;
+import com.humanfactor.emf.tools.engine.LegacySplitExtractEngine;
 import com.humanfactor.emf.tools.project.ProjectLayout;
 import com.humanfactor.emf.tools.project.SplitLayout;
 

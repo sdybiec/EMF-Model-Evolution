@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,6 +12,7 @@ import com.humanfactor.emf.tools.project.ModelIntrospector;
 import com.humanfactor.emf.tools.project.ProjectLayout;
 import com.humanfactor.emf.tools.project.SplitLayout;
 import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Builds the structured lineage overview the Eclipse <b>Lineage view</b> renders — versions, each

@@ -1,12 +1,12 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.humanfactor.emf.tools.LineageOverviewEngine.Badge;
-import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
-import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine.Badge;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine.Overview;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine.Step;
 
 /**
  * Renders a project's {@link Overview} as a standalone <b>SVG</b> lineage diagram: a horizontal chain

@@ -28,6 +28,7 @@ import com.humanfactor.emf.tools.model.Lineage;
 import com.humanfactor.emf.tools.model.LineageImporter;
 import com.humanfactor.emf.tools.model.PluginXmlDiff;
 import com.humanfactor.emf.tools.model.PluginXmlModel;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 
 /**
  * The operations as pure model transforms. {@code bump} is grounded transitively: it produces the exact

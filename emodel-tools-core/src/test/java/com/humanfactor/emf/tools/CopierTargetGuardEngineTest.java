@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.engine.CopierTargetGuardEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 
 class CopierTargetGuardEngineTest {
 

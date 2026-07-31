@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,6 +22,7 @@ import com.humanfactor.emf.tools.render.BundleLayout;
 import com.humanfactor.emf.tools.render.ProjectReconcile;
 import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 import com.humanfactor.emf.tools.scaffold.RuntimeAdapterScaffold;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Runs the EModel checks for a project and returns typed {@link Finding}s — the UI-agnostic core the

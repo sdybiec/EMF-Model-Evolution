@@ -12,18 +12,18 @@
  * generate-or-merge reconcile), {@link com.humanfactor.emf.tools.scaffold.MigrationTestScaffold},
  * {@link com.humanfactor.emf.tools.scaffold.RuntimeAdapterScaffold} (the {@code <Model>Upgrade} facade),
  * {@link com.humanfactor.emf.tools.scaffold.AdoptionScaffold} (brown-field adopt),
- * {@link com.humanfactor.emf.tools.SampleInstanceEngine} (schema-derived test instances — a minimal
+ * {@link com.humanfactor.emf.tools.engine.SampleInstanceEngine} (schema-derived test instances — a minimal
  * fixture, or a size-parameterized deep one for performance/memory tests).</li>
- * <li><b>Analyze / evolve schema</b> — {@link com.humanfactor.emf.tools.SchemaDiffEngine} /
+ * <li><b>Analyze / evolve schema</b> — {@link com.humanfactor.emf.tools.engine.SchemaDiffEngine} /
  * {@link com.humanfactor.emf.tools.detect.SchemaDelta} (version diff with rename/move detection),
- * {@link com.humanfactor.emf.tools.FreezeAndBumpEngine} (one-step live-model evolution),
- * {@link com.humanfactor.emf.tools.MigrationCoverageEngine}, the {@link com.humanfactor.emf.tools.detect.RenameDetector}
+ * {@link com.humanfactor.emf.tools.engine.FreezeAndBumpEngine} (one-step live-model evolution),
+ * {@link com.humanfactor.emf.tools.engine.MigrationCoverageEngine}, the {@link com.humanfactor.emf.tools.detect.RenameDetector}
  * SPI and its implementations.</li>
- * <li><b>Report / guard the lineage</b> — {@link com.humanfactor.emf.tools.LineageDocEngine},
- * {@link com.humanfactor.emf.tools.LineageStatusEngine}, {@link com.humanfactor.emf.tools.LineageIntegrityEngine},
- * {@link com.humanfactor.emf.tools.ProjectCheckEngine}, {@link com.humanfactor.emf.tools.CopierTargetGuardEngine},
- * {@link com.humanfactor.emf.tools.SchemaShapeLintEngine} (performance-risky schema shapes),
- * {@link com.humanfactor.emf.tools.EvolutionResourceCheckEngine} (stale {@code .evolution} snapshot).</li>
+ * <li><b>Report / guard the lineage</b> — {@link com.humanfactor.emf.tools.engine.LineageDocEngine},
+ * {@link com.humanfactor.emf.tools.engine.LineageStatusEngine}, {@link com.humanfactor.emf.tools.engine.LineageIntegrityEngine},
+ * {@link com.humanfactor.emf.tools.engine.ProjectCheckEngine}, {@link com.humanfactor.emf.tools.engine.CopierTargetGuardEngine},
+ * {@link com.humanfactor.emf.tools.engine.SchemaShapeLintEngine} (performance-risky schema shapes),
+ * {@link com.humanfactor.emf.tools.engine.EvolutionResourceCheckEngine} (stale {@code .evolution} snapshot).</li>
  * <li><b>Introspect / discover</b> — {@link com.humanfactor.emf.tools.project.ModelIntrospector},
  * {@link com.humanfactor.emf.tools.project.ModelDiscovery}, {@link com.humanfactor.emf.tools.identity.Version}.</li>
  * </ul>

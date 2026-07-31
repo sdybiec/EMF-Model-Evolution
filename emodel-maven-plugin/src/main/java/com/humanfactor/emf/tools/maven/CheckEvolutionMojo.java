@@ -11,8 +11,8 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.EvolutionResourceCheckEngine;
-import com.humanfactor.emf.tools.EvolutionResourceCheckEngine.Report;
+import com.humanfactor.emf.tools.engine.EvolutionResourceCheckEngine;
+import com.humanfactor.emf.tools.engine.EvolutionResourceCheckEngine.Report;
 import com.humanfactor.emf.tools.project.ModelDiscovery;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.spec.VersionSpec;

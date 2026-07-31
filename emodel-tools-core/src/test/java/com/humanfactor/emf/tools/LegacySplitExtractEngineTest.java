@@ -17,6 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.project.SplitLayout;
+import com.humanfactor.emf.tools.engine.LegacySplitExtractEngine;
 
 class LegacySplitExtractEngineTest {
 

@@ -54,9 +54,9 @@ import org.eclipse.ui.part.ViewPart;
 import org.eclipse.ui.wizards.newresource.BasicNewResourceWizard;
 
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.LineageOverviewEngine;
-import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
-import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine.Overview;
+import com.humanfactor.emf.tools.engine.LineageOverviewEngine.Step;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.identity.Version;
 

@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
 import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.SchemaDiffEngine;
+import com.humanfactor.emf.tools.engine.SchemaDiffEngine;
 
 /**
  * The default {@link RenameDetector}: the {@link SchemaDiffEngine}'s built-in rename pass — a

@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.engine;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +9,7 @@ import java.util.List;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.scaffold.MigrationTestScaffold;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Orchestrates {@code new-migration-test}: generates the source-version fixtures (via

@@ -16,6 +16,8 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.engine.EvolutionWiringEngine;
+import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 
 class FreezeAndBumpEngineTest {
 

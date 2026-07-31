@@ -10,11 +10,11 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.MigrationCoverageEngine;
-import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
+import com.humanfactor.emf.tools.engine.MigrationCoverageEngine;
+import com.humanfactor.emf.tools.engine.MigrationCoverageEngine.CoverageReport;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
-import com.humanfactor.emf.tools.SchemaDiffEngine;
+import com.humanfactor.emf.tools.engine.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.VersionSpec;

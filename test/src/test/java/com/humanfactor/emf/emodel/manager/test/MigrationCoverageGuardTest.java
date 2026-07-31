@@ -5,10 +5,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
-import com.humanfactor.emf.tools.MigrationCoverageEngine;
-import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
+import com.humanfactor.emf.tools.engine.MigrationCoverageEngine;
+import com.humanfactor.emf.tools.engine.MigrationCoverageEngine.CoverageReport;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
-import com.humanfactor.emf.tools.SchemaDiffEngine;
+import com.humanfactor.emf.tools.engine.SchemaDiffEngine;
 
 import junit.framework.TestCase;
 

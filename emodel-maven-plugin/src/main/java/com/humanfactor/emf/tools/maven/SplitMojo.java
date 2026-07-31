@@ -12,7 +12,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.LegacySplitExtractEngine;
+import com.humanfactor.emf.tools.engine.LegacySplitExtractEngine;
 
 /**
  * Splits an existing single-project (live-model) EModel project into the Option B

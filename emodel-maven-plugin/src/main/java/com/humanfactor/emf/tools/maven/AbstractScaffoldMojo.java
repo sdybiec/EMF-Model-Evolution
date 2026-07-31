@@ -10,7 +10,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.codehaus.plexus.components.interactivity.Prompter;
 import org.codehaus.plexus.components.interactivity.PrompterException;
 
-import com.humanfactor.emf.tools.EvolutionWiringEngine;
+import com.humanfactor.emf.tools.engine.EvolutionWiringEngine;
 import com.humanfactor.emf.tools.spec.EvolutionWiringSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.ScaffoldException;

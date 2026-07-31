@@ -12,9 +12,9 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.ProjectCheckEngine;
-import com.humanfactor.emf.tools.ProjectCheckEngine.Finding;
-import com.humanfactor.emf.tools.ProjectCheckEngine.Severity;
+import com.humanfactor.emf.tools.engine.ProjectCheckEngine;
+import com.humanfactor.emf.tools.engine.ProjectCheckEngine.Finding;
+import com.humanfactor.emf.tools.engine.ProjectCheckEngine.Severity;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
 import com.humanfactor.emf.emodel.ui.preferences.CambiumPreferences;
