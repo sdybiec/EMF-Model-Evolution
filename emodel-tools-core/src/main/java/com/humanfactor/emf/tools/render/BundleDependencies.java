@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
-import com.humanfactor.emf.tools.ProjectScaffold;
+import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
 
 /**
  * The one place that maps a split bundle's <b>role</b> to its managed manifest <b>content</b> — the {@code

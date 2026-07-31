@@ -13,7 +13,7 @@ import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
 
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.VersionScaffold;
+import com.humanfactor.emf.tools.scaffold.VersionScaffold;
 import com.humanfactor.emf.tools.spec.VersionSpec;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;

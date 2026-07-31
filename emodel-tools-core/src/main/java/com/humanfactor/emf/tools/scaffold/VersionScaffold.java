@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +9,7 @@ import java.util.List;
 import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.VersionSpec;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Generates the model-side skeleton for a new EModel version — the versioned

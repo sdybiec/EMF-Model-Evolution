@@ -14,6 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.VersionSpec;
+import com.humanfactor.emf.tools.scaffold.VersionScaffold;
 
 class VersionScaffoldTest {
 

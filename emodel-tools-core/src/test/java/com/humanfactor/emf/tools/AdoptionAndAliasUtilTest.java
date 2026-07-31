@@ -13,6 +13,7 @@ import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.project.SplitLayout;
+import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 
 /**
  * Pins the shared adopt / legacy-alias / base-name derivations that were previously re-implemented (and

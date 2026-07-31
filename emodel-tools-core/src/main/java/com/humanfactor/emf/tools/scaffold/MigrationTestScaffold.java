@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.identity.Version;
 

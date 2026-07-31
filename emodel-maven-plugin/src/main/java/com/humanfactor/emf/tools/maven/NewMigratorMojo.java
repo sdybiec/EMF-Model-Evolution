@@ -14,7 +14,7 @@ import org.sonatype.plexus.build.incremental.BuildContext;
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.detect.DetectedRenames;
 import com.humanfactor.emf.tools.spec.MigrationScenario;
-import com.humanfactor.emf.tools.MigratorScaffold;
+import com.humanfactor.emf.tools.scaffold.MigratorScaffold;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.detect.RenameDetector;
 import com.humanfactor.emf.tools.ScaffoldException;

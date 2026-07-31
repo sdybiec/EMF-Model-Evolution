@@ -11,6 +11,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
+import com.humanfactor.emf.tools.scaffold.RuntimeAdapterScaffold;
 
 /**
  * A dedicated native-PDE <b>runtime</b> bundle holds the generated {@code <Model>Upgrade} facade in its OWN

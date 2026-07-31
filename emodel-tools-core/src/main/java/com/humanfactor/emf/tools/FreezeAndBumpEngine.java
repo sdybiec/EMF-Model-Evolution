@@ -36,6 +36,7 @@ import com.humanfactor.emf.tools.render.BuildPropertiesEngine;
 import com.humanfactor.emf.tools.render.BundleLayout;
 import com.humanfactor.emf.tools.render.GenmodelModel;
 import com.humanfactor.emf.tools.render.GenmodelRenderer;
+import com.humanfactor.emf.tools.scaffold.MigratorScaffold;
 
 /**
  * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,

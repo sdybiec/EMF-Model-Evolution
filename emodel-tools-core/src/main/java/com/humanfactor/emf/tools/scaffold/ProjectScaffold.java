@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -151,7 +151,7 @@ public final class ProjectScaffold {
 	}
 
 	/** The EModel model module's {@code .project}: m2e + JDT + EModel natures and their builders. */
-	static String renderDotProject(String projectName) {
+	public static String renderDotProject(String projectName) {
 		return renderDotProject(projectName, true, true);
 	}
 
@@ -161,7 +161,7 @@ public final class ProjectScaffold {
 	 * nature + builder. {@code java} adds the JDT nature + builder (a jar module; a {@code pom} aggregator
 	 * omits it); {@code emodel} adds the EModel nature + builder (only the model module is EModel-managed).
 	 */
-	static String renderDotProject(String projectName, boolean java, boolean emodel) {
+	public static String renderDotProject(String projectName, boolean java, boolean emodel) {
 		DotProjectBuilder b = new DotProjectBuilder(projectName);
 		if (java) {
 			b.builder("org.eclipse.jdt.core.javabuilder");
@@ -185,7 +185,7 @@ public final class ProjectScaffold {
 	}
 
 	/** The workspace-preferences file that pins a project's default text encoding. */
-	static final String RESOURCES_PREFS_PATH = ".settings/org.eclipse.core.resources.prefs";
+	public static final String RESOURCES_PREFS_PATH = ".settings/org.eclipse.core.resources.prefs";
 
 	/**
 	 * The JDT JRE-container classpath entry <b>bound to the {@code JavaSE-17} execution environment</b> — used
@@ -208,13 +208,13 @@ public final class ProjectScaffold {
 	 * no explicit encoding set" and the sources are read the same everywhere. {@code encoding/<project>}
 	 * (a literal token) sets the project resource's own default charset.
 	 */
-	static String renderResourcesPrefs() {
+	public static String renderResourcesPrefs() {
 		return "eclipse.preferences.version=1\n"
 				+ "encoding/<project>=UTF-8\n";
 	}
 
 	/** The model module's {@code .classpath}: main sources + the JRE and Maven containers. */
-	static String renderDotClasspath() {
+	public static String renderDotClasspath() {
 		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 				+ "<classpath>\n"
 				+ "\t<classpathentry kind=\"src\" path=\"src/main/java\"/>\n"
@@ -271,17 +271,17 @@ public final class ProjectScaffold {
 	// --- module layout: delegated to BundleLayout (§8), the one home for the packaging → location mapping. ---
 
 	/** The module-relative Java source folder ({@code src} for native PDE, else {@code src/main/java}). */
-	static String moduleJavaDir(EModelProjectSpec spec) {
+	public static String moduleJavaDir(EModelProjectSpec spec) {
 		return BundleLayout.of(spec).javaDir();
 	}
 
 	/** The module-relative corpus (Ecore) folder ({@code model} for native PDE, else {@code src/main/resources/model}). */
-	static String moduleModelDir(EModelProjectSpec spec) {
+	public static String moduleModelDir(EModelProjectSpec spec) {
 		return BundleLayout.of(spec).modelDir();
 	}
 
 	/** The module-relative resource root — the bundle root ({@code ""}) for native PDE, else {@code src/main/resources}. */
-	static String moduleResourceDir(EModelProjectSpec spec) {
+	public static String moduleResourceDir(EModelProjectSpec spec) {
 		return BundleLayout.of(spec).resourceRoot();
 	}
 
@@ -294,7 +294,7 @@ public final class ProjectScaffold {
 	}
 
 	/** Option B: the migration module's BSN/artifactId — {@code <livingBsn>.migration} (PDE) or {@code <project>-migration}. */
-	static String migrationArtifactId(EModelProjectSpec spec) {
+	public static String migrationArtifactId(EModelProjectSpec spec) {
 		return spec.isPde() ? livingBsn(spec) + ".migration" : spec.getArtifactId() + "-migration";
 	}
 
@@ -313,7 +313,7 @@ public final class ProjectScaffold {
 	}
 
 	/** The directory name for a split module — the BSN for native PDE (dir = BSN), else the generic role folder. */
-	static String moduleDirName(EModelProjectSpec spec, String role) {
+	public static String moduleDirName(EModelProjectSpec spec, String role) {
 		if (!spec.isPde()) {
 			return role;
 		}
@@ -322,7 +322,7 @@ public final class ProjectScaffold {
 	}
 
 	/** The native-PDE releng project ({@code <livingBsn>.releng}) that holds the shared {@code .target} + {@code category.xml}. */
-	static String relengProjectName(EModelProjectSpec spec) {
+	public static String relengProjectName(EModelProjectSpec spec) {
 		return livingBsn(spec) + ".releng";
 	}
 
@@ -333,7 +333,7 @@ public final class ProjectScaffold {
 	 * The bundle carries {@code plugin.xml} + the {@code .ecore}s (from {@code src/main/resources}), so a
 	 * consumer that depends on it can discover the versions and upgrade instances.
 	 */
-	static String renderModelBundlePom(EModelProjectSpec spec) {
+	public static String renderModelBundlePom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
 		PomBuilder.preamble(sb);
 		PomBuilder.parent(sb, spec);
@@ -660,7 +660,7 @@ public final class ProjectScaffold {
 	 * README). With no parent reactor, these shared files need a home; a small releng project keeps the
 	 * workspace root itself clean. Non-destructive {@link #write}.
 	 */
-	static void writePdeReleng(Path projectRoot, EModelProjectSpec spec, List<Path> written) throws IOException {
+	public static void writePdeReleng(Path projectRoot, EModelProjectSpec spec, List<Path> written) throws IOException {
 		String relengDir = relengProjectName(spec);
 		write(projectRoot.resolve(relengDir + "/" + livingBsn(spec) + ".target"), PdeScaffold.targetPlatform(spec),
 				written);
@@ -678,7 +678,7 @@ public final class ProjectScaffold {
 	 * bundle name (the {@code <livingBsn>} model module, or the preserved original). Non-destructive
 	 * {@link #write}.
 	 */
-	static void writePdeFeature(Path projectRoot, EModelProjectSpec spec, String livingBundle, List<Path> written)
+	public static void writePdeFeature(Path projectRoot, EModelProjectSpec spec, String livingBundle, List<Path> written)
 			throws IOException {
 		String featureDir = PdeScaffold.featureProjectName(spec);
 		write(projectRoot.resolve(featureDir + "/feature.xml"), PdeScaffold.featureXml(spec, livingBundle), written);
@@ -688,7 +688,7 @@ public final class ProjectScaffold {
 	}
 
 	/** The living module's settings: the model identity plus the legacy/migration roots freeze-and-bump routes to. */
-	static String renderSplitLivingSettings(EModelProjectSpec spec) {
+	public static String renderSplitLivingSettings(EModelProjectSpec spec) {
 		// The sibling dirs are relative to THIS (the living) project's root. In a Maven/Tycho reactor the modules
 		// are the generic ../legacy, ../migration folders; a native-PDE split names each project dir after its
 		// BSN and lays them out as workspace-root siblings, so the same ../<dir> shape points at ../<livingBsn>.legacy.
@@ -722,7 +722,7 @@ public final class ProjectScaffold {
 	 * for a standard reactor, or just {@code legacy}/{@code migration} for a preserve-original split (whose
 	 * living module is the untouched original outside this reactor).
 	 */
-	static String renderSplitParentPom(EModelProjectSpec spec, List<String> modules) {
+	public static String renderSplitParentPom(EModelProjectSpec spec, List<String> modules) {
 		StringBuilder sb = new StringBuilder();
 		PomBuilder.preamble(sb);
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
@@ -749,7 +749,7 @@ public final class ProjectScaffold {
 	 * the frozen versions' Ecores and their generated code. Carries the {@code emodel-maven-plugin} so
 	 * {@code mvn emodel:generate-all} builds the frozen snapshots' genmodels into version-stamped types.
 	 */
-	static String renderLegacyPom(EModelProjectSpec spec) {
+	public static String renderLegacyPom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
 		splitChildHeader(sb, spec, legacyArtifactId(spec), "bundle",
 				spec.getModelName() + " legacy versions (frozen Ecores + generated code)");
@@ -771,7 +771,7 @@ public final class ProjectScaffold {
 	 * living model bundle and the legacy bundle (the terminal type-safe copier's cross-version edge lives
 	 * here) plus the framework runtime.
 	 */
-	static String renderMigrationPom(EModelProjectSpec spec) {
+	public static String renderMigrationPom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
 		splitChildHeader(sb, spec, migrationArtifactId(spec), "jar",
 				spec.getModelName() + " migration (copiers, migrators, evolution builder)");
@@ -793,7 +793,7 @@ public final class ProjectScaffold {
 	 * + migrators the facade wires) and the framework runtime. Mirrors {@link #renderMigrationPom} but keeps the
 	 * runtime bundle a thin consumer-facing layer over migration.
 	 */
-	static String renderRuntimePom(EModelProjectSpec spec) {
+	public static String renderRuntimePom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
 		splitChildHeader(sb, spec, runtimeArtifactId(spec), "jar",
 				spec.getModelName() + " runtime adapter (batch-upgrade facade + configurer)");
@@ -898,7 +898,7 @@ public final class ProjectScaffold {
 	}
 
 	/** The reactor's top-level README: what the three modules are and how a version bump flows across them. */
-	static String renderSplitReadme(EModelProjectSpec spec) {
+	public static String renderSplitReadme(EModelProjectSpec spec) {
 		String model = spec.getModelName();
 		StringBuilder sb = new StringBuilder();
 		sb.append("# ").append(model).append(" EModel (living/legacy split)\n\n");
@@ -928,7 +928,7 @@ public final class ProjectScaffold {
 	}
 
 	/** A per-module README pointing back at the reactor README. */
-	static String renderSplitModuleReadme(EModelProjectSpec spec, String module) {
+	public static String renderSplitModuleReadme(EModelProjectSpec spec, String module) {
 		String role;
 		if ("model".equals(module)) {
 			role = "the **living** model tip (current version). Edit the schema here and run `emodel:freeze-and-bump`.";

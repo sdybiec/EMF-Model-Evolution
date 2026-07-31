@@ -20,6 +20,8 @@ import com.humanfactor.emf.tools.model.LineageIdentity;
 import com.humanfactor.emf.tools.model.LineageImporter;
 import com.humanfactor.emf.tools.render.BundleLayout;
 import com.humanfactor.emf.tools.render.ProjectReconcile;
+import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
+import com.humanfactor.emf.tools.scaffold.RuntimeAdapterScaffold;
 
 /**
  * Runs the EModel checks for a project and returns typed {@link Finding}s — the UI-agnostic core the

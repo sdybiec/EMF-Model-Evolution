@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.humanfactor.emf.tools.identity.PackageCoordinate;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.project.ProjectLayout;
+import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 
 class PackageCoordinateTest {
 

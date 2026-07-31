@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.humanfactor.emf.tools.render.ManifestEngine;
-import com.humanfactor.emf.tools.ProjectScaffold;
+import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
 
 /**
  * Ensures a PDE plug-in's {@code META-INF/MANIFEST.MF} requires the framework bundles Cambium's generated

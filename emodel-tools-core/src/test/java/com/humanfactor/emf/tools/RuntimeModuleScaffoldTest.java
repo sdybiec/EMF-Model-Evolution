@@ -13,6 +13,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
+import com.humanfactor.emf.tools.scaffold.TychoScaffold;
 
 /**
  * A Maven/Tycho split's runtime adapter lives in a dedicated runtime MODULE (sibling of migration), mirroring

@@ -14,7 +14,7 @@ import org.eclipse.swt.widgets.Text;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.osgi.util.NLS;
 
-import com.humanfactor.emf.tools.AdoptionScaffold;
+import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.project.ModelIntrospector;

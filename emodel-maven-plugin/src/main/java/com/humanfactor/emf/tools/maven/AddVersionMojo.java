@@ -12,7 +12,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.sonatype.plexus.build.incremental.BuildContext;
 
 import com.humanfactor.emf.tools.ScaffoldException;
-import com.humanfactor.emf.tools.VersionScaffold;
+import com.humanfactor.emf.tools.scaffold.VersionScaffold;
 import com.humanfactor.emf.tools.spec.VersionSpec;
 
 /**

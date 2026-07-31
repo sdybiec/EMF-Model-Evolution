@@ -31,6 +31,10 @@ import com.humanfactor.emf.tools.render.BundleLayout;
 import com.humanfactor.emf.tools.render.GenmodelModel;
 import com.humanfactor.emf.tools.render.GenmodelRenderer;
 import com.humanfactor.emf.tools.render.ManifestEngine;
+import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
+import com.humanfactor.emf.tools.scaffold.PdeScaffold;
+import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
+import com.humanfactor.emf.tools.scaffold.TychoScaffold;
 
 /**
  * Extracts an existing single-project (live-model) EModel project into the Option B

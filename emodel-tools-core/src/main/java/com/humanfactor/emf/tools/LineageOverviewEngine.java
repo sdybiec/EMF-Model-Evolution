@@ -11,6 +11,7 @@ import com.humanfactor.emf.tools.project.ModelDiscovery;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
 import com.humanfactor.emf.tools.project.ProjectLayout;
 import com.humanfactor.emf.tools.project.SplitLayout;
+import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 
 /**
  * Builds the structured lineage overview the Eclipse <b>Lineage view</b> renders — versions, each

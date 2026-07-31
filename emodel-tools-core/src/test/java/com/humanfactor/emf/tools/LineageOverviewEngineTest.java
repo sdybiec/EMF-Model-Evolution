@@ -17,6 +17,7 @@ import com.humanfactor.emf.tools.LineageOverviewEngine.Overview;
 import com.humanfactor.emf.tools.LineageOverviewEngine.Step;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.scaffold.MigratorScaffold;
 
 class LineageOverviewEngineTest {
 

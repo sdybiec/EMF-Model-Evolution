@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 
 import java.util.List;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
@@ -45,7 +45,7 @@ public final class TychoScaffold {
 	 * the child module directories (e.g. {@code legacy}, {@code migration}); {@code targetFileName} is the
 	 * generated {@code .target} at the reactor root.
 	 */
-	static String reactorParentPom(EModelProjectSpec spec, List<String> modules, String targetFileName) {
+	public static String reactorParentPom(EModelProjectSpec spec, List<String> modules, String targetFileName) {
 		StringBuilder sb = new StringBuilder();
 		PomBuilder.preamble(sb);
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
@@ -128,7 +128,7 @@ public final class TychoScaffold {
 	 * it stays an external Maven prerequisite (folded via {@code pomDependencies=consider}). A resolvable
 	 * {@code .target} also lets PDE's target editor resolve the framework directly in the IDE.
 	 */
-	static String targetPlatform(EModelProjectSpec spec) {
+	public static String targetPlatform(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n");
 		sb.append("<?pde version=\"3.8\"?>\n");
@@ -171,19 +171,19 @@ public final class TychoScaffold {
 	// ===================== per-module poms =====================
 
 	/** The living (model) module's Tycho pom: {@code eclipse-plugin} packaging + the emodel plugin. */
-	static String modelPom(EModelProjectSpec spec) {
+	public static String modelPom(EModelProjectSpec spec) {
 		return childPom(spec, ProjectScaffold.modelArtifactId(spec),
 				spec.getModelName() + " model (living tip, PDE)");
 	}
 
 	/** The legacy module's Tycho pom: {@code eclipse-plugin} packaging + the emodel plugin (generate-all). */
-	static String legacyPom(EModelProjectSpec spec) {
+	public static String legacyPom(EModelProjectSpec spec) {
 		return childPom(spec, ProjectScaffold.legacyArtifactId(spec),
 				spec.getModelName() + " legacy versions (frozen Ecores + generated code, PDE)");
 	}
 
 	/** The migration module's Tycho pom: {@code eclipse-plugin} packaging + the emodel plugin. */
-	static String migrationPom(EModelProjectSpec spec) {
+	public static String migrationPom(EModelProjectSpec spec) {
 		return childPom(spec, ProjectScaffold.migrationArtifactId(spec),
 				spec.getModelName() + " migration (copiers, migrators, evolution builder, PDE)");
 	}
@@ -193,7 +193,7 @@ public final class TychoScaffold {
 	 * bundle carries only the generated facade + configurer, no model to run goals against). Tycho compiles it
 	 * against the target platform + the reactor's migration bundle it requires.
 	 */
-	static String runtimePom(EModelProjectSpec spec) {
+	public static String runtimePom(EModelProjectSpec spec) {
 		StringBuilder sb = new StringBuilder();
 		PomBuilder.preamble(sb);
 		PomBuilder.parent(sb, spec);
@@ -268,13 +268,13 @@ public final class TychoScaffold {
 	 * package (so the migration bundle's cross-version copier can reach the tip types) when the model is
 	 * generated — a dynamic (.ecore-only) tip has no generated package to export.
 	 */
-	static String modelManifest(EModelProjectSpec spec) {
+	public static String modelManifest(EModelProjectSpec spec) {
 		BundleDependencies.Requirements r = BundleDependencies.model(spec);
 		return manifest(ProjectScaffold.modelArtifactId(spec), r.requireBundle(), r.exportPackage());
 	}
 
 	/** The legacy bundle's manifest: needs the core framework + EMF (it ships frozen Ecores + generated code). */
-	static String legacyManifest(EModelProjectSpec spec) {
+	public static String legacyManifest(EModelProjectSpec spec) {
 		BundleDependencies.Requirements r = BundleDependencies.legacy();
 		return manifest(ProjectScaffold.legacyArtifactId(spec), r.requireBundle(), r.exportPackage());
 	}
@@ -285,7 +285,7 @@ public final class TychoScaffold {
 	 * package so a consumer can reach the generated {@code <Model>EvolutionBuilder}. The exported package sits
 	 * under the model's shared {@code basePackage} (Maven/Tycho splits).
 	 */
-	static String migrationManifest(EModelProjectSpec spec, String livingBundle) {
+	public static String migrationManifest(EModelProjectSpec spec, String livingBundle) {
 		return migrationManifest(spec, livingBundle, spec.getBasePackage());
 	}
 
@@ -294,7 +294,7 @@ public final class TychoScaffold {
 	 * under {@code builderPackageBase} — the migration bundle's own name for a native-PDE split (where each
 	 * project's package tracks its Bundle-SymbolicName), else the shared {@code basePackage}.
 	 */
-	static String migrationManifest(EModelProjectSpec spec, String livingBundle, String builderPackageBase) {
+	public static String migrationManifest(EModelProjectSpec spec, String livingBundle, String builderPackageBase) {
 		BundleDependencies.Requirements r = BundleDependencies.migration(spec, livingBundle, builderPackageBase);
 		return manifest(ProjectScaffold.migrationArtifactId(spec), r.requireBundle(), r.exportPackage());
 	}
@@ -317,7 +317,7 @@ public final class TychoScaffold {
 	 * model/foo.ecore}) — listing {@code src/main/resources/} as well would package a second, stray copy at
 	 * that raw path. Matches the Maven-layout source folders the split modules use.
 	 */
-	static String buildProperties() {
+	public static String buildProperties() {
 		return "source.. = src/main/java/\n"
 				+ "output.. = target/classes/\n"
 				+ "bin.includes = META-INF/,\\\n"
@@ -332,7 +332,7 @@ public final class TychoScaffold {
 	 * also carries the EModel nature + builder — for the living model module, which {@code freeze-and-bump}
 	 * manages (legacy/migration modules are not EModel-managed).
 	 */
-	static String dotProjectPde(String projectName, boolean emodel) {
+	public static String dotProjectPde(String projectName, boolean emodel) {
 		DotProjectBuilder b = new DotProjectBuilder(projectName)
 				.builder("org.eclipse.jdt.core.javabuilder")
 				.builder("org.eclipse.pde.ManifestBuilder")
@@ -357,7 +357,7 @@ public final class TychoScaffold {
 	 * resolves {@code Require-Bundle} from the target platform) — no m2e Maven container, since Tycho resolves
 	 * dependencies through the target platform, not the Maven classpath.
 	 */
-	static String dotClasspathPde() {
+	public static String dotClasspathPde() {
 		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 				+ "<classpath>\n"
 				+ "\t<classpathentry kind=\"src\" path=\"src/main/java\"/>\n"

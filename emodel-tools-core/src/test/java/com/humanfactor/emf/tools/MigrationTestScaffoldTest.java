@@ -8,6 +8,7 @@ import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.scaffold.MigrationTestScaffold;
 
 class MigrationTestScaffoldTest {
 

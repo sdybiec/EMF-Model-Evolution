@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.scaffold.MigrationTestScaffold;
 
 /**
  * Orchestrates {@code new-migration-test}: generates the source-version fixtures (via

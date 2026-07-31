@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

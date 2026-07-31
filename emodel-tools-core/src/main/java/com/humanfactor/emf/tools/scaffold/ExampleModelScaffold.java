@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -6,6 +6,7 @@ import java.util.List;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Renders the getting-started <em>example</em> a green-field {@link ProjectScaffold#generate} ships when

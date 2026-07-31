@@ -6,12 +6,12 @@
  * The pattern is a {@code *Spec} (inputs) + {@code *Scaffold}/{@code *Engine} (renders files or
  * computes a result). Grouped by what they do:
  * <ul>
- * <li><b>Scaffold new artifacts</b> — {@link com.humanfactor.emf.tools.ProjectScaffold},
- * {@link com.humanfactor.emf.tools.VersionScaffold} (add-version),
- * {@link com.humanfactor.emf.tools.MigratorScaffold} (new-migrator, incl. type-safe copiers and
- * generate-or-merge reconcile), {@link com.humanfactor.emf.tools.MigrationTestScaffold},
- * {@link com.humanfactor.emf.tools.RuntimeAdapterScaffold} (the {@code <Model>Upgrade} facade),
- * {@link com.humanfactor.emf.tools.AdoptionScaffold} (brown-field adopt),
+ * <li><b>Scaffold new artifacts</b> — {@link com.humanfactor.emf.tools.scaffold.ProjectScaffold},
+ * {@link com.humanfactor.emf.tools.scaffold.VersionScaffold} (add-version),
+ * {@link com.humanfactor.emf.tools.scaffold.MigratorScaffold} (new-migrator, incl. type-safe copiers and
+ * generate-or-merge reconcile), {@link com.humanfactor.emf.tools.scaffold.MigrationTestScaffold},
+ * {@link com.humanfactor.emf.tools.scaffold.RuntimeAdapterScaffold} (the {@code <Model>Upgrade} facade),
+ * {@link com.humanfactor.emf.tools.scaffold.AdoptionScaffold} (brown-field adopt),
  * {@link com.humanfactor.emf.tools.SampleInstanceEngine} (schema-derived test instances — a minimal
  * fixture, or a size-parameterized deep one for performance/memory tests).</li>
  * <li><b>Analyze / evolve schema</b> — {@link com.humanfactor.emf.tools.SchemaDiffEngine} /

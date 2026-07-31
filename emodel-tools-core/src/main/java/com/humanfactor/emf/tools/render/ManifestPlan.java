@@ -10,7 +10,7 @@ import java.util.List;
 import com.humanfactor.emf.tools.render.BundleDependencies.Requirements;
 import com.humanfactor.emf.tools.model.Lineage.Role;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
-import com.humanfactor.emf.tools.ProjectScaffold;
+import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
 
 /**
  * A plan for reconciling an existing project's {@code META-INF/MANIFEST.MF}(s) with the managed bundle-dependency

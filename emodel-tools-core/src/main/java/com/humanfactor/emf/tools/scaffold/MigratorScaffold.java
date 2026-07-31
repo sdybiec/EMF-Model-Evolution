@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +10,7 @@ import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.MigrationScenario;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Generates a migrator + copier pair for one EModel version step, following the

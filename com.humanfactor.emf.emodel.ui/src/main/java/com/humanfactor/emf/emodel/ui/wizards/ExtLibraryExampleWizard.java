@@ -21,7 +21,7 @@ import org.eclipse.swt.widgets.Text;
 import org.eclipse.ui.INewWizard;
 import org.eclipse.ui.IWorkbench;
 
-import com.humanfactor.emf.tools.ExtLibraryExampleScaffold;
+import com.humanfactor.emf.tools.scaffold.ExtLibraryExampleScaffold;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelStatus;

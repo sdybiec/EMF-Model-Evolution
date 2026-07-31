@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.scaffold;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.render.BuildPropertiesModel;
 import com.humanfactor.emf.tools.render.BuildPropertiesRenderer;
@@ -35,11 +35,11 @@ public final class PdeScaffold {
 
 	// ===================== MANIFEST.MF (shared bodies) + build.properties =====================
 
-	static String modelManifest(EModelProjectSpec spec) {
+	public static String modelManifest(EModelProjectSpec spec) {
 		return TychoScaffold.modelManifest(spec);
 	}
 
-	static String legacyManifest(EModelProjectSpec spec) {
+	public static String legacyManifest(EModelProjectSpec spec) {
 		return TychoScaffold.legacyManifest(spec);
 	}
 
@@ -47,7 +47,7 @@ public final class PdeScaffold {
 	 * The migration bundle's manifest, exporting {@code <basePackage>.builder} — for the <b>extract</b> flow,
 	 * whose migration code is <i>copied</i> from the source project and keeps its original package.
 	 */
-	static String migrationManifest(EModelProjectSpec spec, String livingBundle) {
+	public static String migrationManifest(EModelProjectSpec spec, String livingBundle) {
 		return TychoScaffold.migrationManifest(spec, livingBundle);
 	}
 
@@ -56,7 +56,7 @@ public final class PdeScaffold {
 	 * — for the <b>fresh scaffold</b> flow, which generates the migration code under the migration bundle's own
 	 * package (its BSN), so the export must track it.
 	 */
-	static String migrationManifest(EModelProjectSpec spec, String livingBundle, String builderPackageBase) {
+	public static String migrationManifest(EModelProjectSpec spec, String livingBundle, String builderPackageBase) {
 		return TychoScaffold.migrationManifest(spec, livingBundle, builderPackageBase);
 	}
 
@@ -81,7 +81,7 @@ public final class PdeScaffold {
 	 * bin.includes} to make the built bundle). {@code plugin.xml} is added by {@code BuildPropertiesEngine}
 	 * as {@code freeze-and-bump} wires versions.
 	 */
-	static String buildProperties() {
+	public static String buildProperties() {
 		return BuildPropertiesRenderer.render(new BuildPropertiesModel("src/", "bin/",
 				java.util.Arrays.asList("META-INF/", ".", "model/"), null));
 	}
@@ -93,7 +93,7 @@ public final class PdeScaffold {
 	 * pom). When {@code emodel}, also the EModel nature + builder, for the living model module that {@code
 	 * freeze-and-bump} manages.
 	 */
-	static String dotProject(String projectName, boolean emodel) {
+	public static String dotProject(String projectName, boolean emodel) {
 		DotProjectBuilder b = new DotProjectBuilder(projectName)
 				.builder("org.eclipse.jdt.core.javabuilder")
 				.builder("org.eclipse.pde.ManifestBuilder")
@@ -115,7 +115,7 @@ public final class PdeScaffold {
 	 * the execution environment"), the PDE {@code requiredPlugins} container (which resolves {@code
 	 * Require-Bundle} from the target platform), output to {@code bin/}. No m2e container.
 	 */
-	static String dotClasspath() {
+	public static String dotClasspath() {
 		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 				+ "<classpath>\n"
 				+ "\t<classpathentry kind=\"con\" path=\"" + ProjectScaffold.JRE_CONTAINER_JAVASE_17 + "\"/>\n"
@@ -170,7 +170,7 @@ public final class PdeScaffold {
 	// ===================== feature + category (Export-wizard release) =====================
 
 	/** The feature project / feature id — {@code <livingBsn>.feature} (the dotted native-PDE convention). */
-	static String featureProjectName(EModelProjectSpec spec) {
+	public static String featureProjectName(EModelProjectSpec spec) {
 		return ProjectScaffold.livingBsn(spec) + ".feature";
 	}
 

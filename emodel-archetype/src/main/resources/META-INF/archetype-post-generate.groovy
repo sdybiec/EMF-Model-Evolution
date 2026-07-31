@@ -17,7 +17,7 @@ def projectDir = new File(request.outputDirectory, artifactId)
 Grape.grab(group: 'com.humanfactor.emf', module: 'emodel-tools-core', version: emodelVersion,
         changing: true, classLoader: this.class.classLoader)
 def specClass = Class.forName('com.humanfactor.emf.tools.spec.EModelProjectSpec')
-def scaffoldClass = Class.forName('com.humanfactor.emf.tools.ProjectScaffold')
+def scaffoldClass = Class.forName('com.humanfactor.emf.tools.scaffold.ProjectScaffold')
 
 // (2) Build the spec from the archetype properties.
 def spec = specClass.getDeclaredConstructor().newInstance()

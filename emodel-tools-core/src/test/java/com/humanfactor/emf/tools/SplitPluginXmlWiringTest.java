@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
 
 /**
  * The living/legacy/migration split ships {@code plugin.xml} so its built bundles are discoverable by the

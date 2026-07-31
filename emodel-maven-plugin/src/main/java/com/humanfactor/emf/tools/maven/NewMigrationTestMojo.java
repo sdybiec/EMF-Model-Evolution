@@ -11,7 +11,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.MigrationTestGenerator;
-import com.humanfactor.emf.tools.MigrationTestScaffold;
+import com.humanfactor.emf.tools.scaffold.MigrationTestScaffold;
 import com.humanfactor.emf.tools.SampleInstanceEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.identity.Version;
