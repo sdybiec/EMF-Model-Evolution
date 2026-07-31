@@ -139,7 +139,7 @@ public final class ProjectCheckEngine {
 		// a one-version project can still have a drifted manifest or an ungenerated tip class.
 		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
 		checkArtifactDrift(projectRoot, settings, raw, maven);
-		checkGeneratedTipCode(projectRoot, settings, basePackage, raw, maven);
+		checkGeneratedCode(projectRoot, settings, basePackage, raw, maven);
 		checkCorpusIntegrity(projectRoot, settings, host, segment, base, modelDir, versions, ecores, raw);
 
 		boolean keep = "keep".equalsIgnoreCase(settings.get(EModelSettings.NS_URI_STRATEGY));
@@ -235,48 +235,92 @@ public final class ProjectCheckEngine {
 
 	/**
 	 * Flags (WARNING) a disk-dependent model invariant the {@code LineageDoctor} names but leaves to a
-	 * filesystem-aware caller (§7): a <b>generated</b> tip whose {@code generated_package} class has no {@code
+	 * filesystem-aware caller (§7): a <b>generated</b> version whose {@code generated_package} class has no {@code
 	 * .java} on disk. This is the standing condition behind an opaque runtime {@code ClassNotFoundException} at
-	 * the registry scan — you bumped or added a generated version but did not regenerate its model code. It
-	 * reconstructs the model from the project's {@code plugin.xml}, and only for a {@link Lineage.Kind#GENERATED}
-	 * tip; a dynamic ({@code .ecore}-only) tip has no class to resolve. To avoid a false positive on a project
-	 * whose source layout it cannot pin down, it looks for the class under the detected source root <em>and</em>
-	 * the common conventions ({@code src}, {@code src-gen}, {@code src/main/java}) and flags only when the class
-	 * resolves under none of them. Self-clears once the model code is generated.
+	 * the registry scan — you bumped or added a generated version, or froze one into a legacy sibling, but did
+	 * not regenerate its model code. It reconstructs the model from the project's {@code plugin.xml} and checks
+	 * <em>every</em> {@link Lineage.Kind#GENERATED} version — the tip for a single project, and the frozen
+	 * generated snapshots for a legacy sibling; a dynamic ({@code .ecore}-only) version has no class to resolve.
+	 * To avoid a false positive on a project whose source layout it cannot pin down, it looks for each class under
+	 * the detected source root <em>and</em> the common conventions ({@code src}, {@code src-gen}, {@code
+	 * src/main/java}) and flags only when the class resolves under none of them. Self-clears once the code exists.
 	 */
-	private static void checkGeneratedTipCode(Path projectRoot, EModelSettings settings, String basePackage,
+	private static void checkGeneratedCode(Path projectRoot, EModelSettings settings, String basePackage,
 			List<Finding> raw, boolean maven) {
 		Lineage lineage;
 		try {
 			EModelProjectSpec.PackagingStyle packaging = SplitLayout.isNativePde(settings)
 					? EModelProjectSpec.PackagingStyle.PDE : EModelProjectSpec.PackagingStyle.MAVEN;
-			lineage = LineageImporter.fromSingleProject(BundleLayout.of(packaging).pluginXml(projectRoot));
+			Path pluginXml = BundleLayout.of(packaging).pluginXml(projectRoot);
+			if (!Files.isRegularFile(pluginXml)) {
+				return;
+			}
+			// Use the identity from settings, so a legacy sibling's plugin.xml (frozen packages only, no living
+			// tip / terminal to name the model from) still reconstructs — the living project's does either way.
+			LineageIdentity identity = LineageIdentity.builder()
+					.modelName(settings.get(EModelSettings.MODEL_NAME))
+					.basePackage(basePackage)
+					.segment(SplitLayout.corpusSegment(settings))
+					.migrationBasePackage(SplitLayout.migrationBasePackage(settings))
+					.build();
+			lineage = LineageImporter.fromSingleProject(identity,
+					new String(Files.readAllBytes(pluginXml), java.nio.charset.StandardCharsets.UTF_8));
 		} catch (Exception e) {
 			return; // no reconstructable model — a disk-invariant check is advisory, never fatal
 		}
-		Lineage.ModelVersion tip = lineage.livingVersion();
-		if (tip == null || tip.kind() != Lineage.Kind.GENERATED) {
-			return; // only a generated tip has a class that must resolve on disk
-		}
-		String fqn = lineage.generatedClassFqn(tip);
-		String rel = fqn.replace('.', '/') + ".java";
-		List<String> roots = new ArrayList<String>();
-		roots.add(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
+		List<String> sourceRoots = new ArrayList<String>();
+		sourceRoots.add(ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
 				settings.get(EModelSettings.OUTPUT_DIRECTORY)));
 		for (String convention : new String[] { "src", "src-gen", "src/main/java" }) {
-			if (!roots.contains(convention)) {
-				roots.add(convention);
+			if (!sourceRoots.contains(convention)) {
+				sourceRoots.add(convention);
 			}
 		}
-		for (String root : roots) {
+		for (Lineage.ModelVersion v : lineage.versions()) {
+			if (v.kind() != Lineage.Kind.GENERATED) {
+				continue; // only a generated version has a class that must resolve on disk
+			}
+			String fqn = lineage.generatedClassFqn(v);
+			if (!classResolves(projectRoot, sourceRoots, fqn)) {
+				String which = v.status() == Lineage.Status.LIVING ? "The generated tip " : "The frozen generated version ";
+				raw.add(new Finding(CAT_GENERATED_CODE, Severity.WARNING, null,
+						which + v.number() + " registers " + fqn + " but its .java is not on disk — run "
+								+ (maven ? "Generate Model Code (or mvn emodel:generate-all)" : "Generate Model Code")
+								+ " so the generated_package class resolves at the runtime registry scan."));
+			}
+		}
+	}
+
+	/** Whether {@code fqn}'s {@code .java} exists under any of {@code sourceRoots} (relative to {@code projectRoot}). */
+	private static boolean classResolves(Path projectRoot, List<String> sourceRoots, String fqn) {
+		String rel = fqn.replace('.', '/') + ".java";
+		for (String root : sourceRoots) {
 			if (Files.isRegularFile(projectRoot.resolve(root).resolve(rel))) {
-				return; // the generated class resolves — nothing to flag
+				return true;
 			}
 		}
-		raw.add(new Finding(CAT_GENERATED_CODE, Severity.WARNING, null,
-				"The generated tip " + tip.number() + " registers " + fqn + " but its .java is not on disk — run "
-						+ (maven ? "Generate Model Code (or mvn emodel:generate-all)" : "Generate Model Code")
-						+ " so the generated_package class resolves at the runtime registry scan."));
+		return false;
+	}
+
+	/**
+	 * The disk-dependent invariants that a bundle's own {@code plugin.xml} implies, for a caller checking a bundle
+	 * at {@code projectRoot} on its own terms (the split legacy/migration siblings, which the per-project Eclipse
+	 * builder visits but which are not EModel-natured). It runs the {@code generated-code} check — every generated
+	 * version the bundle registers has its {@code .java} — against the bundle's own source; a migration bundle
+	 * (migrators only, no generated packages) has nothing to reconstruct and yields no findings. Corpus-integrity
+	 * is intentionally not re-run here: the living project's {@link #check} already reaches the legacy corpus
+	 * through {@code LEGACY_MODEL_DIRECTORY}, so running it per-sibling would double-report. Honors the {@code
+	 * severity.<category>} overrides.
+	 */
+	public static List<Finding> checkSiblingBundle(Path projectRoot, EModelSettings settings) throws IOException {
+		List<Finding> raw = new ArrayList<Finding>();
+		String basePackage = settings.get(EModelSettings.BASE_PACKAGE);
+		if (isBlank(settings.get(EModelSettings.MODEL_NAME)) || isBlank(basePackage)) {
+			return raw;
+		}
+		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
+		checkGeneratedCode(projectRoot, settings, basePackage, raw, maven);
+		return applyOverrides(raw, settings);
 	}
 
 	/**

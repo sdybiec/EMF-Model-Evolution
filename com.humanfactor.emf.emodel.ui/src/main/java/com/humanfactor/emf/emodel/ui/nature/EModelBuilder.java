@@ -60,6 +60,14 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 			for (Finding finding : findings) {
 				report(project, finding);
 			}
+			// A split's legacy/migration siblings are separate, non-EModel-natured projects, so this builder is
+			// the only one that visits them. Re-check the disk invariants that belong to each sibling bundle (its
+			// frozen generated classes) and report the findings on the sibling, so its markers + quick-fixes live
+			// where the fix runs. Cleared + re-derived here each build, so they self-clear like the project's own.
+			if (ctx.isSplit()) {
+				checkSibling(ctx.legacyProject(), settings);
+				checkSibling(ctx.migrationProject(), settings);
+			}
 		} catch (Exception e) {
 			// A check failure must not fail the workspace build; surface it as a project marker.
 			IMarker marker = project.createMarker(MARKER_TYPE);
@@ -67,6 +75,32 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 			marker.setAttribute(IMarker.MESSAGE, "EModel check could not run: " + e.getMessage());
 		}
 		return null;
+	}
+
+	/**
+	 * Clears and re-derives the EModel markers on a split sibling project (legacy / migration) from {@link
+	 * ProjectCheckEngine#checkSiblingBundle}. A {@code null} or unreachable sibling is skipped; a check failure on
+	 * one sibling never fails the build (it surfaces as a marker on that sibling).
+	 */
+	private void checkSibling(IProject sibling, EModelSettings settings) {
+		if (sibling == null || !sibling.isAccessible() || sibling.getLocation() == null) {
+			return;
+		}
+		try {
+			sibling.deleteMarkers(MARKER_TYPE, true, IResource.DEPTH_INFINITE);
+			java.nio.file.Path root = new java.io.File(sibling.getLocation().toOSString()).toPath();
+			for (Finding finding : ProjectCheckEngine.checkSiblingBundle(root, settings)) {
+				report(sibling, finding);
+			}
+		} catch (Exception e) {
+			try {
+				IMarker marker = sibling.createMarker(MARKER_TYPE);
+				marker.setAttribute(IMarker.SEVERITY, IMarker.SEVERITY_WARNING);
+				marker.setAttribute(IMarker.MESSAGE, "EModel sibling check could not run: " + e.getMessage());
+			} catch (CoreException ignored) {
+				// best-effort — a sibling we cannot even mark is not worth failing the build over
+			}
+		}
 	}
 
 	/**

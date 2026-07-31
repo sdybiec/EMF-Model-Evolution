@@ -750,13 +750,26 @@ golden-string tests assert the shared extractor. The fixed-offset `URISegmentMet
 the legacy directory builders that scan a known, uniform layout — compiled for one fixed depth, not the
 re-derivation hazard.
 
-### 14.18 What remains
+### 14.18 The split-sibling disk checks (§7/§14, per-project reach)
 
-The v2 strangler path (§11.1–7) is complete: the identity type is shared read-and-write, every framework-owned
-artifact is a projection of the canonical model, the reconcile has a plan/apply behind a `--dry-run` on both the
-CLI and the IDE, and the doctor's model- and disk-level invariants each surface as a self-clearing marker with a
-quick-fix. What is left is breadth, not new architecture:
+A split's legacy/migration bundles are separate, non-EModel-natured projects, so the incremental Eclipse builder
+— which runs on the living/model project — never visited them; their frozen generated code was checked only
+through the reactor (`emodel:doctor`). `ProjectCheckEngine.checkSiblingBundle(root, settings)` closes that: the
+`generated-code` check now covers <em>every</em> generated version a bundle registers (not just the tip), so a
+legacy sibling's frozen generated snapshots are verified against its own source. The `EModelBuilder` runs it on
+the resolved legacy/migration siblings each build and reports the findings <em>on the sibling</em>, so its markers
+and the Generate-Model-Code quick-fix live where the fix runs (cleared + re-derived each build, self-clearing like
+the project's own). A migration bundle ships migrators only — nothing to reconstruct — so it yields no findings.
 
-- **The two `corpus-integrity` sub-checks and `generated-code` on the split siblings** — today they run on the
-  EModel-natured (living/model) project; a split's legacy/migration siblings are checked only through the
-  reactor, not the per-project builder.
+Reconstructing a legacy-only `plugin.xml` (frozen packages, no living tip or terminal to name the model from)
+needs the identity from `.settings`, so `checkGeneratedCode` now imports with a `LineageIdentity` built from the
+project settings rather than the anonymous `NONE`. Corpus-integrity is deliberately not re-run per-sibling: the
+living project's `check` already reaches the legacy corpus through `LEGACY_MODEL_DIRECTORY`, so a per-sibling pass
+would double-report the same nsURI drift.
+
+### 14.19 What remains
+
+The v2 strangler path (§11.1–7) is complete, and the doctor's model- and disk-level invariants each surface as a
+self-clearing marker with a quick-fix, on the living project and its split siblings alike. No architectural work
+is outstanding; further checks (e.g. surfacing corpus-integrity on the legacy sibling without the living-project
+double-report) would be incremental additions on the same `ProjectCheckEngine` seam.

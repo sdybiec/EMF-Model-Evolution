@@ -322,6 +322,48 @@ class ProjectCheckEngineTest {
 				"a registered frozen version with no corpus ecore -> a corpus-integrity WARNING");
 	}
 
+	/** A split legacy sibling's plugin.xml: a frozen version shipped as a generated_package (its Java lives here). */
+	private void legacySiblingPluginXml(Path root, String frozenVersion) throws Exception {
+		String uri = "http://acme.com/Widget/" + frozenVersion;
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "   <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "      <package uri=\"" + uri + "\" class=\"com.acme.widgets.widget" + frozenVersion.replace(".", "")
+				+ ".WidgetPackage\" genModel=\"model/widget.genmodel\"/>\n"
+				+ "   </extension>\n</plugin>\n";
+		Files.write(root.resolve("plugin.xml"), xml.getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void checkSiblingBundleFlagsALegacySiblingsMissingFrozenGeneratedClass(@TempDir Path root) throws Exception {
+		// The legacy sibling registers a frozen generated version, but its .java was never generated there.
+		legacySiblingPluginXml(root, "1.0.0");
+
+		List<Finding> findings = ProjectCheckEngine.checkSiblingBundle(root, settings());
+		assertTrue(has(findings, ProjectCheckEngine.CAT_GENERATED_CODE, Severity.WARNING),
+				"a frozen generated version with no .java on the legacy sibling -> a generated-code WARNING");
+
+		// Generating that frozen class clears it — the sibling check re-runs each build.
+		Path java = root.resolve("src/com/acme/widgets/widget100/WidgetPackage.java");
+		Files.createDirectories(java.getParent());
+		Files.write(java, "package com.acme.widgets.widget100;\npublic class WidgetPackage {}\n".getBytes(StandardCharsets.UTF_8));
+		assertFalse(has(ProjectCheckEngine.checkSiblingBundle(root, settings()), ProjectCheckEngine.CAT_GENERATED_CODE,
+				Severity.WARNING), "once the frozen class resolves, the invariant holds");
+	}
+
+	@Test
+	void checkSiblingBundleIsSilentForAMigrationSibling(@TempDir Path root) throws Exception {
+		// A migration sibling ships migrators only — no generated_package to reconstruct, so nothing to check.
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "   <extension point=\"com.humanfactor.emf.emodel.emodel_migrator\">\n"
+				+ "      <migrator id=\"m\" migrator=\"c\" source-package-uri=\"http://acme.com/Widget/1.0.0\" "
+				+ "target-package-uri=\"http://acme.com/Widget/2.0.0\"/>\n"
+				+ "   </extension>\n</plugin>\n";
+		Files.write(root.resolve("plugin.xml"), xml.getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(ProjectCheckEngine.checkSiblingBundle(root, settings()).isEmpty(),
+				"a migration sibling has no generated packages to check");
+	}
+
 	@Test
 	void doesNotFlagGeneratedCodeForADynamicTip(@TempDir Path root) throws Exception {
 		// A dynamic (.ecore-only) tip has no generated_package class to resolve, so it is never flagged.
