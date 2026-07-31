@@ -123,6 +123,24 @@ class AdoptionScaffoldTest {
 	}
 
 	@Test
+	void defersSaveOptionsToAGeneratedResourceWhenTheGenmodelGeneratesOne() {
+		// A brown-field model whose genmodel generates a FooResourceImpl: the overlay must NOT hardcode the
+		// save encoding (that would silently override the developer's getDefaultSaveOptions during migration).
+		String src = AdoptionScaffold.renderEvolutionOverlay("Foo", "com.acme.model", true);
+		assertTrue(src.contains("public List<SerializationOptionDefinition> saveOptions() {"), "save option method");
+		assertFalse(src.contains("SaveOptionKeyType.OPTION_ENCODING"),
+				"the overlay defers the save encoding to the generated FooResourceImpl");
+		assertTrue(src.contains("FooResourceImpl"), "the deferral comment names the generated Resource");
+		// The migration-specific LOAD options stay — the generated Resource would not set them.
+		assertTrue(src.contains("LoadOptionKeyType.OPTION_RECORD_UNKNOWN_FEATURE, OptionDataType.BOOLEAN, \"true\""),
+				"migration load tolerance is still seeded even with a generated Resource");
+		// The default (no generated Resource) still owns the save encoding.
+		assertTrue(AdoptionScaffold.renderEvolutionOverlay("Foo", "com.acme.model", false)
+				.contains("SaveOptionKeyType.OPTION_ENCODING, OptionDataType.STRING, \"UTF-8\""),
+				"with no generated Resource the overlay owns the save encoding");
+	}
+
+	@Test
 	void writesTheEvolutionOverlayIdempotently(@TempDir Path root) throws Exception {
 		Path out = root.resolve("java");
 		Path written = AdoptionScaffold.generateEvolutionOverlay("Foo", "com.acme.model", out, false);

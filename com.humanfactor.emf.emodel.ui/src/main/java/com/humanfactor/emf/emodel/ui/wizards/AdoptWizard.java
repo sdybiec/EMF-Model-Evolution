@@ -18,6 +18,7 @@ import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.identity.LegacyAliases;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
+import com.humanfactor.emf.tools.project.GenmodelDiscovery;
 import com.humanfactor.emf.tools.project.ModelIntrospector.ModelFacts;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
@@ -106,7 +107,11 @@ public class AdoptWizard extends EModelWizardBase {
 			// tip (Strategy A) is declared at the baseline so it is still a versioned EModel in the evolution.
 			Path outDir = outputFolder.isEmpty() ? context().outputDir() : context().root().resolve(outputFolder);
 			AdoptionScaffold.generateBaseCopier(model, base, versionPrefix, outDir, false);
-			AdoptionScaffold.generateEvolutionOverlay(model, base, outDir, false);
+			// When the genmodel generates a <Model>ResourceImpl, the overlay defers the save options that
+			// Resource owns (encoding) to it rather than overriding them during migration.
+			boolean generatesResource = genmodelOrNull != null
+					&& GenmodelDiscovery.generatesResourceClasses(genmodelOrNull);
+			AdoptionScaffold.generateEvolutionOverlay(model, base, outDir, false, generatesResource);
 			AdoptionScaffold.generateEvolutionBuilder(model, base, versionPrefix, facts.getModelFileBaseName(),
 					baseline, project, outDir, false, versionFreeBaseline);
 

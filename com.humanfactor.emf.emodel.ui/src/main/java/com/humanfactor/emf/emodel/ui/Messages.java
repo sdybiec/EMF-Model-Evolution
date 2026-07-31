@@ -87,6 +87,8 @@ public final class Messages extends NLS {
 	public static String pref_check_artifactDrift;
 	public static String pref_check_generatedCode;
 	public static String pref_check_corpus;
+	/** Label for the resource-options reconcile check on the check-severity preference page. */
+	public static String pref_check_resourceOptions;
 
 	// Per-project properties page + the shared re-check job.
 	public static String projprop_description;

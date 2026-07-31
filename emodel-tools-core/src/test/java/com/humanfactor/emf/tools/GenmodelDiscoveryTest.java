@@ -59,4 +59,27 @@ class GenmodelDiscoveryTest {
 		assertTrue(genmodels.get(0).endsWith("schemas/thing.genmodel"), "the source genmodel");
 		assertFalse(genmodels.get(0).toString().contains("/bin/"), "the built copy under bin/ is skipped");
 	}
+
+	@Test
+	void readsTheResourceTypeAndWhetherResourceClassesAreGenerated(@TempDir Path root) throws Exception {
+		// A genmodel that generates XMI Resource classes (the EMF sample convention).
+		Path xmi = root.resolve("with.genmodel");
+		write(xmi, "<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\">\n"
+				+ "  <genPackages prefix=\"Widget\" resource=\"XMI\" basePackage=\"com.acme\"/>\n"
+				+ "</genmodel:GenModel>\n");
+		assertEquals("XMI", GenmodelDiscovery.resourceType(xmi));
+		assertTrue(GenmodelDiscovery.generatesResourceClasses(xmi), "XMI generates Resource classes");
+
+		// A genmodel with no resource attribute — EMF generates no Resource classes (ResourceType None).
+		Path none = root.resolve("without.genmodel");
+		write(none, "<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\">\n"
+				+ "  <genPackages prefix=\"Widget\" basePackage=\"com.acme\"/>\n"
+				+ "</genmodel:GenModel>\n");
+		assertEquals("None", GenmodelDiscovery.resourceType(none), "absent resource attribute means None");
+		assertFalse(GenmodelDiscovery.generatesResourceClasses(none));
+
+		// A missing/unreadable genmodel is None (no generated Resource to reconcile with).
+		assertEquals("None", GenmodelDiscovery.resourceType(root.resolve("missing.genmodel")));
+		assertFalse(GenmodelDiscovery.generatesResourceClasses(root.resolve("missing.genmodel")));
+	}
 }

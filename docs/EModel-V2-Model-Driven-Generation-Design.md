@@ -838,3 +838,34 @@ with an authority, and the deep authority-less brownfield `extlibrary.ecore` sha
 `TrailingSegmentMetadataExtractor` and `PackageCoordinate` extract the same version and packageId segment. A
 change to either side that drifts from the other now fails the build, so the "identity computed two ways that
 disagreed" defect class (§1) cannot reopen.
+
+### 14.22 Reconciling a generated `Resource` with the evolution overlay (serialization options)
+
+A brown-field EMF model may generate a `<Model>ResourceFactoryImpl` / `<Model>ResourceImpl` (the genmodel's
+`resource` type = Basic/XML/XMI), where a developer customises load/save behaviour by overriding
+`getDefaultLoadOptions()` / `getDefaultSaveOptions()` / `doSave` … The evolution has a second option surface —
+the overlay's `loadOptions()` / `saveOptions()`, projected onto each version's `ResourceDescriptor` — so the two
+must be reconciled.
+
+**The runtime already layers.** `UpgradingResourceSet` registers the generated factory for its content type
+(`getFactoryDescriptor()` resolves the generated `<Model>ResourceFactoryImpl` by class name standalone, from the
+registry in Eclipse) and creates the source resource with the terminal version's factory — so a generated
+`<Model>ResourceImpl` **is** instantiated and its behavioural overrides run. The `.evolution` options are put in
+the ResourceSet's load/save maps, which by EMF's merge rules **override** the Resource's default options while
+its non-conflicting defaults fill in the rest. So the effective options are *generated-Resource defaults ⊕
+`.evolution` options (latter wins)* — the migration-essential options (e.g. `RECORD_UNKNOWN_FEATURE`, to tolerate
+an old instance's dropped features) always win, which is the intended contract.
+
+**The overlay defers what the Resource owns.** The gap was only that the overlay's seed *competed* with the
+generated Resource on options the Resource owns (encoding). `GenmodelDiscovery.resourceType()` /
+`generatesResourceClasses()` read the genmodel's `resource` type; `AdoptionScaffold.renderEvolutionOverlay(…,
+generatesResourceClasses)` uses it: when a Resource is generated the overlay **leaves `saveOptions()` empty**
+(the `<Model>ResourceImpl.getDefaultSaveOptions()` is the base, un-clobbered) and seeds only the
+migration-specific *load* options the Resource would not set; when none is generated the overlay is the sole
+surface and owns the save encoding too. The adopt mojo and wizard pass the flag from the adopted genmodel.
+
+**The doctor catches the leftover overlap.** For projects whose overlay predates this (or was hand-edited to set
+a save option), `ProjectCheckEngine` adds an advisory `resource-options` check: when the genmodel generates a
+Resource *and* the overlay's `saveOptions()` sets one, it flags that the overlay overrides the generated Resource
+during migration — remove it to defer, or keep it to override intentionally. Advisory (`INFO`) because a
+deliberate migration-time override is legitimate.

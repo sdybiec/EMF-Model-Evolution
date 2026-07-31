@@ -58,6 +58,50 @@ class ProjectCheckEngineTest {
 		Files.write(file, ("package " + pkg + ";\n").getBytes(StandardCharsets.UTF_8));
 	}
 
+	/** Writes {@code model/widget.genmodel} with (or without) a {@code resource} type that generates a Resource. */
+	private void genmodel(Path root, boolean generatesResource) throws Exception {
+		String gp = generatesResource
+				? "  <genPackages prefix=\"Widget\" resource=\"XMI\" basePackage=\"com.acme.widgets\"/>\n"
+				: "  <genPackages prefix=\"Widget\" basePackage=\"com.acme.widgets\"/>\n";
+		Files.createDirectories(root.resolve("model"));
+		Files.write(root.resolve("model/widget.genmodel"),
+				("<genmodel:GenModel xmlns:genmodel=\"http://www.eclipse.org/emf/2002/GenModel\">\n" + gp
+						+ "</genmodel:GenModel>\n").getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void flagsWhenTheOverlaySetsASaveOptionAGeneratedResourceOwns(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		genmodel(root, true); // the genmodel generates WidgetResourceImpl, which owns the save options
+
+		// An overlay that owns the save encoding (generatesResourceClasses=false seed) overrides it at migration.
+		com.humanfactor.emf.tools.scaffold.AdoptionScaffold.generateEvolutionOverlay(
+				"Widget", "com.acme.widgets", root.resolve("src"), true, false);
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_RESOURCE_OPTIONS,
+				Severity.INFO), "overlay sets a save option a generated Resource owns -> advisory");
+
+		// Regenerate the overlay to DEFER save options to the generated Resource -> the advisory clears.
+		com.humanfactor.emf.tools.scaffold.AdoptionScaffold.generateEvolutionOverlay(
+				"Widget", "com.acme.widgets", root.resolve("src"), true, true);
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_RESOURCE_OPTIONS,
+				Severity.INFO), "overlay defers save options to the generated Resource -> no finding");
+	}
+
+	@Test
+	void doesNotFlagResourceOptionsWhenTheGenmodelGeneratesNoResource(@TempDir Path root) throws Exception {
+		Path base = root.resolve("model/acme.com/Widget");
+		ecore(base.resolve("1.0.0"), "http://acme.com/Widget/1.0.0");
+		ecore(base.resolve("2.0.0"), "http://acme.com/Widget/2.0.0");
+		genmodel(root, false); // resource=None -> no generated Resource, so the overlay owns options legitimately
+
+		com.humanfactor.emf.tools.scaffold.AdoptionScaffold.generateEvolutionOverlay(
+				"Widget", "com.acme.widgets", root.resolve("src"), true, false);
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_RESOURCE_OPTIONS,
+				Severity.INFO), "no generated Resource -> the overlay is the sole save-option surface, not flagged");
+	}
+
 	@Test
 	void flagsAMissingRuntimeAdapterWhenTheEvolutionBuilderExists(@TempDir Path root) throws Exception {
 		Path base = root.resolve("model/acme.com/Widget");

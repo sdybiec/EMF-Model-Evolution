@@ -97,13 +97,31 @@ public final class AdoptionScaffold {
 	}
 
 	/**
-	 * Renders the authored {@code <Model>EvolutionOverlay} in {@code <basePackage>.builder} — the home
-	 * for the {@code ResourceFactory} load/save options and any extra pattern content handlers that an
-	 * EMF project's metadata cannot express (see {@code docs/EModel-Evolution-Authority-Design.md}). It
-	 * is seeded with the framework defaults (so behavior is unchanged until edited) and consumed by the
-	 * generated {@code <Model>EvolutionBuilder}.
+	 * Renders the authored {@code <Model>EvolutionOverlay} — the seed with no generated {@code Resource} to
+	 * reconcile with (so the overlay owns the save options too). Delegates to
+	 * {@link #renderEvolutionOverlay(String, String, boolean)}.
 	 */
 	public static String renderEvolutionOverlay(String modelName, String basePackage) {
+		return renderEvolutionOverlay(modelName, basePackage, false);
+	}
+
+	/**
+	 * Renders the authored {@code <Model>EvolutionOverlay} in {@code <basePackage>.builder} — the home for the
+	 * {@code ResourceFactory} load/save options and any extra pattern content handlers that an EMF project's
+	 * metadata cannot express (see {@code docs/EModel-Evolution-Authority-Design.md}). Seeded so behaviour is
+	 * sensible until edited, and consumed by the generated {@code <Model>EvolutionBuilder}.
+	 *
+	 * <p><b>Reconciling with a generated {@code <Model>ResourceImpl}.</b> When {@code generatesResourceClasses}
+	 * is true — the genmodel's {@code resource} type is Basic/XML/XMI, so EMF generates a {@code ResourceFactory}
+	 * / {@code Resource} the developer may customise — the overlay <em>defers the output options that Resource
+	 * owns</em> (encoding etc.) to it: at migration the generated Resource's {@code getDefaultSaveOptions()} apply
+	 * as the base and the overlay leaves save options empty rather than clobbering them. The overlay still seeds
+	 * the <em>migration-specific</em> load options (tolerate an old instance's dropped features; defer idref),
+	 * which the generated Resource would not set. When false — no generated Resource — the overlay is the sole
+	 * surface and seeds the save encoding too.
+	 */
+	public static String renderEvolutionOverlay(String modelName, String basePackage,
+			boolean generatesResourceClasses) {
 		String cls = evolutionOverlayClassName(modelName);
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(basePackage).append(".builder;\n\n");
@@ -155,10 +173,18 @@ public final class AdoptionScaffold {
 		sb.append("\t@Override\n");
 		sb.append("\tpublic List<SerializationOptionDefinition> saveOptions() {\n");
 		sb.append("\t\tList<SerializationOptionDefinition> options = new ArrayList<SerializationOptionDefinition>();\n");
-		sb.append("\t\t// The save options applied when writing the migrated resource. Write UTF-8 by default; set the\n");
-		sb.append("\t\t// value or add options (any SaveOptionKeyType) here.\n");
-		sb.append("\t\toptions.add(SerializationOptionDefinition.of(\n");
-		sb.append("\t\t\t\tSaveOptionKeyType.OPTION_ENCODING, OptionDataType.STRING, \"UTF-8\"));\n");
+		if (generatesResourceClasses) {
+			sb.append("\t\t// This model generates a ").append(modelName)
+					.append("ResourceImpl — it owns the save options (e.g. encoding) via its\n");
+			sb.append("\t\t// getDefaultSaveOptions(), which apply as the base at migration. The overlay leaves save\n");
+			sb.append("\t\t// options empty so it does NOT override your generated Resource; add one here ONLY to\n");
+			sb.append("\t\t// override the generated Resource's output specifically during migration.\n");
+		} else {
+			sb.append("\t\t// The save options applied when writing the migrated resource. Write UTF-8 by default; set the\n");
+			sb.append("\t\t// value or add options (any SaveOptionKeyType) here.\n");
+			sb.append("\t\toptions.add(SerializationOptionDefinition.of(\n");
+			sb.append("\t\t\t\tSaveOptionKeyType.OPTION_ENCODING, OptionDataType.STRING, \"UTF-8\"));\n");
+		}
 		sb.append("\t\treturn options;\n\t}\n\n");
 
 		sb.append("\t@Override\n");
@@ -171,18 +197,30 @@ public final class AdoptionScaffold {
 	}
 
 	/**
-	 * Writes the {@code <Model>EvolutionOverlay} under {@code <outputDirectory>/<basePackage>/builder/}.
-	 * Returns the file written, or {@code null} if it already existed and {@code overwrite} is false.
+	 * Writes the {@code <Model>EvolutionOverlay} with no generated {@code Resource} to reconcile with.
+	 * Delegates to {@link #generateEvolutionOverlay(String, String, Path, boolean, boolean)}.
 	 */
 	public static Path generateEvolutionOverlay(String modelName, String basePackage, Path outputDirectory,
 			boolean overwrite) throws IOException {
+		return generateEvolutionOverlay(modelName, basePackage, outputDirectory, overwrite, false);
+	}
+
+	/**
+	 * Writes the {@code <Model>EvolutionOverlay} under {@code <outputDirectory>/<basePackage>/builder/}, seeding
+	 * it per {@link #renderEvolutionOverlay(String, String, boolean) generatesResourceClasses} (whether the
+	 * genmodel generates a {@code Resource} whose save options the overlay should defer to). Returns the file
+	 * written, or {@code null} if it already existed and {@code overwrite} is false.
+	 */
+	public static Path generateEvolutionOverlay(String modelName, String basePackage, Path outputDirectory,
+			boolean overwrite, boolean generatesResourceClasses) throws IOException {
 		Path file = outputDirectory.resolve((basePackage + ".builder").replace('.', '/'))
 				.resolve(evolutionOverlayClassName(modelName) + ".java");
 		if (Files.exists(file) && !overwrite) {
 			return null;
 		}
 		Files.createDirectories(file.getParent());
-		Files.write(file, renderEvolutionOverlay(modelName, basePackage).getBytes(StandardCharsets.UTF_8));
+		Files.write(file, renderEvolutionOverlay(modelName, basePackage, generatesResourceClasses)
+				.getBytes(StandardCharsets.UTF_8));
 		return file.toAbsolutePath();
 	}
 

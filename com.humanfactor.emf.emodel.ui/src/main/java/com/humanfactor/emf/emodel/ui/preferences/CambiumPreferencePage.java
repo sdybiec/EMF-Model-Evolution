@@ -128,6 +128,8 @@ public class CambiumPreferencePage extends FieldEditorPreferencePage implements 
 			return Messages.pref_check_generatedCode;
 		case ProjectCheckEngine.CAT_CORPUS:
 			return Messages.pref_check_corpus;
+		case ProjectCheckEngine.CAT_RESOURCE_OPTIONS:
+			return Messages.pref_check_resourceOptions;
 		default:
 			return category;
 		}

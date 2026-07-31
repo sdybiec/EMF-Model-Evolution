@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.GenmodelDiscovery;
 import com.humanfactor.emf.tools.project.ModelDiscovery;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
 import com.humanfactor.emf.tools.project.ProjectLayout;
@@ -54,6 +55,8 @@ public final class ProjectCheckEngine {
 	public static final String CAT_GENERATED_CODE = "generated-code";
 	/** A disk-dependent model invariant: a registered version's corpus ecore is missing, or its nsURI drifted from its version. */
 	public static final String CAT_CORPUS = "corpus-integrity";
+	/** The evolution overlay sets a save option the genmodel's generated {@code Resource} owns — it overrides it during migration. */
+	public static final String CAT_RESOURCE_OPTIONS = "resource-options";
 
 	/**
 	 * Every check category, in a stable display order. The {@code severity.<category>} setting (or the
@@ -62,7 +65,8 @@ public final class ProjectCheckEngine {
 	 */
 	public static final List<String> CATEGORIES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
 			CAT_LINEAGE, CAT_MISSING_MIGRATOR, CAT_COVERAGE, CAT_STUB, CAT_BASELINE, CAT_EVOLUTION, CAT_MISSING_TEST,
-			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT, CAT_GENERATED_CODE, CAT_CORPUS));
+			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT, CAT_GENERATED_CODE, CAT_CORPUS,
+			CAT_RESOURCE_OPTIONS));
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -156,6 +160,7 @@ public final class ProjectCheckEngine {
 		checkArtifactDrift(projectRoot, settings, raw, maven);
 		checkGeneratedCode(projectRoot, settings, basePackage, raw, maven);
 		checkCorpusIntegrity(projectRoot, settings, host, segment, base, modelDir, versions, ecores, raw);
+		checkResourceOptionReconciliation(projectRoot, settings, modelName, basePackage, outputDir, modelDir, raw);
 
 		boolean keep = "keep".equalsIgnoreCase(settings.get(EModelSettings.NS_URI_STRATEGY));
 		if (versions.size() < 2) {
@@ -420,6 +425,52 @@ public final class ProjectCheckEngine {
 								+ "registers " + expected + " — its nsURI drifted from its version (re-freeze the "
 								+ "snapshot, or fix the ecore's nsURI)."));
 			}
+		}
+	}
+
+	/**
+	 * Flags (INFO) the reconcile tension between a genmodel-generated {@code Resource} and the evolution overlay.
+	 * When the genmodel's {@code resource} type is Basic/XML/XMI, EMF generates a {@code <Model>ResourceImpl}
+	 * whose {@code getDefaultSaveOptions()} the developer may customise (encoding, line width, …). At migration
+	 * those apply as the base — but the overlay's {@code saveOptions()} are layered on top and <b>win</b>, so a
+	 * save option set in the overlay silently overrides the generated Resource. Fresh adoptions of such a model
+	 * now defer save options to the Resource (see {@code AdoptionScaffold}); this catches the ones that don't —
+	 * an overlay generated before that, or hand-edited to set a save option — so the developer can decide whether
+	 * the override is intended. Advisory only: a deliberate migration-time override is legitimate.
+	 */
+	private static void checkResourceOptionReconciliation(Path projectRoot, EModelSettings settings, String modelName,
+			String basePackage, Path outputDir, Path modelDir, List<Finding> raw) {
+		try {
+			// Only relevant when the genmodel actually generates a Resource that owns the save options.
+			boolean generatesResource = false;
+			for (Path genmodel : GenmodelDiscovery.findGenmodels(projectRoot, settings)) {
+				if (GenmodelDiscovery.generatesResourceClasses(genmodel)) {
+					generatesResource = true;
+					break;
+				}
+			}
+			if (!generatesResource) {
+				return;
+			}
+			Path overlay = outputDir.resolve((basePackage + ".builder").replace('.', '/'))
+					.resolve(AdoptionScaffold.evolutionOverlayClassName(modelName) + ".java");
+			if (!Files.isRegularFile(overlay)) {
+				return;
+			}
+			String src = new String(Files.readAllBytes(overlay), java.nio.charset.StandardCharsets.UTF_8);
+			// The generated overlay names a SaveOptionKeyType constant only inside saveOptions() (its saveOptionKeys()
+			// copies the framework default vocabulary by reference), so this is the "the overlay sets a save option"
+			// signal — the case that overrides the generated <Model>ResourceImpl during migration.
+			if (src.contains("SaveOptionKeyType.OPTION_")) {
+				raw.add(new Finding(CAT_RESOURCE_OPTIONS, Severity.INFO,
+						relativize(projectRoot, overlay),
+						"The genmodel generates " + modelName + "ResourceImpl, which owns the save options via its "
+								+ "getDefaultSaveOptions(); but this overlay's saveOptions() also sets one, which overrides "
+								+ "the generated Resource during migration. Remove it from saveOptions() to defer to "
+								+ modelName + "ResourceImpl, or keep it to override that Resource intentionally."));
+			}
+		} catch (Exception ignored) {
+			// advisory check; never fail the whole run over it
 		}
 	}
 

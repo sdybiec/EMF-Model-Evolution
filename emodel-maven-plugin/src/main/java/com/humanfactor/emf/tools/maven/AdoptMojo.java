@@ -12,6 +12,7 @@ import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.identity.LegacyAliases;
+import com.humanfactor.emf.tools.project.GenmodelDiscovery;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
 import com.humanfactor.emf.tools.project.ModelIntrospector.ModelFacts;
 import com.humanfactor.emf.tools.ScaffoldException;
@@ -160,8 +161,12 @@ public class AdoptMojo extends AbstractScaffoldMojo {
 			} else {
 				getLog().info("  base copier already exists (skipped; -Demf.overwrite=true to replace)");
 			}
+			// If the genmodel generates a <Model>ResourceImpl, the overlay defers the save options that Resource
+			// owns (encoding) to it rather than overriding them during migration (see AdoptionScaffold).
+			boolean generatesResource = livingGenmodel != null
+					&& GenmodelDiscovery.generatesResourceClasses(livingGenmodel.toPath());
 			Path overlay = AdoptionScaffold.generateEvolutionOverlay(resolvedModel, resolvedBase,
-					outputDirectory.toPath(), overwrite);
+					outputDirectory.toPath(), overwrite, generatesResource);
 			if (overlay != null) {
 				getLog().info("  created evolution overlay: " + overlay);
 			} else {
