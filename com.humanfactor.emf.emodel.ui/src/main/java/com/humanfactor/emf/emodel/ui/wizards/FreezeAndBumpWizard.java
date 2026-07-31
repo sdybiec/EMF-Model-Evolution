@@ -179,6 +179,19 @@ public class FreezeAndBumpWizard extends EModelWizardBase {
 						}
 					}
 				}
+				// Regenerate the LIVING model code too when the bump advanced its nsURI. Codegen stamps the
+				// generated <Prefix>Package.eNS_URI from the .ecore, so a bump that leaves the living code
+				// unregenerated ships a stale eNS_URI (the pre-bump version) — the living package then registers
+				// under that old nsURI and collides with the frozen package that now legitimately owns it, an
+				// opaque ClassCastException at the runtime registry scan (Write Evolution). Regenerating in the
+				// same step closes that window; JMerge preserves any @generated NOT hand edits. A dynamic model
+				// (no living genmodel) skips this.
+				if (result.isBumpApplied() && Files.isRegularFile(genmodel)) {
+					Diagnostic diagnostic = ModelCodeGenerator.generate(WorkspaceUri.of(genmodel));
+					if (diagnostic.getSeverity() == Diagnostic.ERROR) {
+						codegenErrors.add(genmodel.getFileName() + " (living): " + ModelCodeGenerator.format(diagnostic));
+					}
+				}
 				// The frozen genmodel was re-identified as the legacy bundle (modelPluginID + complianceLevel
 				// set at freeze time), so codegen already wrote the correct legacy Bundle-SymbolicName + EE —
 				// no post-hoc manifest reconcile needed. Bring the freshly-generated .java into the project.
@@ -276,9 +289,11 @@ class FreezeAndBumpPage extends WizardPage {
 		repoint = new Button(root, SWT.CHECK);
 		repoint.setSelection(true);
 
-		// Generate the frozen version's model code (the copier casts to the frozen <model><digits> types, so
-		// they must exist). On by default — the IDE / native-PDE equivalent of the codegen a Maven build runs;
-		// a dynamic model has no genmodel, so this is a no-op there.
+		// Generate model code after the freeze: the frozen version (the copier casts to the frozen
+		// <model><digits> types, so they must exist) AND the bumped living version (so its generated eNS_URI
+		// tracks the new nsURI instead of going stale and colliding with the frozen package in the EMF registry).
+		// On by default — the IDE / native-PDE equivalent of the codegen a Maven build runs; a dynamic model has
+		// no genmodel, so this is a no-op there.
 		generateCode = new Button(root, SWT.CHECK);
 		generateCode.setText(Messages.freeze_field_generateCode);
 		generateCode.setSelection(true);

@@ -784,6 +784,14 @@ existing **Generate Model Code** quick-fix; regenerating stamps the fresh nsURI 
 runtime collision. The gap it closes: the earlier check verified the class merely <em>existed</em>, so it passed
 while the runtime crashed.
 
+Prevention, not just detection: the Freeze-and-Bump wizard already ran EMF codegen on the <em>frozen</em>
+genmodel (the copier casts to the frozen types); it now also regenerates the <em>living</em> genmodel when the
+bump advanced its nsURI, so the living code can't leave the wizard stale in the first place. Both run under the
+wizard's "Generate model code" option (on by default — the IDE equivalent of the codegen a Maven build runs); the
+`generated-code` check remains the backstop for a project generated some other way or with the option off. The
+Maven `freeze-and-bump` needs no change — a subsequent `mvn` build regenerates the living code through the
+codegen phase.
+
 ### 14.20 What remains
 
 The v2 strangler path (§11.1–7) is complete, and the doctor's model- and disk-level invariants each surface as a
