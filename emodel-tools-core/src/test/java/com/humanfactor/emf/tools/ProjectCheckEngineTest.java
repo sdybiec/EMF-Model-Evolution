@@ -365,6 +365,28 @@ class ProjectCheckEngineTest {
 	}
 
 	@Test
+	void flagsGeneratedCodeWhoseNsUriIsStaleAfterABump(@TempDir Path root) throws Exception {
+		// Reproduces the freeze-and-bump collision: the tip is registered at 2.0.0, but its generated
+		// EXTLibraryPackage was not regenerated after the bump, so its eNS_URI is still the pre-bump 2.0.0... —
+		// here the plugin.xml tip is 2.0.0 while the .java still declares 1.0.0. Left stale, it registers under
+		// 1.0.0 and collides with the frozen package at 1.0.0 (a ClassCastException at the runtime scan).
+		generatedTipPluginXml(root); // registers the generated tip at http://acme.com/Widget/2.0.0
+		Path java = root.resolve("src/com/acme/widgets/widget/WidgetPackage.java");
+		Files.createDirectories(java.getParent());
+		Files.write(java, ("package com.acme.widgets.widget;\npublic interface WidgetPackage {\n"
+				+ "\tString eNS_URI = \"http://acme.com/Widget/1.0.0\";\n}\n").getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_GENERATED_CODE, Severity.WARNING),
+				"stale generated eNS_URI (1.0.0) vs the registered tip (2.0.0) -> a generated-code WARNING");
+
+		// Regenerating the model code (eNS_URI now matches the 2.0.0 registration) clears it.
+		Files.write(java, ("package com.acme.widgets.widget;\npublic interface WidgetPackage {\n"
+				+ "\tString eNS_URI = \"http://acme.com/Widget/2.0.0\";\n}\n").getBytes(StandardCharsets.UTF_8));
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_GENERATED_CODE, Severity.WARNING),
+				"once the generated eNS_URI matches its registered version, the invariant holds");
+	}
+
+	@Test
 	void doesNotFlagGeneratedCodeForADynamicTip(@TempDir Path root) throws Exception {
 		// A dynamic (.ecore-only) tip has no generated_package class to resolve, so it is never flagged.
 		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"

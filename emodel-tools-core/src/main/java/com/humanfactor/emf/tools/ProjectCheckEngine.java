@@ -234,16 +234,23 @@ public final class ProjectCheckEngine {
 	}
 
 	/**
-	 * Flags (WARNING) a disk-dependent model invariant the {@code LineageDoctor} names but leaves to a
-	 * filesystem-aware caller (§7): a <b>generated</b> version whose {@code generated_package} class has no {@code
-	 * .java} on disk. This is the standing condition behind an opaque runtime {@code ClassNotFoundException} at
-	 * the registry scan — you bumped or added a generated version, or froze one into a legacy sibling, but did
-	 * not regenerate its model code. It reconstructs the model from the project's {@code plugin.xml} and checks
-	 * <em>every</em> {@link Lineage.Kind#GENERATED} version — the tip for a single project, and the frozen
-	 * generated snapshots for a legacy sibling; a dynamic ({@code .ecore}-only) version has no class to resolve.
+	 * Flags (WARNING) two disk-dependent model invariants the {@code LineageDoctor} names but leaves to a
+	 * filesystem-aware caller (§7), for <em>every</em> {@link Lineage.Kind#GENERATED} version the project's {@code
+	 * plugin.xml} registers (the tip for a single project, the frozen snapshots for a legacy sibling; a dynamic
+	 * {@code .ecore}-only version has no class):
+	 * <ul>
+	 * <li><b>the class exists</b> — the {@code generated_package} class has a {@code .java} on disk; missing, it
+	 *     is the opaque runtime {@code ClassNotFoundException} at the registry scan (you added or froze a
+	 *     generated version but did not regenerate its model code);</li>
+	 * <li><b>its nsURI is fresh</b> — the generated {@code eNS_URI} constant matches the version the model
+	 *     registers the class under. A freeze-and-bump advances the living {@code .ecore}'s nsURI, but the
+	 *     generated code is stale until regenerated, so it still declares the <em>old</em> nsURI; left stale it
+	 *     registers under that nsURI and collides with the frozen package that owns it — the opaque {@code
+	 *     ClassCastException} at the runtime scan (a frozen {@code EXTLibraryFactory} handed the living factory).</li>
+	 * </ul>
 	 * To avoid a false positive on a project whose source layout it cannot pin down, it looks for each class under
 	 * the detected source root <em>and</em> the common conventions ({@code src}, {@code src-gen}, {@code
-	 * src/main/java}) and flags only when the class resolves under none of them. Self-clears once the code exists.
+	 * src/main/java}). Both self-clear once the model code is (re)generated.
 	 */
 	private static void checkGeneratedCode(Path projectRoot, EModelSettings settings, String basePackage,
 			List<Finding> raw, boolean maven) {
@@ -276,30 +283,58 @@ public final class ProjectCheckEngine {
 				sourceRoots.add(convention);
 			}
 		}
+		String fix = maven ? "Generate Model Code (or mvn emodel:generate-all)" : "Generate Model Code";
 		for (Lineage.ModelVersion v : lineage.versions()) {
 			if (v.kind() != Lineage.Kind.GENERATED) {
 				continue; // only a generated version has a class that must resolve on disk
 			}
 			String fqn = lineage.generatedClassFqn(v);
-			if (!classResolves(projectRoot, sourceRoots, fqn)) {
+			Path classFile = resolveClassFile(projectRoot, sourceRoots, fqn);
+			if (classFile == null) {
 				String which = v.status() == Lineage.Status.LIVING ? "The generated tip " : "The frozen generated version ";
 				raw.add(new Finding(CAT_GENERATED_CODE, Severity.WARNING, null,
-						which + v.number() + " registers " + fqn + " but its .java is not on disk — run "
-								+ (maven ? "Generate Model Code (or mvn emodel:generate-all)" : "Generate Model Code")
+						which + v.number() + " registers " + fqn + " but its .java is not on disk — run " + fix
 								+ " so the generated_package class resolves at the runtime registry scan."));
+				continue;
+			}
+			// The class exists — but if its generated eNS_URI constant has drifted from the version it is
+			// registered under (the living code was not regenerated after a bump), the running package registers
+			// under the stale uri and collides with the frozen package that legitimately owns it — the opaque
+			// ClassCastException at the registry scan. Read the constant and flag the mismatch before that.
+			String declared = generatedNsUriOf(classFile);
+			String expected = lineage.nsUri(v.number());
+			if (declared != null && expected != null && !declared.equals(expected)) {
+				raw.add(new Finding(CAT_GENERATED_CODE, Severity.WARNING, null,
+						fqn + " is generated at eNS_URI " + declared + " but the model registers version " + v.number()
+								+ " at " + expected + " — the generated code is stale (regenerate it: " + fix + "). "
+								+ "Left stale, it registers under the wrong nsURI and collides with the package that "
+								+ "owns it (a ClassCastException at the runtime scan)."));
 			}
 		}
 	}
 
-	/** Whether {@code fqn}'s {@code .java} exists under any of {@code sourceRoots} (relative to {@code projectRoot}). */
-	private static boolean classResolves(Path projectRoot, List<String> sourceRoots, String fqn) {
+	/** {@code fqn}'s {@code .java} under the first of {@code sourceRoots} that has it (relative to {@code projectRoot}), or {@code null}. */
+	private static Path resolveClassFile(Path projectRoot, List<String> sourceRoots, String fqn) {
 		String rel = fqn.replace('.', '/') + ".java";
 		for (String root : sourceRoots) {
-			if (Files.isRegularFile(projectRoot.resolve(root).resolve(rel))) {
-				return true;
+			Path file = projectRoot.resolve(root).resolve(rel);
+			if (Files.isRegularFile(file)) {
+				return file;
 			}
 		}
-		return false;
+		return null;
+	}
+
+	/** The {@code eNS_URI} string constant declared in a generated {@code <Prefix>Package} source, or {@code null} if absent/unreadable. */
+	private static String generatedNsUriOf(Path packageJava) {
+		try {
+			String src = new String(Files.readAllBytes(packageJava), java.nio.charset.StandardCharsets.UTF_8);
+			java.util.regex.Matcher m = java.util.regex.Pattern
+					.compile("eNS_URI\\s*=\\s*\"([^\"]*)\"").matcher(src);
+			return m.find() ? m.group(1) : null;
+		} catch (IOException e) {
+			return null; // unreadable — a stale-code check is advisory, never fatal
+		}
 	}
 
 	/**

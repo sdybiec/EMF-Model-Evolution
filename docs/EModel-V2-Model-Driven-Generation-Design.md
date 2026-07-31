@@ -767,7 +767,24 @@ project settings rather than the anonymous `NONE`. Corpus-integrity is deliberat
 living project's `check` already reaches the legacy corpus through `LEGACY_MODEL_DIRECTORY`, so a per-sibling pass
 would double-report the same nsURI drift.
 
-### 14.19 What remains
+### 14.19 Stale generated-code nsURI (the freeze-and-bump collision)
+
+A live run surfaced the failure mode the disk checks were reaching for: after a freeze-and-bump advances the
+living `.ecore` to a new nsURI (2.0.0), the `plugin.xml` registers the living package at 2.0.0, but the
+<em>generated</em> `EXTLibraryPackage.eNS_URI` is stale at 1.0.0 until the model code is regenerated. Left stale,
+the living package registers its factory under 1.0.0 and collides with the frozen `extlibrary100` package that
+legitimately owns 1.0.0 — the frozen package's static init casts the living factory to its own type and throws an
+opaque `ClassCastException` at the runtime registry scan (during Write Evolution). The ecores are correct
+throughout; only the generated code lags.
+
+The `generated-code` check now catches it: for every generated version it reads the generated `<Prefix>Package`'s
+`eNS_URI` constant and flags a mismatch against the version the model registers it under — the code-side twin of
+the `corpus-integrity` "ecore nsURI matches its version" check. It reuses `CAT_GENERATED_CODE`, so the fix is the
+existing **Generate Model Code** quick-fix; regenerating stamps the fresh nsURI and clears both the marker and the
+runtime collision. The gap it closes: the earlier check verified the class merely <em>existed</em>, so it passed
+while the runtime crashed.
+
+### 14.20 What remains
 
 The v2 strangler path (§11.1–7) is complete, and the doctor's model- and disk-level invariants each surface as a
 self-clearing marker with a quick-fix, on the living project and its split siblings alike. No architectural work
