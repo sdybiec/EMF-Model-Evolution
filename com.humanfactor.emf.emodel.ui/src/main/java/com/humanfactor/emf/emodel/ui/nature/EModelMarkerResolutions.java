@@ -332,14 +332,28 @@ class MigrateCustomizationsResolution implements IMarkerResolution2 {
 	}
 
 	public void run(IMarker marker) {
-		IProject project = marker.getResource().getProject();
+		IProject frozenProject = marker.getResource().getProject();
 		try {
-			com.humanfactor.emf.emodel.ui.EModelProjectContext ctx =
-					com.humanfactor.emf.emodel.ui.EModelProjectContext.of(project);
-			String basePackage = ctx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.BASE_PACKAGE);
-			java.util.List<com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap> gaps =
-					com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.detectInProject(ctx.root(), basePackage,
-							ctx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.OUTPUT_DIRECTORY));
+			// The frozen code lives in the marker's project. In a split that is the legacy sibling and the living
+			// customizations live in its living owner; off-split the marker's project is itself the living project.
+			IProject livingProject = com.humanfactor.emf.emodel.ui.EModelProjects.livingOwnerOf(frozenProject);
+			boolean crossProject = livingProject != null;
+			if (livingProject == null) {
+				livingProject = frozenProject;
+			}
+			com.humanfactor.emf.emodel.ui.EModelProjectContext livingCtx =
+					com.humanfactor.emf.emodel.ui.EModelProjectContext.of(livingProject);
+			com.humanfactor.emf.emodel.ui.EModelProjectContext frozenCtx =
+					com.humanfactor.emf.emodel.ui.EModelProjectContext.of(frozenProject);
+			String basePackage =
+					livingCtx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.BASE_PACKAGE);
+			String outputDirectory =
+					livingCtx.settings().get(com.humanfactor.emf.tools.project.EModelSettings.OUTPUT_DIRECTORY);
+			java.util.List<com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.FrozenGap> gaps = crossProject
+					? com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.detectAcrossProjects(
+							livingCtx.root(), frozenCtx.root(), basePackage, outputDirectory)
+					: com.humanfactor.emf.tools.engine.FrozenCodeCustomizationEngine.detectInProject(livingCtx.root(),
+							basePackage, outputDirectory);
 			String targetRoot = frozenRootOf(marker.getAttribute(IMarker.MESSAGE, ""));
 			int migrated = 0;
 			int unplaced = 0;
@@ -354,7 +368,7 @@ class MigrateCustomizationsResolution implements IMarkerResolution2 {
 				migrated += before - couldNot;
 				unplaced += couldNot;
 			}
-			ctx.refresh();
+			frozenCtx.refresh(); // the rewritten frozen classes live in the marker's project
 			if (!matched) {
 				MessageDialog.openInformation(shell(), Messages.dialogTitle, Messages.resolution_migrateCustomizations_none);
 				return;

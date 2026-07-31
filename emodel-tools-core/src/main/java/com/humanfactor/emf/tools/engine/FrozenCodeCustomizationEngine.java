@@ -153,12 +153,49 @@ public final class FrozenCodeCustomizationEngine {
 		if (sourceRoot == null || !Files.isDirectory(sourceRoot)) {
 			return gaps;
 		}
-		Path scanRoot = basePackage == null || basePackage.isEmpty() ? sourceRoot
-				: sourceRoot.resolve(basePackage.replace('.', '/'));
+		Path scanRoot = base(sourceRoot, basePackage);
 		if (!Files.isDirectory(scanRoot)) {
 			return gaps;
 		}
-		for (RootPair pair : findRootPairs(scanRoot)) {
+		return gapsForPairs(findRootPairs(scanRoot, scanRoot));
+	}
+
+	/**
+	 * The <b>cross-project split</b> counterpart of {@link #detect(Path, String)}: the living
+	 * {@code @generated NOT} customizations live in the living project's generated source, while the frozen
+	 * version-stamped twins were extracted to a separate legacy project's generated source. Pairs each frozen
+	 * root under {@code frozenSourceRoot} with its living root at the same package location under
+	 * {@code livingSourceRoot}, and reports the customizations the frozen class does not carry — so a split's
+	 * legacy project is checked against the living model it was frozen from.
+	 *
+	 * @param livingSourceRoot the living project's generated-source root.
+	 * @param frozenSourceRoot the legacy project's generated-source root.
+	 * @param basePackage      the model's base package (scopes both scans).
+	 */
+	public static List<FrozenGap> detectAcrossProjects(Path livingSourceRoot, Path frozenSourceRoot, String basePackage)
+			throws IOException {
+		List<FrozenGap> gaps = new ArrayList<FrozenGap>();
+		if (livingSourceRoot == null || frozenSourceRoot == null) {
+			return gaps;
+		}
+		Path livingScan = base(livingSourceRoot, basePackage);
+		Path frozenScan = base(frozenSourceRoot, basePackage);
+		if (!Files.isDirectory(livingScan) || !Files.isDirectory(frozenScan)) {
+			return gaps;
+		}
+		return gapsForPairs(findRootPairs(livingScan, frozenScan));
+	}
+
+	/** The base-package directory under a source root ({@code null}/empty base = the root itself). */
+	private static Path base(Path sourceRoot, String basePackage) {
+		return basePackage == null || basePackage.isEmpty() ? sourceRoot
+				: sourceRoot.resolve(basePackage.replace('.', '/'));
+	}
+
+	/** For each {@code (living, frozen)} root pair, the living customizations the frozen twin does not carry. */
+	private static List<FrozenGap> gapsForPairs(List<RootPair> pairs) throws IOException {
+		List<FrozenGap> gaps = new ArrayList<FrozenGap>();
+		for (RootPair pair : pairs) {
 			List<Customization> livingCustomizations = livingCustomizations(pair.living);
 			if (livingCustomizations.isEmpty()) {
 				continue;
@@ -213,6 +250,43 @@ public final class FrozenCodeCustomizationEngine {
 			}
 		}
 		return new ArrayList<FrozenGap>();
+	}
+
+	/**
+	 * The <b>cross-project split</b> counterpart of {@link #detectInProject(Path, String, String)}: resolves the
+	 * living project's and legacy project's generated-source roots (the persisted {@code outputDirectory} when it
+	 * holds the base package, else the {@code src} / {@code src-gen} / {@code src/main/java} conventions) and
+	 * detects the frozen twins in the legacy project against the living model. Shared by the split-sibling doctor
+	 * check and the migrate quick-fix so both see the same gaps.
+	 *
+	 * @param livingProjectRoot the living project's on-disk root.
+	 * @param legacyProjectRoot the legacy project's on-disk root (where the frozen code lives).
+	 * @param basePackage       the model's base package.
+	 * @param outputDirectory   the persisted {@code OUTPUT_DIRECTORY} setting (shared by the split), or {@code null}.
+	 */
+	public static List<FrozenGap> detectAcrossProjects(Path livingProjectRoot, Path legacyProjectRoot,
+			String basePackage, String outputDirectory) throws IOException {
+		Path livingSrc = resolveSourceRoot(livingProjectRoot, basePackage, outputDirectory);
+		Path legacySrc = resolveSourceRoot(legacyProjectRoot, basePackage, outputDirectory);
+		return detectAcrossProjects(livingSrc, legacySrc, basePackage);
+	}
+
+	/** The generated-source root of a project: the first candidate whose base-package directory exists, else the first. */
+	private static Path resolveSourceRoot(Path projectRoot, String basePackage, String outputDirectory) {
+		List<String> sourceRoots = new ArrayList<String>();
+		sourceRoots.add(com.humanfactor.emf.tools.project.ProjectLayout.detectOutputDirectory(projectRoot, basePackage,
+				outputDirectory));
+		for (String convention : new String[] { "src", "src-gen", "src/main/java" }) {
+			if (!sourceRoots.contains(convention)) {
+				sourceRoots.add(convention);
+			}
+		}
+		for (String root : sourceRoots) {
+			if (Files.isDirectory(base(projectRoot.resolve(root), basePackage))) {
+				return projectRoot.resolve(root);
+			}
+		}
+		return projectRoot.resolve(sourceRoots.get(0));
 	}
 
 	/**
@@ -292,37 +366,35 @@ public final class FrozenCodeCustomizationEngine {
 	}
 
 	/**
-	 * Every {@code (living, frozen)} directory pair under {@code scanRoot}: a frozen root is a directory whose
-	 * name is a sibling living root's name followed by one-or-more digits (the compact version), e.g.
-	 * {@code library} + {@code 230} = {@code library230}. Ordered by frozen root name.
+	 * Every {@code (living, frozen)} directory pair: a frozen root under {@code frozenScanRoot} is a directory
+	 * whose name is a living root's name followed by one-or-more digits (the compact version), e.g. {@code library}
+	 * + {@code 230} = {@code library230}, where the living root sits at the <b>same package location</b> under
+	 * {@code livingScanRoot}. Passing the same root for both is the co-located case (living and frozen are
+	 * siblings); passing the living project's and the legacy project's source roots is the cross-project split.
+	 * The longest name prefix whose living twin actually exists wins, so a version-stamped name is split at the
+	 * real package boundary. Ordered by frozen root name.
 	 */
-	private static List<RootPair> findRootPairs(Path scanRoot) throws IOException {
-		Map<Path, List<Path>> byParent = new LinkedHashMap<Path, List<Path>>();
-		try (Stream<Path> walk = Files.walk(scanRoot)) {
-			walk.filter(Files::isDirectory).forEach(dir -> {
-				Path parent = dir.getParent();
-				List<Path> siblings = byParent.get(parent);
-				if (siblings == null) {
-					siblings = new ArrayList<Path>();
-					byParent.put(parent, siblings);
-				}
-				siblings.add(dir);
-			});
+	private static List<RootPair> findRootPairs(Path livingScanRoot, Path frozenScanRoot) throws IOException {
+		List<Path> frozenDirs = new ArrayList<Path>();
+		try (Stream<Path> walk = Files.walk(frozenScanRoot)) {
+			walk.filter(Files::isDirectory).forEach(frozenDirs::add);
 		}
 		List<RootPair> pairs = new ArrayList<RootPair>();
-		for (List<Path> siblings : byParent.values()) {
-			for (Path candidate : siblings) {
-				String name = candidate.getFileName().toString();
-				for (Path living : siblings) {
-					if (living == candidate) {
-						continue;
-					}
-					String livingName = living.getFileName().toString();
-					if (name.length() > livingName.length() && name.startsWith(livingName)
-							&& isAllDigits(name.substring(livingName.length()))) {
-						pairs.add(new RootPair(living, candidate));
-						break; // one living twin per frozen root (the longest matching prefix wins via sibling reality)
-					}
+		for (Path frozen : frozenDirs) {
+			if (frozen.equals(frozenScanRoot)) {
+				continue; // the scan root itself is never a frozen twin
+			}
+			String name = frozen.getFileName().toString();
+			Path parentRel = frozenScanRoot.relativize(frozen.getParent());
+			// Longest prefix (largest cut) whose digit-suffixed name has a real living twin at the same location.
+			for (int cut = name.length() - 1; cut >= 1; cut--) {
+				if (!isAllDigits(name.substring(cut))) {
+					continue;
+				}
+				Path living = livingScanRoot.resolve(parentRel).resolve(name.substring(0, cut));
+				if (Files.isDirectory(living) && !living.equals(frozen)) {
+					pairs.add(new RootPair(living, frozen));
+					break;
 				}
 			}
 		}

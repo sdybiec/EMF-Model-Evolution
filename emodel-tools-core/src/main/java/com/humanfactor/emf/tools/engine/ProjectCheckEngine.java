@@ -374,6 +374,20 @@ public final class ProjectCheckEngine {
 	 * severity.<category>} overrides.
 	 */
 	public static List<Finding> checkSiblingBundle(Path projectRoot, EModelSettings settings) throws IOException {
+		return checkSiblingBundle(projectRoot, null, settings);
+	}
+
+	/**
+	 * As {@link #checkSiblingBundle(Path, EModelSettings)}, but also runs the cross-project
+	 * {@code frozen-customization} check when a {@code livingProjectRoot} is supplied: a split's frozen code was
+	 * extracted to the legacy sibling, so its missing living {@code @generated NOT} customizations can only be
+	 * found by comparing the sibling's frozen twins against the living project they were frozen from. The migration
+	 * sibling (copiers only, no frozen packages) yields nothing here. {@code livingProjectRoot} {@code null}
+	 * (or equal to {@code projectRoot}) skips the cross-project pass — the co-located case is covered by
+	 * {@link #check} on the living project itself.
+	 */
+	public static List<Finding> checkSiblingBundle(Path projectRoot, Path livingProjectRoot, EModelSettings settings)
+			throws IOException {
 		List<Finding> raw = new ArrayList<Finding>();
 		String basePackage = settings.get(EModelSettings.BASE_PACKAGE);
 		if (isBlank(settings.get(EModelSettings.MODEL_NAME)) || isBlank(basePackage)) {
@@ -381,7 +395,24 @@ public final class ProjectCheckEngine {
 		}
 		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
 		checkGeneratedCode(projectRoot, settings, basePackage, raw, maven);
+		if (livingProjectRoot != null && !livingProjectRoot.equals(projectRoot)) {
+			checkFrozenCodeCustomizationsAcross(livingProjectRoot, projectRoot, settings, basePackage, raw);
+		}
 		return applyOverrides(raw, settings);
+	}
+
+	/** The cross-project split variant of {@link #checkFrozenCodeCustomizations}: frozen twins in the legacy sibling vs the living model. */
+	private static void checkFrozenCodeCustomizationsAcross(Path livingProjectRoot, Path legacyProjectRoot,
+			EModelSettings settings, String basePackage, List<Finding> raw) {
+		try {
+			for (FrozenCodeCustomizationEngine.FrozenGap gap : FrozenCodeCustomizationEngine.detectAcrossProjects(
+					livingProjectRoot, legacyProjectRoot, basePackage, settings.get(EModelSettings.OUTPUT_DIRECTORY))) {
+				raw.add(new Finding(CAT_FROZEN_CUSTOMIZATION, Severity.INFO,
+						relativize(legacyProjectRoot, gap.getFrozenRootDir()), frozenCustomizationMessage(gap)));
+			}
+		} catch (Exception ignored) {
+			// advisory check; never fail the whole run over it
+		}
 	}
 
 	/**

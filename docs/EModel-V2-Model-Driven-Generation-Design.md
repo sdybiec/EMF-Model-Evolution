@@ -887,15 +887,26 @@ pairs each living root with its version-stamped frozen twin under the generated 
 don't masquerade as the member), and reports the living customizations absent (as `@generated NOT`) from the
 frozen class. `ProjectCheckEngine` emits **one advisory `frozen-customization` (`INFO`) finding per frozen root**,
 each listing that version's missing members — at most *#versions* markers, only for genuinely customized methods.
-Self-clearing: once the frozen twin carries the customization the finding disappears. Scope is the co-located case
-(the frozen twins live beside the living code in one generated-source root — the freeze-and-bump-within-the-living-
-project path); a split whose frozen code lives in a sibling project is out of scope for this pass.
+Self-clearing: once the frozen twin carries the customization the finding disappears.
+
+**Both co-located and cross-project split.** The pairing works off two source trees, not one: `detect` passes the
+same root for living and frozen (the co-located freeze-and-bump-within-the-living-project path — the twins are
+siblings), while `detectAcrossProjects` pairs each frozen root under the **legacy** project's generated source
+with its living root at the same package location under the **living** project's source. So a split — where the
+frozen code was extracted to a separate legacy bundle — is checked too: the builder already visits the split
+siblings, and now threads the living project's root into `checkSiblingBundle`, so the legacy sibling's markers
+(and their quick-fix) land where the frozen code and the fix live. The living project's own co-located check finds
+nothing after a split (the frozen twins moved out), so there is no double-report. The migration sibling (copiers
+only, no frozen packages) yields nothing.
 
 **The point fix.** The `MigrateCustomizationsResolution` quick-fix re-detects the gaps (fresh state, not the
 stale marker), migrates the frozen root the marker names — `FrozenCodeCustomizationEngine.migrate` splices each
 missing member into the matching frozen class, kept `@generated NOT`, its living-root package reference rewritten
 to the frozen root — and reports how many were copied and how many could not be placed (no matching frozen
-class). Idempotent: a member already present as `@generated NOT` is skipped, so re-running never duplicates.
+class). Idempotent: a member already present as `@generated NOT` is skipped, so re-running never duplicates. It is
+split-aware the same way the check is: when the marker sits on a legacy sibling it resolves that project's living
+owner (`EModelProjects.livingOwnerOf`), detects across the two projects, writes into the legacy project's frozen
+classes, and refreshes that project.
 
 **The durable fix.** Copying is a point fix for one version. For an **operation body**, both the marker message
 and the quick-fix result point at the root-cause remedy: move the implementation into that `EOperation`'s genmodel

@@ -65,8 +65,8 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 			// frozen generated classes) and report the findings on the sibling, so its markers + quick-fixes live
 			// where the fix runs. Cleared + re-derived here each build, so they self-clear like the project's own.
 			if (ctx.isSplit()) {
-				checkSibling(ctx.legacyProject(), settings);
-				checkSibling(ctx.migrationProject(), settings);
+				checkSibling(ctx.legacyProject(), ctx.root(), settings);
+				checkSibling(ctx.migrationProject(), ctx.root(), settings);
 			}
 		} catch (Exception e) {
 			// A check failure must not fail the workspace build; surface it as a project marker.
@@ -82,14 +82,14 @@ public class EModelBuilder extends IncrementalProjectBuilder {
 	 * ProjectCheckEngine#checkSiblingBundle}. A {@code null} or unreachable sibling is skipped; a check failure on
 	 * one sibling never fails the build (it surfaces as a marker on that sibling).
 	 */
-	private void checkSibling(IProject sibling, EModelSettings settings) {
+	private void checkSibling(IProject sibling, java.nio.file.Path livingRoot, EModelSettings settings) {
 		if (sibling == null || !sibling.isAccessible() || sibling.getLocation() == null) {
 			return;
 		}
 		try {
 			sibling.deleteMarkers(MARKER_TYPE, true, IResource.DEPTH_INFINITE);
 			java.nio.file.Path root = new java.io.File(sibling.getLocation().toOSString()).toPath();
-			for (Finding finding : ProjectCheckEngine.checkSiblingBundle(root, settings)) {
+			for (Finding finding : ProjectCheckEngine.checkSiblingBundle(root, livingRoot, settings)) {
 				report(sibling, finding);
 			}
 		} catch (Exception e) {

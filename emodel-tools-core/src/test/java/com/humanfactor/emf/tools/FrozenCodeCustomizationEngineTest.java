@@ -144,6 +144,47 @@ class FrozenCodeCustomizationEngineTest {
 	}
 
 	@Test
+	void detectsMissingCustomizationAcrossASplit(@TempDir Path tmp) throws IOException {
+		// Split layout: living customizations in the living project, frozen twin extracted to the legacy project.
+		Path living = tmp.resolve("living/src");
+		Path legacy = tmp.resolve("legacy/src");
+		write(living, "com/example/library/impl", "BookImpl.java", livingBookImpl(BASE + ".library.impl"));
+		write(legacy, "com/example/library230/impl", "BookImpl.java", frozenBookImpl(BASE + ".library230.impl"));
+
+		// Co-located detection on the legacy project alone finds nothing — the living root is not there.
+		assertTrue(FrozenCodeCustomizationEngine.detect(legacy, BASE).isEmpty(), "no living root co-located in legacy");
+
+		List<FrozenGap> gaps = FrozenCodeCustomizationEngine.detectAcrossProjects(living, legacy, BASE);
+		assertEquals(1, gaps.size());
+		FrozenGap gap = gaps.get(0);
+		assertEquals("library230", gap.getFrozenRoot());
+		assertEquals("library", gap.getLivingRoot());
+		assertEquals("getTitle", gap.getMissing().get(0).getMemberName());
+	}
+
+	@Test
+	void migratesAcrossASplitIntoTheLegacyProject(@TempDir Path tmp) throws IOException {
+		// Project roots (not source roots): detectAcrossProjects(projectRoots) resolves src/ under each.
+		Path livingProject = tmp.resolve("living");
+		Path legacyProject = tmp.resolve("legacy");
+		write(livingProject.resolve("src"), "com/example/library/impl", "BookImpl.java",
+				livingBookImpl(BASE + ".library.impl"));
+		write(legacyProject.resolve("src"), "com/example/library230/impl", "BookImpl.java",
+				frozenBookImpl(BASE + ".library230.impl"));
+
+		List<FrozenGap> gaps = FrozenCodeCustomizationEngine.detectAcrossProjects(livingProject, legacyProject, BASE,
+				null);
+		assertEquals(1, gaps.size());
+		assertTrue(FrozenCodeCustomizationEngine.migrate(gaps.get(0)).isEmpty(), "the method was placed");
+
+		Path frozen = legacyProject.resolve("src/com/example/library230/impl/BookImpl.java");
+		String after = new String(Files.readAllBytes(frozen), StandardCharsets.UTF_8);
+		assertTrue(after.contains("@generated NOT") && after.contains("\"custom: \""), "the customized body was copied");
+		assertTrue(FrozenCodeCustomizationEngine.detectAcrossProjects(livingProject, legacyProject, BASE, null).isEmpty(),
+				"the gap closes once migrated");
+	}
+
+	@Test
 	void extractsFieldCustomization(@TempDir Path tmp) throws IOException {
 		src = tmp.resolve("src");
 		String living = "package com.example.library.impl;\n\npublic class LibraryImpl {\n"

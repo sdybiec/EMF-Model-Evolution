@@ -470,4 +470,28 @@ class ProjectCheckEngineTest {
 		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION,
 				Severity.INFO), "once the frozen twin carries the customization, the invariant holds");
 	}
+
+	@Test
+	void flagsAcrossASplitSibling(@TempDir Path tmp) throws Exception {
+		// The living customization is in the living project; the frozen twin was extracted to the legacy sibling.
+		Path livingRoot = tmp.resolve("living");
+		Path legacyRoot = tmp.resolve("legacy");
+		String living = "package com.acme.widgets.widget.impl;\npublic class WidgetImpl {\n"
+				+ "\t/** @generated NOT */\n\tpublic String label() { return \"custom\"; }\n}\n";
+		String frozen = "package com.acme.widgets.widget100.impl;\npublic class WidgetImpl {\n"
+				+ "\t/** @generated */\n\tpublic String label() { return null; }\n}\n";
+		Path livingFile = livingRoot.resolve("src/com/acme/widgets/widget/impl/WidgetImpl.java");
+		Path frozenFile = legacyRoot.resolve("src/com/acme/widgets/widget100/impl/WidgetImpl.java");
+		Files.createDirectories(livingFile.getParent());
+		Files.createDirectories(frozenFile.getParent());
+		Files.write(livingFile, living.getBytes(StandardCharsets.UTF_8));
+		Files.write(frozenFile, frozen.getBytes(StandardCharsets.UTF_8));
+
+		// Sibling check with the living root supplied surfaces the cross-project gap on the legacy sibling.
+		assertTrue(has(ProjectCheckEngine.checkSiblingBundle(legacyRoot, livingRoot, settings()),
+				ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION, Severity.INFO), "cross-project frozen-customization INFO");
+		// Without a living root (the plain overload) there is nothing to compare against, so no such finding.
+		assertFalse(has(ProjectCheckEngine.checkSiblingBundle(legacyRoot, settings()),
+				ProjectCheckEngine.CAT_FROZEN_CUSTOMIZATION, Severity.INFO), "no living root -> no cross-project check");
+	}
 }
