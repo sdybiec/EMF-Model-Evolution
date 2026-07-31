@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.render.BuildPropertiesPlan;
 
 /**
  * The build.properties reconcile tail (§5/§8): {@link BuildPropertiesPlan} projects each bundle's managed {@code

@@ -26,6 +26,11 @@ import com.humanfactor.emf.tools.project.ModelDiscovery;
 import com.humanfactor.emf.tools.project.ProjectLayout;
 import com.humanfactor.emf.tools.model.PluginXmlModel;
 import com.humanfactor.emf.tools.model.PluginXmlRenderer;
+import com.humanfactor.emf.tools.render.BuildPropertiesEngine;
+import com.humanfactor.emf.tools.render.BundleLayout;
+import com.humanfactor.emf.tools.render.GenmodelModel;
+import com.humanfactor.emf.tools.render.GenmodelRenderer;
+import com.humanfactor.emf.tools.render.ManifestEngine;
 
 /**
  * Extracts an existing single-project (live-model) EModel project into the Option B

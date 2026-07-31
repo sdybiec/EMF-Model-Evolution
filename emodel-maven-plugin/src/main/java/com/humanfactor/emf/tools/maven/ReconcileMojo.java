@@ -13,7 +13,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
-import com.humanfactor.emf.tools.ProjectReconcile;
+import com.humanfactor.emf.tools.render.ProjectReconcile;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
@@ -30,7 +30,7 @@ import com.humanfactor.emf.tools.ScaffoldException;
  * build.properties} skipped. The manifest and {@code build.properties} content is spec-level knowledge a {@code
  * plugin.xml} does not carry, so this goal takes the model coordinates ({@code modelName} / {@code basePackage} /
  * {@code artifactId} / {@code packaging} / {@code generated}) that key {@link
- * com.humanfactor.emf.tools.BundleDependencies} and {@link com.humanfactor.emf.tools.BundleLayout}.
+ * com.humanfactor.emf.tools.render.BundleDependencies} and {@link com.humanfactor.emf.tools.render.BundleLayout}.
  *
  * <p>By default it is a <b>dry-run</b>: it prints the combined plan and writes nothing. Pass {@code
  * -Demf.dryRun=false} to apply. Applying is idempotent; a clean project is a no-op.

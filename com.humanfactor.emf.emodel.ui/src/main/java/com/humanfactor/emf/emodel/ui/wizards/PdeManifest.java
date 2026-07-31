@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
-import com.humanfactor.emf.tools.ManifestEngine;
+import com.humanfactor.emf.tools.render.ManifestEngine;
 import com.humanfactor.emf.tools.ProjectScaffold;
 
 /**

@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.render;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;

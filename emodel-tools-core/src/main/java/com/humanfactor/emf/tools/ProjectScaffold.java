@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.render.BuildPropertiesEngine;
+import com.humanfactor.emf.tools.render.BundleLayout;
 
 /**
  * Scaffolds a brand-new EModel project — the JDK-only engine behind the Eclipse <b>New EModel
@@ -249,7 +251,7 @@ public final class ProjectScaffold {
 	 * takes the plain project name (the artifactId the user gave), so the model bundle is suffixed
 	 * {@code -model} to disambiguate; a plain single-module project keeps the artifactId as-is.
 	 */
-	static String modelArtifactId(EModelProjectSpec spec) {
+	public static String modelArtifactId(EModelProjectSpec spec) {
 		if (spec.isPde()) {
 			return livingBsn(spec);
 		}
@@ -287,7 +289,7 @@ public final class ProjectScaffold {
 	 * Option B: the legacy module's Bundle-SymbolicName / artifactId. Native PDE uses the dotted convention
 	 * ({@code <livingBsn>.legacy}); Maven/Tycho use {@code <project>-legacy}.
 	 */
-	static String legacyArtifactId(EModelProjectSpec spec) {
+	public static String legacyArtifactId(EModelProjectSpec spec) {
 		return spec.isPde() ? livingBsn(spec) + ".legacy" : spec.getArtifactId() + "-legacy";
 	}
 
@@ -306,7 +308,7 @@ public final class ProjectScaffold {
 	 * name for a native-PDE split (packages track the BSN, e.g. {@code
 	 * org.eclipse.emf.examples.library.migration.builder}), else the shared model {@code basePackage}.
 	 */
-	static String migrationBasePackage(EModelProjectSpec spec) {
+	public static String migrationBasePackage(EModelProjectSpec spec) {
 		return spec.isPde() ? migrationArtifactId(spec) : spec.getBasePackage();
 	}
 

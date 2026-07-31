@@ -8,6 +8,8 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import com.humanfactor.emf.tools.render.ManifestModel;
+import com.humanfactor.emf.tools.render.ManifestRenderer;
 
 /**
  * The MANIFEST.MF projection: {@link ManifestRenderer#reconcile} folds the managed headers into an existing

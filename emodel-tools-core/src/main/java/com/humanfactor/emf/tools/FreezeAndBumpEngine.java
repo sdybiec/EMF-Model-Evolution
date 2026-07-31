@@ -32,6 +32,10 @@ import com.humanfactor.emf.tools.model.LineageImporter;
 import com.humanfactor.emf.tools.model.PluginXmlDiff;
 import com.humanfactor.emf.tools.model.PluginXmlModel;
 import com.humanfactor.emf.tools.model.PluginXmlRenderer;
+import com.humanfactor.emf.tools.render.BuildPropertiesEngine;
+import com.humanfactor.emf.tools.render.BundleLayout;
+import com.humanfactor.emf.tools.render.GenmodelModel;
+import com.humanfactor.emf.tools.render.GenmodelRenderer;
 
 /**
  * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,

@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.render;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -10,6 +10,7 @@ import com.humanfactor.emf.tools.project.SplitLayout;
 import com.humanfactor.emf.tools.model.Lineage;
 import com.humanfactor.emf.tools.model.LineageImporter;
 import com.humanfactor.emf.tools.model.LineagePlan;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * The combined full-project reconcile: one read-only plan over all three framework-owned artifacts of a bundle

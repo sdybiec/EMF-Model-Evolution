@@ -20,6 +20,8 @@ import com.humanfactor.emf.tools.model.Lineage.Topology;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.model.Lineage;
 import com.humanfactor.emf.tools.model.PluginXmlRenderer;
+import com.humanfactor.emf.tools.render.BundleLayout;
+import com.humanfactor.emf.tools.render.ProjectReconcile;
 
 /**
  * The combined full-project reconcile (§14): one plan over a bundle's three framework-owned artifacts —

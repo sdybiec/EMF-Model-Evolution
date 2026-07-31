@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import com.humanfactor.emf.tools.render.GenmodelModel;
+import com.humanfactor.emf.tools.render.GenmodelRenderer;
 
 /**
  * The genmodel projection: {@link GenmodelRenderer#reconcile} applies the framework's managed stamps to a

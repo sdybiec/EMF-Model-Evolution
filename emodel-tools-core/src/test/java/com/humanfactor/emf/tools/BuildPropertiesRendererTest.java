@@ -8,6 +8,8 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import com.humanfactor.emf.tools.render.BuildPropertiesModel;
+import com.humanfactor.emf.tools.render.BuildPropertiesRenderer;
 
 /**
  * The build.properties projection: {@link BuildPropertiesRenderer#render} is a pure function of a {@link

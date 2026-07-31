@@ -18,6 +18,8 @@ import com.humanfactor.emf.tools.project.SplitLayout;
 import com.humanfactor.emf.tools.model.Lineage;
 import com.humanfactor.emf.tools.model.LineageIdentity;
 import com.humanfactor.emf.tools.model.LineageImporter;
+import com.humanfactor.emf.tools.render.BundleLayout;
+import com.humanfactor.emf.tools.render.ProjectReconcile;
 
 /**
  * Runs the EModel checks for a project and returns typed {@link Finding}s — the UI-agnostic core the

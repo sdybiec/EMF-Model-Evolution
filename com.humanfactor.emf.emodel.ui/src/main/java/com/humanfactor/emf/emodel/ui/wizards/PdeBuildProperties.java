@@ -5,7 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.humanfactor.emf.tools.BuildPropertiesEngine;
+import com.humanfactor.emf.tools.render.BuildPropertiesEngine;
 
 /**
  * Keeps a PDE plug-in's {@code build.properties} shipping what Cambium adds — the model folder (so the

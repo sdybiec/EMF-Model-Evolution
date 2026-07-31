@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.render;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -7,9 +7,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.humanfactor.emf.tools.BundleDependencies.Requirements;
+import com.humanfactor.emf.tools.render.BundleDependencies.Requirements;
 import com.humanfactor.emf.tools.model.Lineage.Role;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.ProjectScaffold;
 
 /**
  * A plan for reconciling an existing project's {@code META-INF/MANIFEST.MF}(s) with the managed bundle-dependency
