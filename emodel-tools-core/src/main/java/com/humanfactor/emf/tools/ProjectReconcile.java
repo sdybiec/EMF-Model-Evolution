@@ -44,6 +44,35 @@ public final class ProjectReconcile {
 				BuildPropertiesPlan.forSingleProject(spec, moduleRoot));
 	}
 
+	/**
+	 * Plans a reconcile of an EModel project's <b>own</b> bundle from its {@link EModelSettings} — the
+	 * convenience the drift <em>check</em> and its reconcile quick-fix share, so both derive the spec the same
+	 * way. It reconciles the project's single bundle at {@code projectRoot}: the {@code plugin.xml} there, its
+	 * manifest, and its {@code build.properties}. The only spec fields a single-bundle reconcile reads are the
+	 * model identity ({@code modelName} / {@code basePackage}), the packaging (native PDE vs Maven/Tycho), and
+	 * whether the tip is generated — the last read straight from the tip kind of the lineage reconstructed out
+	 * of the {@code plugin.xml}, so the manifest exports the tip package only when there is a generated one. For
+	 * a split's living/model project this reconciles the living bundle (the one the EModel nature sits on); the
+	 * legacy/migration siblings, separate projects, reconcile via their own roots (or {@link #forSplit}).
+	 *
+	 * @throws ScaffoldException when the project has no reconstructable model (no {@code plugin.xml} registrations)
+	 */
+	public static ProjectReconcile forProjectBundle(Path projectRoot, EModelSettings settings)
+			throws ScaffoldException, IOException {
+		EModelProjectSpec.PackagingStyle packaging = SplitLayout.isNativePde(settings)
+				? EModelProjectSpec.PackagingStyle.PDE : EModelProjectSpec.PackagingStyle.MAVEN;
+		Path pluginXml = BundleLayout.of(packaging).pluginXml(projectRoot);
+		Lineage lineage = LineageImporter.fromSingleProject(pluginXml);
+		boolean generated = lineage.livingVersion() != null
+				&& lineage.livingVersion().kind() == Lineage.Kind.GENERATED;
+		EModelProjectSpec spec = new EModelProjectSpec()
+				.setModelName(settings.get(EModelSettings.MODEL_NAME))
+				.setBasePackage(settings.get(EModelSettings.BASE_PACKAGE))
+				.setGenerated(generated)
+				.setPackaging(packaging);
+		return forSingleProject(spec, projectRoot);
+	}
+
 	/** Plans the three split bundles' artifacts from their module roots and the spec (any module may be absent → blank). */
 	public static ProjectReconcile forSplit(EModelProjectSpec spec, Path livingRoot, Path legacyRoot,
 			Path migrationRoot) throws ScaffoldException, IOException {

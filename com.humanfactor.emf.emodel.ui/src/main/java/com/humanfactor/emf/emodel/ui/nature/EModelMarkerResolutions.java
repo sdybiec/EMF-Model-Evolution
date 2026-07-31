@@ -247,6 +247,37 @@ class WriteEvolutionResolution implements IMarkerResolution2 {
 	}
 }
 
+/**
+ * Reconciles the project's framework-managed artifacts (plugin.xml / MANIFEST.MF / build.properties) back to
+ * canonical form — the fix for the {@code artifact-drift} finding — by running the <b>Reconcile Project</b>
+ * command against the marker's project through {@link EModelCommands}, identical to invoking it from the menu
+ * (same dry-run preview, then apply on confirm, as one undoable change). The builder re-runs its check on the
+ * result and clears the marker.
+ */
+class ReconcileResolution implements IMarkerResolution2 {
+
+	public String getLabel() {
+		return Messages.resolution_reconcile_label;
+	}
+
+	public String getDescription() {
+		return Messages.resolution_reconcile_description;
+	}
+
+	public org.eclipse.swt.graphics.Image getImage() {
+		return null;
+	}
+
+	public void run(IMarker marker) {
+		IProject project = marker.getResource().getProject();
+		try {
+			EModelCommands.runOnProject(project, "com.humanfactor.emf.emodel.ui.reconcileProject");
+		} catch (Exception e) {
+			EModelStatus.error(NLS.bind(Messages.resolution_reconcile_error, e.getMessage()), e);
+		}
+	}
+}
+
 /** Explains a lineage-integrity violation in a dialog. */
 class ExplainResolution implements IMarkerResolution2 {
 

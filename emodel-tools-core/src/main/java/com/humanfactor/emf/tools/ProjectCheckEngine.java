@@ -33,6 +33,8 @@ public final class ProjectCheckEngine {
 	public static final String CAT_MISSING_TEST = "missing-test";
 	public static final String CAT_TERMINAL_URI = "terminal-uri";
 	public static final String CAT_RUNTIME_ADAPTER = "runtime-adapter";
+	/** The project's framework-managed artifacts (plugin.xml / MANIFEST.MF / build.properties) drift from canonical. */
+	public static final String CAT_ARTIFACT_DRIFT = "artifact-drift";
 
 	/**
 	 * Every check category, in a stable display order. The {@code severity.<category>} setting (or the
@@ -41,7 +43,7 @@ public final class ProjectCheckEngine {
 	 */
 	public static final List<String> CATEGORIES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
 			CAT_LINEAGE, CAT_MISSING_MIGRATOR, CAT_COVERAGE, CAT_STUB, CAT_BASELINE, CAT_EVOLUTION, CAT_MISSING_TEST,
-			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER));
+			CAT_TERMINAL_URI, CAT_RUNTIME_ADAPTER, CAT_ARTIFACT_DRIFT));
 
 	/** A single check result. {@code path} is project-relative (null = project-level). */
 	public static final class Finding {
@@ -128,6 +130,11 @@ public final class ProjectCheckEngine {
 			}
 		}
 
+		// Artifact drift is independent of how many corpus versions exist (it reconciles from plugin.xml), so
+		// check it before the single-version early-out — a one-version project can still have a drifted manifest.
+		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
+		checkArtifactDrift(projectRoot, settings, raw, maven);
+
 		boolean keep = "keep".equalsIgnoreCase(settings.get(EModelSettings.NS_URI_STRATEGY));
 		if (versions.size() < 2) {
 			// Brown-field: an adopted Strategy-A baseline can't freeze-and-bump until it is versioned.
@@ -183,12 +190,40 @@ public final class ProjectCheckEngine {
 		}
 
 		// A hint pointing at a Maven goal only helps a Maven project; a standard EMF/PDE plug-in has no
-		// pom.xml and drives Cambium from the Eclipse wizards, so tailor the "how to fix" text to match.
-		boolean maven = Files.isRegularFile(projectRoot.resolve("pom.xml"));
+		// pom.xml and drives Cambium from the Eclipse wizards, so tailor the "how to fix" text to match
+		// (maven computed above, for the artifact-drift check that runs before the single-version early-out).
 		checkEvolutionResource(projectRoot, versions, ecores, raw, maven);
 		checkTerminalUri(projectRoot, ecores, raw, maven);
 		checkRuntimeAdapter(outputDir, basePackage, modelName, raw, maven);
 		return applyOverrides(raw, settings);
+	}
+
+	/**
+	 * Flags (WARNING) a project whose framework-managed artifacts ({@code plugin.xml}, {@code MANIFEST.MF},
+	 * {@code build.properties}) have drifted from the canonical projection of its model — a missing framework
+	 * {@code Require-Bundle}, a {@code bin.includes} that would not ship the corpus, a non-canonical {@code
+	 * plugin.xml}. It reconciles the project's own bundle read-only via {@link ProjectReconcile#forProjectBundle}
+	 * (nothing is written) and, when the plan is not clean, reports one finding whose reconcile quick-fix applies
+	 * it. The builder re-runs this on every build, so the marker <b>self-clears</b> once the reconcile is applied.
+	 * A project with no reconstructable model (no {@code plugin.xml} registrations yet) is simply not checked.
+	 */
+	private static void checkArtifactDrift(Path projectRoot, EModelSettings settings, List<Finding> raw,
+			boolean maven) {
+		ProjectReconcile plan;
+		try {
+			plan = ProjectReconcile.forProjectBundle(projectRoot, settings);
+		} catch (Exception e) {
+			// No reconstructable model, or an unreadable artifact — a drift check is advisory, never fatal.
+			return;
+		}
+		if (plan.isClean()) {
+			return;
+		}
+		String how = maven ? "Run the reconcile quick-fix (or mvn emodel:reconcile)"
+				: "Run the reconcile quick-fix";
+		raw.add(new Finding(CAT_ARTIFACT_DRIFT, Severity.WARNING, null,
+				"Framework-managed artifacts have drifted from the model (plugin.xml / MANIFEST.MF / "
+						+ "build.properties). " + how + " to bring them back to canonical form."));
 	}
 
 	/**

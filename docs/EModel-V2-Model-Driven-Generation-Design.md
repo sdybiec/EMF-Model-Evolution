@@ -672,9 +672,27 @@ one. A split reconciles all three sibling bundles together; a single project, it
 The v2 model-driven reconcile is now reachable from both surfaces — `mvn emodel:reconcile` for the build and
 Cambium: Reconcile Project for the IDE — over the same `ProjectReconcile` core.
 
-### 14.14 What remains
+### 14.14 The drift check + reconcile quick-fix (§7/§14, doctor → reconcile)
+
+The reconcile now has a *diagnosis* to answer, closing the loop from "the tooling flags drift" to "one click
+fixes it". A new `ProjectCheckEngine` category `artifact-drift` runs the reconcile <b>read-only</b> on every
+build — via `ProjectReconcile.forProjectBundle(projectRoot, settings)`, the convenience that derives the spec the
+same way the check and its fix both need — and reports a WARNING when the project's `plugin.xml` / `MANIFEST.MF` /
+`build.properties` no longer match the model's canonical form. Because it reconciles from the `plugin.xml` rather
+than the corpus, the check runs even for a one-version project (hoisted above the single-version early-out), and
+a project with no reconstructable model is simply not checked. The builder re-runs it each build, so the marker
+<b>self-clears</b> once the drift is reconciled.
+
+The marker's quick-fix is `ReconcileResolution`, which runs the **Reconcile Project** command against the
+project — the very same handler as the menu action, so the fix carries the full dry-run preview + confirm + one
+undoable apply rather than writing silently. The new category flows through the existing severity machinery
+(`CATEGORIES`-driven preference page + per-project property page), so a team can tune or ignore it like any other
+check. This is the doctor→reconcile bridge the previous milestone pointed at: the drift is a finding, and the
+finding proposes its own fix.
+
+### 14.15 What remains
 
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
-- **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring (a reconcile
-  quick-fix on a drift marker is the natural bridge from the doctor to `ProjectReconcile`).
+- **Doctor disk-invariants** — the remaining disk-dependent checks (the living nsURI matching the living Ecore,
+  a generated class resolving) that `LineageDoctor` names but leaves to a disk-aware caller.

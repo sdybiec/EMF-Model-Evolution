@@ -217,4 +217,48 @@ class ProjectCheckEngineTest {
 	void emptyForANonEModelProject(@TempDir Path root) throws Exception {
 		assertTrue(ProjectCheckEngine.check(root, new EModelSettings()).isEmpty(), "no modelName/basePackage -> no checks");
 	}
+
+	/**
+	 * A canonical, generated-tip plugin.xml at the native-PDE layout's location (the bundle root) — {@code
+	 * settings()} sets {@code OUTPUT_DIRECTORY=src}, which marks the project native PDE, so its {@code plugin.xml}
+	 * lives beside the manifest at the bundle root.
+	 */
+	private void generatedTipPluginXml(Path root) throws Exception {
+		Path file = root.resolve("plugin.xml");
+		Files.createDirectories(root);
+		String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plugin>\n"
+				+ "   <extension point=\"org.eclipse.emf.ecore.generated_package\">\n"
+				+ "      <package uri=\"http://acme.com/Widget/2.0.0\" class=\"com.acme.widgets.widget.WidgetPackage\""
+				+ " genModel=\"model/widget.genmodel\"/>\n"
+				+ "   </extension>\n"
+				+ "   <extension point=\"com.humanfactor.emf.emodel.emodel_evolution\">\n"
+				+ "      <resource location=\"widget.evolution\" uri=\"http://acme.com/Widget/2.0.0\"/>\n"
+				+ "   </extension>\n</plugin>\n";
+		Files.write(file, xml.getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void flagsArtifactDriftAndSelfClearsAfterReconcile(@TempDir Path root) throws Exception {
+		generatedTipPluginXml(root);
+		// A minimal, developer-owned manifest missing the framework Require-Bundle / the generated tip Export.
+		Path manifest = root.resolve("META-INF/MANIFEST.MF");
+		Files.createDirectories(manifest.getParent());
+		Files.write(manifest, ("Manifest-Version: 1.0\nBundle-ManifestVersion: 2\nBundle-SymbolicName: widget\n"
+				+ "Bundle-Version: 2.0.0.qualifier\n").getBytes(StandardCharsets.UTF_8));
+
+		assertTrue(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_ARTIFACT_DRIFT, Severity.WARNING),
+				"the manifest is missing its managed content -> an artifact-drift WARNING");
+
+		// Applying the reconcile (what the quick-fix does) brings it to canonical form; the check self-clears.
+		ProjectReconcile.forProjectBundle(root, settings()).apply();
+		assertFalse(has(ProjectCheckEngine.check(root, settings()), ProjectCheckEngine.CAT_ARTIFACT_DRIFT, Severity.WARNING),
+				"a reconciled project no longer drifts");
+	}
+
+	@Test
+	void doesNotFlagDriftForAProjectWithNoReconstructableModel(@TempDir Path root) throws Exception {
+		// No plugin.xml at all — the drift check has nothing to reconstruct and must stay silent (not fail).
+		List<Finding> findings = ProjectCheckEngine.check(root, settings());
+		assertFalse(has(findings, ProjectCheckEngine.CAT_ARTIFACT_DRIFT, Severity.WARNING));
+	}
 }

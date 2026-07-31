@@ -18,6 +18,7 @@ import com.humanfactor.emf.emodel.ui.Messages;
  *   <li>runtime adapter not generated → <b>Generate Runtime Adapter</b>;</li>
  *   <li>stale/missing .evolution snapshot → <b>Write Evolution Resource</b>;</li>
  *   <li>version-free baseline → <b>Re-version (Strategy B)</b> via the Adopt wizard;</li>
+ *   <li>artifact drift → <b>Reconcile Project</b> (plugin.xml / MANIFEST.MF / build.properties back to canonical);</li>
  *   <li>lineage integrity / stale terminal uri → explain the finding.</li>
  * </ul>
  * Every actionable finding proposes its own next step, so the tool pulls the developer to the fix.
@@ -51,6 +52,9 @@ public class EModelMarkerResolutionGenerator implements IMarkerResolutionGenerat
 		}
 		if (ProjectCheckEngine.CAT_EVOLUTION.equals(category)) {
 			return new IMarkerResolution[] { new WriteEvolutionResolution() };
+		}
+		if (ProjectCheckEngine.CAT_ARTIFACT_DRIFT.equals(category)) {
+			return new IMarkerResolution[] { new ReconcileResolution() };
 		}
 		if (ProjectCheckEngine.CAT_LINEAGE.equals(category) || ProjectCheckEngine.CAT_TERMINAL_URI.equals(category)) {
 			return new IMarkerResolution[] { new ExplainResolution() };

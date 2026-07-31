@@ -122,6 +122,8 @@ public class CambiumPreferencePage extends FieldEditorPreferencePage implements 
 			return Messages.pref_check_terminalUri;
 		case ProjectCheckEngine.CAT_RUNTIME_ADAPTER:
 			return Messages.pref_check_runtimeAdapter;
+		case ProjectCheckEngine.CAT_ARTIFACT_DRIFT:
+			return Messages.pref_check_artifactDrift;
 		default:
 			return category;
 		}
