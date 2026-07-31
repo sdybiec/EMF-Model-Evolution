@@ -40,6 +40,23 @@ public final class EModelSettings {
 	public static final String LEGACY_NS_URI = "legacyNsUri";
 	public static final String PROJECT_NAME = "projectName";
 
+	/**
+	 * The project's role in a Cambium-managed group — {@code living} / {@code legacy} / {@code migration}
+	 * (the {@link Role#wire() wire forms}). Written into every module of a split so a legacy or migration
+	 * project is self-describing as framework-managed even though it does not {@link #namesAModel() name the
+	 * model} itself. Absent on a plain single project, where {@link #role()} infers {@link Role#LIVING} from
+	 * the model-naming settings — so pre-split and pre-marker projects still read as managed.
+	 */
+	public static final String ROLE = "cambiumRole";
+
+	/**
+	 * On a <b>legacy</b> or <b>migration</b> project, the Eclipse project name of the living project it
+	 * belongs to — the reverse of {@link #LEGACY_PROJECT_NAME} / {@link #MIGRATION_PROJECT_NAME}, so a
+	 * sibling can name its group's owner without a workspace-wide reverse lookup. Absent on the living
+	 * project (it is the owner).
+	 */
+	public static final String LIVING_PROJECT_NAME = "livingProjectName";
+
 	// --- Option B: living/legacy/migration split (docs/EModel-Living-Legacy-Split-Design.md) ---
 	// Present only on a split project; absent for the single-project layout, where the living project
 	// holds every version and its own MODEL_DIRECTORY/OUTPUT_DIRECTORY describe the whole corpus.
@@ -92,6 +109,34 @@ public final class EModelSettings {
 	 */
 	public static final String MIGRATION_BASE_PACKAGE = "migrationBasePackage";
 
+	/**
+	 * A project's role in a Cambium-managed group. The <b>living</b> project owns the model (its settings
+	 * {@link EModelSettings#namesAModel() name it}); a split adds sibling <b>legacy</b> (frozen versions) and
+	 * <b>migration</b> (copiers/migrators) projects, which are managed but do not own the model. The
+	 * {@link #wire() wire form} is the lowercase name recorded in {@link EModelSettings#ROLE}.
+	 */
+	public enum Role {
+		LIVING, LEGACY, MIGRATION;
+
+		/** The lowercase token stored in the {@code .prefs} (e.g. {@code legacy}). */
+		public String wire() {
+			return name().toLowerCase();
+		}
+
+		/** The role for a {@code .prefs} token, or {@code null} when {@code token} is null/blank/unknown. */
+		public static Role fromWire(String token) {
+			if (token == null) {
+				return null;
+			}
+			for (Role role : values()) {
+				if (role.wire().equals(token.trim().toLowerCase())) {
+					return role;
+				}
+			}
+			return null;
+		}
+	}
+
 	private final Map<String, String> values = new LinkedHashMap<String, String>();
 
 	public String get(String key) {
@@ -107,6 +152,30 @@ public final class EModelSettings {
 	 */
 	public boolean namesAModel() {
 		return isSet(get(MODEL_NAME)) && isSet(get(BASE_PACKAGE));
+	}
+
+	/**
+	 * The project's {@link Role} in a Cambium-managed group: the explicit {@link #ROLE} when recorded, else
+	 * {@link Role#LIVING} inferred from {@link #namesAModel() model-naming} settings (so a plain single
+	 * project, or a split generated before role markers existed, still reads as the living project), else
+	 * {@code null} for a project the framework does not manage.
+	 */
+	public Role role() {
+		Role explicit = Role.fromWire(get(ROLE));
+		if (explicit != null) {
+			return explicit;
+		}
+		return namesAModel() ? Role.LIVING : null;
+	}
+
+	/**
+	 * True iff the project belongs to a Cambium-managed group — it {@link #role() has a role} (living, legacy
+	 * or migration). Broader than {@link #namesAModel()}, which is true only for the living project that owns
+	 * the model: the label decorator and group-membership checks answer through here, while model-authoring
+	 * actions (freeze-and-bump, add-version, write-evolution) stay gated on {@link #namesAModel()}.
+	 */
+	public boolean isManaged() {
+		return role() != null;
 	}
 
 	private static boolean isSet(String s) {

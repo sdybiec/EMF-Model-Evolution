@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.project.EModelSettings.Role;
 
 class EModelSettingsTest {
 
@@ -53,5 +54,49 @@ class EModelSettingsTest {
 		assertFalse(new EModelSettings()
 				.set(EModelSettings.MODEL_NAME, "  ")
 				.set(EModelSettings.BASE_PACKAGE, "com.acme.widgets").namesAModel(), "blank does not count");
+	}
+
+	@Test
+	void roleWireFormRoundTrips() {
+		assertEquals("living", Role.LIVING.wire());
+		assertEquals("legacy", Role.LEGACY.wire());
+		assertEquals("migration", Role.MIGRATION.wire());
+		assertEquals(Role.LEGACY, Role.fromWire("legacy"));
+		assertEquals(Role.MIGRATION, Role.fromWire("  MIGRATION "), "tolerant of case and whitespace");
+		assertNull(Role.fromWire(null), "null token");
+		assertNull(Role.fromWire("runtime"), "unknown token");
+	}
+
+	@Test
+	void roleInfersLivingFromModelNamingWhenNoExplicitRole() {
+		// A plain single project, or a split generated before role markers existed, has no cambiumRole but
+		// names a model — it is the living project, and it is managed.
+		EModelSettings living = new EModelSettings()
+				.set(EModelSettings.MODEL_NAME, "Widget")
+				.set(EModelSettings.BASE_PACKAGE, "com.acme.widgets");
+		assertEquals(Role.LIVING, living.role(), "model-naming settings infer the living role");
+		assertTrue(living.isManaged());
+
+		assertNull(new EModelSettings().role(), "settings that manage nothing have no role");
+		assertFalse(new EModelSettings().isManaged());
+	}
+
+	@Test
+	void explicitRoleMarksAManagedSiblingThatDoesNotOwnTheModel() {
+		// A legacy/migration sibling is self-describing as managed via cambiumRole, without naming the model.
+		EModelSettings legacy = new EModelSettings()
+				.set(EModelSettings.ROLE, Role.LEGACY.wire())
+				.set(EModelSettings.LIVING_PROJECT_NAME, "widgets-model");
+		assertEquals(Role.LEGACY, legacy.role());
+		assertTrue(legacy.isManaged(), "a sibling is managed");
+		assertFalse(legacy.namesAModel(), "but it does not own the living model");
+		assertEquals("widgets-model", legacy.get(EModelSettings.LIVING_PROJECT_NAME));
+
+		// An explicit role wins even if model-naming settings are somehow also present.
+		EModelSettings both = new EModelSettings()
+				.set(EModelSettings.ROLE, Role.MIGRATION.wire())
+				.set(EModelSettings.MODEL_NAME, "Widget")
+				.set(EModelSettings.BASE_PACKAGE, "com.acme.widgets");
+		assertEquals(Role.MIGRATION, both.role(), "explicit role overrides the inferred living role");
 	}
 }
