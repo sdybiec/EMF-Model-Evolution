@@ -113,6 +113,9 @@ public final class ProjectCheckEngine {
 		}
 	}
 
+	/** The EMF GenModel EAnnotation source whose {@code body} detail holds an EOperation's generated implementation. */
+	private static final String GENMODEL_ANNOTATION_SOURCE = "http://www.eclipse.org/emf/2002/GenModel";
+
 	private ProjectCheckEngine() {
 	}
 
@@ -522,7 +525,10 @@ public final class ProjectCheckEngine {
 		return missing.size() + " living @generated NOT customization(s) are not carried into the frozen generated "
 				+ "code " + gap.getFrozenRoot() + " (the freeze-and-bump snapshot regenerated it as plain "
 				+ "@generated): " + names + ". A migrator that casts to a " + gap.getFrozenRoot() + " class and relies "
-				+ "on one loses it — run the migrate-customizations quick-fix to copy them across (kept @generated NOT).";
+				+ "on one loses it — run the migrate-customizations quick-fix to copy them across (kept @generated NOT). "
+				+ "For an operation body, prefer instead moving the implementation into that EOperation's genmodel "
+				+ "'body' annotation (source " + GENMODEL_ANNOTATION_SOURCE + "): EMF then regenerates it into every "
+				+ "version, living and frozen, so a freeze carries it automatically and no per-version copy is needed.";
 	}
 
 	/**

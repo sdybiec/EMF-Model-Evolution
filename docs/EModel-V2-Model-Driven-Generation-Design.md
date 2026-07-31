@@ -869,3 +869,35 @@ a save option), `ProjectCheckEngine` adds an advisory `resource-options` check: 
 Resource *and* the overlay's `saveOptions()` sets one, it flags that the overlay overrides the generated Resource
 during migration — remove it to defer, or keep it to override intentionally. Advisory (`INFO`) because a
 deliberate migration-time override is legitimate.
+
+### 14.23 Carrying `@generated NOT` customizations into frozen code (freeze-and-bump)
+
+Freeze-and-bump snapshots the living model at version *v* and regenerates that version's Java into a
+version-stamped root package (`library` → `library230`; `FreezeAndBumpEngine.versionedPackageName`). That
+regenerated code is **plain `@generated`**: any method the developer hand-edited and marked `@generated NOT` in
+the living `<Prefix>Impl` — an overridden operation body, a derived-feature getter, a custom `equals` — is *not*
+carried into the frozen twin. A migrator that casts to the frozen generated class and relies on that behaviour
+then compiles against a stock implementation and silently loses it. (Freeze deliberately does not touch generated
+Java — it rewrites only the frozen Ecore's root package name — so the frozen twin is exactly what codegen emits.)
+
+**Detection, aggregated to tame the volume.** Reporting every missing customization against every frozen version
+would be *#customizations × #versions* markers. `FrozenCodeCustomizationEngine` (tools-core, JDK-only) instead
+pairs each living root with its version-stamped frozen twin under the generated source, parses the EMF
+`@generated NOT` Javadoc convention textually (annotation lines stripped so `@Override` / `@SuppressWarnings`
+don't masquerade as the member), and reports the living customizations absent (as `@generated NOT`) from the
+frozen class. `ProjectCheckEngine` emits **one advisory `frozen-customization` (`INFO`) finding per frozen root**,
+each listing that version's missing members — at most *#versions* markers, only for genuinely customized methods.
+Self-clearing: once the frozen twin carries the customization the finding disappears. Scope is the co-located case
+(the frozen twins live beside the living code in one generated-source root — the freeze-and-bump-within-the-living-
+project path); a split whose frozen code lives in a sibling project is out of scope for this pass.
+
+**The point fix.** The `MigrateCustomizationsResolution` quick-fix re-detects the gaps (fresh state, not the
+stale marker), migrates the frozen root the marker names — `FrozenCodeCustomizationEngine.migrate` splices each
+missing member into the matching frozen class, kept `@generated NOT`, its living-root package reference rewritten
+to the frozen root — and reports how many were copied and how many could not be placed (no matching frozen
+class). Idempotent: a member already present as `@generated NOT` is skipped, so re-running never duplicates.
+
+**The durable fix.** Copying is a point fix for one version. For an **operation body**, both the marker message
+and the quick-fix result point at the root-cause remedy: move the implementation into that `EOperation`'s genmodel
+`body` annotation (source `http://www.eclipse.org/emf/2002/GenModel`). EMF then regenerates the body into *every*
+version, living and frozen — a freeze carries it automatically and no per-version copy is ever needed.
