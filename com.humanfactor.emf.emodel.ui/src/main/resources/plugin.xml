@@ -334,6 +334,20 @@
             class="com.humanfactor.emf.emodel.ui.commands.SplitProjectHandler"/>
    </extension>
 
+   <!-- Reconcile the project's framework-managed surface (plugin.xml + MANIFEST.MF + build.properties) with the
+        canonical model: a dry-run preview, then apply on confirm. The in-IDE counterpart of mvn emodel:reconcile. -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="com.humanfactor.emf.emodel.ui.reconcileProject"
+            name="%command.reconcileProject.name"
+            categoryId="com.humanfactor.emf.emodel.ui.commands.category"/>
+   </extension>
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            commandId="com.humanfactor.emf.emodel.ui.reconcileProject"
+            class="com.humanfactor.emf.emodel.ui.commands.ReconcileProjectHandler"/>
+   </extension>
+
    <!-- Standalone commands for the actions the Lineage view hosts (Batch Upgrade + exports), so they are
         findable by name in Quick Access. Handlers resolve the selected EModel project and delegate to the
         same helpers the view uses. -->
@@ -430,6 +444,12 @@
 
             <command commandId="com.humanfactor.emf.emodel.ui.splitProject"
                   label="%command.splitProject.label" style="push">
+               <visibleWhen checkEnabled="false">
+                  <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
+               </visibleWhen>
+            </command>
+            <command commandId="com.humanfactor.emf.emodel.ui.reconcileProject"
+                  label="%command.reconcileProject.label" style="push">
                <visibleWhen checkEnabled="false">
                   <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsEModelProject"/>
                </visibleWhen>

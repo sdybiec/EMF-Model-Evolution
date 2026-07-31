@@ -653,10 +653,28 @@ plugin.xml-only reconcile, but `reconcile` is the recommended whole-project entr
 With this the v2 model-driven reconcile is reachable from the build: every framework-owned artifact of a project
 is a projection of the canonical model, and one command plans or applies the drift across all of them.
 
-### 14.13 What remains
+### 14.13 The UI reconcile action (§14, the IDE front-end)
+
+`ReconcileProjectHandler` (command **Cambium: Reconcile Project**, in the consolidated Cambium submenu) is the
+in-IDE counterpart to the `reconcile` goal — `ProjectReconcile` surfaced as a right-click action on an EModel
+project. It embodies the plan/apply split as a **preview**: it computes the plan read-only, shows exactly what
+would change (the grouped `render()` — per artifact, the drift), and writes only when the user confirms, so a
+reconcile is never a surprise. The apply goes through `EngineProgress.runUndoable`, so Edit &gt; Undo reverts the
+whole change as one operation.
+
+Where the mojo takes the model coordinates as `-D` flags, the handler rebuilds the `EModelProjectSpec` from the
+project itself: model identity from `.settings`, packaging from the layout (native PDE vs Maven/Tycho), the split
+siblings from the recorded legacy/migration project names, and — the one value neither the settings nor the flags
+carry cleanly — whether the tip is generated, read straight from the lineage reconstructed out of the {@code
+plugin.xml} (`livingVersion().kind()`), so the living manifest exports its generated package only when there is
+one. A split reconciles all three sibling bundles together; a single project, its one bundle.
+
+The v2 model-driven reconcile is now reachable from both surfaces — `mvn emodel:reconcile` for the build and
+Cambium: Reconcile Project for the IDE — over the same `ProjectReconcile` core.
+
+### 14.14 What remains
 
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
-- **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.
-- **A UI reconcile action** — surfacing `ProjectReconcile` in the Eclipse tooling (a dry-run preview + apply),
-  the IDE counterpart to the `reconcile` goal.
+- **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring (a reconcile
+  quick-fix on a drift marker is the natural bridge from the doctor to `ProjectReconcile`).
