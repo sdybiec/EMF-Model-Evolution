@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.model;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +13,8 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import com.humanfactor.emf.tools.EvolutionWiringEngine;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * The declarative content of a bundle's {@code plugin.xml} for the framework's purposes — the set of EMF /

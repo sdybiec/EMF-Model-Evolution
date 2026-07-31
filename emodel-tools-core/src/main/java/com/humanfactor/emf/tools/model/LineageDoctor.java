@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.model;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.humanfactor.emf.tools.Lineage.ModelVersion;
-import com.humanfactor.emf.tools.Lineage.MigratorStep;
-import com.humanfactor.emf.tools.Lineage.Status;
+import com.humanfactor.emf.tools.model.Lineage.ModelVersion;
+import com.humanfactor.emf.tools.model.Lineage.MigratorStep;
+import com.humanfactor.emf.tools.model.Lineage.Status;
 
 /**
  * Checks a {@link Lineage}'s <b>internal invariants</b> — the cross-version / cross-step rules that must hold

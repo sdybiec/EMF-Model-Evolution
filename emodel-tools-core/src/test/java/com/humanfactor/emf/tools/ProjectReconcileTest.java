@@ -13,11 +13,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
-import com.humanfactor.emf.tools.Lineage.Kind;
-import com.humanfactor.emf.tools.Lineage.Role;
-import com.humanfactor.emf.tools.Lineage.Status;
-import com.humanfactor.emf.tools.Lineage.Topology;
+import com.humanfactor.emf.tools.model.Lineage.Kind;
+import com.humanfactor.emf.tools.model.Lineage.Role;
+import com.humanfactor.emf.tools.model.Lineage.Status;
+import com.humanfactor.emf.tools.model.Lineage.Topology;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.PluginXmlRenderer;
 
 /**
  * The combined full-project reconcile (§14): one plan over a bundle's three framework-owned artifacts —

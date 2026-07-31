@@ -12,18 +12,22 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.Lineage.Kind;
-import com.humanfactor.emf.tools.Lineage.ModelVersion;
-import com.humanfactor.emf.tools.Lineage.Role;
-import com.humanfactor.emf.tools.Lineage.Status;
-import com.humanfactor.emf.tools.Lineage.Topology;
-import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
-import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.model.Lineage.Kind;
+import com.humanfactor.emf.tools.model.Lineage.ModelVersion;
+import com.humanfactor.emf.tools.model.Lineage.Role;
+import com.humanfactor.emf.tools.model.Lineage.Status;
+import com.humanfactor.emf.tools.model.Lineage.Topology;
+import com.humanfactor.emf.tools.model.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Migrator;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Terminal;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.LineageImporter;
+import com.humanfactor.emf.tools.model.PluginXmlDiff;
+import com.humanfactor.emf.tools.model.PluginXmlModel;
 
 /**
  * The operations as pure model transforms. {@code bump} is grounded transitively: it produces the exact

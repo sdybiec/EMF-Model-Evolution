@@ -1,14 +1,14 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.model;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
-import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
-import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.model.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Migrator;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Terminal;
 
 /**
  * The declaration-level difference between two {@link PluginXmlModel}s — what would have to be added to,

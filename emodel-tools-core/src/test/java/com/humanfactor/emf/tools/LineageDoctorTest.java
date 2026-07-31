@@ -8,10 +8,12 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
-import com.humanfactor.emf.tools.Lineage.Kind;
-import com.humanfactor.emf.tools.Lineage.Status;
-import com.humanfactor.emf.tools.Lineage.Topology;
-import com.humanfactor.emf.tools.LineageDoctor.Finding;
+import com.humanfactor.emf.tools.model.Lineage.Kind;
+import com.humanfactor.emf.tools.model.Lineage.Status;
+import com.humanfactor.emf.tools.model.Lineage.Topology;
+import com.humanfactor.emf.tools.model.LineageDoctor.Finding;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.LineageDoctor;
 
 /**
  * The doctor checks a {@link Lineage}'s internal invariants over the model alone. A well-formed lineage is

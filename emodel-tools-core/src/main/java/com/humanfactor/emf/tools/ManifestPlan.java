@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.humanfactor.emf.tools.BundleDependencies.Requirements;
-import com.humanfactor.emf.tools.Lineage.Role;
+import com.humanfactor.emf.tools.model.Lineage.Role;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 
 /**

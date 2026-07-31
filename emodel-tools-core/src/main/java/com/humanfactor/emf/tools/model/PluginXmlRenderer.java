@@ -1,4 +1,5 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.model;
+import com.humanfactor.emf.tools.EvolutionWiringEngine;
 
 /**
  * Projects a canonical {@code plugin.xml} from a {@link PluginXmlModel} — a <b>pure function</b>: the same

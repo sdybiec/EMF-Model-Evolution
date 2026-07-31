@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.model;
 
 /**
  * Caller-supplied identity for {@link LineageImporter} — the authoritative model facts a project's owner

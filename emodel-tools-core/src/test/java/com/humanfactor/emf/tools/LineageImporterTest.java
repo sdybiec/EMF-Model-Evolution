@@ -13,12 +13,17 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.Lineage.Kind;
-import com.humanfactor.emf.tools.Lineage.ModelVersion;
-import com.humanfactor.emf.tools.Lineage.Role;
-import com.humanfactor.emf.tools.Lineage.Status;
-import com.humanfactor.emf.tools.Lineage.Topology;
-import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.model.Lineage.Kind;
+import com.humanfactor.emf.tools.model.Lineage.ModelVersion;
+import com.humanfactor.emf.tools.model.Lineage.Role;
+import com.humanfactor.emf.tools.model.Lineage.Status;
+import com.humanfactor.emf.tools.model.Lineage.Topology;
+import com.humanfactor.emf.tools.model.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.LineageIdentity;
+import com.humanfactor.emf.tools.model.LineageImporter;
+import com.humanfactor.emf.tools.model.PluginXmlModel;
+import com.humanfactor.emf.tools.model.PluginXmlRenderer;
 
 /**
  * The importer is the inverse of {@link Lineage#pluginXmlModel}. The round-trip tests project a lineage to

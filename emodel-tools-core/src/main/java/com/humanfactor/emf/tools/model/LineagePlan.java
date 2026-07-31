@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.model;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -9,7 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.humanfactor.emf.tools.Lineage.Role;
+import com.humanfactor.emf.tools.model.Lineage.Role;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * A plan for reconciling an existing project's {@code plugin.xml}(s) with the canonical model imported from

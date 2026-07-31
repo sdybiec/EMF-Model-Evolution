@@ -26,6 +26,12 @@ import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.LineageIdentity;
+import com.humanfactor.emf.tools.model.LineageImporter;
+import com.humanfactor.emf.tools.model.PluginXmlDiff;
+import com.humanfactor.emf.tools.model.PluginXmlModel;
+import com.humanfactor.emf.tools.model.PluginXmlRenderer;
 
 /**
  * Runs a composite <b>freeze-and-bump</b> version add in one atomic-in-intent operation,
@@ -900,7 +906,7 @@ public final class FreezeAndBumpEngine {
 	}
 
 	/** The version-suffixed frozen package name for an already-parsed {@link Version} (the {@link Lineage} home). */
-	static String versionedPackageName(String rootPackageName, Version version) {
+	public static String versionedPackageName(String rootPackageName, Version version) {
 		String ident = rootPackageName == null ? "" : rootPackageName.replaceAll("[^A-Za-z0-9_]", "");
 		if (ident.isEmpty()) {
 			ident = "model";

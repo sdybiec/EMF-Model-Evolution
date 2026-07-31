@@ -8,15 +8,18 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.humanfactor.emf.tools.Lineage.Kind;
-import com.humanfactor.emf.tools.Lineage.Role;
-import com.humanfactor.emf.tools.Lineage.Status;
-import com.humanfactor.emf.tools.Lineage.Topology;
-import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
-import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.model.Lineage.Kind;
+import com.humanfactor.emf.tools.model.Lineage.Role;
+import com.humanfactor.emf.tools.model.Lineage.Status;
+import com.humanfactor.emf.tools.model.Lineage.Topology;
+import com.humanfactor.emf.tools.model.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Migrator;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Terminal;
 import com.humanfactor.emf.tools.identity.Version;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.PluginXmlModel;
+import com.humanfactor.emf.tools.model.PluginXmlRenderer;
 
 /**
  * The canonical lineage model and its projections. The split cases are grounded in the exact brown-field

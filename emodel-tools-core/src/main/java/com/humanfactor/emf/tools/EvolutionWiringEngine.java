@@ -7,12 +7,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.model.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Terminal;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.EvolutionWiringSpec;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
+import com.humanfactor.emf.tools.model.PluginXmlModel;
+import com.humanfactor.emf.tools.model.PluginXmlRenderer;
 
 /**
  * Wires the framework's registrations into a project's {@code plugin.xml}: the {@code emodel_migrator}
@@ -28,11 +30,11 @@ import com.humanfactor.emf.tools.spec.MigratorSpec;
  */
 public final class EvolutionWiringEngine {
 
-	static final String MIGRATOR_POINT = "com.humanfactor.emf.emodel.emodel_migrator";
-	static final String EVOLUTION_POINT = "com.humanfactor.emf.emodel.emodel_evolution";
-	static final String DYNAMIC_PACKAGE_POINT = "org.eclipse.emf.ecore.dynamic_package";
-	static final String GENERATED_PACKAGE_POINT = "org.eclipse.emf.ecore.generated_package";
-	static final String CONTENT_PARSER_POINT = "org.eclipse.emf.ecore.content_parser";
+	public static final String MIGRATOR_POINT = "com.humanfactor.emf.emodel.emodel_migrator";
+	public static final String EVOLUTION_POINT = "com.humanfactor.emf.emodel.emodel_evolution";
+	public static final String DYNAMIC_PACKAGE_POINT = "org.eclipse.emf.ecore.dynamic_package";
+	public static final String GENERATED_PACKAGE_POINT = "org.eclipse.emf.ecore.generated_package";
+	public static final String CONTENT_PARSER_POINT = "org.eclipse.emf.ecore.content_parser";
 
 	private static final PluginXmlModel EMPTY_MODEL = new PluginXmlModel(List.of(), List.of(), List.of(), null);
 

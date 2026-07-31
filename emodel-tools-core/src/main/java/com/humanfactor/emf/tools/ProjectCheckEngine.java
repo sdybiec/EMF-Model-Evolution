@@ -15,6 +15,9 @@ import com.humanfactor.emf.tools.project.ModelDiscovery;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
 import com.humanfactor.emf.tools.project.ProjectLayout;
 import com.humanfactor.emf.tools.project.SplitLayout;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.LineageIdentity;
+import com.humanfactor.emf.tools.model.LineageImporter;
 
 /**
  * Runs the EModel checks for a project and returns typed {@link Finding}s — the UI-agnostic core the

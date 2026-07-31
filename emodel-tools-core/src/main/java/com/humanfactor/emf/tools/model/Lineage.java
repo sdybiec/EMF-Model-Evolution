@@ -1,17 +1,19 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.model;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.humanfactor.emf.tools.PluginXmlModel.DynamicPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.GeneratedPackage;
-import com.humanfactor.emf.tools.PluginXmlModel.Migrator;
-import com.humanfactor.emf.tools.PluginXmlModel.Terminal;
+import com.humanfactor.emf.tools.model.PluginXmlModel.DynamicPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.GeneratedPackage;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Migrator;
+import com.humanfactor.emf.tools.model.PluginXmlModel.Terminal;
 import com.humanfactor.emf.tools.identity.Identifiers;
 import com.humanfactor.emf.tools.identity.PackageCoordinate;
 import com.humanfactor.emf.tools.identity.Version;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
+import com.humanfactor.emf.tools.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * The canonical, in-memory model of one model's evolution — the single source of truth the v2 generation

@@ -11,9 +11,9 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.Lineage;
-import com.humanfactor.emf.tools.LineageDoctor;
-import com.humanfactor.emf.tools.LineageImporter;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.LineageDoctor;
+import com.humanfactor.emf.tools.model.LineageImporter;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**

@@ -10,14 +10,14 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.LineagePlan;
-import com.humanfactor.emf.tools.LineagePlan.BundlePlan;
+import com.humanfactor.emf.tools.model.LineagePlan;
+import com.humanfactor.emf.tools.model.LineagePlan.BundlePlan;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Reconciles a project's {@code plugin.xml}(s) with the canonical model imported from them — the v2
  * <b>plan/apply</b> flow for the framework-managed registrations. It reconstructs the {@link
- * com.humanfactor.emf.tools.Lineage} from the existing declarations, re-projects the canonical form of each
+ * com.humanfactor.emf.tools.model.Lineage} from the existing declarations, re-projects the canonical form of each
  * bundle, and reports the drift: a mis-routed extension, a version declared as both dynamic and generated, a
  * duplicate, or merely non-canonical formatting.
  *

@@ -18,9 +18,9 @@ import com.humanfactor.emf.tools.BundleLayout;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.EModelProjectSpec.PackagingStyle;
 import com.humanfactor.emf.tools.project.EModelSettings;
-import com.humanfactor.emf.tools.Lineage;
-import com.humanfactor.emf.tools.Lineage.Kind;
-import com.humanfactor.emf.tools.LineageImporter;
+import com.humanfactor.emf.tools.model.Lineage;
+import com.humanfactor.emf.tools.model.Lineage.Kind;
+import com.humanfactor.emf.tools.model.LineageImporter;
 import com.humanfactor.emf.tools.ProjectReconcile;
 
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
