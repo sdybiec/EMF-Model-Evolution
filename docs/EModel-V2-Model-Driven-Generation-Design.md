@@ -615,14 +615,31 @@ packaging decision the scaffold already made. Same plan/apply shape as its sibli
 bundle plans clean, a Tycho bundle never gets `model/`, and the reconcile is idempotent (`BuildPropertiesPlanTest`,
 `BundleLayoutTest`).
 
-All three framework-owned artifacts now have a spec-driven, read-only plan with an explicit apply. The last step
-is a **combined full-project reconcile** that runs `LineagePlan` + `ManifestPlan` + `BuildPropertiesPlan` from
-the one spec-plus-lineage pair and reports/applies them together.
+All three framework-owned artifacts now have a spec-driven, read-only plan with an explicit apply; §14.11 folds
+them into one composite.
 
-### 14.11 What remains
+### 14.11 The combined full-project reconcile (§14, the composite)
 
-- **A combined full-project reconcile** over the three plans (`plugin.xml` + `MANIFEST.MF` + `build.properties`),
-  reported and applied as one unit behind the single `--dry-run` flag.
+`ProjectReconcile` is the one plan over a bundle's three framework-owned artifacts — its `plugin.xml`
+(`LineagePlan`), its `MANIFEST.MF` (`ManifestPlan`), and its `build.properties` (`BuildPropertiesPlan`) — computed
+from the single *spec-plus-lineage* pair and reported / applied as one unit behind the `--dry-run` flag. The
+**module root** is the one input that resolves all three: the `plugin.xml` sits at `BundleLayout.pluginXml`
+(packaging-dependent), the manifest at `META-INF/MANIFEST.MF`, the `build.properties` at the module root — so a
+caller gives a module root per bundle (`forSingleProject` / `forSplit`) rather than nine separate paths.
+
+Each sub-plan keeps its own semantics — the `plugin.xml` re-emitted wholesale (framework-owned), the manifest and
+`build.properties` reconciled additively (developer-owned), an absent `build.properties` skipped — and
+`ProjectReconcile` only aggregates their `isClean()` / `changed()` / `apply()` / `render()`. So a drift in any one
+artifact makes the whole project non-clean, `changed()` names every drifted file across all three, `apply()` writes
+them all (the three files are independent, so order is immaterial), and a re-plan of the reconciled project is
+clean — the reconcile is idempotent (`ProjectReconcileTest`). This is the endpoint the three plans were built
+toward: a caller (a mojo, the doctor, or a UI reconcile action) points it at a project and gets a single
+plan/apply over the full managed surface.
+
+### 14.12 What remains
+
 - **§11.6** — pointing the runtime `URISegmentMetadataExtractor` at the shared identity, completing §11.1's
   read half so the read and write sides can no longer disagree about where the version segment is.
 - **Doctor follow-ons** — the disk-dependent invariants and the Eclipse-marker / quick-fix wiring.
+- **A CLI/mojo front-end for `ProjectReconcile`** — a single `emodel:reconcile` goal over the whole project
+  (superseding the per-artifact `reconcile-plugin-xml`), with the shared `--dry-run` flag.
