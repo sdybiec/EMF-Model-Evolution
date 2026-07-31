@@ -8,9 +8,9 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.humanfactor.emf.tools.DetectedRenames;
-import com.humanfactor.emf.tools.RenameDetector;
-import com.humanfactor.emf.tools.SchemaDelta;
+import com.humanfactor.emf.tools.detect.DetectedRenames;
+import com.humanfactor.emf.tools.detect.RenameDetector;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.VersionSpec;

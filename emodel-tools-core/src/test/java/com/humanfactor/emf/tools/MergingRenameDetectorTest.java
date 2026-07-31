@@ -6,6 +6,9 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
+import com.humanfactor.emf.tools.detect.DetectedRenames;
+import com.humanfactor.emf.tools.detect.MergingRenameDetector;
+import com.humanfactor.emf.tools.detect.RenameDetector;
 
 /**
  * The merge detector unions its delegates' renames and de-duplicates by source identity, with the

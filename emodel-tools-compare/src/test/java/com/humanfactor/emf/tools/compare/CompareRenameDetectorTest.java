@@ -12,8 +12,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.DetectedRenames;
-import com.humanfactor.emf.tools.RenameDetector;
+import com.humanfactor.emf.tools.detect.DetectedRenames;
+import com.humanfactor.emf.tools.detect.RenameDetector;
 
 /**
  * The EMF Compare proximity detector over two real {@code .ecore} files. It reliably pairs a feature

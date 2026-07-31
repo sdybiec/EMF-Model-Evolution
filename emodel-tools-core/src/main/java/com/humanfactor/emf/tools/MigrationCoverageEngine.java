@@ -3,8 +3,9 @@ package com.humanfactor.emf.tools;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.humanfactor.emf.tools.SchemaDelta.Change;
-import com.humanfactor.emf.tools.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
+import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 
 /**
  * Cross-references a {@link SchemaDelta} against a copier's source to flag schema changes that

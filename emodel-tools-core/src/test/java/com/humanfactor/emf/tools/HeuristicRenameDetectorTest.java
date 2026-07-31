@@ -11,6 +11,9 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import com.humanfactor.emf.tools.detect.DetectedRenames;
+import com.humanfactor.emf.tools.detect.HeuristicRenameDetector;
+import com.humanfactor.emf.tools.detect.RenameDetector;
 
 class HeuristicRenameDetectorTest {
 

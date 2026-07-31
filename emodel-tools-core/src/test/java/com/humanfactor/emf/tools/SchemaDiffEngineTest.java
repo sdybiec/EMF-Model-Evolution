@@ -15,8 +15,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.humanfactor.emf.tools.SchemaDelta.Change;
-import com.humanfactor.emf.tools.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
+import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 
 class SchemaDiffEngineTest {
 

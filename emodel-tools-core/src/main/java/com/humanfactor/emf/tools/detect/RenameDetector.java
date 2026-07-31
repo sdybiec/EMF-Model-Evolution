@@ -1,10 +1,11 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.detect;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.ServiceLoader;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * Detects the classes and features renamed between two Ecore versions, so a migrator can

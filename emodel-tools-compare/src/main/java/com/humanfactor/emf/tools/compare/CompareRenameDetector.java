@@ -29,8 +29,8 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.EcoreResourceFactoryImpl;
 
-import com.humanfactor.emf.tools.DetectedRenames;
-import com.humanfactor.emf.tools.RenameDetector;
+import com.humanfactor.emf.tools.detect.DetectedRenames;
+import com.humanfactor.emf.tools.detect.RenameDetector;
 import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
@@ -47,7 +47,7 @@ import com.humanfactor.emf.tools.ScaffoldException;
  * {@link RenameDetector#forName}. A detection is a suggestion to review, not a certainty.
  *
  * <p>Registered for {@link java.util.ServiceLoader} via
- * {@code META-INF/services/com.humanfactor.emf.tools.RenameDetector}; selected with {@code
+ * {@code META-INF/services/com.humanfactor.emf.tools.detect.RenameDetector}; selected with {@code
  * -Demf.matcher=compare} once {@code emodel-tools-compare} is on the classpath.
  */
 public final class CompareRenameDetector implements RenameDetector {

@@ -5,8 +5,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.humanfactor.emf.tools.SchemaDelta.Change;
-import com.humanfactor.emf.tools.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
+import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 
 /**
  * Generates lineage documentation from the models themselves: a Mermaid version graph plus a

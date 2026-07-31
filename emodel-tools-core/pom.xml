@@ -77,7 +77,7 @@
             <Automatic-Module-Name>com.humanfactor.emf.tools</Automatic-Module-Name>
             <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
             <_noee>true</_noee>
-            <Export-Package>com.humanfactor.emf.tools</Export-Package>
+            <Export-Package>com.humanfactor.emf.tools.*</Export-Package>
             <Import-Package>*</Import-Package>
             <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
           </instructions>

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 
 /**
  * A whole-lineage health report: for each consecutive version step it says whether the

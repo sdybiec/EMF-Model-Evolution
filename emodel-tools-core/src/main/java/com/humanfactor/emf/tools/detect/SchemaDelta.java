@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.detect;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.humanfactor.emf.tools.MigrationScenario;
 
 /**
  * The structural difference between two versions of an Ecore package: which classifiers and
@@ -56,7 +57,7 @@ public final class SchemaDelta {
 		private final String detail;
 		private final MigrationScenario scenario;
 
-		Change(ChangeKind kind, String classifier, String member, String detail, MigrationScenario scenario) {
+		public Change(ChangeKind kind, String classifier, String member, String detail, MigrationScenario scenario) {
 			this.kind = kind;
 			this.classifier = classifier;
 			this.member = member;
@@ -90,12 +91,12 @@ public final class SchemaDelta {
 	private final String targetNsUri;
 	private final List<Change> changes = new ArrayList<Change>();
 
-	SchemaDelta(String sourceNsUri, String targetNsUri) {
+	public SchemaDelta(String sourceNsUri, String targetNsUri) {
 		this.sourceNsUri = sourceNsUri;
 		this.targetNsUri = targetNsUri;
 	}
 
-	void add(Change change) {
+	public void add(Change change) {
 		changes.add(change);
 	}
 

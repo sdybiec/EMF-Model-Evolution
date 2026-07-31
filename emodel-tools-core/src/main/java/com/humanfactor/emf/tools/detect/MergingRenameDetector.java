@@ -1,4 +1,4 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.detect;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import com.humanfactor.emf.tools.ScaffoldException;
 
 /**
  * A {@link RenameDetector} that runs several delegates and <b>unions</b> what they find — because

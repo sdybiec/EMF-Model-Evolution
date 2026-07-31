@@ -1,10 +1,12 @@
-package com.humanfactor.emf.tools;
+package com.humanfactor.emf.tools.detect;
 
 import java.io.IOException;
 import java.nio.file.Path;
 
-import com.humanfactor.emf.tools.SchemaDelta.Change;
-import com.humanfactor.emf.tools.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
+import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.ScaffoldException;
+import com.humanfactor.emf.tools.SchemaDiffEngine;
 
 /**
  * The default {@link RenameDetector}: the {@link SchemaDiffEngine}'s built-in rename pass — a
@@ -13,7 +15,7 @@ import com.humanfactor.emf.tools.SchemaDelta.ChangeKind;
  * type/multiplicity/containment signature). No EMF dependency; always on the classpath.
  *
  * <p>Registered for {@link java.util.ServiceLoader} via
- * {@code META-INF/services/com.humanfactor.emf.tools.RenameDetector}.
+ * {@code META-INF/services/com.humanfactor.emf.tools.detect.RenameDetector}.
  */
 public final class HeuristicRenameDetector implements RenameDetector {
 

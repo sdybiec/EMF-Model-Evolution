@@ -21,7 +21,7 @@ import com.humanfactor.emf.tools.MigratorScaffold;
 import com.humanfactor.emf.tools.MigratorSpec;
 import com.humanfactor.emf.tools.ModelDiscovery;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
-import com.humanfactor.emf.tools.SchemaDelta;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 
 import com.humanfactor.emf.emodel.ui.EModelImages;
 import com.humanfactor.emf.emodel.ui.EModelProjectContext;
@@ -138,9 +138,9 @@ public class NewMigratorWizard extends EModelWizardBase {
 		if (srcEcore == null || tgtEcore == null) {
 			return;
 		}
-		com.humanfactor.emf.tools.RenameDetector detector = com.humanfactor.emf.tools.RenameDetector
+		com.humanfactor.emf.tools.detect.RenameDetector detector = com.humanfactor.emf.tools.detect.RenameDetector
 				.forName(renameMatcher);
-		com.humanfactor.emf.tools.DetectedRenames detected = detector.detect(srcEcore, tgtEcore);
+		com.humanfactor.emf.tools.detect.DetectedRenames detected = detector.detect(srcEcore, tgtEcore);
 		detected.applyTo(spec);
 	}
 }
@@ -199,7 +199,7 @@ class MigratorPage extends WizardPage {
 
 	/** The rename-matcher chooser; {@code compare} is enabled only when EMF Compare is on the classpath. */
 	private void createRenameControls(Composite parent) {
-		boolean compareAvailable = com.humanfactor.emf.tools.RenameDetector.availableNames().stream()
+		boolean compareAvailable = com.humanfactor.emf.tools.detect.RenameDetector.availableNames().stream()
 				.anyMatch(n -> n.equalsIgnoreCase("compare"));
 
 		autoDetect = new Button(parent, SWT.CHECK);

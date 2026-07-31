@@ -15,9 +15,9 @@
  * {@link com.humanfactor.emf.tools.SampleInstanceEngine} (schema-derived test instances — a minimal
  * fixture, or a size-parameterized deep one for performance/memory tests).</li>
  * <li><b>Analyze / evolve schema</b> — {@link com.humanfactor.emf.tools.SchemaDiffEngine} /
- * {@link com.humanfactor.emf.tools.SchemaDelta} (version diff with rename/move detection),
+ * {@link com.humanfactor.emf.tools.detect.SchemaDelta} (version diff with rename/move detection),
  * {@link com.humanfactor.emf.tools.FreezeAndBumpEngine} (one-step live-model evolution),
- * {@link com.humanfactor.emf.tools.MigrationCoverageEngine}, the {@link com.humanfactor.emf.tools.RenameDetector}
+ * {@link com.humanfactor.emf.tools.MigrationCoverageEngine}, the {@link com.humanfactor.emf.tools.detect.RenameDetector}
  * SPI and its implementations.</li>
  * <li><b>Report / guard the lineage</b> — {@link com.humanfactor.emf.tools.LineageDocEngine},
  * {@link com.humanfactor.emf.tools.LineageStatusEngine}, {@link com.humanfactor.emf.tools.LineageIntegrityEngine},

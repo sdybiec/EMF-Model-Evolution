@@ -18,8 +18,9 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
-import com.humanfactor.emf.tools.SchemaDelta.Change;
-import com.humanfactor.emf.tools.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta.Change;
+import com.humanfactor.emf.tools.detect.SchemaDelta.ChangeKind;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 
 /**
  * Computes the structural {@link SchemaDelta} between two versions of an Ecore package by

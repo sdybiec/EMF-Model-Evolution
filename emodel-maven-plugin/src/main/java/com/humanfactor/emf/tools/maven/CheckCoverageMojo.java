@@ -13,7 +13,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import com.humanfactor.emf.tools.MigrationCoverageEngine;
 import com.humanfactor.emf.tools.MigrationCoverageEngine.CoverageReport;
 import com.humanfactor.emf.tools.MigratorSpec;
-import com.humanfactor.emf.tools.SchemaDelta;
+import com.humanfactor.emf.tools.detect.SchemaDelta;
 import com.humanfactor.emf.tools.SchemaDiffEngine;
 import com.humanfactor.emf.tools.ScaffoldException;
 import com.humanfactor.emf.tools.Version;
