@@ -261,6 +261,9 @@
             <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsManagedProject"/>
             <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsAdoptableEcore"/>
             <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsFreezableEcore"/>
+            <!-- A version-free adopted tip is neither adoptable (already adopted) nor freezable (no version to
+                 bump); without this the submenu would vanish and strand its Assign a Version (Strategy B) on-ramp. -->
+            <reference definitionId="com.humanfactor.emf.emodel.ui.selectionIsReversionableEcore"/>
          </or>
       </definition>
    </extension>
