@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import com.humanfactor.emf.tools.spec.CopierStyle;
+import com.humanfactor.emf.tools.spec.EModelProjectSpec;
 import com.humanfactor.emf.tools.spec.FreezeAndBumpSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.project.ModelIntrospector;
@@ -99,6 +100,29 @@ public final class ExtLibraryExampleScaffold {
 		Files.createDirectories(settingsFile.getParent());
 		Files.write(settingsFile, settings.render().getBytes(StandardCharsets.UTF_8));
 		written.add(settingsFile);
+
+		// 2.5. Build configuration, so the project compiles in the IDE rather than reporting an incomplete build
+		//      path. Without these the JRE and dependencies are off the classpath (java.lang.Object unresolved)
+		//      and 'src' is mistaken for the source root. The same three files a New EModel Project gets from
+		//      ProjectScaffold: the Maven pom (EMF + emodel deps), the .classpath (src/main/java + src/main/
+		//      resources + JRE + Maven container), and the .project (m2e/JDT/EModel natures + builders).
+		String projectName = projectRoot.getFileName() == null ? PROJECT_NAME : projectRoot.getFileName().toString();
+		EModelProjectSpec spec = new EModelProjectSpec()
+				.setGroupId("org.eclipse.emf.examples")
+				.setArtifactId(projectName)
+				.setBasePackage(BASE_PACKAGE)
+				.setModelName(model)
+				.setNsUriBase(nsUriBase)
+				.setModelFileBaseName(baseName);
+		Path pom = projectRoot.resolve("pom.xml");
+		Files.write(pom, ProjectScaffold.renderPom(spec).getBytes(StandardCharsets.UTF_8));
+		written.add(pom);
+		Path dotClasspath = projectRoot.resolve(".classpath");
+		Files.write(dotClasspath, ProjectScaffold.renderDotClasspath().getBytes(StandardCharsets.UTF_8));
+		written.add(dotClasspath);
+		Path dotProject = projectRoot.resolve(".project");
+		Files.write(dotProject, ProjectScaffold.renderDotProject(projectName).getBytes(StandardCharsets.UTF_8));
+		written.add(dotProject);
 
 		// 3. EVOLVE one version with the real Freeze-and-Bump engine: freeze 1.0.0, bump the tip to 1.1.0, and
 		//    scaffold the reflective migrator for the step.

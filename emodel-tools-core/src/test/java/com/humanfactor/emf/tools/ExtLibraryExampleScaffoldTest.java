@@ -69,6 +69,37 @@ class ExtLibraryExampleScaffoldTest {
 		assertTrue(Files.isRegularFile(project.resolve("README.md")), "a README was written");
 	}
 
+	@Test
+	void writesBuildConfigSoTheProjectCompilesInTheIde(@TempDir Path root) throws Exception {
+		Path project = root.resolve("extlibrary-example");
+		ExtLibraryExampleScaffold.generate(project);
+
+		// .classpath: the Maven source folders + a JRE container (so java.lang.Object resolves) + the Maven
+		// container — not a bare 'src' source root with no JRE (the reported "incomplete build path").
+		Path dotClasspath = project.resolve(".classpath");
+		assertTrue(Files.isRegularFile(dotClasspath), "a .classpath was written");
+		String classpath = read(dotClasspath);
+		assertTrue(classpath.contains("kind=\"src\" path=\"src/main/java\""), "sources are src/main/java, not src");
+		assertTrue(classpath.contains("kind=\"src\" path=\"src/main/resources\""), "resources on the classpath");
+		assertTrue(classpath.contains("JRE_CONTAINER"), "the JRE container is on the classpath");
+
+		// pom.xml: so m2e configures the classpath and resolves the EMF + emodel dependencies.
+		Path pom = project.resolve("pom.xml");
+		assertTrue(Files.isRegularFile(pom), "a pom.xml was written");
+		String pomXml = read(pom);
+		assertTrue(pomXml.contains("<artifactId>extlibrary-example</artifactId>"), "artifactId matches the project");
+		assertTrue(pomXml.contains("com.humanfactor.emf") && pomXml.contains("emodel"),
+				"the emodel dependency is declared");
+
+		// .project: the m2e + JDT + EModel natures and their builders.
+		Path dotProject = project.resolve(".project");
+		assertTrue(Files.isRegularFile(dotProject), "a .project was written");
+		String dotProjectXml = read(dotProject);
+		assertTrue(dotProjectXml.contains("<name>extlibrary-example</name>"), ".project name matches the folder");
+		assertTrue(dotProjectXml.contains("org.eclipse.jdt.core.javanature"), "the JDT nature is present");
+		assertTrue(dotProjectXml.contains("org.eclipse.jdt.core.javabuilder"), "the JDT builder is present");
+	}
+
 	private static Path onlyEcoreUnder(Path project, String versionDir) throws IOException {
 		List<Path> hits = filesUnder(project.resolve("src/main/resources/model"), ".ecore").stream()
 				.filter(p -> p.toString().replace('\\', '/').contains(versionDir)).collect(Collectors.toList());
