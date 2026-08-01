@@ -173,7 +173,7 @@ public final class ProjectCheckEngine {
 			// Brown-field: an adopted Strategy-A baseline can't freeze-and-bump until it is versioned.
 			if (keep && !isBlank(settings.get(EModelSettings.BASELINE_VERSION))) {
 				raw.add(new Finding(CAT_BASELINE, Severity.INFO, null,
-						"Version-free baseline (Strategy A): add a version (Strategy B) to evolve past " + modelName
+						"Version-free baseline (Strategy A): assign a version (Strategy B) to evolve past " + modelName
 								+ " " + settings.get(EModelSettings.BASELINE_VERSION) + " (freeze-and-bump needs a "
 								+ "versioned nsURI)."));
 			}
