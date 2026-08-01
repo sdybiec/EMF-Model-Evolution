@@ -158,10 +158,69 @@ public final class ModelIntrospector {
 		if (modelName == null || modelName.isEmpty()) {
 			modelName = capitalize(packageName);
 		}
+		if (basePackage.isEmpty()) {
+			// No genmodel (a dynamic, Ecore-only model) or a genPackage without basePackage: derive one from the
+			// nsURI so the adopt still records a base package and the project reads as an EModel project. For a
+			// dynamic model there is no generated code to align with, so any valid base package serves.
+			basePackage = deriveBasePackage(nsURI, packageName);
+		}
 
 		return new ModelFacts(ecoreFileName, modelFileBaseName, nsURI, nsPrefix, packageName, modelName,
 				basePackage, generated, ProjectLayout.corpusHost(dropLastSegment(nsURI)), dropLastSegment(nsURI),
 				rootClassName, referenced);
+	}
+
+	/**
+	 * A best-effort Java base package for a model whose genmodel does not supply one: the nsURI's authority in
+	 * reverse-domain order (a leading {@code www} dropped) followed by its path segments <em>except the last</em>
+	 * (which names the package/version), each lower-cased and reduced to a valid identifier — segments that can't
+	 * be (e.g. a bare {@code 2002}) are dropped. E.g. {@code http://www.eclipse.org/emf/2002/Java} →
+	 * {@code org.eclipse.emf}. Falls back to the root package name when nothing usable can be derived, so the
+	 * result is always a non-empty, valid package.
+	 */
+	public static String deriveBasePackage(String nsURI, String packageName) {
+		List<String> segments = new ArrayList<String>();
+		String withoutScheme = nsURI.contains("://") ? nsURI.substring(nsURI.indexOf("://") + 3) : nsURI;
+		String[] slashParts = withoutScheme.split("/");
+		if (slashParts.length > 0 && !slashParts[0].isEmpty()) {
+			String[] authority = slashParts[0].split("\\.");
+			for (int i = authority.length - 1; i >= 0; i--) {
+				String seg = identifierSegment(authority[i]);
+				if (seg != null && !"www".equals(seg)) {
+					segments.add(seg);
+				}
+			}
+		}
+		// Path segments between the authority and the last part (the last names the package/model or a version).
+		for (int i = 1; i < slashParts.length - 1; i++) {
+			String seg = identifierSegment(slashParts[i]);
+			if (seg != null) {
+				segments.add(seg);
+			}
+		}
+		if (segments.isEmpty()) {
+			String seg = identifierSegment(packageName);
+			return seg == null ? "model" : seg;
+		}
+		return String.join(".", segments);
+	}
+
+	/** {@code s} lower-cased and reduced to a valid Java identifier segment, or {@code null} if it can't be. */
+	private static String identifierSegment(String s) {
+		if (s == null) {
+			return null;
+		}
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < s.length(); i++) {
+			char c = Character.toLowerCase(s.charAt(i));
+			if (Character.isJavaIdentifierPart(c)) {
+				sb.append(c);
+			}
+		}
+		if (sb.length() == 0 || !Character.isJavaIdentifierStart(sb.charAt(0))) {
+			return null; // empty, or starts with a digit (e.g. "2002") — not a usable package segment
+		}
+		return sb.toString();
 	}
 
 	private static String firstEClassName(Element pkg) {

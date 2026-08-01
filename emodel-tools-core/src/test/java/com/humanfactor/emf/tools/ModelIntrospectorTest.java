@@ -67,7 +67,8 @@ class ModelIntrospectorTest {
 
 		assertFalse(facts.isGenerated());
 		assertEquals("Foo", facts.getModelName(), "capitalized package name when no genmodel");
-		assertEquals("", facts.getBasePackage());
+		assertEquals("com.acme", facts.getBasePackage(),
+				"no genmodel -> base package derived from the nsURI (http://acme.com/foo -> com.acme)");
 	}
 
 	@Test

@@ -1,7 +1,6 @@
 package com.humanfactor.emf.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -64,16 +63,25 @@ class JavaAdoptReproTest {
 	}
 
 	@Test
-	void withoutAGenmodelTheBasePackageIsUnknownSoItIsNotYetRecognized(@TempDir Path dir) throws Exception {
-		// Documents the current limitation: no genmodel -> no basePackage -> namesAModel() is false, so the adopted
-		// project is not recognized (no decorator / menus). A dynamic (ecore-only) model needs a basePackage from
-		// elsewhere for the adopt to be complete.
+	void withoutAGenmodelTheBasePackageIsDerivedFromTheNsUri(@TempDir Path dir) throws Exception {
+		// A dynamic (Ecore-only) model has no genmodel to supply a basePackage; it is derived from the nsURI so the
+		// adopt still records one and the project is recognized (namesAModel() true).
 		Path ecore = dir.resolve("Java.ecore");
 		Files.write(ecore, JAVA_ECORE.getBytes(StandardCharsets.UTF_8));
 
 		ModelFacts facts = ModelIntrospector.introspect(ecore, null);
 		assertEquals("Java", facts.getModelName());
-		assertEquals("", facts.getBasePackage());
-		assertFalse(adoptSettings(facts).namesAModel());
+		assertEquals("org.eclipse.emf", facts.getBasePackage(),
+				"http://www.eclipse.org/emf/2002/Java -> org.eclipse.emf (www dropped, 2002 dropped, Java is the model)");
+		assertTrue(adoptSettings(facts).namesAModel(), "a dynamic adopt is recognized via the derived base package");
+	}
+
+	@Test
+	void deriveBasePackageSanitizesAndFallsBack() {
+		assertEquals("org.eclipse.emf",
+				ModelIntrospector.deriveBasePackage("http://www.eclipse.org/emf/2002/Java", "java"));
+		assertEquals("com.acme", ModelIntrospector.deriveBasePackage("http://acme.com/Widget", "widget"));
+		// Authority-less / unusable nsURI -> falls back to the (sanitized) package name.
+		assertEquals("library", ModelIntrospector.deriveBasePackage("Library", "Library"));
 	}
 }

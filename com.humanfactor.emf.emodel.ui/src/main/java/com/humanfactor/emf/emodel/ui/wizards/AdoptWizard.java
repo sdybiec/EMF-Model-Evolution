@@ -72,6 +72,7 @@ public class AdoptWizard extends EModelWizardBase {
 		String livingEcoreRel = page.livingEcore();
 		String baseline = page.baselineVersion();
 		boolean reversion = page.reversion();
+		String enteredBasePackage = page.basePackage();
 		String enteredProject = page.projectName();
 		String outputFolder = page.outputFolder();
 		String modelFolder = page.modelFolder();
@@ -98,7 +99,10 @@ public class AdoptWizard extends EModelWizardBase {
 			boolean versionFreeBaseline = AdoptionScaffold.isVersionFree(facts.getNsURI());
 			String versionPrefix = AdoptionScaffold.versionPrefix(facts.getNsURI(), facts.getNsUriBase());
 			String model = facts.getModelName();
-			String base = facts.getBasePackage();
+			// The developer's Base package field wins (pre-filled from the genmodel or derived from the nsURI when
+			// there is no genmodel), so a dynamic Ecore-only adopt still records a base package; fall back to the
+			// introspected value only if the field somehow came through empty.
+			String base = enteredBasePackage.isEmpty() ? facts.getBasePackage() : enteredBasePackage;
 			String project = enteredProject.isEmpty() ? AdoptionScaffold.lastSegment(versionPrefix)
 					: enteredProject;
 
@@ -169,6 +173,7 @@ class AdoptPage extends WizardPage {
 	private final String initialEcore;
 	private Text livingEcore;
 	private Text baselineVersion;
+	private Text basePackage;
 	private Text projectName;
 	private Text outputFolder;
 	private Text modelFolder;
@@ -177,6 +182,8 @@ class AdoptPage extends WizardPage {
 	private final boolean recommendReversion;
 	private boolean noEcoreCandidate;
 	private boolean userChoseStrategy;
+	private boolean userEditedBasePackage;
+	private boolean settingBasePackage;
 
 	AdoptPage(EModelProjectContext context, String initialEcore, boolean recommendReversion) {
 		super("adopt");
@@ -208,6 +215,7 @@ class AdoptPage extends WizardPage {
 		livingEcore.addModifyListener(e -> {
 			validate();
 			updateStrategyForEcore();
+			updateBasePackageForEcore();
 		});
 		Button browse = new Button(ecoreRow, SWT.PUSH);
 		browse.setText(Messages.ecore_browse_button);
@@ -223,6 +231,19 @@ class AdoptPage extends WizardPage {
 		baselineVersion.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		baselineVersion.setText("1.0.0");
 		baselineVersion.addModifyListener(e -> validate());
+
+		// The base Java package the generated copiers/builder/runtime live under. Pre-filled from the genmodel
+		// (or derived from the nsURI when there is no genmodel), so a dynamic Ecore-only model still records one;
+		// editable, and a manual edit stops the pre-fill from overriding it.
+		new Label(root, SWT.NONE).setText(Messages.adopt_field_basePackage);
+		basePackage = new Text(root, SWT.BORDER);
+		basePackage.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		basePackage.addModifyListener(e -> {
+			if (!settingBasePackage) {
+				userEditedBasePackage = true;
+			}
+			validate();
+		});
 
 		new Label(root, SWT.NONE).setText(Messages.adopt_field_projectToScan);
 		projectName = new Text(root, SWT.BORDER);
@@ -287,12 +308,13 @@ class AdoptPage extends WizardPage {
 	private void validate() {
 		boolean hasEcore = !livingEcore.getText().trim().isEmpty();
 		boolean hasBaseline = !baselineVersion.getText().trim().isEmpty();
+		boolean hasBasePackage = basePackage != null && !basePackage.getText().trim().isEmpty();
 		if (!hasEcore && noEcoreCandidate) {
 			setErrorMessage(Messages.ecore_error_noneFound);
 			setPageComplete(false);
 			return;
 		}
-		boolean ok = hasEcore && hasBaseline;
+		boolean ok = hasEcore && hasBaseline && hasBasePackage;
 		setErrorMessage(ok ? null : Messages.adopt_validate_required);
 		setPageComplete(ok);
 	}
@@ -328,6 +350,41 @@ class AdoptPage extends WizardPage {
 		}
 	}
 
+	/**
+	 * Pre-fills the Base package field from the selected Ecore: the genmodel's {@code basePackage}, or — for a
+	 * dynamic (Ecore-only) model — one derived from the nsURI, so the field is never empty. Leaves it alone once
+	 * the developer has edited it, or when the Ecore can't be introspected.
+	 */
+	private void updateBasePackageForEcore() {
+		if (basePackage == null || userEditedBasePackage) {
+			return;
+		}
+		String rel = livingEcore.getText().trim();
+		if (rel.isEmpty()) {
+			return;
+		}
+		try {
+			java.nio.file.Path ecore = context.root().resolve(rel);
+			if (!java.nio.file.Files.isRegularFile(ecore)) {
+				return;
+			}
+			java.nio.file.Path genmodel = ecore.resolveSibling(
+					ecore.getFileName().toString().replaceAll("\\.ecore$", ".genmodel"));
+			ModelFacts facts = ModelIntrospector.introspect(ecore,
+					java.nio.file.Files.isRegularFile(genmodel) ? genmodel : null);
+			setBasePackageText(facts.getBasePackage());
+		} catch (Exception ignored) {
+			// leave the field as-is if the Ecore can't be introspected yet
+		}
+	}
+
+	/** Sets the Base package field without tripping the user-edited flag (the modify listener guards on this). */
+	private void setBasePackageText(String value) {
+		settingBasePackage = true;
+		basePackage.setText(value == null ? "" : value);
+		settingBasePackage = false;
+	}
+
 	/** Whether the selected Ecore's root nsURI is version-free; {@code null} when the path can't be read. */
 	private Boolean versionFreeOfSelectedEcore() {
 		String rel = livingEcore.getText().trim();
@@ -354,6 +411,10 @@ class AdoptPage extends WizardPage {
 
 	String baselineVersion() {
 		return baselineVersion.getText().trim();
+	}
+
+	String basePackage() {
+		return basePackage.getText().trim();
 	}
 
 	String projectName() {

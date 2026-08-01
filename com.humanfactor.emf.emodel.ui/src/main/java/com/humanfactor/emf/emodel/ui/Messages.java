@@ -157,6 +157,8 @@ public final class Messages extends NLS {
 	public static String adopt_validate_selectProject;
 	public static String adopt_field_existingEcore;
 	public static String adopt_field_baselineVersion;
+	/** Label for the Adopt wizard's Base package field (the Java package generated copiers/builder live under). */
+	public static String adopt_field_basePackage;
 	public static String adopt_field_projectToScan;
 	public static String adopt_field_baselineIdentity;
 	public static String adopt_field_outputFolder;
