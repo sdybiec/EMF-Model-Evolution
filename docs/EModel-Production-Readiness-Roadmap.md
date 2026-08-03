@@ -1,0 +1,135 @@
+# EModel Production-Readiness Roadmap
+
+Where the framework needs investment to move from a capable internal framework to something a
+team can safely adopt for real data. Items are grounded in the current code (evidence cited) and
+prioritized by how much each blocks a real deployment.
+
+**What's already production-shaped** (not repeated below): the chained-migration pipeline (version
+detection → per-step copier → validation policy → metrics/monitor), both dynamic and generated
+model support, brown-field adoption + freeze-and-bump, the authoring tooling (adopt, add-version,
+diff-versions, check-coverage, new-migrator with rename detection, Eclipse wizards, scaffolds,
+archetype), the batch + single CLIs with per-file failure isolation, and a real multi-version
+corpus with golden verification.
+
+Priority key: **P0** = safety blocker (don't run on irreplaceable data without it) · **P1** =
+robustness/scale · **P2** = operability/coverage · **P3** = release/ecosystem.
+Size is rough (S ≤ few days, M ≤ ~2 weeks, L = larger).
+
+---
+
+## P0 — Safety blockers
+
+### PR-1 · Atomic, recoverable, auditable batch upgrades — P0, M
+**Problem.** `BatchUpgrader` isolates per-file failures but writes with no atomicity, no backup, no
+resume, and no run manifest. A crash, disk-full, or subtly-wrong migrator can leave a directory
+half-migrated with no undo. (Only `SingleUpgradeCli` has a dry run; batch has none.)
+**Feature.** Write-to-temp + atomic rename; opt-in per-file backup; a batch `--dry-run`; resumable
+runs (skip already-migrated, checkpoint); a machine-readable run manifest/audit log of what changed.
+**Accept.** A kill -9 mid-run leaves every input either untouched or fully migrated; a manifest lists
+each file's outcome; `--dry-run` reports the plan without writing.
+
+### PR-2 · Guaranteed reversibility (verified backup / downgrade) — P0, M
+**Problem.** Migration is forward-only; combined with PR-1 a bad upgrade is unrecoverable.
+**Feature.** At minimum a *verified* backup per instance (hash-checked, restorable by a `restore`
+command). Optionally a downgrade path where migrators declare an inverse.
+**Accept.** After any upgrade, a single command restores the exact pre-upgrade bytes for every
+instance; restore is covered by a corpus test.
+
+### PR-3 · Untrusted-input hardening (XXE / entity-expansion) — P0, S
+**Problem.** `VersionExtractorContentHandler` parses instance files with a bare
+`SAXParserFactory.newInstance()` — no `FEATURE_SECURE_PROCESSING`, no disallow-DOCTYPE, no
+entity/size limits. XMI loading of untrusted files is likewise unbounded. XXE + billion-laughs DoS
+exposure for any externally-sourced instance.
+**Feature.** Harden all instance parsing: secure processing on, external entities/DTDs disabled,
+input size/entity limits; a documented trust-boundary contract.
+**Accept.** A test feeds a malicious DOCTYPE/entity payload and the parser rejects it (no external
+fetch, bounded memory); happy-path detection unchanged.
+
+### PR-4 · Instance-level migration verification — P0, M
+**Problem.** `check-coverage` is schema-level. There is no built-in check that a migration preserved
+what it should at the instance level — the reflective-vs-type-safe divergence found in the example
+work was caught only by a hand-written golden comparator.
+**Feature.** A reusable post-migration verification pass: object-count-by-class conservation,
+referential integrity (no dangling/duplicated refs), no silent data loss on unmapped features, with
+a pluggable per-model invariant hook. Wire it into `ValidationPolicy`.
+**Accept.** A deliberately lossy migrator is flagged by the verifier on the corpus; the honest
+dynamic-vs-golden data-equivalence check from the examples generalizes into this API.
+
+## P1 — Robustness & scale
+
+### PR-5 · Context-scoped registries (concurrency / multi-tenancy) — P1, L
+**Problem.** The pipeline relies on process-global mutable singletons (`IMigrator.Registry.INSTANCE`,
+`EModelEvolution.Registry`, EMF package registries) populated at bootstrap; the registry package has
+essentially no synchronization. Unsafe for a server upgrading multiple lineages/tenants concurrently.
+**Feature.** Fully context-scoped registries (extend the `ResourceSet`-attached `ProjectMap`
+direction; remove reliance on the global fallbacks), or an explicit, enforced single-threaded
+contract with thread-confinement.
+**Accept.** Two different evolutions upgrade concurrently in one JVM with no cross-talk (a stress
+test); no static mutable migration state remains on the hot path.
+
+### PR-6 · Large-model / streaming / out-of-core support — P1, L
+**Problem.** Everything is full-DOM XMI in memory (4 MB ≈ 130 s reflective). No streaming, chunking,
+CDO/DB-backed, or binary-resource path.
+**Feature.** Bounded-memory/streamed or partitioned migration for large resources; a CDO / binary /
+non-file resource story; cancellation via the existing `Monitor`; documented size limits.
+**Accept.** A model an order of magnitude larger than a heap-full DOM upgrades within a bounded heap;
+cancellation stops a run promptly.
+
+### PR-7 · Structured failure taxonomy & dead-letter handling — P1, S
+**Problem.** Policy is only `OFF/STRICT/WARN`; failures are logged strings.
+**Feature.** Machine-readable per-step/per-object error records (which feature of which object failed
+on which step, and why); continue-vs-abort policy with a dead-letter sink for failed instances.
+**Accept.** A batch with mixed good/bad instances yields a structured report; failed instances land
+in a dead-letter location with their diagnostics.
+
+## P2 — Operability & migration coverage
+
+### PR-8 · Observability (metrics export, run IDs, audit trail, log hygiene) — P2, S
+**Problem.** `MigrationMetrics` is render-to-string only; logging levels are inconsistent (handled
+conditions logged at ERROR — visible in the standalone registry scans).
+**Feature.** JSON/CSV/OpenTelemetry metrics export; per-run IDs and audit trail; a logging-level pass.
+**Accept.** A run emits machine-readable metrics + an audit record; no handled condition logs at ERROR.
+
+### PR-9 · Migration scenario breadth + authoring safety — P2, M
+**Problem.** The `MigrationScenario` taxonomy (attribute transform, containment restructure, type
+relocation, feature move, enum remap, multiplicity change, superclass extraction, post-copy fixup)
+has no first-class **feature/class deletion, split-one-into-many, or cross-model reference rewrite**;
+scenarios are stubs (transforms are hand-written); there's no single-step unit-test scaffolding and
+no behavioural check that a migrator touches every changed feature.
+**Feature.** Add the missing scenarios; generate a per-step unit-test harness from `new-migrator`;
+add property-based/fuzz testing of a step; a behavioural coverage check (every changed feature is
+handled) complementing the schema-level `check-coverage`.
+**Accept.** A migrator that ignores a changed feature is flagged; each generated migrator ships a
+runnable isolated test.
+
+## P3 — Release & ecosystem maturity
+
+### PR-10 · Ship a released, versioned, changelogged framework — P3, M
+**Problem.** `-SNAPSHOT` only, local `file://` p2 mirror, no `distributionManagement`, no published
+Maven Central / p2 update site, no CHANGELOG, and almost no API-stability signals (`@since`, OSGi
+package versions largely absent). Adopters can't depend on it.
+**Feature.** Published versioned Maven + p2 artifacts; a semantic-versioning + API-compatibility
+policy with a designated public API surface; a CHANGELOG; a CI compatibility matrix across EMF/JDK
+versions.
+**Accept.** A downstream consumer resolves a released (non-SNAPSHOT) coordinate; the public API is
+demarcated and versioned; releases are changelogged.
+
+### PR-11 · Format & provenance breadth — P3, M
+**Problem.** XMI-only; the bundled Extended Library example is EPL-origin.
+**Feature.** JSON/binary-EMF instance support (composes with PR-6); confirm and document
+license/provenance for shipped example content.
+**Accept.** A non-XMI instance upgrades through the same pipeline; example provenance is documented.
+
+---
+
+## Suggested first slice
+
+The three that move it from "impressive internal framework" to "adoptable," small enough to land
+quickly and testable against the existing corpus:
+
+1. **PR-3** (XXE hardening) — S, self-contained, high risk-reduction.
+2. **PR-1** (atomic write + backup in the batch path) — the "safe on real files" line.
+3. **PR-5** (context-scoped registries) — removes the global-singleton concurrency hazard.
+
+PR-10 (a real release) is the fourth, and the one that unblocks external adoption once the above make
+the runtime safe.
