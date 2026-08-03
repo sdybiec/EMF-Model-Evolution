@@ -3,7 +3,6 @@ package com.humanfactor.emf.emodel.registry;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -17,7 +16,8 @@ import com.humanfactor.emf.emodel.EModelPlugin;
  * An implementation of a package registry that can delegate failed lookup to
  * another registry.
  */
-public class IMigratorRegistry extends HashMap<String, Object> implements IMigrator.Registry {
+public class IMigratorRegistry extends java.util.concurrent.ConcurrentHashMap<String, Object>
+		implements IMigrator.Registry {
 	private static final long serialVersionUID = 1L;
 
 	/**
@@ -121,7 +121,7 @@ public class IMigratorRegistry extends HashMap<String, Object> implements IMigra
 	 */
 	@Override
 	public boolean containsKey(Object key) {
-		return super.containsKey(key) || delegateRegistry != null && delegateRegistry.containsKey(key);
+		return (key != null && super.containsKey(key)) || (delegateRegistry != null && delegateRegistry.containsKey(key));
 	}
 
 	/**

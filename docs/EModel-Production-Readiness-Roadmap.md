@@ -19,7 +19,7 @@ Size is rough (S ≤ few days, M ≤ ~2 weeks, L = larger).
 
 ## P0 — Safety blockers
 
-### PR-1 · Atomic, recoverable, auditable batch upgrades — P0, M
+### PR-1 · Atomic, recoverable, auditable batch upgrades — P0 — **DONE**
 **Problem.** `BatchUpgrader` isolates per-file failures but writes with no atomicity, no backup, no
 resume, and no run manifest. A crash, disk-full, or subtly-wrong migrator can leave a directory
 half-migrated with no undo. (Only `SingleUpgradeCli` has a dry run; batch has none.)
@@ -35,7 +35,7 @@ command). Optionally a downgrade path where migrators declare an inverse.
 **Accept.** After any upgrade, a single command restores the exact pre-upgrade bytes for every
 instance; restore is covered by a corpus test.
 
-### PR-3 · Untrusted-input hardening (XXE / entity-expansion) — P0, S
+### PR-3 · Untrusted-input hardening (XXE / entity-expansion) — P0 — **DONE**
 **Problem.** `VersionExtractorContentHandler` parses instance files with a bare
 `SAXParserFactory.newInstance()` — no `FEATURE_SECURE_PROCESSING`, no disallow-DOCTYPE, no
 entity/size limits. XMI loading of untrusted files is likewise unbounded. XXE + billion-laughs DoS
@@ -57,15 +57,20 @@ dynamic-vs-golden data-equivalence check from the examples generalizes into this
 
 ## P1 — Robustness & scale
 
-### PR-5 · Context-scoped registries (concurrency / multi-tenancy) — P1, L
-**Problem.** The pipeline relies on process-global mutable singletons (`IMigrator.Registry.INSTANCE`,
-`EModelEvolution.Registry`, EMF package registries) populated at bootstrap; the registry package has
-essentially no synchronization. Unsafe for a server upgrading multiple lineages/tenants concurrently.
-**Feature.** Fully context-scoped registries (extend the `ResourceSet`-attached `ProjectMap`
-direction; remove reliance on the global fallbacks), or an explicit, enforced single-threaded
-contract with thread-confinement.
-**Accept.** Two different evolutions upgrade concurrently in one JVM with no cross-talk (a stress
-test); no static mutable migration state remains on the hot path.
+### PR-5 · Context-scoped registries (concurrency / multi-tenancy) — P1 — **DONE (scoped)**
+**Problem.** The pipeline was thought to rely on process-global mutable singletons throughout.
+**Finding.** The upgrade <em>hot path</em> is already context-scoped: `EModelEvolutionModelUpgrader`
+resolves every model/migrator off its supplied `EModelEvolution` instance (migrators are wired into the
+`EModel` graph) and works in its own `ResourceSet`. The genuine hazard was narrower — the global
+<em>discovery</em> registries (`EModelEvolutionRegistry`, `IMigratorRegistry`) both `extends HashMap`,
+so concurrent bootstrap/lazy-resolve could corrupt the shared map.
+**Done.** Backed both discovery registries with `ConcurrentHashMap` (keys/values are non-null; lazy
+descriptor resolution is idempotent, so check-then-put is race-safe); documented the isolation contract
+(for multi-tenant use, give each lineage its own evolution + `ResourceSet` + converter — the facade
+pattern the examples already use); added `ConcurrentUpgradeIsolationTest` (six independent evolutions
+upgrade concurrently with no cross-talk).
+**Not done (follow-up).** Concurrent *bootstrap* of the classpath-scan `ProjectMap` was not stress-tested
+here; multi-tenant servers should build evolutions once and reuse them.
 
 ### PR-6 · Large-model / streaming / out-of-core support — P1, L
 **Problem.** Everything is full-DOM XMI in memory (4 MB ≈ 130 s reflective). No streaming, chunking,
