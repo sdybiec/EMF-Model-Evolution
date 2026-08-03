@@ -24,6 +24,9 @@
     <module>test.model.library</module>
     <module>test.model</module>
     <module>test</module>
+    <!-- The two Library example projects (dynamic/reflective + generated/type-safe), projected from
+         the test.model corpus above, so they build after it. -->
+    <module>examples</module>
     <!-- Last: its integration-test generates a sample project that depends on the
          framework artifacts above, so they must be installed first. -->
     <module>emodel-archetype</module>

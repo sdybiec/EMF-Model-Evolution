@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+
+  <artifactId>emodel-examples</artifactId>
+  <packaging>pom</packaging>
+
+  <name>EModel Examples (aggregator)</name>
+  <description>The two parallel Library example projects — a dynamic/reflective flavour and a
+    generated/type-safe flavour — that evolve the same model over the Gutenberg corpus. Both are
+    projected from the test.model corpus by LibraryExampleScaffold and guarded by its golden test.
+    Child modules are added by the example phases; until then this is an empty aggregator.</description>
+
+  <modules>
+    <!-- Phase 2: <module>library-dynamic-example</module> -->
+    <!-- Phase 3: <module>library-generated-example</module> -->
+  </modules>
+</project>
