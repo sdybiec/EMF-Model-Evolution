@@ -186,6 +186,37 @@ public final class ExtLibraryExampleScaffold {
 		sb.append("- **`META-INF/MANIFEST.MF`** — a native PDE plug-in; it resolves the Cambium + EMF runtime ")
 				.append("through **Require-Bundle** against your target platform (the installed bundles), not Maven.\n");
 		sb.append("- **`.settings`** — the recorded model identity (dynamic `.ecore`-only, so no codegen).\n\n");
+		sb.append("## Prerequisite: set your target platform\n\n");
+		sb.append("This is a **native PDE plug-in**, so it does *not* pull the Cambium and EMF runtime from ")
+				.append("Maven (`~/.m2`) — it resolves them through **Require-Bundle** against your workspace's ")
+				.append("**active target platform**. Until that target contains those bundles, PDE reports the ")
+				.append("`Require-Bundle` entries in `META-INF/MANIFEST.MF` as unresolved and the project will not ")
+				.append("compile.\n\n");
+		sb.append("The target must provide:\n\n");
+		sb.append("- the **EMF runtime** — `org.eclipse.emf.ecore` and `org.eclipse.emf.ecore.xmi` (from the EMF ")
+				.append("SDK feature `org.eclipse.emf.sdk.feature.group`);\n");
+		sb.append("- the **Cambium (EModel) runtime** — `com.humanfactor.emf.emodel`, ")
+				.append("`com.humanfactor.emf.emodel.evolutionbuilder`, and ")
+				.append("`com.humanfactor.emf.emodel.evolutionbuilder.projectmap` (from the EModel Runtime feature ")
+				.append("`").append("com.humanfactor.emf.emodel.runtime.feature.feature.group").append("`);\n");
+		sb.append("- **SLF4J** (`slf4j.api` — some platforms ship it as `org.slf4j.api`), which the framework ")
+				.append("bundles import.\n\n");
+		sb.append("### Point the workspace at a target that has them\n\n");
+		sb.append("1. If you are **developing the Cambium tooling from source** in this same workspace, the ")
+				.append("framework bundles are already open projects, so PDE resolves them from the workspace — ")
+				.append("just make sure your active target also supplies the EMF SDK and SLF4J (e.g. one of the ")
+				.append("framework's own `*.target` files).\n");
+		sb.append("2. Otherwise, add a **Software Site** location to your target platform (*Window > Preferences ")
+				.append("> Plug-in Development > Target Platform > Edit > Add > Software Site*):\n");
+		sb.append("   - the Eclipse release `https://download.eclipse.org/releases/2024-06/` — select the ")
+				.append("**EMF SDK** and (for SLF4J) an **Orbit/SimRel** unit providing `slf4j.api`;\n");
+		sb.append("   - the **Cambium EModel p2 site** (your published update site, or a local ")
+				.append("`file:` URL of `releng/com.humanfactor.emf.emodel.repository/target/repository`) — select the ")
+				.append("**EModel Runtime** feature.\n");
+		sb.append("   Then **Apply** and set it as the active target platform.\n\n");
+		sb.append("A generated split project ships a self-contained `.target` with exactly these three locations; ")
+				.append("this example does not (it is a single plug-in), so you point it at a target you already ")
+				.append("have or assemble one as above.\n\n");
 		sb.append("Open the **Cambium Lineage** view to see the 1.0.0 → 1.1.0 step badged.\n\n");
 		sb.append("## Try it\n\n");
 		sb.append("- **Freeze and Bump** again to cut 1.2.0 (edit the tip `.ecore` first, then run it).\n");

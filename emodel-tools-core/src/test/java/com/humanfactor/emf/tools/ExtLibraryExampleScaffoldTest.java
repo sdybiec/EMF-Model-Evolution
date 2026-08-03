@@ -66,7 +66,16 @@ class ExtLibraryExampleScaffoldTest {
 		assertFalse(s.get(EModelSettings.MODEL_NAME).equals(s.get(EModelSettings.NS_URI_SEGMENT)),
 				"model name and nsURI segment genuinely differ (the brown-field case)");
 
-		assertTrue(Files.isRegularFile(project.resolve("README.md")), "a README was written");
+		Path readme = project.resolve("README.md");
+		assertTrue(Files.isRegularFile(readme), "a README was written");
+		// The README documents the native-PDE prerequisite: set a target platform carrying the Cambium + EMF
+		// runtime, since (unlike Maven) the bundles resolve via Require-Bundle, not from ~/.m2.
+		String readmeText = read(readme);
+		assertTrue(readmeText.contains("target platform"), "the README documents the target-platform requirement");
+		assertTrue(readmeText.contains("com.humanfactor.emf.emodel.runtime.feature.feature.group"),
+				"the README names the EModel Runtime feature to install");
+		assertTrue(readmeText.contains("org.eclipse.emf.sdk.feature.group"),
+				"the README names the EMF SDK feature to install");
 	}
 
 	@Test
