@@ -49,8 +49,10 @@ public final class ExtLibraryExampleScaffold {
 	 */
 	public static List<Path> generate(Path projectRoot) throws IOException, ScaffoldException {
 		List<Path> written = new ArrayList<Path>();
-		Path modelDir = projectRoot.resolve("src/main/resources/model");
-		Path javaDir = projectRoot.resolve("src/main/java");
+		// Native-PDE layout (src/ + model/), so the example resolves against the INSTALLED Cambium bundles via
+		// Require-Bundle from the PDE target platform — not by Maven/m2e resolving artifacts out of ~/.m2.
+		Path modelDir = projectRoot.resolve("model");
+		Path javaDir = projectRoot.resolve("src");
 
 		// 1. Lay the bundled Extended Library ecore down and let the tooling DISCOVER its identity — the exact
 		//    seam the green-field path skips (there the scaffold knows the identity up front).
@@ -90,7 +92,10 @@ public final class ExtLibraryExampleScaffold {
 				.set(EModelSettings.MODEL_FILE_BASE_NAME, baseName)
 				.set(EModelSettings.BASELINE_VERSION, BASELINE)
 				.set(EModelSettings.NS_URI_STRATEGY, "keep")
-				.set(EModelSettings.PROJECT_NAME, PROJECT_NAME);
+				.set(EModelSettings.PROJECT_NAME, PROJECT_NAME)
+				// Native PDE: OUTPUT_DIRECTORY=="src" is the isNativePde marker the doctor / freeze-and-bump read.
+				.set(EModelSettings.MODEL_DIRECTORY, "model")
+				.set(EModelSettings.OUTPUT_DIRECTORY, "src");
 		// Brown-field: the nsURI segment (extlibrary) is not the model name — record it so freeze-and-bump /
 		// new-migrator reconstruct <base>/<segment>/<version> rather than assuming the segment is the name.
 		if (!segment.equals(model)) {
@@ -102,26 +107,34 @@ public final class ExtLibraryExampleScaffold {
 		written.add(settingsFile);
 
 		// 2.5. Build configuration, so the project compiles in the IDE rather than reporting an incomplete build
-		//      path. Without these the JRE and dependencies are off the classpath (java.lang.Object unresolved)
-		//      and 'src' is mistaken for the source root. The same three files a New EModel Project gets from
-		//      ProjectScaffold: the Maven pom (EMF + emodel deps), the .classpath (src/main/java + src/main/
-		//      resources + JRE + Maven container), and the .project (m2e/JDT/EModel natures + builders).
+		//      path. This is a NATIVE PDE plug-in, so it resolves against the INSTALLED Cambium bundles through
+		//      the PDE target platform via Require-Bundle — not by m2e resolving artifacts out of ~/.m2. Without
+		//      these the JRE and dependencies are off the classpath (java.lang.Object unresolved) and 'src' is
+		//      mistaken for the source root. The four files a native-PDE EModel bundle needs (from PdeScaffold):
+		//      META-INF/MANIFEST.MF (Bundle-SymbolicName + Require-Bundle: com.humanfactor.emf.emodel + EMF),
+		//      build.properties (compile src/, ship model/), .classpath (src source + JRE + requiredPlugins
+		//      container, no m2e), and .project (PDE + JDT + EModel natures/builders, no m2e).
 		String projectName = projectRoot.getFileName() == null ? PROJECT_NAME : projectRoot.getFileName().toString();
 		EModelProjectSpec spec = new EModelProjectSpec()
-				.setGroupId("org.eclipse.emf.examples")
+				.setPackaging(EModelProjectSpec.PackagingStyle.PDE)
+				.setLivingProjectName(projectName)   // → Bundle-SymbolicName / modelArtifactId
 				.setArtifactId(projectName)
 				.setBasePackage(BASE_PACKAGE)
 				.setModelName(model)
 				.setNsUriBase(nsUriBase)
 				.setModelFileBaseName(baseName);
-		Path pom = projectRoot.resolve("pom.xml");
-		Files.write(pom, ProjectScaffold.renderPom(spec).getBytes(StandardCharsets.UTF_8));
-		written.add(pom);
+		Path manifest = projectRoot.resolve("META-INF/MANIFEST.MF");
+		Files.createDirectories(manifest.getParent());
+		Files.write(manifest, PdeScaffold.modelManifest(spec).getBytes(StandardCharsets.UTF_8));
+		written.add(manifest);
+		Path buildProps = projectRoot.resolve("build.properties");
+		Files.write(buildProps, PdeScaffold.buildProperties().getBytes(StandardCharsets.UTF_8));
+		written.add(buildProps);
 		Path dotClasspath = projectRoot.resolve(".classpath");
-		Files.write(dotClasspath, ProjectScaffold.renderDotClasspath().getBytes(StandardCharsets.UTF_8));
+		Files.write(dotClasspath, PdeScaffold.dotClasspath().getBytes(StandardCharsets.UTF_8));
 		written.add(dotClasspath);
 		Path dotProject = projectRoot.resolve(".project");
-		Files.write(dotProject, ProjectScaffold.renderDotProject(projectName).getBytes(StandardCharsets.UTF_8));
+		Files.write(dotProject, PdeScaffold.dotProject(projectName, true).getBytes(StandardCharsets.UTF_8));
 		written.add(dotProject);
 
 		// 3. EVOLVE one version with the real Freeze-and-Bump engine: freeze 1.0.0, bump the tip to 1.1.0, and
@@ -131,6 +144,7 @@ public final class ExtLibraryExampleScaffold {
 				.setLivingEcore(ecoreV1)
 				.setModelDirectory(modelDir)
 				.setOutputDirectory(javaDir)
+				.setPackaging(EModelProjectSpec.PackagingStyle.PDE)
 				.setCopierStyle(CopierStyle.REFLECTIVE));
 
 		// 4. Give 1.1.0 an additive delta (Book gains a subtitle) so the lineage is meaningful — the
@@ -165,10 +179,12 @@ public final class ExtLibraryExampleScaffold {
 		sb.append("EMF's Extended Library model, **adopted** into the EModel framework and evolved one ")
 				.append("version — the brown-field on-ramp (adopt an existing model, then evolve it).\n\n");
 		sb.append("## What you're looking at\n\n");
-		sb.append("- **`src/main/resources/model/…/1.0.0/`** — the adopted baseline (kept its nsURI).\n");
-		sb.append("- **`src/main/resources/model/…/1.1.0/`** — the next version; `Book` gained a `subtitle`, ")
+		sb.append("- **`model/…/1.0.0/`** — the adopted baseline (kept its nsURI).\n");
+		sb.append("- **`model/…/1.1.0/`** — the next version; `Book` gained a `subtitle`, ")
 				.append("with a scaffolded migrator for the step.\n");
-		sb.append("- **`src/main/java/`** — the base copier + evolution builder the adopt step generated.\n");
+		sb.append("- **`src/`** — the base copier + evolution builder the adopt step generated.\n");
+		sb.append("- **`META-INF/MANIFEST.MF`** — a native PDE plug-in; it resolves the Cambium + EMF runtime ")
+				.append("through **Require-Bundle** against your target platform (the installed bundles), not Maven.\n");
 		sb.append("- **`.settings`** — the recorded model identity (dynamic `.ecore`-only, so no codegen).\n\n");
 		sb.append("Open the **Cambium Lineage** view to see the 1.0.0 → 1.1.0 step badged.\n\n");
 		sb.append("## Try it\n\n");

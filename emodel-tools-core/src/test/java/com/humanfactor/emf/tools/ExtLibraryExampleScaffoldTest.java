@@ -47,7 +47,7 @@ class ExtLibraryExampleScaffoldTest {
 		assertTrue(v2.contains("name=\"subtitle\""), "1.1.0 adds Book.subtitle");
 
 		// Adopt generated the authoring artifacts, and freeze-and-bump scaffolded the step's migrator.
-		List<Path> java = filesUnder(project.resolve("src/main/java"), ".java");
+		List<Path> java = filesUnder(project.resolve("src"), ".java");
 		assertTrue(java.stream().anyMatch(p -> p.getFileName().toString().contains("VersionCopier")),
 				"adopt generated the base copier: " + names(java));
 		assertTrue(java.stream().anyMatch(p -> p.getFileName().toString().endsWith("EvolutionBuilder.java")),
@@ -70,38 +70,54 @@ class ExtLibraryExampleScaffoldTest {
 	}
 
 	@Test
-	void writesBuildConfigSoTheProjectCompilesInTheIde(@TempDir Path root) throws Exception {
+	void writesNativePdeBuildConfigSoItResolvesAgainstTheInstalledBundles(@TempDir Path root) throws Exception {
 		Path project = root.resolve("extlibrary-example");
 		ExtLibraryExampleScaffold.generate(project);
 
-		// .classpath: the Maven source folders + a JRE container (so java.lang.Object resolves) + the Maven
-		// container — not a bare 'src' source root with no JRE (the reported "incomplete build path").
+		// A native PDE plug-in: it resolves the Cambium runtime through Require-Bundle against the target
+		// platform (the INSTALLED bundles), not by m2e pulling artifacts out of ~/.m2 — so NO pom.xml.
+		assertFalse(Files.isRegularFile(project.resolve("pom.xml")), "native PDE has no pom.xml");
+
+		// MANIFEST.MF: the plug-in identity + Require-Bundle on the installed Cambium framework and EMF runtime.
+		Path manifest = project.resolve("META-INF/MANIFEST.MF");
+		assertTrue(Files.isRegularFile(manifest), "a MANIFEST.MF was written");
+		String mf = read(manifest);
+		assertTrue(mf.contains("Bundle-SymbolicName: extlibrary-example"), "the BSN matches the project");
+		assertTrue(mf.contains("Require-Bundle:"), "dependencies resolve via Require-Bundle");
+		assertTrue(mf.contains("com.humanfactor.emf.emodel"), "requires the installed Cambium framework bundle");
+		assertTrue(mf.contains("org.eclipse.emf.ecore"), "requires the installed EMF runtime");
+
+		// build.properties: compile src/ and ship the model/ corpus (there is no Maven resources step).
+		Path buildProps = project.resolve("build.properties");
+		assertTrue(Files.isRegularFile(buildProps), "a build.properties was written");
+		String bp = read(buildProps);
+		assertTrue(bp.contains("source.. = src/"), "src/ is the compiled source folder");
+		assertTrue(bp.contains("model/"), "the model/ corpus ships in the bundle");
+
+		// .classpath: the src source folder + a JRE container (so java.lang.Object resolves) + the PDE
+		// requiredPlugins container — not a bare 'src' with no JRE (the reported "incomplete build path"), and
+		// no m2e container.
 		Path dotClasspath = project.resolve(".classpath");
 		assertTrue(Files.isRegularFile(dotClasspath), "a .classpath was written");
 		String classpath = read(dotClasspath);
-		assertTrue(classpath.contains("kind=\"src\" path=\"src/main/java\""), "sources are src/main/java, not src");
-		assertTrue(classpath.contains("kind=\"src\" path=\"src/main/resources\""), "resources on the classpath");
+		assertTrue(classpath.contains("kind=\"src\" path=\"src\""), "sources are src");
 		assertTrue(classpath.contains("JRE_CONTAINER"), "the JRE container is on the classpath");
+		assertTrue(classpath.contains("org.eclipse.pde.core.requiredPlugins"),
+				"the PDE requiredPlugins container resolves Require-Bundle from the target platform");
+		assertFalse(classpath.contains("MAVEN2_CLASSPATH_CONTAINER"), "no m2e container");
 
-		// pom.xml: so m2e configures the classpath and resolves the EMF + emodel dependencies.
-		Path pom = project.resolve("pom.xml");
-		assertTrue(Files.isRegularFile(pom), "a pom.xml was written");
-		String pomXml = read(pom);
-		assertTrue(pomXml.contains("<artifactId>extlibrary-example</artifactId>"), "artifactId matches the project");
-		assertTrue(pomXml.contains("com.humanfactor.emf") && pomXml.contains("emodel"),
-				"the emodel dependency is declared");
-
-		// .project: the m2e + JDT + EModel natures and their builders.
+		// .project: the PDE + JDT + EModel natures and their builders — no m2e.
 		Path dotProject = project.resolve(".project");
 		assertTrue(Files.isRegularFile(dotProject), "a .project was written");
 		String dotProjectXml = read(dotProject);
 		assertTrue(dotProjectXml.contains("<name>extlibrary-example</name>"), ".project name matches the folder");
+		assertTrue(dotProjectXml.contains("org.eclipse.pde.PluginNature"), "the PDE nature is present");
 		assertTrue(dotProjectXml.contains("org.eclipse.jdt.core.javanature"), "the JDT nature is present");
-		assertTrue(dotProjectXml.contains("org.eclipse.jdt.core.javabuilder"), "the JDT builder is present");
+		assertFalse(dotProjectXml.contains("m2e"), "no m2e nature/builder");
 	}
 
 	private static Path onlyEcoreUnder(Path project, String versionDir) throws IOException {
-		List<Path> hits = filesUnder(project.resolve("src/main/resources/model"), ".ecore").stream()
+		List<Path> hits = filesUnder(project.resolve("model"), ".ecore").stream()
 				.filter(p -> p.toString().replace('\\', '/').contains(versionDir)).collect(Collectors.toList());
 		assertEquals(1, hits.size(), "exactly one ecore under " + versionDir + " (got " + names(hits) + ")");
 		return hits.get(0);

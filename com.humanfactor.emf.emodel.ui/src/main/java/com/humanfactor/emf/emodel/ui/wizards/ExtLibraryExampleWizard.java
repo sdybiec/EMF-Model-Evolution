@@ -83,14 +83,18 @@ public class ExtLibraryExampleWizard extends Wizard implements INewWizard {
 		return true;
 	}
 
-	/** Ensure the m2e + Java + EModel natures are active; adding the EModel nature runs its configure(). */
+	/**
+	 * Ensure the PDE + Java + EModel natures are active; adding the EModel nature runs its configure(). This is a
+	 * native PDE plug-in (it resolves the Cambium runtime through Require-Bundle against the target platform), so
+	 * the PDE plug-in nature — not m2e — drives the build.
+	 */
 	private void activateNatures(IProject project) throws Exception {
 		IProjectDescription desc = project.getDescription();
 		java.util.List<String> natures = new java.util.ArrayList<String>();
 		for (String n : desc.getNatureIds()) {
 			natures.add(n);
 		}
-		addIfAbsent(natures, "org.eclipse.m2e.core.maven2Nature");
+		addIfAbsent(natures, "org.eclipse.pde.PluginNature");
 		addIfAbsent(natures, "org.eclipse.jdt.core.javanature");
 		addIfAbsent(natures, EModelNature.NATURE_ID);
 		desc.setNatureIds(natures.toArray(new String[0]));
