@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+<!-- Dynamic (.ecore-only) registration of every model version in the Library lineage. No
+     content_parser/generated resource factory: instances load reflectively as DynamicEObjects,
+     and the reflective NameMatchingVersionCopier series upgrades them across versions. The nested
+     Person subpackages ride inside their Library ecores; only Person/1.1.0 is an external schema. -->
+<plugin>
+   <extension id="library-0.5.0" name="Library v0.5.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/0.5.0/library.ecore" uri="http://www.humanfactor.com/Library/0.5.0"/>
+   </extension>
+   <extension id="library-0.6.0" name="Library v0.6.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/0.6.0/library.ecore" uri="http://www.humanfactor.com/Library/0.6.0"/>
+   </extension>
+   <extension id="library-1.0.0" name="Library v1.0.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/1.0.0/library.ecore" uri="http://www.humanfactor.com/Library/1.0.0"/>
+   </extension>
+   <extension id="library-1.1.0" name="Library v1.1.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/1.1.0/library.ecore" uri="http://www.humanfactor.com/Library/1.1.0"/>
+   </extension>
+   <extension id="library-2.0.0" name="Library v2.0.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/2.0.0/library.ecore" uri="http://www.humanfactor.com/Library/2.0.0"/>
+   </extension>
+   <extension id="library-2.1.0" name="Library v2.1.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/2.1.0/library.ecore" uri="http://www.humanfactor.com/Library/2.1.0"/>
+   </extension>
+   <extension id="library-2.1.5" name="Library v2.1.5" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/2.1.5/library.ecore" uri="http://www.humanfactor.com/Library/2.1.5"/>
+   </extension>
+   <extension id="library-2.2.0" name="Library v2.2.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/2.2.0/library.ecore" uri="http://www.humanfactor.com/Library/2.2.0"/>
+   </extension>
+   <extension id="library-2.4.0" name="Library v2.4.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Library/2.4.0/library.ecore" uri="http://www.humanfactor.com/Library/2.4.0"/>
+   </extension>
+   <extension id="person-1.1.0" name="Person v1.1.0" point="org.eclipse.emf.ecore.dynamic_package">
+      <resource location="model/www.humanfactor.com/Person/1.1.0/person.ecore" uri="http://www.humanfactor.com/Person/1.1.0"/>
+   </extension>
+</plugin>

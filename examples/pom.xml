@@ -20,7 +20,7 @@
     Child modules are added by the example phases; until then this is an empty aggregator.</description>
 
   <modules>
-    <!-- Phase 2: <module>library-dynamic-example</module> -->
+    <module>library-dynamic-example</module>
     <!-- Phase 3: <module>library-generated-example</module> -->
   </modules>
 </project>

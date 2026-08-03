@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-parent</artifactId>
+    <version>${revision}</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>com.humanfactor.emf.emodel.example.library.dynamic</artifactId>
+  <packaging>bundle</packaging>
+
+  <name>EModel Example — Library (dynamic / reflective)</name>
+  <description>The dynamic flavour of the Library example: the model is loaded from .ecore only (no
+    generated Java) and instances are upgraded across the whole 0.5.0 → 2.4.0 lineage with a reflective
+    NameMatchingVersionCopier series. Its twin, the generated/type-safe example, evolves the same model
+    with type-safe copiers. The schema corpus is projected from test.model by LibraryExampleScaffold.</description>
+
+  <dependencies>
+    <!-- Framework runtime: the reflective copier base, the migrator pipeline, and the upgrading converter. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+    </dependency>
+    <!-- Evolution builders: the scan-derived lineage over the plugin.xml dynamic_package contributions. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Standalone bootstrap: EModelRegistrySetup scans plugin.xml on the classpath (no Eclipse). -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+
+    <!-- test -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.runtime</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <extensions>true</extensions>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>com.humanfactor.emf.emodel.example.library.dynamic;singleton:=true</Bundle-SymbolicName>
+            <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
+            <Automatic-Module-Name>com.humanfactor.emf.emodel.example.library.dynamic</Automatic-Module-Name>
+            <_noee>true</_noee>
+            <Export-Package>com.humanfactor.emf.emodel.example.library.dynamic.*</Export-Package>
+            <Import-Package>org.eclipse.core.runtime.*;resolution:=optional,*</Import-Package>
+            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Require-Capability</_removeheaders>
+          </instructions>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
