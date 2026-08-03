@@ -5,6 +5,9 @@ generated Java — and instances are upgraded across the whole `0.5.0 → 2.4.0`
 `NameMatchingVersionCopier` series. Its twin, the *generated / type-safe* example, evolves the **same** model
 with type-safe copiers; comparing the two is the point.
 
+> Walkthrough: [`docs/EModel-Example-Walkthrough-Tutorial.md`](../../docs/EModel-Example-Walkthrough-Tutorial.md)
+> follows both examples side by side.
+
 ## What's here
 
 - **`src/main/resources/model/…`** — the versioned schema corpus (`library.ecore` per version, plus the

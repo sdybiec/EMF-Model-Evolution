@@ -515,6 +515,10 @@ That's what makes iterating on a version safe: keep editing the Ecore, keep re-r
 - **[Framework Specification](EModel-Framework-Specification.md)** — the runtime model:
   `EModelEvolution`, the migrator registry, and the upgrade pipeline that
   `batch-upgrade` drives.
+- **[Example Walkthrough](EModel-Example-Walkthrough-Tutorial.md)** — the two shippable
+  `Library` example projects (`examples/library-dynamic-example` and
+  `examples/library-generated-example`): the same `0.5.0 → 2.4.0` lineage evolved two ways —
+  reflective/`.ecore`-only vs. type-safe/generated — read side by side.
 - **The EModel test corpus** (`test/…`) — a real multi-version, multi-package evolution
   (the `Library` model, `0.5.0 → 2.4.0`) with a scan-derived builder and nine migrators;
   the closest thing to a fully worked, production-shaped example.

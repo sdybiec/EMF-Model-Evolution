@@ -5,6 +5,9 @@ per-version genmodels) and instances are upgraded across the whole `0.5.0 → 2.
 `VersionCopier` series. Its twin, the *dynamic / reflective* example, evolves the **same** model from `.ecore`
 only — comparing the two is the point.
 
+> Walkthrough: [`docs/EModel-Example-Walkthrough-Tutorial.md`](../../docs/EModel-Example-Walkthrough-Tutorial.md)
+> follows both examples side by side.
+
 ## What's here
 
 - **`src/main/resources/model/…`** — the versioned schema **plus genmodels** (`library.ecore` +
