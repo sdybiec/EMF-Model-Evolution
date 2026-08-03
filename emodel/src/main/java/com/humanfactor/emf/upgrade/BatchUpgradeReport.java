@@ -13,7 +13,7 @@ import java.util.Map;
 public class BatchUpgradeReport {
 
 	private final List<String> succeeded = new ArrayList<String>();
-	private final Map<String, String> failed = new LinkedHashMap<String, String>();
+	private final List<BatchFailure> failures = new ArrayList<BatchFailure>();
 	/** Files skipped because they were already upgraded (resume mode). */
 	private final List<String> skipped = new ArrayList<String>();
 	/** File name → wall-clock milliseconds for each successful upgrade, for a performance view. */
@@ -30,8 +30,13 @@ public class BatchUpgradeReport {
 		durationsMillis.put(fileName, millis);
 	}
 
-	void recordFailure(String fileName, String reason) {
-		failed.put(fileName, reason);
+	void recordFailure(BatchFailure failure) {
+		failures.add(failure);
+	}
+
+	/** The structured record of each file that could not be upgraded (category, exception, message, diagnostic). */
+	public List<BatchFailure> getFailures() {
+		return Collections.unmodifiableList(failures);
 	}
 
 	void recordSkipped(String fileName) {
@@ -48,9 +53,13 @@ public class BatchUpgradeReport {
 		return Collections.unmodifiableList(succeeded);
 	}
 
-	/** File name → failure reason for each file that could not be upgraded. */
+	/** File name → failure reason for each file that could not be upgraded (derived from {@link #getFailures()}). */
 	public Map<String, String> getFailed() {
-		return Collections.unmodifiableMap(failed);
+		Map<String, String> map = new LinkedHashMap<String, String>();
+		for (BatchFailure failure : failures) {
+			map.put(failure.getFile(), failure.summary());
+		}
+		return Collections.unmodifiableMap(map);
 	}
 
 	/** File name → upgrade wall-clock in milliseconds (successful files only). */
@@ -68,7 +77,7 @@ public class BatchUpgradeReport {
 	}
 
 	public int total() {
-		return succeeded.size() + failed.size();
+		return succeeded.size() + failures.size();
 	}
 
 	public int successCount() {
@@ -76,19 +85,19 @@ public class BatchUpgradeReport {
 	}
 
 	public int failureCount() {
-		return failed.size();
+		return failures.size();
 	}
 
 	public boolean hasFailures() {
-		return !failed.isEmpty();
+		return !failures.isEmpty();
 	}
 
 	public String render() {
 		StringBuilder sb = new StringBuilder();
 		sb.append("Batch upgrade: ").append(successCount()).append('/').append(total()).append(" succeeded, ")
 				.append(failureCount()).append(" failed\n");
-		for (Map.Entry<String, String> entry : failed.entrySet()) {
-			sb.append("  FAILED ").append(entry.getKey()).append(": ").append(entry.getValue()).append('\n');
+		for (BatchFailure failure : failures) {
+			sb.append("  FAILED ").append(failure.getFile()).append(": ").append(failure.summary()).append('\n');
 		}
 		if (!durationsMillis.isEmpty()) {
 			long total = 0;
@@ -128,8 +137,8 @@ public class BatchUpgradeReport {
 			Long ms = durationsMillis.get(file);
 			sb.append("UPGRADED\t").append(file).append('\t').append(ms == null ? "" : ms + "ms").append('\n');
 		}
-		for (Map.Entry<String, String> entry : failed.entrySet()) {
-			sb.append("FAILED\t").append(entry.getKey()).append('\t').append(entry.getValue()).append('\n');
+		for (BatchFailure failure : failures) {
+			sb.append("FAILED\t").append(failure.getFile()).append('\t').append(failure.summary()).append('\n');
 		}
 		for (String file : skipped) {
 			sb.append("SKIPPED\t").append(file).append("\talready upgraded\n");

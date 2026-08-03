@@ -80,7 +80,7 @@ non-file resource story; cancellation via the existing `Monitor`; documented siz
 **Accept.** A model an order of magnitude larger than a heap-full DOM upgrades within a bounded heap;
 cancellation stops a run promptly.
 
-### PR-7 · Structured failure taxonomy & dead-letter handling — P1, S
+### PR-7 · Structured failure taxonomy & dead-letter handling — P1 — **DONE**
 **Problem.** Policy is only `OFF/STRICT/WARN`; failures are logged strings.
 **Feature.** Machine-readable per-step/per-object error records (which feature of which object failed
 on which step, and why); continue-vs-abort policy with a dead-letter sink for failed instances.

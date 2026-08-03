@@ -61,6 +61,10 @@ public class BatchUpgrader {
 		public File manifestFile;
 		/** Set false to suppress the manifest. */
 		public boolean writeManifest = true;
+		/** If non-null, each failed input is copied here with a {@code .error.txt} sidecar (dead-letter sink). */
+		public File deadLetterDir;
+		/** Stop the run on the first failure instead of isolating it and continuing. */
+		public boolean abortOnFailure;
 	}
 
 	/**
@@ -94,6 +98,9 @@ public class BatchUpgrader {
 			if (opts.backupDir != null) {
 				Files.createDirectories(opts.backupDir.toPath());
 			}
+			if (opts.deadLetterDir != null) {
+				Files.createDirectories(opts.deadLetterDir.toPath());
+			}
 		}
 
 		BatchUpgradeReport report = new BatchUpgradeReport();
@@ -119,7 +126,10 @@ public class BatchUpgrader {
 			HeapUsage.resetPeak();
 		}
 		for (File file : files) {
-			upgradeOne(file, outputDir, opts, report);
+			if (!upgradeOne(file, outputDir, opts, report)) {
+				logger.warn("Aborting batch upgrade after a failure (abort-on-failure): " + file.getName());
+				break;
+			}
 		}
 		if (measurePeakHeap) {
 			report.recordPeakHeap(HeapUsage.peakUsedBytes());
@@ -137,13 +147,14 @@ public class BatchUpgrader {
 		return report;
 	}
 
-	private void upgradeOne(File file, File outputDir, Options opts, BatchUpgradeReport report) {
+	/** @return {@code true} to continue the run, {@code false} to abort (abort-on-failure after a failure). */
+	private boolean upgradeOne(File file, File outputDir, Options opts, BatchUpgradeReport report) {
 		String name = file.getName();
 		File target = new File(outputDir, name);
 		if (opts.resume && !opts.dryRun && target.isFile()) {
 			report.recordSkipped(name);
 			logger.debug("Skipping already-upgraded " + name);
-			return;
+			return true;
 		}
 		try {
 			Map<String, Object> options = new HashMap<String, Object>();
@@ -168,10 +179,28 @@ public class BatchUpgrader {
 			long millis = (System.nanoTime() - startNanos) / 1_000_000L;
 			report.recordSuccess(name, millis);
 			logger.debug((opts.dryRun ? "Would upgrade " : "Upgraded ") + name + " in " + millis + " ms");
+			return true;
 		} catch (Throwable t) {
-			// Isolate ANY failure — parse, migration, or STRICT validation — and continue.
-			report.recordFailure(name, rootCauseMessage(t));
-			logger.warn("Batch upgrade FAILED for " + name + ": " + t);
+			// Isolate ANY failure — parse, migration, or STRICT validation — into a structured record.
+			BatchFailure failure = BatchFailure.classify(name, t);
+			report.recordFailure(failure);
+			logger.warn("Batch upgrade FAILED for " + name + " [" + failure.getCategory() + "]: " + failure.getMessage());
+			if (opts.deadLetterDir != null && !opts.dryRun) {
+				deadLetter(file, opts.deadLetterDir, failure);
+			}
+			return !opts.abortOnFailure;
+		}
+	}
+
+	/** Copies a failed input into the dead-letter directory with a {@code .error.txt} sidecar of its diagnosis. */
+	private void deadLetter(File file, File deadLetterDir, BatchFailure failure) {
+		try {
+			Files.copy(file.toPath(), new File(deadLetterDir, file.getName()).toPath(),
+					StandardCopyOption.REPLACE_EXISTING);
+			Files.write(new File(deadLetterDir, file.getName() + ".error.txt").toPath(),
+					failure.toDetail().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		} catch (IOException e) {
+			logger.warn("Could not dead-letter " + file.getName() + ": " + e.getMessage());
 		}
 	}
 
@@ -208,16 +237,6 @@ public class BatchUpgrader {
 		while (in.read(buffer) >= 0) {
 			// discard
 		}
-	}
-
-	/** The deepest cause's message, so the report shows the real reason not a wrapper. */
-	private static String rootCauseMessage(Throwable t) {
-		Throwable cause = t;
-		while (cause.getCause() != null && cause.getCause() != cause) {
-			cause = cause.getCause();
-		}
-		String message = cause.getMessage();
-		return cause.getClass().getSimpleName() + (message != null ? ": " + message : "");
 	}
 
 	public String getTargetContentType() {

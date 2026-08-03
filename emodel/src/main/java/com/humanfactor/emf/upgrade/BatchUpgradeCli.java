@@ -49,6 +49,8 @@ public class BatchUpgradeCli {
 		public boolean dryRun;
 		public boolean resume;
 		public File backupDir; // null -> no backup
+		public File deadLetterDir; // null -> no dead-letter sink
+		public boolean abortOnFailure;
 	}
 
 	/** The outcome of a run: the batch report (null on a usage/config error) and the process exit code. */
@@ -124,6 +126,8 @@ public class BatchUpgradeCli {
 			opts.dryRun = args.dryRun;
 			opts.resume = args.resume;
 			opts.backupDir = args.backupDir;
+			opts.deadLetterDir = args.deadLetterDir;
+			opts.abortOnFailure = args.abortOnFailure;
 			BatchUpgradeReport report = upgrader.upgrade(args.inputDir, args.outputDir, extension, opts);
 			out.println(report.render().trim());
 			if (args.dryRun) {
@@ -168,6 +172,10 @@ public class BatchUpgradeCli {
 				args.resume = true;
 			} else if ("--backup".equals(arg)) {
 				args.backupDir = new File(requireValue(argv, ++i, "--backup"));
+			} else if ("--dead-letter".equals(arg)) {
+				args.deadLetterDir = new File(requireValue(argv, ++i, "--dead-letter"));
+			} else if ("--abort-on-failure".equals(arg)) {
+				args.abortOnFailure = true;
 			} else if ("--help".equals(arg) || "-h".equals(arg)) {
 				throw new IllegalArgumentException("help requested");
 			} else {
@@ -196,6 +204,7 @@ public class BatchUpgradeCli {
 	static void printUsage(PrintStream out) {
 		out.println("Usage: BatchUpgradeCli --configurer <FQN> --input <dir> --output <dir> [--ext <ext>]");
 		out.println("                       [--strict] [--dry-run] [--resume] [--backup <dir>]");
+		out.println("                       [--dead-letter <dir>] [--abort-on-failure]");
 		out.println();
 		out.println("  --configurer  fully-qualified name of a BatchUpgradeConfigurer the app provides");
 		out.println("  --input       directory of instances to upgrade");
@@ -205,6 +214,8 @@ public class BatchUpgradeCli {
 		out.println("  --dry-run     run the upgrade but write nothing (report what would change)");
 		out.println("  --resume      skip files already present in the output directory");
 		out.println("  --backup      copy each source file into this directory before overwriting it");
+		out.println("  --dead-letter copy each failed input here with a .error.txt diagnosis (dead-letter sink)");
+		out.println("  --abort-on-failure  stop on the first failure instead of isolating it and continuing");
 		out.println();
 		out.println("Outputs are written atomically; a run manifest (upgrade-manifest.tsv) records each outcome.");
 	}

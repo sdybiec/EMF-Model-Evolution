@@ -11,6 +11,12 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **Structured batch failures + dead-letter sink** — a batch failure is now a `BatchFailure` record
+  (category: LOAD/MIGRATION/VALIDATION/IO, exception type, message, and the validation `Diagnostic`
+  when applicable) rather than a bare string. `BatchUpgrader` gains `--dead-letter <dir>` (each failed
+  input is copied aside with a `.error.txt` diagnosis) and `--abort-on-failure` (stop instead of
+  isolating). `BatchUpgradeReport.getFailures()` exposes the structured records; `getFailed()` is
+  retained.
 - **Instance-level migration verification** — a `MigrationInvariant` SPI plus a built-in
   `ReferentialIntegrityInvariant` (no dangling references left behind), run by `MigrationValidator`
   under the existing `ValidationPolicy` (a violation is an error `STRICT` isolates and `WARN` logs).
