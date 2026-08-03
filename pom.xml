@@ -62,7 +62,27 @@
     <slf4j.version>2.0.16</slf4j.version>
     <junit.version>5.10.2</junit.version>
     <felix.bundle.plugin.version>5.1.9</felix.bundle.plugin.version>
+    <!-- Where `mvn deploy` publishes. Defaults target Sonatype Central (OSSRH); override any of these in
+         your settings.xml or on the command line for a private Nexus/Artifactory. The matching server
+         credentials (and, for Central, a published GPG key) live in settings.xml, never here. See
+         RELEASING.md. GPG signing is only wired in the `publish` profile, so ordinary builds never sign. -->
+    <publish.releases.id>ossrh</publish.releases.id>
+    <publish.releases.url>https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/</publish.releases.url>
+    <publish.snapshots.id>ossrh</publish.snapshots.id>
+    <publish.snapshots.url>https://s01.oss.sonatype.org/content/repositories/snapshots/</publish.snapshots.url>
   </properties>
+
+  <!-- Inert for normal build/install; consulted only by `mvn deploy` (the publish step in RELEASING.md). -->
+  <distributionManagement>
+    <repository>
+      <id>${publish.releases.id}</id>
+      <url>${publish.releases.url}</url>
+    </repository>
+    <snapshotRepository>
+      <id>${publish.snapshots.id}</id>
+      <url>${publish.snapshots.url}</url>
+    </snapshotRepository>
+  </distributionManagement>
 
   <dependencyManagement>
     <dependencies>
@@ -327,6 +347,51 @@
   </build>
 
   <profiles>
+    <!-- Release publishing add-ons: attach a -javadoc.jar and GPG-sign every artifact, as a Maven
+         Central deploy requires. Kept in a profile so ordinary build/test/install never runs javadoc
+         or signing. Activate for a release: `mvn -Prelease,publish deploy` (see RELEASING.md). Javadoc
+         is lenient (doclint off, failOnError=false) so the large generated-EMF sources don't block a
+         release; -sources.jar is already produced by maven-source-plugin in the default build. -->
+    <profile>
+      <id>publish</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.6.3</version>
+            <configuration>
+              <doclint>none</doclint>
+              <failOnError>false</failOnError>
+              <quiet>true</quiet>
+            </configuration>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.4</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
     <!-- Publish a clean release: drops the -SNAPSHOT so the whole reactor becomes ${release.version},
          i.e. `mvn -Prelease install` produces com.humanfactor.emf:*:1.0.0. The number itself lives in
          the release.version property above (bump it with `mvn -N -Pbump -Dnewversion=X.Y.Z validate`);

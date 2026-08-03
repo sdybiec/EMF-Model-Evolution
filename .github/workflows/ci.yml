@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (JDK ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cambium's supported JDK baseline (17+, enforced by the build) — the compatibility matrix
+        # from docs/EModel-Versioning-and-API-Policy.md. The EMF baseline is pinned via the emf.*.version
+        # properties in the root POM; override them here to add an EMF axis when needed.
+        java: ['17', '21']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      # `install` (not just `verify`): the archetype module's integration test generates a sample
+      # project that resolves the framework artifacts from the local repository, so they must be
+      # installed first. The default reactor excludes the EMF-Compare and Tycho/releng profiles.
+      - name: Build and test
+        run: mvn -B -ntp -Dstyle.color=never install
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports-jdk${{ matrix.java }}
+          path: '**/target/surefire-reports/*.txt'
+          if-no-files-found: ignore

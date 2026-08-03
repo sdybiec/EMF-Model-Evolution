@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to Cambium (the EMF Model Evolution framework) are recorded here. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org) for its public API — see
+[`docs/EModel-Versioning-and-API-Policy.md`](docs/EModel-Versioning-and-API-Policy.md) for what
+"public API" means and the compatibility contract.
+
+This changelog begins at 4.2.0; for earlier history see the git log.
+
+## [Unreleased]
+
+### Added
+- **Two worked example projects** (`examples/library-dynamic-example`,
+  `examples/library-generated-example`): the same Library model evolved `0.5.0 → 2.4.0` two ways —
+  reflective/`.ecore`-only vs. type-safe/generated — sharing one corpus and one companion tutorial
+  (`docs/EModel-Example-Walkthrough-Tutorial.md`). Each has a golden-verified acceptance test.
+- **`SingleUpgradeCli`** — a single-instance command-line entry point (sibling to `BatchUpgradeCli`)
+  that upgrades one instance to the tip and prints the per-instance `MigrationMetrics` (versions
+  traversed, object count, per-step timing) and validation summary, with a live progress monitor.
+- **Recoverable batch upgrades** — `BatchUpgrader` now writes every output atomically (temp file +
+  atomic rename) and adds `--dry-run`, `--resume`, `--backup <dir>`, and a machine-readable run
+  manifest (`upgrade-manifest.tsv`) recording each file's outcome.
+- **`SecureXml`** hardening utility, wired into every place the framework parses an instance
+  (version detection, EMF load, classpath scanning): DOCTYPE declarations disallowed, external
+  entities and external-DTD loading off, secure processing on — closing XXE and entity-expansion
+  (billion-laughs) vectors for untrusted instances.
+- **Production-readiness roadmap** (`docs/EModel-Production-Readiness-Roadmap.md`) tracking the
+  remaining work to make the framework adoptable (PR-1 … PR-11).
+
+### Changed
+- The global discovery registries (`EModelEvolutionRegistry`, `IMigratorRegistry`) are now backed by
+  `ConcurrentHashMap`, so concurrent bootstrap/discovery of several evolutions in one JVM cannot
+  corrupt the shared maps. The upgrade hot path was already context-scoped (each upgrade resolves off
+  its own `EModelEvolution` + `ResourceSet`); see the isolation contract in the versioning policy.
+- `UpgradingURIConverter` exposes `getModelUpgrader()` so a caller can read back a run's metrics /
+  validator after `createInputStream`.
+
+### Security
+- Untrusted-instance XML parsing is hardened against XXE and entity-expansion DoS (see `SecureXml`).
+
+## [4.2.0] — unreleased
+
+The first release tracked in this changelog. Established capabilities (not exhaustively re-listed
+above): the chained-migration runtime (version detection → per-step copier → validation policy →
+metrics), dynamic and generated model support, brown-field adoption and freeze-and-bump, the
+authoring tooling (`adopt`, `add-version`, `diff-versions`, `check-coverage`, `new-migrator` with
+rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-doc`), the Eclipse
+tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
+Tycho feature + p2 update site, and the batch/single CLIs.
+
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/sdybiec/emf-model-evolution/releases/tag/v4.2.0

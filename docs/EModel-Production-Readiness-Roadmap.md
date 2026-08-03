@@ -109,7 +109,19 @@ runnable isolated test.
 
 ## P3 — Release & ecosystem maturity
 
-### PR-10 · Ship a released, versioned, changelogged framework — P3, M
+### PR-10 · Ship a released, versioned, changelogged framework — P3 — **DONE (infra); publish needs credentials**
+**Done.** `CHANGELOG.md` (Keep-a-Changelog); a versioning + API-compatibility policy designating the
+public API surface (`docs/EModel-Versioning-and-API-Policy.md`); a `RELEASING.md` runbook for both
+channels; and the Maven release scaffolding — property-driven `distributionManagement` (inert for
+normal builds) plus a `publish` profile that attaches `-javadoc.jar`s and GPG-signs artifacts
+(release-only; the javadoc jar was verified to build). A CI workflow (`.github/workflows/ci.yml`)
+builds+tests the reactor on a JDK 17/21 matrix.
+**Needs a human (credentials/decisions).** Actually publishing to Maven Central requires a Sonatype
+account with the `com.humanfactor.emf` group verified, a published GPG key, and server credentials in
+`settings.xml`; hosting the p2 update site needs a static host. These are intentionally left to a
+maintainer — the process is a documented, credentialed button-press now. Original scope below.
+
+
 **Problem.** `-SNAPSHOT` only, local `file://` p2 mirror, no `distributionManagement`, no published
 Maven Central / p2 update site, no CHANGELOG, and almost no API-stability signals (`@since`, OSGi
 package versions largely absent). Adopters can't depend on it.
