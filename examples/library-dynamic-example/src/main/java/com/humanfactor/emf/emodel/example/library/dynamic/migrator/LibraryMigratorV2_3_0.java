@@ -1,0 +1,19 @@
+package com.humanfactor.emf.emodel.example.library.dynamic.migrator;
+
+import com.humanfactor.emf.emodel.EModel;
+import com.humanfactor.emf.emodel.example.library.dynamic.upgrade.LibraryUpgradeNameMatchingCopierV2_3_0;
+import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
+import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
+
+public class LibraryMigratorV2_3_0 extends CopierMigrator {
+
+	public LibraryMigratorV2_3_0() {
+		super("http://www.humanfactor.com/Library/2.3.0", "http://www.humanfactor.com/Library/2.4.0");
+	}
+
+	@Override
+	public VersionCopier createCopier(EModel targetEModel) {
+		return new LibraryUpgradeNameMatchingCopierV2_3_0(targetEModel);
+	}
+
+}
