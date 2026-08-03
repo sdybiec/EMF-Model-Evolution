@@ -45,7 +45,7 @@ input size/entity limits; a documented trust-boundary contract.
 **Accept.** A test feeds a malicious DOCTYPE/entity payload and the parser rejects it (no external
 fetch, bounded memory); happy-path detection unchanged.
 
-### PR-4 · Instance-level migration verification — P0, M
+### PR-4 · Instance-level migration verification — P0 — **DONE**
 **Problem.** `check-coverage` is schema-level. There is no built-in check that a migration preserved
 what it should at the instance level — the reflective-vs-type-safe divergence found in the example
 work was caught only by a hand-written golden comparator.

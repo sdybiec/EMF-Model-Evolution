@@ -11,6 +11,11 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **Instance-level migration verification** — a `MigrationInvariant` SPI plus a built-in
+  `ReferentialIntegrityInvariant` (no dangling references left behind), run by `MigrationValidator`
+  under the existing `ValidationPolicy` (a violation is an error `STRICT` isolates and `WARN` logs).
+  The examples' data-equivalence check is promoted into a reusable `InstanceComparison` API
+  (structural equality up to set-order, plus data-equivalence).
 - **Two worked example projects** (`examples/library-dynamic-example`,
   `examples/library-generated-example`): the same Library model evolved `0.5.0 → 2.4.0` two ways —
   reflective/`.ecore`-only vs. type-safe/generated — sharing one corpus and one companion tutorial

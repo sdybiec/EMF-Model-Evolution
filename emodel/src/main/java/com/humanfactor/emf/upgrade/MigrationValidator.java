@@ -1,7 +1,11 @@
 package com.humanfactor.emf.upgrade;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.Diagnostician;
@@ -19,11 +23,30 @@ public class MigrationValidator {
 
 	private static final Logger logger = LoggerFactory.getLogger(MigrationValidator.class);
 
+	private static final String SOURCE = "com.humanfactor.emf.upgrade";
+
 	private ValidationPolicy policy = ValidationPolicy.WARN;
 	private Diagnostic lastDiagnostic;
+	private final List<MigrationInvariant> invariants = new ArrayList<MigrationInvariant>();
 
 	public ValidationPolicy getPolicy() {
 		return policy;
+	}
+
+	/**
+	 * Registers an instance-level {@link MigrationInvariant} to run (in addition to EMF's structural
+	 * validation) on every {@link #validate} call. Its findings fold into the same {@link ValidationPolicy}.
+	 */
+	public MigrationValidator addInvariant(MigrationInvariant invariant) {
+		if (invariant != null) {
+			invariants.add(invariant);
+		}
+		return this;
+	}
+
+	/** The registered instance-level invariants. */
+	public List<MigrationInvariant> getInvariants() {
+		return invariants;
 	}
 
 	public MigrationValidator setPolicy(ValidationPolicy policy) {
@@ -46,12 +69,22 @@ public class MigrationValidator {
 			lastDiagnostic = null;
 			return null;
 		}
-		Diagnostic diagnostic = Diagnostician.INSTANCE.validate(eObject);
+		// EMF structural validation plus any registered instance-level invariants, folded into one
+		// diagnostic so the policy applies to both.
+		BasicDiagnostic diagnostic = new BasicDiagnostic(SOURCE, 0,
+				"Post-migration checks for " + eObject.eClass().getName(), new Object[] { eObject });
+		diagnostic.merge(Diagnostician.INSTANCE.validate(eObject));
+		for (MigrationInvariant invariant : invariants) {
+			Diagnostic invariantResult = invariant.check(eObject);
+			if (invariantResult != null && invariantResult.getSeverity() != Diagnostic.OK) {
+				diagnostic.merge(invariantResult);
+			}
+		}
 		lastDiagnostic = diagnostic;
 
 		if (diagnostic.getSeverity() >= Diagnostic.WARNING) {
 			String summary = "Post-migration validation " + severityName(diagnostic.getSeverity()) + " for "
-					+ eObject.eClass().getName() + " (" + diagnostic.getChildren().size() + " issue(s)): "
+					+ eObject.eClass().getName() + " (" + countLeaves(diagnostic) + " issue(s)): "
 					+ firstMessage(diagnostic);
 			if (diagnostic.getSeverity() >= Diagnostic.ERROR && policy == ValidationPolicy.STRICT) {
 				throw new ModelValidationException(summary, diagnostic);
@@ -59,6 +92,15 @@ public class MigrationValidator {
 			logger.warn(summary);
 		}
 		return diagnostic;
+	}
+
+	/** Counts the leaf issues across the merged diagnostic tree (children of children). */
+	private static int countLeaves(Diagnostic diagnostic) {
+		int count = 0;
+		for (Diagnostic child : diagnostic.getChildren()) {
+			count += child.getChildren().isEmpty() ? 1 : child.getChildren().size();
+		}
+		return count == 0 ? diagnostic.getChildren().size() : count;
 	}
 
 	private static String severityName(int severity) {
@@ -72,10 +114,16 @@ public class MigrationValidator {
 		}
 	}
 
+	/** The message of the first warning-or-worse leaf in the (possibly nested) diagnostic tree. */
 	private static String firstMessage(Diagnostic diagnostic) {
-		if (!diagnostic.getChildren().isEmpty()) {
-			return diagnostic.getChildren().get(0).getMessage();
+		if (diagnostic.getChildren().isEmpty()) {
+			return diagnostic.getMessage();
 		}
-		return diagnostic.getMessage();
+		for (Diagnostic child : diagnostic.getChildren()) {
+			if (child.getSeverity() >= Diagnostic.WARNING) {
+				return child.getChildren().isEmpty() ? child.getMessage() : firstMessage(child);
+			}
+		}
+		return diagnostic.getChildren().get(0).getMessage();
 	}
 }
