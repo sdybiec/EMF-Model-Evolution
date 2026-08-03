@@ -51,6 +51,14 @@ highlights:
 Each example ships a real ~4 MB instance at the oldest version, `instances/gutenberg-0.5.0.library`, so a
 single upgrade run drives the whole chain.
 
+> **How "equivalent" is verified.** Each example's acceptance test upgrades that 0.5.0 instance to 2.4.0 and
+> compares the result against the committed `gutenberg-2.4.0.library` golden. The generated example matches it
+> exactly (`EcoreUtil.EqualityHelper`); the dynamic example matches it up to *data-equivalence* — identical
+> object counts and identical attribute values at every position — but not reference-target identity, because
+> the `1.0.0` writer de-duplication leaves attribute-identical writers that the reflective and type-safe copy
+> paths may wire to interchangeably. Both are correct, equivalent 2.4.0 models; the difference is
+> representational, not data.
+
 ## 2. Build them
 
 Both are ordinary reactor modules:

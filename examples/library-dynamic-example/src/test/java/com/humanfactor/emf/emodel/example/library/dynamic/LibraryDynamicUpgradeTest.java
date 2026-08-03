@@ -58,5 +58,17 @@ class LibraryDynamicUpgradeTest {
 
 		Diagnostic d = Diagnostician.INSTANCE.validate(root);
 		assertTrue(d.getSeverity() < Diagnostic.ERROR, "upgraded 2.4.0 instance validates clean: " + d);
+
+		// Content-verify against the committed 2.4.0 golden (produced by the corpus's type-safe series): the
+		// reflective series must produce a data-equivalent terminal graph — same object counts per class and
+		// identical attribute values at every containment position. Reference-target identity is not required
+		// (see GoldenComparison#firstDataDifference: after writer de-dup the graph has attribute-identical
+		// nodes the two copy paths may wire differently — benign). The generated example asserts strict
+		// EqualityHelper identity against the same golden, so together they pin the pair as equivalent.
+		EObject golden = GoldenComparison.loadGolden(upgrade.getResourceSet(), "instances/gutenberg-2.4.0.library");
+		String difference = GoldenComparison.firstDataDifference(golden, root);
+		assertTrue(difference == null,
+				"the reflectively-upgraded 2.4.0 graph is data-equivalent to the committed golden. First difference: "
+						+ difference);
 	}
 }

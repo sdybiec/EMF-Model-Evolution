@@ -58,5 +58,12 @@ class LibraryGeneratedUpgradeTest {
 
 		Diagnostic d = Diagnostician.INSTANCE.validate(root);
 		assertTrue(d.getSeverity() < Diagnostic.ERROR, "upgraded 2.4.0 instance validates clean: " + d);
+
+		// Content-verify against the committed 2.4.0 golden: the type-safe series must reproduce the corpus's
+		// terminal graph. Since the dynamic example asserts the same golden, this proves the two flavours are
+		// equivalent — same corpus, same scenarios, equivalent tip output.
+		EObject golden = GoldenComparison.loadGolden(upgrade.getResourceSet(), "instances/gutenberg-2.4.0.library");
+		assertTrue(GoldenComparison.equalsIgnoringSetOrder(golden, root),
+				"the type-safe-upgraded 2.4.0 graph matches the committed golden");
 	}
 }
