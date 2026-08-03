@@ -44,6 +44,15 @@ public class UpgradingURIConverter extends ExtensibleURIConverterImpl {
 		// uriHandlers.add(new CDOURIHandler());
 	}
 
+	/**
+	 * The upgrader driving this converter. Exposed so a caller that has just run a single upgrade through
+	 * {@link #createInputStream} can read back per-run detail from it (e.g. an
+	 * {@code EModelEvolutionModelUpgrader}'s {@code getLastRunMetrics()} / {@code getMigrationValidator()}).
+	 */
+	public IModelUpgrader getModelUpgrader() {
+		return modelUpgrader;
+	}
+
 	// Monitor monitor;
 
 	@Override

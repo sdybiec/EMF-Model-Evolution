@@ -43,7 +43,16 @@ UpgradingURIConverter converter = upgrade.createConverter(ValidationPolicy.WARN)
 // … createInputStream(sourceURI, {OPTION_TARGET_MODEL_CONTENT_TYPE: upgrade.getTerminalContentType()}) …
 ```
 
-Batch-upgrade a directory of instances with the framework CLI:
+Upgrade a **single** instance and print its per-instance metrics (versions traversed, object count, per-step
+timing) + validation summary, with a live progress monitor:
+
+```
+java com.humanfactor.emf.upgrade.SingleUpgradeCli \
+    --configurer com.humanfactor.emf.emodel.example.library.generated.runtime.LibraryBatchUpgradeConfigurer \
+    --input ./instances/gutenberg-0.5.0.library --output ./gutenberg-2.4.0.library
+```
+
+Batch-upgrade a directory of instances (per-file report with timings + failure isolation):
 
 ```
 java com.humanfactor.emf.upgrade.BatchUpgradeCli \
