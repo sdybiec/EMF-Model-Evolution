@@ -21,6 +21,6 @@
 
   <modules>
     <module>library-dynamic-example</module>
-    <!-- Phase 3: <module>library-generated-example</module> -->
+    <module>library-generated-example</module>
   </modules>
 </project>
