@@ -69,7 +69,7 @@ public class StandaloneProjectScanner implements IProjectScanner {
 	public synchronized Map<String, ? extends IProjectDescriptor> getProjectDescriptors() {
 		if (projectDescriptorMap == null) {
 			projectDescriptorMap = new HashMap<String, IProjectDescriptor.Internal>();
-			SAXParserFactory factory = SAXParserFactory.newInstance();
+			SAXParserFactory factory = com.humanfactor.emf.upgrade.SecureXml.newSAXParserFactory(false);
 			try {
 				scanClassPath(projectDescriptorMap, factory.newSAXParser());
 			} catch (Exception e) {
@@ -274,7 +274,8 @@ public class StandaloneProjectScanner implements IProjectScanner {
 		FileInputStream inputStream = null;
 		try {
 			inputStream = new FileInputStream(dotProjectFile);
-			Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(inputStream);
+			Document document = com.humanfactor.emf.upgrade.SecureXml.newDocumentBuilderFactory()
+					.newDocumentBuilder().parse(inputStream);
 			String projectName = document.getDocumentElement().getElementsByTagName("name").item(0).getTextContent();
 			URI locationURI = URI.createFileURI(dotProjectFile.getParentFile().getCanonicalPath() + File.separator);
 			IProjectDescriptor.Internal projectDescriptor = registerProjectDescriptor(projectName, locationURI);

@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import javax.xml.parsers.SAXParser;
-import javax.xml.parsers.SAXParserFactory;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.ContentHandler;
@@ -139,9 +138,8 @@ public abstract class VersionExtractorContentHandler extends RootXMLContentHandl
 		final String[] rootNamespace = new String[1];
 		final String[] rootLocalName = new String[1];
 		try {
-			SAXParserFactory factory = SAXParserFactory.newInstance();
-			factory.setNamespaceAware(true);
-			SAXParser parser = factory.newSAXParser();
+			// Instance files are untrusted input: parse with XXE/entity-expansion hardening.
+			SAXParser parser = com.humanfactor.emf.upgrade.SecureXml.newSAXParserFactory(true).newSAXParser();
 			parser.parse(inputStream, new DefaultHandler() {
 				@Override
 				public void startElement(String uri, String localName, String qName, Attributes atts)

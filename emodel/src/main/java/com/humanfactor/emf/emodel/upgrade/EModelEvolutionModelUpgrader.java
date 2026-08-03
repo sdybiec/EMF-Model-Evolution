@@ -159,7 +159,8 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
 				EObject sourceEObject;
 				try {
-					Map<String, Object> options = getLoadOptions(sourceEModel);
+					Map<String, Object> options = com.humanfactor.emf.upgrade.SecureXml
+							.emfLoadOptions(getLoadOptions(sourceEModel));
 					Resource resource = resourceSet.createResource(URI.createURI("modelInstance.xml"),
 							sourceContentType);
 					resource.load(inputStream, options);
@@ -296,7 +297,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		Resource resource = resourceFactory.createResource(null);
 		EObject eObject;
 		try {
-			resource.load(inputStream, null);
+			resource.load(inputStream, com.humanfactor.emf.upgrade.SecureXml.emfLoadOptions(null));
 			if (resource.getContents().size() > 0) {
 				eObject = resource.getContents().get(0);
 			} else {
