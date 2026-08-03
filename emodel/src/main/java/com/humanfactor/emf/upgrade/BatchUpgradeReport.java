@@ -14,6 +14,8 @@ public class BatchUpgradeReport {
 
 	private final List<String> succeeded = new ArrayList<String>();
 	private final Map<String, String> failed = new LinkedHashMap<String, String>();
+	/** Files skipped because they were already upgraded (resume mode). */
+	private final List<String> skipped = new ArrayList<String>();
 	/** File name → wall-clock milliseconds for each successful upgrade, for a performance view. */
 	private final Map<String, Long> durationsMillis = new LinkedHashMap<String, Long>();
 	/** Peak heap used during the run in bytes, or -1 if not measured. Approximate; see HeapUsage. */
@@ -30,6 +32,15 @@ public class BatchUpgradeReport {
 
 	void recordFailure(String fileName, String reason) {
 		failed.put(fileName, reason);
+	}
+
+	void recordSkipped(String fileName) {
+		skipped.add(fileName);
+	}
+
+	/** Names of the files skipped as already-upgraded (resume mode). */
+	public List<String> getSkipped() {
+		return Collections.unmodifiableList(skipped);
 	}
 
 	/** Names of the files that upgraded (or were already current and passed through). */
@@ -96,8 +107,32 @@ public class BatchUpgradeReport {
 			}
 			sb.append('\n');
 		}
+		if (!skipped.isEmpty()) {
+			sb.append("Skipped (already upgraded): ").append(skipped.size()).append('\n');
+		}
 		if (peakHeapBytes >= 0) {
 			sb.append("Peak heap: ").append(HeapUsage.formatBytes(peakHeapBytes)).append(" (approximate)\n");
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * A machine-readable, line-per-file audit record of the run: {@code STATUS<TAB>file[<TAB>detail]}, one
+	 * line per file (UPGRADED with its wall-clock ms, FAILED with the reason, SKIPPED). Suitable for a
+	 * {@code upgrade-manifest.tsv} that records exactly what a batch run did.
+	 */
+	public String renderManifest() {
+		StringBuilder sb = new StringBuilder();
+		sb.append("# status\tfile\tdetail\n");
+		for (String file : succeeded) {
+			Long ms = durationsMillis.get(file);
+			sb.append("UPGRADED\t").append(file).append('\t').append(ms == null ? "" : ms + "ms").append('\n');
+		}
+		for (Map.Entry<String, String> entry : failed.entrySet()) {
+			sb.append("FAILED\t").append(entry.getKey()).append('\t').append(entry.getValue()).append('\n');
+		}
+		for (String file : skipped) {
+			sb.append("SKIPPED\t").append(file).append("\talready upgraded\n");
 		}
 		return sb.toString();
 	}

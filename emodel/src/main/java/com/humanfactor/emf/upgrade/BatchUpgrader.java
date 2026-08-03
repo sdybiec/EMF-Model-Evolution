@@ -49,18 +49,52 @@ public class BatchUpgrader {
 		this.measurePeakHeap = measurePeakHeap;
 	}
 
+	/** Per-run options for a batch upgrade — all off by default, so the plain overload is unchanged. */
+	public static class Options {
+		/** Run the upgrade but write nothing (report what would change). */
+		public boolean dryRun;
+		/** Skip files that already exist in the output directory (continue an interrupted run). */
+		public boolean resume;
+		/** If non-null, copy each source file here before overwriting it (safe for in-place runs). */
+		public File backupDir;
+		/** Where to write the machine-readable run manifest; null → {@code outputDir/upgrade-manifest.tsv}. */
+		public File manifestFile;
+		/** Set false to suppress the manifest. */
+		public boolean writeManifest = true;
+	}
+
 	/**
-	 * Upgrades every {@code *.<extension>} file in {@code inputDir} into {@code outputDir}.
-	 *
-	 * @return a report of successes and per-file failures.
-	 * @throws IOException if {@code inputDir} is not a readable directory or {@code outputDir}
-	 *         cannot be created (per-file I/O errors are isolated into the report, not thrown).
+	 * Upgrades every {@code *.<extension>} file in {@code inputDir} into {@code outputDir} with default
+	 * options (atomic writes, no backup, no dry-run, no resume).
 	 */
 	public BatchUpgradeReport upgrade(File inputDir, File outputDir, String extension) throws IOException {
+		return upgrade(inputDir, outputDir, extension, new Options());
+	}
+
+	/**
+	 * Upgrades every {@code *.<extension>} file in {@code inputDir} into {@code outputDir}. Each output is
+	 * written <b>atomically</b> (to a temp file in the output directory, then moved into place) so a crash
+	 * mid-run leaves every file either untouched or fully upgraded — never truncated. With {@link
+	 * Options#backupDir} each source is copied there before being overwritten; with {@link Options#resume}
+	 * already-present outputs are skipped; with {@link Options#dryRun} nothing is written. A machine-readable
+	 * run manifest records each file's outcome.
+	 *
+	 * @return a report of successes, per-file failures, and skips.
+	 * @throws IOException if {@code inputDir} is not a readable directory or {@code outputDir} cannot be
+	 *         created (per-file I/O errors are isolated into the report, not thrown).
+	 */
+	public BatchUpgradeReport upgrade(File inputDir, File outputDir, String extension, Options options)
+			throws IOException {
 		if (inputDir == null || !inputDir.isDirectory()) {
 			throw new IOException("input is not a directory: " + inputDir);
 		}
-		Files.createDirectories(outputDir.toPath());
+		Options opts = (options != null) ? options : new Options();
+		if (!opts.dryRun) {
+			Files.createDirectories(outputDir.toPath());
+			if (opts.backupDir != null) {
+				Files.createDirectories(opts.backupDir.toPath());
+			}
+		}
 
 		BatchUpgradeReport report = new BatchUpgradeReport();
 		String suffix = "." + extension;
@@ -79,21 +113,38 @@ public class BatchUpgrader {
 			}
 		});
 
-		logger.info("Batch upgrade: " + files.size() + " '" + suffix + "' file(s) in " + inputDir + " -> " + outputDir);
+		logger.info("Batch upgrade: " + files.size() + " '" + suffix + "' file(s) in " + inputDir + " -> " + outputDir
+				+ (opts.dryRun ? " [DRY RUN]" : ""));
 		if (measurePeakHeap) {
 			HeapUsage.resetPeak();
 		}
 		for (File file : files) {
-			upgradeOne(file, outputDir, report);
+			upgradeOne(file, outputDir, opts, report);
 		}
 		if (measurePeakHeap) {
 			report.recordPeakHeap(HeapUsage.peakUsedBytes());
+		}
+		if (opts.writeManifest && !opts.dryRun) {
+			File manifest = (opts.manifestFile != null) ? opts.manifestFile
+					: new File(outputDir, "upgrade-manifest.tsv");
+			try {
+				Files.write(manifest.toPath(), report.renderManifest().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			} catch (IOException e) {
+				logger.warn("Could not write run manifest to " + manifest + ": " + e.getMessage());
+			}
 		}
 		logger.info(report.render().trim());
 		return report;
 	}
 
-	private void upgradeOne(File file, File outputDir, BatchUpgradeReport report) {
+	private void upgradeOne(File file, File outputDir, Options opts, BatchUpgradeReport report) {
+		String name = file.getName();
+		File target = new File(outputDir, name);
+		if (opts.resume && !opts.dryRun && target.isFile()) {
+			report.recordSkipped(name);
+			logger.debug("Skipping already-upgraded " + name);
+			return;
+		}
 		try {
 			Map<String, Object> options = new HashMap<String, Object>();
 			options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, targetContentType);
@@ -102,18 +153,60 @@ public class BatchUpgrader {
 			long startNanos = System.nanoTime();
 			InputStream upgraded = converter.createInputStream(uri, options);
 			try {
-				Files.copy(upgraded, new File(outputDir, file.getName()).toPath(),
-						StandardCopyOption.REPLACE_EXISTING);
+				if (opts.dryRun) {
+					drain(upgraded); // exercise the full upgrade to surface failures, but write nothing
+				} else {
+					if (opts.backupDir != null) {
+						Files.copy(file.toPath(), new File(opts.backupDir, name).toPath(),
+								StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+					}
+					writeAtomically(upgraded, outputDir, target);
+				}
 			} finally {
 				upgraded.close();
 			}
 			long millis = (System.nanoTime() - startNanos) / 1_000_000L;
-			report.recordSuccess(file.getName(), millis);
-			logger.debug("Upgraded " + file.getName() + " in " + millis + " ms");
+			report.recordSuccess(name, millis);
+			logger.debug((opts.dryRun ? "Would upgrade " : "Upgraded ") + name + " in " + millis + " ms");
 		} catch (Throwable t) {
 			// Isolate ANY failure — parse, migration, or STRICT validation — and continue.
-			report.recordFailure(file.getName(), rootCauseMessage(t));
-			logger.warn("Batch upgrade FAILED for " + file.getName() + ": " + t);
+			report.recordFailure(name, rootCauseMessage(t));
+			logger.warn("Batch upgrade FAILED for " + name + ": " + t);
+		}
+	}
+
+	/**
+	 * Writes {@code upgraded} to a temp file in {@code outputDir}, then moves it onto {@code target} —
+	 * atomically when the platform supports it, so an observer sees {@code target} either as the old file or
+	 * the fully-written new one, never a partial write. The temp file is cleaned up on any failure.
+	 */
+	private void writeAtomically(InputStream upgraded, File outputDir, File target) throws IOException {
+		File temp = File.createTempFile(target.getName() + ".", ".tmp", outputDir);
+		try {
+			Files.copy(upgraded, temp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			try {
+				Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
+						StandardCopyOption.REPLACE_EXISTING);
+			} catch (java.nio.file.AtomicMoveNotSupportedException e) {
+				// Cross-device or unsupported: fall back to a plain replace (still no partial target, since
+				// the fully-written temp is moved in one step).
+				Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+		} finally {
+			if (temp.exists()) {
+				try {
+					Files.deleteIfExists(temp.toPath());
+				} catch (IOException ignored) {
+					temp.deleteOnExit();
+				}
+			}
+		}
+	}
+
+	private static void drain(InputStream in) throws IOException {
+		byte[] buffer = new byte[8192];
+		while (in.read(buffer) >= 0) {
+			// discard
 		}
 	}
 

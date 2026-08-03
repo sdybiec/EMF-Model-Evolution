@@ -46,6 +46,9 @@ public class BatchUpgradeCli {
 		public File outputDir;
 		public String extension; // null -> use the configurer's default
 		public boolean strict;
+		public boolean dryRun;
+		public boolean resume;
+		public File backupDir; // null -> no backup
 	}
 
 	/** The outcome of a run: the batch report (null on a usage/config error) and the process exit code. */
@@ -117,8 +120,15 @@ public class BatchUpgradeCli {
 		try {
 			UpgradingURIConverter converter = configurer.createConverter(policy);
 			BatchUpgrader upgrader = new BatchUpgrader(converter, configurer.getTargetContentType());
-			BatchUpgradeReport report = upgrader.upgrade(args.inputDir, args.outputDir, extension);
+			BatchUpgrader.Options opts = new BatchUpgrader.Options();
+			opts.dryRun = args.dryRun;
+			opts.resume = args.resume;
+			opts.backupDir = args.backupDir;
+			BatchUpgradeReport report = upgrader.upgrade(args.inputDir, args.outputDir, extension, opts);
 			out.println(report.render().trim());
+			if (args.dryRun) {
+				out.println("(dry run — nothing was written)");
+			}
 			return new Result(report, report.hasFailures() ? EXIT_FAILURES : EXIT_OK);
 		} catch (Exception e) {
 			// A whole-run failure (e.g. input is not a directory) — distinct from an isolated
@@ -152,6 +162,12 @@ public class BatchUpgradeCli {
 				args.extension = requireValue(argv, ++i, "--ext");
 			} else if ("--strict".equals(arg)) {
 				args.strict = true;
+			} else if ("--dry-run".equals(arg)) {
+				args.dryRun = true;
+			} else if ("--resume".equals(arg)) {
+				args.resume = true;
+			} else if ("--backup".equals(arg)) {
+				args.backupDir = new File(requireValue(argv, ++i, "--backup"));
 			} else if ("--help".equals(arg) || "-h".equals(arg)) {
 				throw new IllegalArgumentException("help requested");
 			} else {
@@ -178,13 +194,19 @@ public class BatchUpgradeCli {
 	}
 
 	static void printUsage(PrintStream out) {
-		out.println("Usage: BatchUpgradeCli --configurer <FQN> --input <dir> --output <dir> [--ext <ext>] [--strict]");
+		out.println("Usage: BatchUpgradeCli --configurer <FQN> --input <dir> --output <dir> [--ext <ext>]");
+		out.println("                       [--strict] [--dry-run] [--resume] [--backup <dir>]");
 		out.println();
 		out.println("  --configurer  fully-qualified name of a BatchUpgradeConfigurer the app provides");
 		out.println("  --input       directory of instances to upgrade");
 		out.println("  --output      directory to write upgraded instances into (created if absent)");
 		out.println("  --ext         file extension to match (default: the configurer's)");
 		out.println("  --strict      fail (isolate) a file whose migrated model does not validate");
+		out.println("  --dry-run     run the upgrade but write nothing (report what would change)");
+		out.println("  --resume      skip files already present in the output directory");
+		out.println("  --backup      copy each source file into this directory before overwriting it");
+		out.println();
+		out.println("Outputs are written atomically; a run manifest (upgrade-manifest.tsv) records each outcome.");
 	}
 
 	private static String rootCauseMessage(Throwable t) {
