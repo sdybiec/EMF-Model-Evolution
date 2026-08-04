@@ -145,7 +145,6 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		monitor.beginTask("Upgrading model...", totalWork);
 
 		InputStream upgradedInputStream = inputStream;
-		VersionIdentifier sourceVersionId = originalVersionId;
 
 		try {
 			EObject upgradedEObject = null;
@@ -178,49 +177,9 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 				MigrationMetrics metrics = new MigrationMetrics(originalVersionId.toString(),
 						targetVersionId.toString(), countObjects(sourceEObject));
 
-				/*
-				 * Iterate through the series of upgrading model transformations until we arrive
-				 * at the target version.
-				 */
-				while (targetVersionId.isGreaterThan(sourceVersionId)) {
-
-					// versionedModel = findVersionedModel(sourceVersionId);
-					Migrator migrator = sourceEModel.getMigrator();
-					EModel upgradedEModel = migrator.getNextEModel();
-
-					if (upgradedEModel == null) {
-						throw new ModelEvolutionException(
-								"Couldn't find next model in upgrade chain after version '" + sourceVersionId + "'");
-					}
-
-					VersionIdentifier upgradedVersionId = upgradedEModel.getVersionId();
-					// VersionIdentifier upgradedVersionId =
-					// getNextVersionId(sourceVersionId);
-
-					logger.debug("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
-					monitor.subTask("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
-					SubMonitor migrationSubMonitor = new SubMonitor(monitor, ONE_UPGRADE_WORK);
-					long stepStartNanos = System.nanoTime();
-					upgradedEObject = migrator.migrate(sourceEObject, migrationSubMonitor);
-					metrics.addStep(sourceVersionId.toString(), upgradedVersionId.toString(),
-							System.nanoTime() - stepStartNanos);
-					// VersionCopier copier = eModel.getVersionCopier();
-					// upgradedEObject = copier.copy(sourceEObject);
-					// copier.copyReferences();
-					// copier.copyXMIIDs();
-					// monitor.worked(1);
-					// monitor.subTask("Finalizing model...");
-					// copier.finalize(sourceEObject, upgradedEObject);
-					// monitor.worked(1);
-
-					/*
-					 * The previous target becomes the source for the next upgrade iteration.
-					 */
-					sourceEObject = upgradedEObject;
-					sourceVersionId = upgradedVersionId;
-					sourceEModel = upgradedEModel;
-
-				}
+				// Walk the migrator chain one step at a time — the format-agnostic core, shared with the
+				// EObject-in/EObject-out upgrade(EObject, ...) entry point.
+				upgradedEObject = runUpgradeChain(sourceEObject, sourceEModel, targetVersionId, monitor, metrics);
 
 				lastRunMetrics = metrics;
 				if (logger.isDebugEnabled() && !metrics.getSteps().isEmpty()) {
@@ -267,6 +226,111 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
 		return upgradedInputStream;
 
+	}
+
+	/**
+	 * Upgrades an already-<b>loaded</b> instance object from {@code sourceEModel}'s version to
+	 * {@code targetEModel}'s, returning the upgraded object — the <b>format-agnostic</b> entry point.
+	 * The stream-based {@link #upgradeModel(InputStream, EModel, EModel, Monitor)} is XMI/XML-bound (it
+	 * loads/saves through EMF's XML content handlers and the framework's byte-peeking version detection),
+	 * so it cannot carry a non-XMI serialization. This method takes the object and hands one back, leaving
+	 * loading and saving to the caller's {@link ResourceSet}. That makes the migration usable with <em>any</em>
+	 * EMF-supported serialization — binary ({@code BinaryResourceImpl}), JSON (with an EMF-JSON factory), or a
+	 * custom {@code Resource.Factory} — because the copier chain operates purely on {@link EObject}s.
+	 *
+	 * <p>Post-migration validation still runs (per the configured {@link ValidationPolicy}) and
+	 * {@link #getLastRunMetrics()} is populated, exactly as for the stream path.
+	 *
+	 * @param sourceEObject the loaded root object at the source version (its {@code eClass()} must resolve
+	 *                      against the source version's package — use {@link #findEModelForInstance(EObject)}
+	 *                      to locate the source EModel from the object's nsURI).
+	 * @return the upgraded root object at the target version (the same object if it was already current).
+	 */
+	public EObject upgrade(EObject sourceEObject, EModel sourceEModel, EModel targetEModel, Monitor monitor)
+			throws ModelEvolutionException {
+		// The copier carries XMI ids across by reading the source's resource URI, so a detached root (one the
+		// caller built or copied in memory, not loaded) needs a holder resource. A loaded instance already has
+		// one; only wrap when absent, so we never move an object out of the caller's resource.
+		if (sourceEObject.eResource() == null) {
+			new org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl(URI.createURI("upgrade-input"))
+					.getContents().add(sourceEObject);
+		}
+		VersionIdentifier originalVersionId = sourceEModel.getVersionId();
+		VersionIdentifier targetVersionId = targetEModel.getVersionId();
+		int totalWork = getNumberOfUpgradesNeeded(sourceEModel, targetEModel) * ONE_UPGRADE_WORK;
+		monitor.beginTask("Upgrading model...", totalWork);
+		try {
+			MigrationMetrics metrics = new MigrationMetrics(originalVersionId.toString(),
+					targetVersionId.toString(), countObjects(sourceEObject));
+			EObject upgraded = runUpgradeChain(sourceEObject, sourceEModel, targetVersionId, monitor, metrics);
+			lastRunMetrics = metrics;
+			if (logger.isDebugEnabled() && !metrics.getSteps().isEmpty()) {
+				logger.debug(metrics.render().trim());
+			}
+			EObject result = (upgraded != null) ? upgraded : sourceEObject;
+			// Post-migration validation (STRICT throws, WARN logs, OFF skips) — same stage as the stream path.
+			migrationValidator.validate(result);
+			return result;
+		} finally {
+			monitor.done();
+		}
+	}
+
+	/**
+	 * The {@link EModel} in this evolution whose root package nsURI matches {@code root}'s — i.e. the
+	 * source version of an already-loaded instance. Lets a caller of the format-agnostic
+	 * {@link #upgrade(EObject, EModel, EModel, Monitor)} identify the source version from a non-XMI instance
+	 * (whose bytes the XML version detectors cannot peek) by reading the loaded object's package nsURI.
+	 *
+	 * @throws ModelEvolutionException if no EModel in the evolution has that root package nsURI.
+	 */
+	public EModel findEModelForInstance(EObject root) throws ModelEvolutionException {
+		String nsURI = root.eClass().getEPackage().getNsURI();
+		for (EModel model : eModelEvolution.getModels()) {
+			if (!model.getDependentEPackages().isEmpty()
+					&& nsURI.equals(model.getDependentEPackages().get(0).getEPackage().getNsURI())) {
+				return model;
+			}
+		}
+		throw new ModelEvolutionException("No EModel in the evolution has root package nsURI '" + nsURI + "'");
+	}
+
+	/** The evolution lineage this upgrader drives. */
+	public EModelEvolution getEvolution() {
+		return eModelEvolution;
+	}
+
+	/**
+	 * Walks the migrator chain one single-version step at a time from {@code sourceEModel}'s version up to
+	 * {@code targetVersionId}, recording each step's timing into {@code metrics}. Returns the upgraded object,
+	 * or {@code null} if the source was already at (or past) the target — the shared core of both the
+	 * stream-based and object-based upgrade paths.
+	 */
+	private EObject runUpgradeChain(EObject sourceEObject, EModel sourceEModel, VersionIdentifier targetVersionId,
+			Monitor monitor, MigrationMetrics metrics) throws ModelEvolutionException {
+		EObject upgradedEObject = null;
+		VersionIdentifier sourceVersionId = sourceEModel.getVersionId();
+		while (targetVersionId.isGreaterThan(sourceVersionId)) {
+			Migrator migrator = sourceEModel.getMigrator();
+			EModel upgradedEModel = migrator.getNextEModel();
+			if (upgradedEModel == null) {
+				throw new ModelEvolutionException(
+						"Couldn't find next model in upgrade chain after version '" + sourceVersionId + "'");
+			}
+			VersionIdentifier upgradedVersionId = upgradedEModel.getVersionId();
+			logger.debug("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
+			monitor.subTask("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
+			SubMonitor migrationSubMonitor = new SubMonitor(monitor, ONE_UPGRADE_WORK);
+			long stepStartNanos = System.nanoTime();
+			upgradedEObject = migrator.migrate(sourceEObject, migrationSubMonitor);
+			metrics.addStep(sourceVersionId.toString(), upgradedVersionId.toString(),
+					System.nanoTime() - stepStartNanos);
+			// The previous target becomes the source for the next upgrade iteration.
+			sourceEObject = upgradedEObject;
+			sourceVersionId = upgradedVersionId;
+			sourceEModel = upgradedEModel;
+		}
+		return upgradedEObject;
 	}
 
 	public Map<String, Object> getSaveOptions(EModel eModel) {

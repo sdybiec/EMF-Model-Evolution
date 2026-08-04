@@ -11,6 +11,18 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **Non-XMI instance formats** — a format-agnostic migration entry point,
+  `EModelEvolutionModelUpgrader.upgrade(EObject, EModel, EModel, Monitor)`, upgrades an already-loaded object
+  and returns the upgraded object, leaving load/save to the caller's `Resource.Factory`. The same migration
+  therefore runs over any EMF-supported serialization — XMI, EMF **binary** (`BinaryResourceImpl`), JSON (with
+  an EMF-JSON factory), or a custom factory — because the copier chain operates purely on `EObject`s.
+  `findEModelForInstance(EObject)` resolves the source version from a loaded object's nsURI (the byte-peeking
+  version detection is XML-only). Demonstrated by `MultiFormatUpgradeTest` (a binary instance upgrades
+  data-equivalently to the in-memory path). See `docs/EModel-Instance-Formats.md`.
+- **Example content provenance** — `docs/EModel-Example-Provenance.md` records that the worked examples and
+  test corpus use the in-house `http://www.humanfactor.com/Library` model (no third-party license), while the
+  brown-field *Extended Library* on-ramp is derived from Eclipse EMF's `org.eclipse.emf.examples.library`
+  sample and carries EPL-2.0 provenance (now attributed at the source).
 - **Migration scenario breadth + per-step test scaffolding** — the `MigrationScenario` taxonomy gains three
   first-class kinds: `feature-deletion` (name-matching drops an unmatched feature *silently* — the stub is
   where you make the loss intentional or salvage the value), `split-one-to-many` (one source object fans out

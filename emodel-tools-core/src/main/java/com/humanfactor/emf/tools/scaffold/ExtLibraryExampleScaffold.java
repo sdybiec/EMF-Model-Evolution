@@ -238,10 +238,18 @@ public final class ExtLibraryExampleScaffold {
 					+ "eType=\"ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString\"/>\n";
 
 	/**
-	 * A compact, recognizable Extended Library (EPL, adapted from the EMF example): a {@code Library} of
-	 * {@code Book}s and {@code Writer}s, at EMF's conventional versioned nsURI. Model name {@code EXTLibrary}
-	 * (EPackage name) deliberately differs from the nsURI segment {@code extlibrary} (nsPrefix) — the
-	 * brown-field case the tooling records.
+	 * A compact, recognizable Extended Library: a {@code Library} of {@code Book}s and {@code Writer}s, at
+	 * EMF's conventional versioned nsURI. Model name {@code EXTLibrary} (EPackage name) deliberately differs
+	 * from the nsURI segment {@code extlibrary} (nsPrefix) — the brown-field case the tooling records.
+	 *
+	 * <p><b>Provenance / license.</b> This model is <b>derived from the Eclipse Modeling Framework's
+	 * {@code org.eclipse.emf.examples.library} (Extended Library) sample</b> — it reuses that sample's
+	 * package name ({@code EXTLibrary}), nsURI base
+	 * ({@code http://www.eclipse.org/emf/examples/library/extlibrary}), and Library/Book/Writer shape. The
+	 * EMF examples are licensed under the <b>Eclipse Public License 2.0</b>, so this derived on-ramp content
+	 * carries that provenance. It is shipped only as the brown-field <i>on-ramp</i> example; the framework's
+	 * primary corpus and worked examples use the original, in-house {@code http://www.humanfactor.com/Library}
+	 * model (no third-party license). See {@code docs/EModel-Example-Provenance.md}.
 	 */
 	static final String EXTLIBRARY_ECORE =
 			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"

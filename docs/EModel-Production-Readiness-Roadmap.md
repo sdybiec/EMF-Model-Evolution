@@ -168,7 +168,23 @@ versions.
 **Accept.** A downstream consumer resolves a released (non-SNAPSHOT) coordinate; the public API is
 demarcated and versioned; releases are changelogged.
 
-### PR-11 · Format & provenance breadth — P3, M
+### PR-11 · Format & provenance breadth — P3 — **DONE**
+**Done.** A format-agnostic migration entry point — `EModelEvolutionModelUpgrader.upgrade(EObject, EModel,
+EModel, Monitor)` — takes an already-loaded object and returns the upgraded object, leaving load/save to the
+caller's `Resource.Factory`, so the copier chain (which only ever touches `EObject`s) runs over **any**
+EMF-supported serialization: XMI, EMF **binary** (`BinaryResourceImpl`), JSON (with an EMF-JSON factory), or a
+custom factory. `findEModelForInstance(EObject)` resolves the source version from a loaded object's nsURI (the
+byte-peeking detection is XML-only), and a detached root is tolerated. `MultiFormatUpgradeTest` proves a
+**binary** instance upgrades data-equivalently to the in-memory path. Provenance is documented
+(`docs/EModel-Example-Provenance.md`) and attributed at source: the worked examples + corpus are the in-house
+`humanfactor.com/Library` model (no third-party license); the brown-field Extended Library on-ramp is derived
+from Eclipse EMF's `org.eclipse.emf.examples.library` and carries EPL-2.0 provenance. See also
+`docs/EModel-Instance-Formats.md`.
+**Not done (follow-up).** Auto version-detection remains XML-only (a non-XMI instance identifies its version
+from the loaded object, not its bytes), and `BatchUpgradeCli` still drives the XML stream path — batching
+non-XMI instances means looping the object-level entry point with the app's factory; composing this with the
+large-model/streaming work (PR-6) is the natural next step.
+
 **Problem.** XMI-only; the bundled Extended Library example is EPL-origin.
 **Feature.** JSON/binary-EMF instance support (composes with PR-6); confirm and document
 license/provenance for shipped example content.
