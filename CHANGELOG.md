@@ -11,6 +11,10 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **Verified backup + restore** — `batch-upgrade --backup` now records each backed-up file's SHA-256 in
+  a `backup-manifest.tsv` and verifies the copy before overwriting the original (a source whose backup
+  can't be verified is failed, never overwritten). The new `RestoreCli` restores the exact pre-upgrade
+  bytes from a backup directory and verifies them against the manifest — a one-command rollback.
 - **Structured batch failures + dead-letter sink** — a batch failure is now a `BatchFailure` record
   (category: LOAD/MIGRATION/VALIDATION/IO, exception type, message, and the validation `Diagnostic`
   when applicable) rather than a bare string. `BatchUpgrader` gains `--dead-letter <dir>` (each failed

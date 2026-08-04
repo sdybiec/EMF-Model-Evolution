@@ -213,7 +213,8 @@ public class BatchUpgradeCli {
 		out.println("  --strict      fail (isolate) a file whose migrated model does not validate");
 		out.println("  --dry-run     run the upgrade but write nothing (report what would change)");
 		out.println("  --resume      skip files already present in the output directory");
-		out.println("  --backup      copy each source file into this directory before overwriting it");
+		out.println("  --backup      verified backup: copy each source here (hash-recorded) before overwriting;");
+		out.println("                restore the originals later with RestoreCli --backup <dir> --output <dir>");
 		out.println("  --dead-letter copy each failed input here with a .error.txt diagnosis (dead-letter sink)");
 		out.println("  --abort-on-failure  stop on the first failure instead of isolating it and continuing");
 		out.println();

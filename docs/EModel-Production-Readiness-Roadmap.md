@@ -28,7 +28,14 @@ runs (skip already-migrated, checkpoint); a machine-readable run manifest/audit 
 **Accept.** A kill -9 mid-run leaves every input either untouched or fully migrated; a manifest lists
 each file's outcome; `--dry-run` reports the plan without writing.
 
-### PR-2 · Guaranteed reversibility (verified backup / downgrade) — P0, M
+### PR-2 · Guaranteed reversibility (verified backup / downgrade) — P0 — **DONE (backup+restore; downgrade deferred)**
+**Done.** Verified, hash-recorded backups (`backup-manifest.tsv`; the copy is verified before the
+original is overwritten) plus a one-command `RestoreCli` that reproduces the exact pre-upgrade bytes and
+verifies them against the manifest — covered by a corpus test (exact-byte restore; tampered-backup
+detection). **Deferred:** the optional downgrade path (migrators declaring an inverse) is a larger,
+separate feature; a verified backup already makes any upgrade safe to roll back.
+
+
 **Problem.** Migration is forward-only; combined with PR-1 a bad upgrade is unrecoverable.
 **Feature.** At minimum a *verified* backup per instance (hash-checked, restorable by a `restore`
 command). Optionally a downgrade path where migrators declare an inverse.

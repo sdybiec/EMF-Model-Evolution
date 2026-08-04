@@ -125,10 +125,18 @@ public class BatchUpgrader {
 		if (measurePeakHeap) {
 			HeapUsage.resetPeak();
 		}
+		Map<String, String> backupHashes = new java.util.LinkedHashMap<String, String>();
 		for (File file : files) {
-			if (!upgradeOne(file, outputDir, opts, report)) {
+			if (!upgradeOne(file, outputDir, opts, report, backupHashes)) {
 				logger.warn("Aborting batch upgrade after a failure (abort-on-failure): " + file.getName());
 				break;
+			}
+		}
+		if (opts.backupDir != null && !opts.dryRun && !backupHashes.isEmpty()) {
+			try {
+				BackupManifest.write(opts.backupDir.toPath(), backupHashes);
+			} catch (IOException e) {
+				logger.warn("Could not write backup manifest to " + opts.backupDir + ": " + e.getMessage());
 			}
 		}
 		if (measurePeakHeap) {
@@ -148,7 +156,8 @@ public class BatchUpgrader {
 	}
 
 	/** @return {@code true} to continue the run, {@code false} to abort (abort-on-failure after a failure). */
-	private boolean upgradeOne(File file, File outputDir, Options opts, BatchUpgradeReport report) {
+	private boolean upgradeOne(File file, File outputDir, Options opts, BatchUpgradeReport report,
+			Map<String, String> backupHashes) {
 		String name = file.getName();
 		File target = new File(outputDir, name);
 		if (opts.resume && !opts.dryRun && target.isFile()) {
@@ -167,9 +176,10 @@ public class BatchUpgrader {
 				if (opts.dryRun) {
 					drain(upgraded); // exercise the full upgrade to surface failures, but write nothing
 				} else {
+					// Back up and VERIFY the copy before overwriting: a source whose backup can't be
+					// hash-verified is failed here, so the original is never overwritten without a good backup.
 					if (opts.backupDir != null) {
-						Files.copy(file.toPath(), new File(opts.backupDir, name).toPath(),
-								StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+						backupHashes.put(name, backupAndVerify(file, opts.backupDir));
 					}
 					writeAtomically(upgraded, outputDir, target);
 				}
@@ -190,6 +200,24 @@ public class BatchUpgrader {
 			}
 			return !opts.abortOnFailure;
 		}
+	}
+
+	/**
+	 * Copies {@code file} into {@code backupDir} and verifies the copy's SHA-256 matches the source, returning
+	 * that hash for the backup manifest. Throws if the copy does not match, so the caller does not overwrite an
+	 * original without a verified backup.
+	 */
+	private String backupAndVerify(File file, File backupDir) throws IOException {
+		File backup = new File(backupDir, file.getName());
+		Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING,
+				StandardCopyOption.COPY_ATTRIBUTES);
+		String sourceHash = BackupManifest.sha256(file.toPath());
+		String backupHash = BackupManifest.sha256(backup.toPath());
+		if (!sourceHash.equals(backupHash)) {
+			throw new IOException("backup verification failed for " + file.getName()
+					+ " (copy does not match source)");
+		}
+		return sourceHash;
 	}
 
 	/** Copies a failed input into the dead-letter directory with a {@code .error.txt} sidecar of its diagnosis. */
