@@ -117,7 +117,22 @@ conditions logged at ERROR — visible in the standalone registry scans).
 **Feature.** JSON/CSV/OpenTelemetry metrics export; per-run IDs and audit trail; a logging-level pass.
 **Accept.** A run emits machine-readable metrics + an audit record; no handled condition logs at ERROR.
 
-### PR-9 · Migration scenario breadth + authoring safety — P2, M
+### PR-9 · Migration scenario breadth + authoring safety — P2 — **DONE**
+**Done.** Three scenarios were added to the taxonomy — `feature-deletion` (the copier drops an
+unmatched feature *silently*; the stub is where the loss is made intentional or the value salvaged),
+`split-one-to-many` (fan one source object out into several targets — `copyContainment`), and
+`cross-model-reference-rewrite` (re-point a non-containment reference across models — `copyReference`)
+— each with a pre-stubbed hook and guidance (`MigratorScaffold`, verified in `MigratorScaffoldTest`).
+`new-migrator` now scaffolds a **runnable isolated test** per migrator (`MigratorTestScaffold`,
+on by default) asserting the step declares the exact source/target nsURIs — a wiring bug that silently
+skips a step otherwise; the generated test was verified to compile and pass against the corpus's real
+`LibraryMigratorV2_3_0`. The **behavioural gap check** — "a migrator that ignores a changed feature is
+flagged" — is served by the existing schema-level `check-coverage` (`MigrationCoverageEngine`), which
+cross-references the schema delta against the copier source and reports unaddressed changes.
+**Not done (follow-up).** Property-based/fuzz testing of a single step, and promoting the coverage check
+from a static source-mention heuristic to a runtime "every changed feature carried a value across" assertion
+(which would build on PR-4's `InstanceComparison`), are deferred — the static check already flags the gap.
+
 **Problem.** The `MigrationScenario` taxonomy (attribute transform, containment restructure, type
 relocation, feature move, enum remap, multiplicity change, superclass extraction, post-copy fixup)
 has no first-class **feature/class deletion, split-one-into-many, or cross-model reference rewrite**;

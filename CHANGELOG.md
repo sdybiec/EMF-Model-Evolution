@@ -11,6 +11,15 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **Migration scenario breadth + per-step test scaffolding** — the `MigrationScenario` taxonomy gains three
+  first-class kinds: `feature-deletion` (name-matching drops an unmatched feature *silently* — the stub is
+  where you make the loss intentional or salvage the value), `split-one-to-many` (one source object fans out
+  into several target objects, stubbing `copyContainment`), and `cross-model-reference-rewrite` (re-point a
+  non-containment reference across models, stubbing `copyReference`). `new-migrator` now also scaffolds a
+  runnable, isolated JUnit test per migrator (`-Demf.generateTest`, on by default; `-Demf.testOutputDirectory`)
+  that asserts the step declares the exact source/target nsURIs — catching a transposed/wrong-version wiring
+  bug that would otherwise silently skip the step. The schema-level `check-coverage`
+  (`MigrationCoverageEngine`) already flags a changed feature the copier never mentions.
 - **Observability: run ids, machine-readable metrics, audit trail** — every batch run is stamped with a
   correlation id (`run-<UTC instant>-<hex>`, echoed in the log, the manifest, and the report) and writes a
   machine-readable JSON audit record (`run-audit.json`: run id, start/finish, counts, per-file outcome;

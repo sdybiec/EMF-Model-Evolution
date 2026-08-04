@@ -357,6 +357,48 @@ class MigratorScaffoldTest {
 	}
 
 	@Test
+	void featureDeletionStubsFinalizeWithSalvageGuidance(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0").setScenario(MigrationScenario.FEATURE_DELETION);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java"));
+		assertTrue(src.contains("public void finalize(EObject sourceEObject, EObject copiedEObject)"),
+				"deletion stubs finalize as the substantive hook");
+		assertTrue(src.contains("SILENTLY"), "warns that name-matching drops the feature silently");
+		assertFalse(src.contains("Required override"), "finalize is the real hook here");
+	}
+
+	@Test
+	void splitOneToManyStubsCopyContainment(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0").setScenario(MigrationScenario.SPLIT_ONE_TO_MANY);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java"));
+		assertTrue(src.contains("protected void copyContainment(EReference reference, EObject object, EObject copyEObject)"),
+				"split stubs copyContainment");
+		assertTrue(src.contains("import org.eclipse.emf.ecore.EReference;"), "imports EReference");
+		assertTrue(src.contains("one -> many"), "guidance names the one-to-many fan-out");
+		assertTrue(src.contains("Required override"), "finalize is a required no-op alongside the real hook");
+	}
+
+	@Test
+	void crossModelReferenceRewriteStubsCopyReference(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0")
+				.setScenario(MigrationScenario.CROSS_MODEL_REFERENCE_REWRITE);
+		MigratorScaffold.generate(spec, root, false);
+
+		String src = read(root.resolve("com/humanfactor/emf/emodel/manager/test/upgrade/"
+				+ "LibraryUpgradeNameMatchingCopierV1_1_0.java"));
+		assertTrue(src.contains("protected void copyReference(EReference reference, EObject object, EObject copyEObject)"),
+				"cross-model rewrite stubs copyReference");
+		assertTrue(src.contains("import org.eclipse.emf.ecore.EReference;"), "imports EReference");
+		assertTrue(src.contains("across models"), "guidance names the cross-model rewrite");
+		assertTrue(src.contains("super.copyReference(reference, object, copyEObject);"), "delegates when not the target ref");
+	}
+
+	@Test
 	void scenarioParseIsTolerantAndValidated() throws Exception {
 		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse(null));
 		assertEquals(MigrationScenario.UNSPECIFIED, MigrationScenario.parse("  "));
@@ -366,6 +408,10 @@ class MigratorScaffoldTest {
 		assertEquals(MigrationScenario.MULTIPLICITY_CHANGE, MigrationScenario.parse("multiplicity-change"));
 		assertEquals(MigrationScenario.SUPERCLASS_EXTRACTION, MigrationScenario.parse("Superclass_Extraction"));
 		assertEquals(MigrationScenario.FEATURE_MOVE, MigrationScenario.parse("feature-move"));
+		assertEquals(MigrationScenario.FEATURE_DELETION, MigrationScenario.parse("feature-deletion"));
+		assertEquals(MigrationScenario.SPLIT_ONE_TO_MANY, MigrationScenario.parse("split-one-to-many"));
+		assertEquals(MigrationScenario.CROSS_MODEL_REFERENCE_REWRITE,
+				MigrationScenario.parse("Cross_Model_Reference_Rewrite"));
 		assertThrows(ScaffoldException.class, () -> MigrationScenario.parse("no-such-scenario"));
 	}
 

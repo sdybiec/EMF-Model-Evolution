@@ -76,7 +76,33 @@ public enum MigrationScenario {
 	 * automatically (declare a rename if it was also renamed); this stubs {@code finalize} for the
 	 * case where the value must be redistributed across the new owners. No corpus exemplar.
 	 */
-	FEATURE_MOVE("finalize", null);
+	FEATURE_MOVE("finalize", null),
+
+	/**
+	 * Delete a feature (or class) that instances still carry. A name-matching copier already
+	 * <em>drops</em> a feature with no target match silently, so the risk is <b>data loss you did not
+	 * intend</b>. This stubs {@code finalize} as the place to acknowledge the deletion — salvage the
+	 * about-to-be-dropped value onto another feature, or assert it is empty before it is discarded —
+	 * for the deletions the delta lists. No corpus exemplar.
+	 */
+	FEATURE_DELETION("finalize", null),
+
+	/**
+	 * Split one source object into several target objects — one {@code Order} with three line-items
+	 * becomes an {@code Order} plus three {@code LineItem} objects, say. Name-matching copies a source
+	 * object to a single target; fanning one into many is done in {@code copyContainment}, where the
+	 * source children are routed into the new target objects the split creates. No corpus exemplar.
+	 */
+	SPLIT_ONE_TO_MANY("copyContainment", null),
+
+	/**
+	 * Rewrite a non-containment reference across models — a cross-document reference whose target
+	 * moved to a different package/resource, so the copied reference must be re-pointed at the new
+	 * owner rather than left dangling. Stubs {@code copyReference} (the base copier re-links a
+	 * reference by identity within the copy; this hook redirects it across the model boundary). No
+	 * corpus exemplar.
+	 */
+	CROSS_MODEL_REFERENCE_REWRITE("copyReference", null);
 
 	private final String hook;
 	private final String corpusExemplar;

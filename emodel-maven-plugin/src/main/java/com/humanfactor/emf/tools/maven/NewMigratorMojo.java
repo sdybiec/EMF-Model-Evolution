@@ -15,6 +15,7 @@ import com.humanfactor.emf.tools.spec.CopierStyle;
 import com.humanfactor.emf.tools.detect.DetectedRenames;
 import com.humanfactor.emf.tools.spec.MigrationScenario;
 import com.humanfactor.emf.tools.scaffold.MigratorScaffold;
+import com.humanfactor.emf.tools.scaffold.MigratorTestScaffold;
 import com.humanfactor.emf.tools.spec.MigratorSpec;
 import com.humanfactor.emf.tools.detect.RenameDetector;
 import com.humanfactor.emf.tools.ScaffoldException;
@@ -126,9 +127,11 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	/**
 	 * The migration scenario, which pre-stubs the copier hook that change actually needs:
 	 * {@code attribute-transform} / {@code enum-literal-remap} / {@code multiplicity-change}
-	 * (copyAttribute), {@code containment-restructure} (copyContainment), {@code type-relocation}
+	 * (copyAttribute), {@code containment-restructure} / {@code split-one-to-many} (copyContainment),
+	 * {@code cross-model-reference-rewrite} (copyReference), {@code type-relocation}
 	 * (getTargetEPackage), {@code post-copy-fixup} / {@code superclass-extraction} /
-	 * {@code feature-move} (finalize). Omit for the generic {@code unspecified} skeleton.
+	 * {@code feature-move} / {@code feature-deletion} (finalize). Omit for the generic
+	 * {@code unspecified} skeleton.
 	 */
 	@Parameter(property = "emf.scenario")
 	private String scenario;
@@ -174,6 +177,18 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	/** Overwrite existing files instead of skipping them. */
 	@Parameter(property = "emf.overwrite", defaultValue = "false")
 	private boolean overwrite;
+
+	/**
+	 * Also scaffold a runnable, isolated unit test for the migrator (on by default) — an
+	 * {@code <MigratorClass>Test} that asserts the step declares the exact source/target nsURIs, so
+	 * every generated migrator ships a test rather than only a TODO copier.
+	 */
+	@Parameter(property = "emf.generateTest", defaultValue = "true")
+	private boolean generateTest;
+
+	/** Java <b>test</b> source root the generated migrator test is written under. */
+	@Parameter(property = "emf.testOutputDirectory", defaultValue = "src/test/java")
+	private File testOutputDirectory;
 
 	/**
 	 * When set, also register the migrator in this {@code plugin.xml} — add the {@code <migrator>}
@@ -261,6 +276,20 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				}
 				getLog().info("Generated " + written.size() + " file(s). Next: implement the copier's migration "
 						+ "hooks, then let your scanning evolution builder pick up the new migrator.");
+			}
+			if (generateTest) {
+				List<Path> testFiles = MigratorTestScaffold.generate(spec, testOutputDirectory.toPath(), overwrite);
+				if (testFiles.isEmpty()) {
+					getLog().info("Migrator test already exists (pass -Demf.overwrite=true to replace, or "
+							+ "-Demf.generateTest=false to skip).");
+				} else {
+					for (Path p : testFiles) {
+						getLog().info("  created " + p);
+						if (buildContext != null) {
+							buildContext.refresh(p.toFile());
+						}
+					}
+				}
 			}
 			if (pluginXml != null) {
 				wirePluginXml(pluginXml, spec);

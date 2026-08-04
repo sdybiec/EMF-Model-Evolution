@@ -388,10 +388,13 @@ public final class MigratorScaffold {
 			case MULTIPLICITY_CHANGE:
 				return "copyAttribute";
 			case CONTAINMENT_RESTRUCTURE:
+			case SPLIT_ONE_TO_MANY:
 				return "copyContainment";
+			case CROSS_MODEL_REFERENCE_REWRITE:
+				return "copyReference";
 			case TYPE_RELOCATION:
 				return "getTargetEPackage";
-			default: // POST_COPY_FIXUP / SUPERCLASS_EXTRACTION / FEATURE_MOVE
+			default: // POST_COPY_FIXUP / SUPERCLASS_EXTRACTION / FEATURE_MOVE / FEATURE_DELETION
 				return "finalize";
 		}
 	}
@@ -406,6 +409,8 @@ public final class MigratorScaffold {
 				types.add("EAttribute");
 				break;
 			case CONTAINMENT_RESTRUCTURE:
+			case SPLIT_ONE_TO_MANY:
+			case CROSS_MODEL_REFERENCE_REWRITE:
 				types.add("EReference");
 				break;
 			case TYPE_RELOCATION:
@@ -513,6 +518,53 @@ public final class MigratorScaffold {
 				sb.append("\t\t// renamed). Use this hook only to redistribute a value across the new owners for\n");
 				sb.append("\t\t// the ").append(delta).append(" delta.\n");
 				sb.append("\t}\n");
+				break;
+			case FEATURE_DELETION:
+				sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "sourceEObject", "copiedEObject"));
+				sb.append("\t\t// Feature/class deletion: name-matching ALREADY drops a feature with no target match,\n");
+				sb.append("\t\t// SILENTLY — so this is where you make the loss intentional for the ").append(delta)
+						.append(" delta:\n");
+				sb.append("\t\t// salvage the value onto another feature before it is dropped, or assert it is empty, e.g.:\n");
+				sb.append("\t\t// Object dropped = sourceEObject.eGet(sourceEObject.eClass().getEStructuralFeature(\"...\"));\n");
+				sb.append("\t\t// if (dropped != null) { /* relocate it, or throw to refuse a lossy migration */ }\n");
+				sb.append("\t}\n");
+				break;
+			case SPLIT_ONE_TO_MANY:
+				sb.append("\t@Override\n");
+				sb.append("\tprotected void copyContainment(EReference reference, EObject object,"
+						+ " EObject copyEObject) {\n");
+				sb.append("\t\t// Split one source object into several target objects for the ").append(delta)
+						.append(" delta.\n");
+				sb.append("\t\tif (object.eClass().getName().equals(\"").append(rootClass)
+						.append("\") && reference.getName().equals(\"...\")) {\n");
+				sb.append(typedCasts(spec, rootClass, targetFqn, "object", "copyEObject", "\t\t\t"));
+				sb.append("\t\t\t// for each source child, create the extra target object(s) it splits into and add\n");
+				sb.append("\t\t\t// them to the new containment(s), e.g.:\n");
+				sb.append("\t\t\t//   for (EObject child : (java.util.List<EObject>) object.eGet(reference)) {\n");
+				sb.append("\t\t\t//       target.getLineItems().add((LineItem) copy(child));  // one -> many\n");
+				sb.append("\t\t\t//   }\n");
+				sb.append("\t\t} else {\n");
+				sb.append("\t\t\tsuper.copyContainment(reference, object, copyEObject);\n");
+				sb.append("\t\t}\n");
+				sb.append("\t}\n\n");
+				break;
+			case CROSS_MODEL_REFERENCE_REWRITE:
+				sb.append("\t@Override\n");
+				sb.append("\tprotected void copyReference(EReference reference, EObject object,"
+						+ " EObject copyEObject) {\n");
+				sb.append("\t\t// Rewrite a non-containment reference across models for the ").append(delta)
+						.append(" delta.\n");
+				sb.append("\t\t// The base copier re-links a reference by identity within the copy; redirect it at the\n");
+				sb.append("\t\t// new owner here when the referenced type moved to another package/resource, e.g.:\n");
+				sb.append("\t\t// if (reference.getName().equals(\"...\")) {\n");
+				sb.append("\t\t//     EObject oldTarget = (EObject) object.eGet(reference);\n");
+				sb.append("\t\t//     // resolve the corresponding target in the new model, then\n");
+				sb.append("\t\t//     // copyEObject.eSet(getTarget(reference), rewritten);\n");
+				sb.append("\t\t//     return;\n");
+				sb.append("\t\t// }\n");
+				sb.append("\t\tsuper.copyReference(reference, object, copyEObject);\n");
+				sb.append("\t}\n\n");
 				break;
 			default: // POST_COPY_FIXUP
 				sb.append("\tpublic void finalize(EObject sourceEObject, EObject copiedEObject) {\n");
