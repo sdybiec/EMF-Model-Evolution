@@ -51,6 +51,8 @@ public class BatchUpgradeCli {
 		public File backupDir; // null -> no backup
 		public File deadLetterDir; // null -> no dead-letter sink
 		public boolean abortOnFailure;
+		public File auditFile; // null -> outputDir/run-audit.json
+		public boolean noAudit;
 	}
 
 	/** The outcome of a run: the batch report (null on a usage/config error) and the process exit code. */
@@ -128,6 +130,8 @@ public class BatchUpgradeCli {
 			opts.backupDir = args.backupDir;
 			opts.deadLetterDir = args.deadLetterDir;
 			opts.abortOnFailure = args.abortOnFailure;
+			opts.auditFile = args.auditFile;
+			opts.writeAudit = !args.noAudit;
 			BatchUpgradeReport report = upgrader.upgrade(args.inputDir, args.outputDir, extension, opts);
 			out.println(report.render().trim());
 			if (args.dryRun) {
@@ -176,6 +180,10 @@ public class BatchUpgradeCli {
 				args.deadLetterDir = new File(requireValue(argv, ++i, "--dead-letter"));
 			} else if ("--abort-on-failure".equals(arg)) {
 				args.abortOnFailure = true;
+			} else if ("--audit".equals(arg)) {
+				args.auditFile = new File(requireValue(argv, ++i, "--audit"));
+			} else if ("--no-audit".equals(arg)) {
+				args.noAudit = true;
 			} else if ("--help".equals(arg) || "-h".equals(arg)) {
 				throw new IllegalArgumentException("help requested");
 			} else {
@@ -217,8 +225,11 @@ public class BatchUpgradeCli {
 		out.println("                restore the originals later with RestoreCli --backup <dir> --output <dir>");
 		out.println("  --dead-letter copy each failed input here with a .error.txt diagnosis (dead-letter sink)");
 		out.println("  --abort-on-failure  stop on the first failure instead of isolating it and continuing");
+		out.println("  --audit       write the JSON audit record here (default: <output>/run-audit.json)");
+		out.println("  --no-audit    do not write the JSON audit record");
 		out.println();
-		out.println("Outputs are written atomically; a run manifest (upgrade-manifest.tsv) records each outcome.");
+		out.println("Every run has a correlation id (printed in the report). Outputs are written atomically; a run");
+		out.println("manifest (upgrade-manifest.tsv) and a machine-readable audit (run-audit.json) record each outcome.");
 	}
 
 	private static String rootCauseMessage(Throwable t) {

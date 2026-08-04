@@ -116,7 +116,11 @@ public class DynamicEPackageDescriptorImpl extends VersionedEPackageDescriptorIm
 					setEPackage(loaded);
 				}
 			} catch (VersionedEPackageException e) {
-				logger.error("Unable to load dynamic EPackage from '" + getEcoreFileURI() + "'", e);
+				// Handled: a scanned descriptor whose ecore cannot be resolved in the current context falls
+				// back to the stored/proxy reference below. This is a degraded-but-recovered outcome (common
+				// and expected during a broad standalone registry scan), so it is a warning, not an error.
+				logger.warn("Could not eagerly load dynamic EPackage from '" + getEcoreFileURI()
+						+ "'; using the stored reference. Cause: " + e.getMessage());
 			}
 		}
 		return super.getEPackage();

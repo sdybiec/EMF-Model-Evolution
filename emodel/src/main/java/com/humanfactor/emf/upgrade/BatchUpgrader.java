@@ -65,6 +65,10 @@ public class BatchUpgrader {
 		public File deadLetterDir;
 		/** Stop the run on the first failure instead of isolating it and continuing. */
 		public boolean abortOnFailure;
+		/** Where to write the machine-readable JSON audit record; null → {@code outputDir/run-audit.json}. */
+		public File auditFile;
+		/** Set false to suppress the JSON audit record. */
+		public boolean writeAudit = true;
 	}
 
 	/**
@@ -104,6 +108,8 @@ public class BatchUpgrader {
 		}
 
 		BatchUpgradeReport report = new BatchUpgradeReport();
+		RunId runId = RunId.create();
+		report.stampRun(runId.value(), runId.getEpochMillis());
 		String suffix = "." + extension;
 		File[] listing = inputDir.listFiles();
 		List<File> files = new ArrayList<File>();
@@ -120,8 +126,8 @@ public class BatchUpgrader {
 			}
 		});
 
-		logger.info("Batch upgrade: " + files.size() + " '" + suffix + "' file(s) in " + inputDir + " -> " + outputDir
-				+ (opts.dryRun ? " [DRY RUN]" : ""));
+		logger.info("Batch upgrade [" + runId.value() + "]: " + files.size() + " '" + suffix + "' file(s) in "
+				+ inputDir + " -> " + outputDir + (opts.dryRun ? " [DRY RUN]" : ""));
 		if (measurePeakHeap) {
 			HeapUsage.resetPeak();
 		}
@@ -142,6 +148,7 @@ public class BatchUpgrader {
 		if (measurePeakHeap) {
 			report.recordPeakHeap(HeapUsage.peakUsedBytes());
 		}
+		report.markFinished(System.currentTimeMillis());
 		if (opts.writeManifest && !opts.dryRun) {
 			File manifest = (opts.manifestFile != null) ? opts.manifestFile
 					: new File(outputDir, "upgrade-manifest.tsv");
@@ -149,6 +156,14 @@ public class BatchUpgrader {
 				Files.write(manifest.toPath(), report.renderManifest().getBytes(java.nio.charset.StandardCharsets.UTF_8));
 			} catch (IOException e) {
 				logger.warn("Could not write run manifest to " + manifest + ": " + e.getMessage());
+			}
+		}
+		if (opts.writeAudit && !opts.dryRun) {
+			File audit = (opts.auditFile != null) ? opts.auditFile : new File(outputDir, "run-audit.json");
+			try {
+				Files.write(audit.toPath(), report.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			} catch (IOException e) {
+				logger.warn("Could not write run audit to " + audit + ": " + e.getMessage());
 			}
 		}
 		logger.info(report.render().trim());

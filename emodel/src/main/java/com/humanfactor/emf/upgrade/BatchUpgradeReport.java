@@ -20,6 +20,11 @@ public class BatchUpgradeReport {
 	private final Map<String, Long> durationsMillis = new LinkedHashMap<String, Long>();
 	/** Peak heap used during the run in bytes, or -1 if not measured. Approximate; see HeapUsage. */
 	private long peakHeapBytes = -1;
+	/** This run's correlation id (null until stamped by the upgrader). */
+	private String runId;
+	/** Run start / end in epoch millis (0 until stamped), for the audit trail. */
+	private long startEpochMillis;
+	private long endEpochMillis;
 
 	void recordSuccess(String fileName) {
 		succeeded.add(fileName);
@@ -76,6 +81,40 @@ public class BatchUpgradeReport {
 		return peakHeapBytes;
 	}
 
+	void stampRun(String runId, long startEpochMillis) {
+		this.runId = runId;
+		this.startEpochMillis = startEpochMillis;
+	}
+
+	void markFinished(long endEpochMillis) {
+		this.endEpochMillis = endEpochMillis;
+	}
+
+	/** This run's correlation id, or null if the run was not stamped (e.g. an ad-hoc in-process call). */
+	public String getRunId() {
+		return runId;
+	}
+
+	/** The run's wall-clock start in epoch millis, or 0 if not stamped. */
+	public long getStartEpochMillis() {
+		return startEpochMillis;
+	}
+
+	/** The run's wall-clock end in epoch millis, or 0 if not stamped. */
+	public long getEndEpochMillis() {
+		return endEpochMillis;
+	}
+
+	/** This run as a machine-readable JSON audit record (see {@link MetricsExporter#toJson(BatchUpgradeReport)}). */
+	public String toJson() {
+		return MetricsExporter.toJson(this);
+	}
+
+	/** This run as CSV, one row per file (see {@link MetricsExporter#toCsv(BatchUpgradeReport)}). */
+	public String toCsv() {
+		return MetricsExporter.toCsv(this);
+	}
+
 	public int total() {
 		return succeeded.size() + failures.size();
 	}
@@ -94,6 +133,9 @@ public class BatchUpgradeReport {
 
 	public String render() {
 		StringBuilder sb = new StringBuilder();
+		if (runId != null) {
+			sb.append("Run: ").append(runId).append('\n');
+		}
 		sb.append("Batch upgrade: ").append(successCount()).append('/').append(total()).append(" succeeded, ")
 				.append(failureCount()).append(" failed\n");
 		for (BatchFailure failure : failures) {
@@ -132,6 +174,9 @@ public class BatchUpgradeReport {
 	 */
 	public String renderManifest() {
 		StringBuilder sb = new StringBuilder();
+		if (runId != null) {
+			sb.append("# run\t").append(runId).append('\n');
+		}
 		sb.append("# status\tfile\tdetail\n");
 		for (String file : succeeded) {
 			Long ms = durationsMillis.get(file);

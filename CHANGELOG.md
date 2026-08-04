@@ -11,6 +11,13 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **Observability: run ids, machine-readable metrics, audit trail** — every batch run is stamped with a
+  correlation id (`run-<UTC instant>-<hex>`, echoed in the log, the manifest, and the report) and writes a
+  machine-readable JSON audit record (`run-audit.json`: run id, start/finish, counts, per-file outcome;
+  `--audit <file>` / `--no-audit`). A new `MetricsExporter` renders `MigrationMetrics` and
+  `BatchUpgradeReport` as JSON or CSV for a dashboard/pipeline; `SingleUpgradeCli --metrics <file>` exports
+  a run's per-step timing. Handled, recovered conditions on the migration path now log at WARN rather than
+  ERROR. See [`docs/EModel-Observability.md`](docs/EModel-Observability.md).
 - **Verified backup + restore** — `batch-upgrade --backup` now records each backed-up file's SHA-256 in
   a `backup-manifest.tsv` and verifies the copy before overwriting the original (a source whose backup
   can't be verified is failed, never overwritten). The new `RestoreCli` restores the exact pre-upgrade

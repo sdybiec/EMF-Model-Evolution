@@ -199,7 +199,9 @@ public class DynamicResourceDescriptorImpl extends ResourceDescriptorImpl implem
 				};
 				break;
 			default:
-				logger.error("Don't know how to handle ResourceType '" + getType().getName() + "'");
+				// Handled: an unrecognized ResourceType recovers with the XMI factory below, so this is a
+				// warning about a degraded-but-working default, not an unrecovered error.
+				logger.warn("Unrecognized ResourceType '" + getType().getName() + "'; defaulting to XMI.");
 				factoryDescriptor = new Resource.Factory.Descriptor() {
 					public Factory createFactory() {
 						return new XMIResourceFactoryImpl() {

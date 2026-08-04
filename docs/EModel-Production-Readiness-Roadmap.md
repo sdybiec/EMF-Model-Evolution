@@ -96,7 +96,22 @@ in a dead-letter location with their diagnostics.
 
 ## P2 — Operability & migration coverage
 
-### PR-8 · Observability (metrics export, run IDs, audit trail, log hygiene) — P2, S
+### PR-8 · Observability (metrics export, run IDs, audit trail, log hygiene) — P2 — **DONE**
+**Done.** A `RunId` (`run-<UTC instant>-<hex>`) stamps every batch run and is echoed through the log, the
+`upgrade-manifest.tsv`, and `BatchUpgradeReport`. A dependency-free `MetricsExporter` renders both
+`MigrationMetrics` (per-instance, per-step timing) and `BatchUpgradeReport` (whole run) as JSON or CSV;
+each batch run writes a machine-readable JSON **audit record** (`run-audit.json`: run id, start/finish,
+counts, per-file outcome — `--audit`/`--no-audit`), and `SingleUpgradeCli --metrics <file>` exports a
+single run's timing (CSV or JSON by extension). The framework's logging contract (ERROR = unrecovered,
+WARN = degraded-but-recovered, INFO = run milestones, DEBUG = per-file detail) is documented in
+`docs/EModel-Observability.md`, and the in-repo handled-condition ERROR sites on the migration path were
+reclassified to WARN. Covered by `MetricsExportTest` (run id + audit shape + metrics JSON/CSV + escaping).
+**Not done (dependency).** The `Unable to find package descriptor for nsURI …` ERROR noise during a
+standalone registry scan originates in the external `com.humanfactor.emf.util.projectmap.standalone`
+dependency (not recompilable here); it is a documented, handled scan probe with a one-line logger-config
+mitigation (and it runs once if evolutions are built once and reused). No OpenTelemetry exporter yet —
+JSON/CSV cover the metrics-pipeline need; OTel is a thin follow-up.
+
 **Problem.** `MigrationMetrics` is render-to-string only; logging levels are inconsistent (handled
 conditions logged at ERROR — visible in the standalone registry scans).
 **Feature.** JSON/CSV/OpenTelemetry metrics export; per-run IDs and audit trail; a logging-level pass.

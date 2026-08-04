@@ -49,6 +49,7 @@ public class SingleUpgradeCli {
 		public File inputFile;
 		public File outputFile; // null -> dry run (count and discard)
 		public boolean strict;
+		public File metricsFile; // null -> no machine-readable metrics export
 	}
 
 	/** The outcome of a run: the per-instance metrics + validation diagnostic (may be null) and the exit code. */
@@ -133,6 +134,9 @@ public class SingleUpgradeCli {
 			}
 
 			printReport(out, args, bytes, metrics, diagnostic);
+			if (args.metricsFile != null && metrics != null) {
+				writeMetrics(args.metricsFile, metrics, out, err);
+			}
 
 			int severity = diagnostic == null ? Diagnostic.OK : diagnostic.getSeverity();
 			int exit = (args.strict && severity >= Diagnostic.ERROR) ? EXIT_FAILURES : EXIT_OK;
@@ -141,6 +145,21 @@ public class SingleUpgradeCli {
 			err.println("error: upgrade did not run: " + rootCauseMessage(e));
 			logger.error("Single upgrade did not run", e);
 			return new Result(null, null, EXIT_USAGE);
+		}
+	}
+
+	/** Writes the run's machine-readable metrics — CSV if the target ends {@code .csv}, else JSON. */
+	private static void writeMetrics(File target, MigrationMetrics metrics, PrintStream out, PrintStream err) {
+		boolean csv = target.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".csv");
+		String content = csv ? MetricsExporter.toCsv(metrics) : MetricsExporter.toJson(metrics);
+		try {
+			if (target.getParentFile() != null) {
+				target.getParentFile().mkdirs();
+			}
+			Files.write(target.toPath(), content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			out.println("Metrics: " + target + " (" + (csv ? "CSV" : "JSON") + ")");
+		} catch (java.io.IOException e) {
+			err.println("warning: could not write metrics to " + target + ": " + e.getMessage());
 		}
 	}
 
@@ -218,6 +237,8 @@ public class SingleUpgradeCli {
 				args.outputFile = new File(requireValue(argv, ++i, "--output"));
 			} else if ("--strict".equals(arg)) {
 				args.strict = true;
+			} else if ("--metrics".equals(arg)) {
+				args.metricsFile = new File(requireValue(argv, ++i, "--metrics"));
 			} else if ("--help".equals(arg) || "-h".equals(arg)) {
 				throw new IllegalArgumentException("help requested");
 			} else {
@@ -246,6 +267,7 @@ public class SingleUpgradeCli {
 		out.println("  --input       the instance file to upgrade");
 		out.println("  --output      write the upgraded instance here (omit for a dry run)");
 		out.println("  --strict      fail (exit 1) if post-migration validation reports an error");
+		out.println("  --metrics     write machine-readable per-step metrics here (.csv for CSV, else JSON)");
 	}
 
 	private static String rootCauseMessage(Throwable t) {
