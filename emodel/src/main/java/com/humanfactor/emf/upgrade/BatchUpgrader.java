@@ -69,6 +69,13 @@ public class BatchUpgrader {
 		public File auditFile;
 		/** Set false to suppress the JSON audit record. */
 		public boolean writeAudit = true;
+		/** Pre-flight size guard: refuse/warn on instances larger than a limit (default: unlimited). */
+		public ResourceBudget budget = ResourceBudget.unlimited();
+		/**
+		 * If non-null, the run stops promptly when this monitor is cancelled — between files, and mid-file
+		 * (the monitor is threaded into the upgrade so a long single-instance chain is interrupted too).
+		 */
+		public org.eclipse.emf.common.util.Monitor monitor;
 	}
 
 	/**
@@ -133,8 +140,16 @@ public class BatchUpgrader {
 		}
 		Map<String, String> backupHashes = new java.util.LinkedHashMap<String, String>();
 		for (File file : files) {
+			if (opts.monitor != null && opts.monitor.isCanceled()) {
+				logger.info("Batch upgrade cancelled [" + runId.value() + "] after " + report.total() + " file(s)");
+				break;
+			}
 			if (!upgradeOne(file, outputDir, opts, report, backupHashes)) {
-				logger.warn("Aborting batch upgrade after a failure (abort-on-failure): " + file.getName());
+				if (opts.monitor != null && opts.monitor.isCanceled()) {
+					logger.info("Batch upgrade cancelled [" + runId.value() + "] during " + file.getName());
+				} else {
+					logger.warn("Aborting batch upgrade after a failure (abort-on-failure): " + file.getName());
+				}
 				break;
 			}
 		}
@@ -180,9 +195,29 @@ public class BatchUpgrader {
 			logger.debug("Skipping already-upgraded " + name);
 			return true;
 		}
+		// Pre-flight size guard: a full-DOM migration needs several times the serialized size in heap, so an
+		// oversized instance is refused (or warned about) before the load — never dying with an OOM mid-run.
+		if (opts.budget != null) {
+			ResourceBudget.Decision decision = opts.budget.evaluate(file.length());
+			if (decision.isWarning()) {
+				logger.warn("Large instance " + name + ": " + decision.getMessage());
+			} else if (!decision.isAllowed()) {
+				BatchFailure failure = BatchFailure.classify(name,
+						new IOException("refused before load: " + decision.getMessage()));
+				report.recordFailure(failure);
+				logger.warn("Refusing oversized " + name + ": " + decision.getMessage());
+				if (opts.deadLetterDir != null && !opts.dryRun) {
+					deadLetter(file, opts.deadLetterDir, failure);
+				}
+				return !opts.abortOnFailure;
+			}
+		}
 		try {
 			Map<String, Object> options = new HashMap<String, Object>();
 			options.put(UpgradingURIConverter.OPTION_TARGET_MODEL_CONTENT_TYPE, targetContentType);
+			if (opts.monitor != null) {
+				options.put(UpgradingURIConverter.OPTION_PROGRESS_MONITOR, opts.monitor);
+			}
 			URI uri = URI.createFileURI(file.getAbsolutePath());
 
 			long startNanos = System.nanoTime();
@@ -206,6 +241,12 @@ public class BatchUpgrader {
 			logger.debug((opts.dryRun ? "Would upgrade " : "Upgraded ") + name + " in " + millis + " ms");
 			return true;
 		} catch (Throwable t) {
+			// A cancellation (surfaced through the converter as an IOException) is not a file failure — stop the
+			// run without recording the file as failed.
+			if (opts.monitor != null && opts.monitor.isCanceled()) {
+				logger.debug("Upgrade of " + name + " interrupted by cancellation");
+				return false;
+			}
 			// Isolate ANY failure — parse, migration, or STRICT validation — into a structured record.
 			BatchFailure failure = BatchFailure.classify(name, t);
 			report.recordFailure(failure);

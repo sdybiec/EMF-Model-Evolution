@@ -25,6 +25,7 @@ import com.humanfactor.emf.emodel.Migrator;
 import com.humanfactor.emf.emodel.SerializationOption;
 import com.humanfactor.emf.emodel.epackage.util.EModelEvolutionResourceSet;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
+import com.humanfactor.emf.upgrade.MigrationCancelledException;
 import com.humanfactor.emf.upgrade.MigrationMetrics;
 import com.humanfactor.emf.upgrade.MigrationValidator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
@@ -147,6 +148,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		InputStream upgradedInputStream = inputStream;
 
 		try {
+			checkCancelled(monitor); // don't even load if already cancelled
 			EObject upgradedEObject = null;
 			{
 				String sourceContentType = sourceEModel.getResourceDescriptor().getContentType();
@@ -210,6 +212,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 				// throws here; WARN logs; OFF skips.
 				migrationValidator.validate(upgradedEObject);
 
+				checkCancelled(monitor); // stop before re-serialization if cancelled during the chain
 				Map<String, Object> options = getSaveOptions(eModel);
 				ByteArrayOutputStream baos = new ByteArrayOutputStream();
 				resource.save(baos, options);
@@ -311,6 +314,9 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		EObject upgradedEObject = null;
 		VersionIdentifier sourceVersionId = sourceEModel.getVersionId();
 		while (targetVersionId.isGreaterThan(sourceVersionId)) {
+			// Cancellation checkpoint: a chained upgrade of a large instance can run for a long time, so we
+			// honour monitor.setCanceled(true) between single-version steps and stop promptly.
+			checkCancelled(monitor);
 			Migrator migrator = sourceEModel.getMigrator();
 			EModel upgradedEModel = migrator.getNextEModel();
 			if (upgradedEModel == null) {
@@ -331,6 +337,13 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 			sourceEModel = upgradedEModel;
 		}
 		return upgradedEObject;
+	}
+
+	/** Throws {@link MigrationCancelledException} if the monitor has been cancelled. */
+	private static void checkCancelled(Monitor monitor) throws MigrationCancelledException {
+		if (monitor != null && monitor.isCanceled()) {
+			throw new MigrationCancelledException("Migration cancelled");
+		}
 	}
 
 	public Map<String, Object> getSaveOptions(EModel eModel) {

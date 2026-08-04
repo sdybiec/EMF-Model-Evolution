@@ -53,6 +53,8 @@ public class BatchUpgradeCli {
 		public boolean abortOnFailure;
 		public File auditFile; // null -> outputDir/run-audit.json
 		public boolean noAudit;
+		public long maxBytes; // 0 -> no size guard
+		public ResourceBudget.Policy onOversize = ResourceBudget.Policy.REFUSE; // used only when maxBytes > 0
 	}
 
 	/** The outcome of a run: the batch report (null on a usage/config error) and the process exit code. */
@@ -132,6 +134,7 @@ public class BatchUpgradeCli {
 			opts.abortOnFailure = args.abortOnFailure;
 			opts.auditFile = args.auditFile;
 			opts.writeAudit = !args.noAudit;
+			opts.budget = ResourceBudget.of(args.onOversize, args.maxBytes);
 			BatchUpgradeReport report = upgrader.upgrade(args.inputDir, args.outputDir, extension, opts);
 			out.println(report.render().trim());
 			if (args.dryRun) {
@@ -184,6 +187,10 @@ public class BatchUpgradeCli {
 				args.auditFile = new File(requireValue(argv, ++i, "--audit"));
 			} else if ("--no-audit".equals(arg)) {
 				args.noAudit = true;
+			} else if ("--max-bytes".equals(arg)) {
+				args.maxBytes = parseBytes(requireValue(argv, ++i, "--max-bytes"));
+			} else if ("--on-oversize".equals(arg)) {
+				args.onOversize = ResourceBudget.parsePolicy(requireValue(argv, ++i, "--on-oversize"));
 			} else if ("--help".equals(arg) || "-h".equals(arg)) {
 				throw new IllegalArgumentException("help requested");
 			} else {
@@ -209,6 +216,29 @@ public class BatchUpgradeCli {
 		return argv[index];
 	}
 
+	/** Parses a byte count with an optional {@code k}/{@code m}/{@code g} (power-of-1024) suffix, e.g. {@code 50m}. */
+	static long parseBytes(String value) {
+		String text = value.trim().toLowerCase(java.util.Locale.ROOT);
+		long multiplier = 1;
+		if (text.endsWith("k")) {
+			multiplier = 1024L;
+		} else if (text.endsWith("m")) {
+			multiplier = 1024L * 1024L;
+		} else if (text.endsWith("g")) {
+			multiplier = 1024L * 1024L * 1024L;
+		}
+		String number = (multiplier == 1) ? text : text.substring(0, text.length() - 1);
+		try {
+			long parsed = Long.parseLong(number.trim());
+			if (parsed < 0) {
+				throw new IllegalArgumentException("--max-bytes must not be negative: " + value);
+			}
+			return parsed * multiplier;
+		} catch (NumberFormatException e) {
+			throw new IllegalArgumentException("--max-bytes is not a byte count: " + value + " (e.g. 5000000 or 50m)");
+		}
+	}
+
 	static void printUsage(PrintStream out) {
 		out.println("Usage: BatchUpgradeCli --configurer <FQN> --input <dir> --output <dir> [--ext <ext>]");
 		out.println("                       [--strict] [--dry-run] [--resume] [--backup <dir>]");
@@ -227,6 +257,8 @@ public class BatchUpgradeCli {
 		out.println("  --abort-on-failure  stop on the first failure instead of isolating it and continuing");
 		out.println("  --audit       write the JSON audit record here (default: <output>/run-audit.json)");
 		out.println("  --no-audit    do not write the JSON audit record");
+		out.println("  --max-bytes   pre-flight size guard: cap instance size (e.g. 5000000 or 50m); default: no cap");
+		out.println("  --on-oversize what to do over --max-bytes: refuse (default) or warn");
 		out.println();
 		out.println("Every run has a correlation id (printed in the report). Outputs are written atomically; a run");
 		out.println("manifest (upgrade-manifest.tsv) and a machine-readable audit (run-audit.json) record each outcome.");

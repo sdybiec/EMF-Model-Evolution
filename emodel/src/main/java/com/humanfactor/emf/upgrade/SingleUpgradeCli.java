@@ -50,6 +50,9 @@ public class SingleUpgradeCli {
 		public File outputFile; // null -> dry run (count and discard)
 		public boolean strict;
 		public File metricsFile; // null -> no machine-readable metrics export
+		public long maxBytes; // 0 -> no size guard
+		public ResourceBudget.Policy onOversize = ResourceBudget.Policy.REFUSE; // used only when maxBytes > 0
+		public boolean measureHeap; // report approximate peak heap for the run
 	}
 
 	/** The outcome of a run: the per-instance metrics + validation diagnostic (may be null) and the exit code. */
@@ -112,6 +115,19 @@ public class SingleUpgradeCli {
 			return new Result(null, null, EXIT_USAGE);
 		}
 
+		// Pre-flight size guard: a full-DOM migration needs several times the serialized size in heap.
+		ResourceBudget budget = ResourceBudget.of(args.onOversize, args.maxBytes);
+		ResourceBudget.Decision decision = budget.evaluate(args.inputFile.length());
+		if (decision.isWarning()) {
+			out.println("warning: " + decision.getMessage());
+		} else if (!decision.isAllowed()) {
+			err.println("error: refusing to load — " + decision.getMessage());
+			return new Result(null, null, EXIT_FAILURES);
+		}
+
+		if (args.measureHeap) {
+			HeapUsage.resetPeak();
+		}
 		ValidationPolicy policy = args.strict ? ValidationPolicy.STRICT : ValidationPolicy.WARN;
 		try {
 			UpgradingURIConverter converter = configurer.createConverter(policy);
@@ -134,6 +150,9 @@ public class SingleUpgradeCli {
 			}
 
 			printReport(out, args, bytes, metrics, diagnostic);
+			if (args.measureHeap) {
+				out.println("Peak heap: " + HeapUsage.formatBytes(HeapUsage.peakUsedBytes()) + " (approximate; JVM-wide)");
+			}
 			if (args.metricsFile != null && metrics != null) {
 				writeMetrics(args.metricsFile, metrics, out, err);
 			}
@@ -239,6 +258,12 @@ public class SingleUpgradeCli {
 				args.strict = true;
 			} else if ("--metrics".equals(arg)) {
 				args.metricsFile = new File(requireValue(argv, ++i, "--metrics"));
+			} else if ("--max-bytes".equals(arg)) {
+				args.maxBytes = BatchUpgradeCli.parseBytes(requireValue(argv, ++i, "--max-bytes"));
+			} else if ("--on-oversize".equals(arg)) {
+				args.onOversize = ResourceBudget.parsePolicy(requireValue(argv, ++i, "--on-oversize"));
+			} else if ("--measure-heap".equals(arg)) {
+				args.measureHeap = true;
 			} else if ("--help".equals(arg) || "-h".equals(arg)) {
 				throw new IllegalArgumentException("help requested");
 			} else {
@@ -268,6 +293,9 @@ public class SingleUpgradeCli {
 		out.println("  --output      write the upgraded instance here (omit for a dry run)");
 		out.println("  --strict      fail (exit 1) if post-migration validation reports an error");
 		out.println("  --metrics     write machine-readable per-step metrics here (.csv for CSV, else JSON)");
+		out.println("  --max-bytes   pre-flight size guard: cap the instance size (e.g. 5000000 or 50m)");
+		out.println("  --on-oversize what to do over --max-bytes: refuse (default) or warn");
+		out.println("  --measure-heap  report approximate peak heap for the run (size a limit from a representative run)");
 	}
 
 	private static String rootCauseMessage(Throwable t) {

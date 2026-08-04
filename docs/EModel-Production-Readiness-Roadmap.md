@@ -79,7 +79,23 @@ upgrade concurrently with no cross-talk).
 **Not done (follow-up).** Concurrent *bootstrap* of the classpath-scan `ProjectMap` was not stress-tested
 here; multi-tenant servers should build evolutions once and reuse them.
 
-### PR-6 · Large-model / streaming / out-of-core support — P1, L
+### PR-6 · Large-model / streaming / out-of-core support — P1 — **DONE (cut A: safety & predictability); out-of-core deferred (cut B/C)**
+**Done (cut A).** The full-DOM engine is now safe and predictable at scale. **Cancellation** via the existing
+`Monitor` is wired into the chain — `setCanceled(true)` stops the upgrade at its next checkpoint (between
+version steps, before load/save) with a `MigrationCancelledException`, and `BatchUpgrader` stops between and
+during files — so *"cancellation stops a run promptly"* is met. A **pre-flight `ResourceBudget` size guard**
+refuses/warns on an oversized instance before the full-DOM load (`--max-bytes` / `--on-oversize`), and
+`SingleUpgradeCli --measure-heap` reports peak heap so limits are sized from measurement. The memory model
+(~2× per step, several× serialized size resident), limits, and cancellation are documented in
+`docs/EModel-Large-Models.md`. Covered by `ResourceBudgetTest` and `LargeModelGuardTest` (refuse/warn +
+batch/engine cancellation); the heavy corpus regression stays green.
+**Deferred (cut B/C — the out-of-core acceptance).** *"A model an order of magnitude larger than a heap-full
+DOM upgrades within a bounded heap"* is **not** met by cut A and cannot be without changing the migration
+model: the name-matching copier needs the whole graph resident. It requires either **partitioned/fragmented
+resources** (migrate fragment-by-fragment — cut B, L) or a **lazy-loading CDO/DB-backed store** (cut C, L+),
+both larger efforts with new fixtures/dependencies. Cut A makes the current engine safe at its real ceiling;
+B/C raise the ceiling. Documented as the follow-up in `docs/EModel-Large-Models.md`.
+
 **Problem.** Everything is full-DOM XMI in memory (4 MB ≈ 130 s reflective). No streaming, chunking,
 CDO/DB-backed, or binary-resource path.
 **Feature.** Bounded-memory/streamed or partitioned migration for large resources; a CDO / binary /

@@ -55,6 +55,21 @@ public final class HeapUsage {
 		return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
 	}
 
+	/**
+	 * The JVM's maximum heap in bytes ({@code -Xmx}), or {@link Long#MAX_VALUE} if undefined/unbounded.
+	 * Used by a pre-flight size guard to reason about headroom before a full-DOM load.
+	 */
+	public static long maxBytes() {
+		long max = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getMax();
+		return max < 0 ? Long.MAX_VALUE : max;
+	}
+
+	/** Approximate free heap in bytes right now ({@link #maxBytes()} − {@link #usedBytes()}, floored at 0). */
+	public static long availableBytes() {
+		long available = maxBytes() - usedBytes();
+		return available < 0 ? 0 : available;
+	}
+
 	/** Formats a byte count as megabytes, e.g. {@code "12.3 MB"}. */
 	public static String formatBytes(long bytes) {
 		return String.format("%.1f MB", bytes / (1024.0 * 1024.0));

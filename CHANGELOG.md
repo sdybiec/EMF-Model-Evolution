@@ -11,6 +11,15 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **Large-model safety: cancellation + pre-flight size guard** — a chained upgrade now honours its
+  `Monitor`: `setCanceled(true)` stops it at the next checkpoint (between version steps, before load/save)
+  with a `MigrationCancelledException` instead of running the whole chain; `BatchUpgrader` stops between (and
+  during) files on a cancelled `Options.monitor`. A `ResourceBudget` size guard refuses or warns on an
+  instance larger than a configurable limit *before* the full-DOM load — `batch-upgrade`/`SingleUpgradeCli`
+  gain `--max-bytes <n>` and `--on-oversize refuse|warn`, and `SingleUpgradeCli --measure-heap` reports the
+  run's approximate peak heap so a limit can be sized from measurement. The engine remains full-DOM/in-memory
+  (not out-of-core); see `docs/EModel-Large-Models.md` for the memory model, limits, and the partitioned/
+  out-of-core follow-up.
 - **Non-XMI instance formats** — a format-agnostic migration entry point,
   `EModelEvolutionModelUpgrader.upgrade(EObject, EModel, EModel, Monitor)`, upgrades an already-loaded object
   and returns the upgraded object, leaving load/save to the caller's `Resource.Factory`. The same migration
