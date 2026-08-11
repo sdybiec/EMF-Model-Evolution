@@ -80,7 +80,8 @@ its own Eclipse project metadata so the IDE will compile and run the tools:
      degrades to a "skipped" note if absent).
    - **BundlesTsvBuilder** — repin `bundles.tsv` onto Eclipse 2025-09 (needs
      network); prints the new tsv to the Console. Edit its *Program arguments* to
-     target another `--repo` / `--emf-release`, or add `--emit-deps` / `--list`.
+     target another `--repo` / `--emf-release`, add `--emit-deps` / `--list`, or
+     `-o <file>` to write the output to a file instead of the Console.
    - **BundlesTsvBuilder (self-test)** — offline assertions, a safe first run.
 
    Or right-click a `*.launch` file → *Run As*. Each launch sets the working
@@ -160,8 +161,9 @@ child repos), following the composite to its children and keeping every unit tha
 **Repin (default)** — re-emit the current `bundles.tsv` with each row's versions updated to the target
 repo, *preserving all comments, grouping, and structure*. Only rows served from the target repo are
 touched; a satellite row pinned to its own 4th-column site is left as-is and reported (repin those with a
-second run against that site). Output is the new tsv on **stdout** (redirect it); the change report is on
-**stderr**. It never edits the file in place — review the diff, then replace and re-run `java Mirror.java`:
+second run against that site). Output is the new tsv on **stdout** (redirect it, or use `-o <file>`); the
+change report is on **stderr**. It never edits the file in place — review the diff, then replace and re-run
+`java Mirror.java`:
 
 ```sh
 # Target the Eclipse 2025-09 (4.37) train:
@@ -206,8 +208,8 @@ train ships an older EMF than the newest standalone builds this repo pins by def
 
 ### Examples
 
-All commands run from the `emf-p2-mirror/` directory (JDK 11+, no build needed). Stdout is the artifact;
-the `2>` capture is the human-readable report — read it.
+All commands run from the `emf-p2-mirror/` directory (JDK 11+, no build needed). Stdout is the artifact
+(or use `-o <file>` to write it straight to a file); the `2>` capture is the human-readable report — read it.
 
 **1. Re-base the whole mirror onto Eclipse 2025-09 (the full bump).**
 ```sh

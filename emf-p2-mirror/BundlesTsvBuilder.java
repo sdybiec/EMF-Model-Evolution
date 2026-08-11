@@ -63,6 +63,7 @@ import org.xml.sax.helpers.DefaultHandler;
  *   <li>{@code --repin <path>} — the bundles.tsv to re-base (default: {@code bundles.tsv} beside this tool).</li>
  *   <li>{@code --allow <csv>} — id prefixes for {@code --list} (default {@code org.eclipse.emf.,org.eclipse.xsd}).</li>
  *   <li>{@code --include-extras} — in {@code --list}, also include {@code .source}/{@code .tests}/{@code .doc}/UI bundles.</li>
+ *   <li>{@code -o}, {@code --output <file>} — write the output to a file instead of stdout (the report stays on stderr).</li>
  * </ul>
  */
 public class BundlesTsvBuilder {
@@ -141,6 +142,7 @@ public class BundlesTsvBuilder {
     public static void main(String[] args) throws Exception {
         String repo = null;
         String repinPath = null;
+        String outputPath = null;
         boolean list = false;
         boolean emitDeps = false;
         boolean includeExtras = false;
@@ -176,6 +178,10 @@ public class BundlesTsvBuilder {
                 case "--include-extras":
                     includeExtras = true;
                     break;
+                case "-o":
+                case "--output":
+                    outputPath = requireValue(args, ++i, a);
+                    break;
                 case "--help":
                 case "-h":
                     printUsage();
@@ -194,18 +200,33 @@ public class BundlesTsvBuilder {
         Map<String, Unit> units = readRepo(base, fetcher);
         System.err.println("Discovered " + units.size() + " bundle(s) in the repository.");
 
-        if (emitDeps) {
-            doEmitDeps(resolveTsv(repinPath), units, base);
-        } else if (list) {
-            doList(units, allow, includeExtras, base);
-        } else {
-            doRepin(resolveTsv(repinPath), units, base);
+        // -o writes the mode's output to a file instead of stdout; the report always stays on stderr.
+        boolean toFile = outputPath != null;
+        java.io.PrintStream sink = toFile
+                ? new java.io.PrintStream(Files.newOutputStream(Paths.get(outputPath)), true, "UTF-8")
+                : System.out;
+        try {
+            if (emitDeps) {
+                doEmitDeps(resolveTsv(repinPath), units, base, sink);
+            } else if (list) {
+                doList(units, allow, includeExtras, base, sink);
+            } else {
+                doRepin(resolveTsv(repinPath), units, base, sink);
+            }
+        } finally {
+            if (toFile) {
+                sink.close();
+            }
+        }
+        if (toFile) {
+            System.err.println("Wrote output to " + Paths.get(outputPath).toAbsolutePath());
         }
     }
 
     // --- repin mode: re-emit an existing bundles.tsv with updated versions ----------------------
 
-    static void doRepin(Path tsv, Map<String, Unit> units, String repoBase) throws IOException {
+    static void doRepin(Path tsv, Map<String, Unit> units, String repoBase, java.io.PrintStream sink)
+            throws IOException {
         if (!Files.isRegularFile(tsv)) {
             fail("no bundles.tsv to repin at " + tsv + " (pass --repin <path>, or use --list to build a new set)");
         }
@@ -254,7 +275,7 @@ public class BundlesTsvBuilder {
                     + newMaven + ")");
             updated++;
         }
-        System.out.print(out);
+        sink.print(out);
         System.err.println();
         System.err.println("Repin summary: " + updated + " updated, " + unchanged + " unchanged, " + missing
                 + " not-found, " + skipped + " satellite-skipped.");
@@ -266,11 +287,12 @@ public class BundlesTsvBuilder {
 
     // --- list mode: dump every matching discovered bundle as fresh rows -------------------------
 
-    static void doList(Map<String, Unit> units, List<String> allow, boolean includeExtras, String repoBase) {
+    static void doList(Map<String, Unit> units, List<String> allow, boolean includeExtras, String repoBase,
+            java.io.PrintStream sink) {
         TreeMap<String, Unit> sorted = new TreeMap<>(units);
         int emitted = 0;
-        System.out.println("# Discovered from " + repoBase);
-        System.out.println("# bundleId\tosgiVersion\tmavenVersion\t[sourceBase]");
+        sink.println("# Discovered from " + repoBase);
+        sink.println("# bundleId\tosgiVersion\tmavenVersion\t[sourceBase]");
         for (Unit u : sorted.values()) {
             if (!matchesAllow(u.id, allow) || (!includeExtras && isExtra(u.id))) {
                 continue;
@@ -282,7 +304,7 @@ public class BundlesTsvBuilder {
             if (!ensureSlash(u.base).equals(repoBase)) {
                 row.append('\t').append(ensureSlash(u.base)).append("plugins");
             }
-            System.out.println(row);
+            sink.println(row);
             emitted++;
         }
         System.err.println("Listed " + emitted + " bundle(s) matching " + allow
@@ -308,19 +330,20 @@ public class BundlesTsvBuilder {
         }
     }
 
-    static void doEmitDeps(Path tsv, Map<String, Unit> units, String repoBase) throws IOException {
+    static void doEmitDeps(Path tsv, Map<String, Unit> units, String repoBase, java.io.PrintStream sink)
+            throws IOException {
         if (!Files.isRegularFile(tsv)) {
             fail("no bundles.tsv at " + tsv + " to derive dependencies for (pass --repin <path>)");
         }
         Map<String, String> mirrored = readTsvMavenVersions(tsv); // id -> mavenVersion, in file order
 
-        System.out.println("// depsFor(...) cases generated by BundlesTsvBuilder --emit-deps from");
-        System.out.println("//   " + repoBase);
-        System.out.println("// EMF->EMF ranges use the mirrored maven version from bundles.tsv; Platform/JDT ranges and");
-        System.out.println("// optionality come from the p2 <requires>. Paste these cases into Mirror.depsFor, replacing");
-        System.out.println("// the corresponding ones. Rows on a different satellite site are reported and left for a");
-        System.out.println("// per-site run (they are not in this repo).");
-        System.out.println();
+        sink.println("// depsFor(...) cases generated by BundlesTsvBuilder --emit-deps from");
+        sink.println("//   " + repoBase);
+        sink.println("// EMF->EMF ranges use the mirrored maven version from bundles.tsv; Platform/JDT ranges and");
+        sink.println("// optionality come from the p2 <requires>. Paste these cases into Mirror.depsFor, replacing");
+        sink.println("// the corresponding ones. Rows on a different satellite site are reported and left for a");
+        sink.println("// per-site run (they are not in this repo).");
+        sink.println();
 
         int emitted = 0, missing = 0;
         for (Map.Entry<String, String> e : mirrored.entrySet()) {
@@ -332,12 +355,12 @@ public class BundlesTsvBuilder {
                 continue;
             }
             List<EmittedDep> deps = derivedeps(unit, mirrored);
-            System.out.println("            case \"" + id + "\":");
+            sink.println("            case \"" + id + "\":");
             for (EmittedDep d : deps) {
-                System.out.println("                d.add(new Dep(" + d.groupToken + ", \"" + d.artifact + "\", "
+                sink.println("                d.add(new Dep(" + d.groupToken + ", \"" + d.artifact + "\", "
                         + d.rangeExpr + ", " + d.optional + "));");
             }
-            System.out.println("                break;");
+            sink.println("                break;");
             emitted++;
         }
         System.err.println();
@@ -638,9 +661,10 @@ public class BundlesTsvBuilder {
         System.out.println("  --list           emit fresh rows for every discovered bundle matching --allow");
         System.out.println("  --allow <csv>    id prefixes for --list (default: org.eclipse.emf.,org.eclipse.xsd)");
         System.out.println("  --include-extras keep .source/.tests/.doc/UI bundles in --list output");
+        System.out.println("  -o, --output <f> write the output to a file instead of stdout");
         System.out.println("  --self-test      run offline assertions (no network)");
         System.out.println();
-        System.out.println("Stdout is the new tsv (redirect it); the change report goes to stderr.");
+        System.out.println("Output goes to stdout (redirect it) or -o <file>; the change report goes to stderr.");
     }
 
     static void fail(String message) {
@@ -825,13 +849,7 @@ public class BundlesTsvBuilder {
         Files.write(tmp, tsv.getBytes(StandardCharsets.UTF_8));
 
         java.io.ByteArrayOutputStream outBuf = new java.io.ByteArrayOutputStream();
-        java.io.PrintStream origOut = System.out;
-        System.setOut(new java.io.PrintStream(outBuf, true, "UTF-8"));
-        try {
-            doRepin(tmp, units, root);
-        } finally {
-            System.setOut(origOut);
-        }
+        doRepin(tmp, units, root, new java.io.PrintStream(outBuf, true, "UTF-8"));
         String result = new String(outBuf.toByteArray(), StandardCharsets.UTF_8);
         failures += check("repin preserved the header comment", result.contains("# header comment"));
         failures += check("repin updated the changed ecore row",
@@ -842,6 +860,17 @@ public class BundlesTsvBuilder {
                 result.contains("org.eclipse.emf.missing\t9.9.9.vZZ\t9.9.9"));
         failures += check("repin left the foreign satellite row untouched",
                 result.contains("org.eclipse.emf.compare\t3.5.3.202401051648\t3.5.3\thttps://other.site/compare/plugins"));
+
+        // -o: the same output goes to a file when a file-backed sink is given (what --output opens in main).
+        Path outFile = Files.createTempFile("bundles-o-", ".tsv");
+        try (java.io.PrintStream fileSink = new java.io.PrintStream(Files.newOutputStream(outFile), true, "UTF-8")) {
+            doRepin(tmp, units, root, fileSink);
+        }
+        String fileContent = new String(Files.readAllBytes(outFile), StandardCharsets.UTF_8);
+        failures += check("-o writes the tsv to a file (not stdout)",
+                fileContent.contains("org.eclipse.emf.ecore\t2.42.0.v20251210-1145\t2.42.0")
+                        && fileContent.contains("# header comment"));
+        Files.deleteIfExists(outFile);
         Files.deleteIfExists(tmp);
 
         // emit-deps: cross-refs use the mirrored maven version; platform range + optionality come from p2;
@@ -851,12 +880,7 @@ public class BundlesTsvBuilder {
                 + "org.eclipse.emf.ecore.xmi\t2.39.0.vX\t2.39.0\n"
                 + "org.eclipse.emf.compare\t3.5.3.202508281322\t3.5.3\n").getBytes(StandardCharsets.UTF_8));
         java.io.ByteArrayOutputStream depBuf = new java.io.ByteArrayOutputStream();
-        System.setOut(new java.io.PrintStream(depBuf, true, "UTF-8"));
-        try {
-            doEmitDeps(depTsv, units, root);
-        } finally {
-            System.setOut(origOut);
-        }
+        doEmitDeps(depTsv, units, root, new java.io.PrintStream(depBuf, true, "UTF-8"));
         String dep = new String(depBuf.toByteArray(), StandardCharsets.UTF_8);
         failures += check("emit-deps EMF cross-ref uses the mirrored maven version",
                 dep.contains("d.add(new Dep(GROUP_ID, \"org.eclipse.emf.ecore\", \"[2.40.0,3.0.0)\", false));"));
