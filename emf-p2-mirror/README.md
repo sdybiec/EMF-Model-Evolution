@@ -52,6 +52,7 @@ Pinned set (EMF p2 release `2.46.0`):
 Requires a **JDK 11+** on the `PATH`. Run from this directory:
 
 ```bash
+java Release.java 2.43.0                      # ONE STEP: pin bundles.tsv to EMF 2.43.0 + mirror it (with sources)
 java Mirror.java                              # download from p2 + build the flat-file repo   (needs network)
 java Mirror.java --sources                    # also pull each bundle's -sources.jar, where published
 java Mirror.java --manifest bundles-2025-09.tsv  # read a different bundle TSV
@@ -74,7 +75,7 @@ its own Eclipse project metadata so the IDE will compile and run the tools:
 1. **Import once:** *File → Import… → General → Existing Projects into Workspace*,
    select the `emf-p2-mirror` folder, Finish. (The top-level Maven import skips
    this folder because it isn't a `<module>`.) Eclipse now compiles `Mirror.java`
-   `Verify.java`, and `BundlesTsvBuilder.java` as a plain Java project.
+   `Verify.java`, `BundlesTsvBuilder.java`, and `Release.java` as a plain Java project.
 2. **Run:** committed launch configurations appear under *Run → Run
    Configurations… → Java Application*:
    - **Mirror** — download + build the flat-file repo (needs network).
@@ -86,6 +87,8 @@ its own Eclipse project metadata so the IDE will compile and run the tools:
      target another `--repo` / `--emf-release`, add `--emit-deps` / `--list`, or
      `-o <file>` to write the output to a file instead of the Console.
    - **BundlesTsvBuilder (self-test)** — offline assertions, a safe first run.
+   - **Release** — one-step build of a mirror for an EMF release (needs network);
+     edit its *Program arguments* to set the version (sample `2.43.0`).
 
    Or right-click a `*.launch` file → *Run As*. Each launch sets the working
    directory to the project root so `bundles.tsv` resolves.
@@ -164,6 +167,26 @@ All overridable via environment variables:
   manifest works without a `bundles.tsv` present.
 - `--sources` — also mirror each bundle's source bundle as a `-sources.jar` classifier artifact beside the
   main jar (where the p2 site publishes one), so IDEs can attach sources.
+
+### One step: build a mirror for an EMF release
+
+The two-step "pin then mirror" flow above is common enough to have a wrapper. **`Release.java`** does both for
+a given EMF release:
+
+```sh
+java Release.java 2.43.0                # pin bundles.tsv -> bundles-2.43.0.tsv, then mirror it (with sources)
+java Release.java 2.43.0 --no-sources   # same, without the -sources.jars
+```
+
+It is a thin orchestrator (same JDK-only, source-launch style) that runs, in order:
+
+1. `BundlesTsvBuilder --emf-release <version> --repin bundles.tsv -o bundles-<version>.tsv`
+2. `Mirror --release <version> --manifest bundles-<version>.tsv [--sources]`
+
+streaming each tool's own report live and stopping if step 1 fails. The generated `bundles-<version>.tsv`
+is left beside `bundles.tsv` for review/reuse. Satellite rows on their own sites are mirrored at their
+existing pins (step 1's repin only touches rows served by the release site — re-pin those per-site if
+needed). Then `java Verify.java` as usual.
 
 ### Re-basing `bundles.tsv` onto another Eclipse / EMF release
 
