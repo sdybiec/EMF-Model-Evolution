@@ -52,10 +52,10 @@ Pinned set (EMF p2 release `2.46.0`):
 Requires a **JDK 11+** on the `PATH`. Run from this directory:
 
 ```bash
-java Mirror.java                     # download from p2 + build the flat-file repo   (needs network)
-INCLUDE_SOURCES=true java Mirror.java # also pull each bundle's -sources.jar, where published
-java Verify.java                     # portable offline smoke test                   (no network, no Maven)
-java Verify.java --maven             # also run the Maven-resolution smoke, if mvn is installed
+java Mirror.java            # download from p2 + build the flat-file repo   (needs network)
+java Mirror.java --sources  # also pull each bundle's -sources.jar, where published
+java Verify.java            # portable offline smoke test                   (no network, no Maven)
+java Verify.java --maven    # also run the Maven-resolution smoke, if mvn is installed
 ```
 
 `Mirror.java` is the only step that touches the network (it fetches from
@@ -146,10 +146,13 @@ All overridable via environment variables:
 | `P2_BASE` | `…/builds/release/${P2_RELEASE}/plugins` | **default** p2 `plugins/` base URL; a bundle can override it via the `bundles.tsv` 4th column |
 | `REPO_DIR` | `./repository` | output flat-file repo |
 | `DOWNLOAD_DIR` | `./downloads` | jar download cache |
-| `INCLUDE_SOURCES` | `false` | also mirror each bundle's source bundle as a `-sources.jar` classifier artifact (where the p2 site publishes one), so IDEs can attach sources |
 | `LOCAL_CACHE` | `~/.m2/repository` | local repo `--maven` verify installs into |
 | `MIRROR_HOME` | auto-detected | module dir holding `bundles.tsv` (else CWD or `./emf-p2-mirror`) |
 | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | — | curl-style proxy for the download step |
+
+`Mirror.java` also takes a `--sources` flag: with it, each bundle's source bundle is mirrored too, as a
+`-sources.jar` classifier artifact beside the main jar (where the p2 site publishes one), so IDEs can attach
+sources. `java Mirror.java --help` lists the options.
 
 ### Re-basing `bundles.tsv` onto another Eclipse / EMF release
 

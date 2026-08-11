@@ -44,8 +44,12 @@ import java.util.zip.ZipFile;
  *   <li>{@code REPO_DIR}     — output flat-file repo (default ./repository)</li>
  *   <li>{@code DOWNLOAD_DIR} — jar download cache (default ./downloads)</li>
  *   <li>{@code MIRROR_HOME}  — module dir holding bundles.tsv (auto-detected)</li>
- *   <li>{@code INCLUDE_SOURCES} also mirror each bundle's source bundle as a
- *       {@code -sources.jar} classifier artifact, where published (default {@code false})</li>
+ * </ul>
+ *
+ * <p>Command-line options:
+ * <ul>
+ *   <li>{@code --sources} — also mirror each bundle's source bundle as a {@code -sources.jar}
+ *       classifier artifact, where the p2 site publishes one (so IDEs can attach sources).</li>
  * </ul>
  */
 public class Mirror {
@@ -95,6 +99,22 @@ public class Mirror {
     }
 
     public static void main(String[] args) throws Exception {
+        boolean includeSources = false;
+        for (String arg : args) {
+            switch (arg) {
+                case "--sources":
+                case "--include-sources":
+                    includeSources = true;
+                    break;
+                case "--help":
+                case "-h":
+                    printUsage();
+                    return;
+                default:
+                    fail("unknown argument: " + arg + "  (try --help)");
+            }
+        }
+
         Path home = resolveHome();
         String release = env("P2_RELEASE", "2.46.0");
         String defaultBase = env("P2_BASE",
@@ -102,7 +122,6 @@ public class Mirror {
         Path downloadDir = pathEnv("DOWNLOAD_DIR", home.resolve("downloads"));
         Path repoDir = pathEnv("REPO_DIR", home.resolve("repository"));
         Path manifest = home.resolve("bundles.tsv");
-        boolean includeSources = "true".equalsIgnoreCase(env("INCLUDE_SOURCES", "false"));
 
         if (!Files.isRegularFile(manifest)) {
             fail("manifest not found: " + manifest);
@@ -628,5 +647,16 @@ public class Mirror {
     static void fail(String msg) {
         System.err.println("ERROR: " + msg);
         System.exit(1);
+    }
+
+    static void printUsage() {
+        System.out.println("Usage: java Mirror.java [--sources]");
+        System.out.println();
+        System.out.println("  --sources   also mirror each bundle's source bundle as a -sources.jar classifier");
+        System.out.println("              artifact, where the p2 site publishes one (so IDEs can attach sources)");
+        System.out.println("  --help, -h  show this help");
+        System.out.println();
+        System.out.println("Other configuration is via environment variables: P2_RELEASE, P2_BASE, REPO_DIR,");
+        System.out.println("DOWNLOAD_DIR, MIRROR_HOME, HTTPS_PROXY/HTTP_PROXY/NO_PROXY.");
     }
 }
