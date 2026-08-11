@@ -196,10 +196,70 @@ diff** before pasting rather than replacing blind.
 `--include-extras`), each with the providing child repo's `plugins/` URL in the 4th column — for building a
 new pinned set from scratch. `--self-test` runs offline assertions (no network).
 
-Two things to note when repinning to a **train** like 2025-09: the versions typically go **down** (a
-train ships an older EMF than the newest standalone builds this repo pins by default), and the curated
-dependency **ranges** in `Mirror.depsFor` (e.g. `[2.42.0,3.0.0)`) still reference the previous set — lower
-those bounds by hand to match, or leave them (they only constrain the mirror's own inter-EMF resolution).
+One thing to note when repinning to a **train** like 2025-09: the versions typically go **down** (a
+train ships an older EMF than the newest standalone builds this repo pins by default). Regenerate the
+`Mirror.depsFor` ranges for the new set with `--emit-deps` (below) so they track the versions.
+
+### Examples
+
+All commands run from the `emf-p2-mirror/` directory (JDK 11+, no build needed). Stdout is the artifact;
+the `2>` capture is the human-readable report — read it.
+
+**1. Re-base the whole mirror onto Eclipse 2025-09 (the full bump).**
+```sh
+# a) versions: repin the pinned rows to the train
+java BundlesTsvBuilder.java --repo https://download.eclipse.org/releases/2025-09/ \
+     --repin bundles.tsv > bundles.new 2> repin.log
+less repin.log && mv bundles.new bundles.tsv          # review the ~/!!/-> report, then accept
+
+# b) dep ranges: regenerate the depsFor cases from the same train
+java BundlesTsvBuilder.java --repo https://download.eclipse.org/releases/2025-09/ \
+     --emit-deps > depsfor-cases.txt 2> emitdeps.log
+#    paste the case blocks over the matching ones in Mirror.java's depsFor(...)
+
+# c) mirror + verify
+P2_RELEASE=2025-09 java Mirror.java && java Verify.java
+```
+
+**2. Pin an EMF point-release from EMF's own site** (a *simple* repo — the `--emf-release` shortcut):
+```sh
+java BundlesTsvBuilder.java --emf-release 2.46.0 --repin bundles.tsv > bundles.tsv
+```
+
+**3. Re-base a satellite that lives on its own update site.** Repin/emit-deps only touch rows served by
+`--repo`; satellite rows (their own 4th-column site) are reported as skipped, so point `--repo` at that
+satellite's p2 site and repin again:
+```sh
+# EMF Compare's own update site (a composite; the tool follows it):
+java BundlesTsvBuilder.java \
+     --repo https://download.eclipse.org/modeling/emf/compare/updates/releases/3.3/R202401051648/core/ \
+     --repin bundles.tsv > bundles.tsv
+```
+
+**4. See what a release actually ships, without changing anything** (discovery). `--list` prints every
+matching bundle with its exact version and provenance:
+```sh
+java BundlesTsvBuilder.java --repo https://download.eclipse.org/releases/2025-09/ --list \
+  | grep -E 'emf\.(ecore|codegen|compare)\b'
+# org.eclipse.emf.ecore   2.40.0.v20250803-1633   2.40.0   https://.../202509101001/plugins
+```
+
+**5. Build a brand-new pinned set from scratch** — widen the allow-list and keep everything, then curate:
+```sh
+java BundlesTsvBuilder.java --repo <p2-repo> --list --allow org.eclipse.emf.,org.eclipse.xsd \
+     --include-extras > all-bundles.tsv
+```
+
+**6. Sanity-check the tool offline** (no network — an embedded fake composite repo):
+```sh
+java BundlesTsvBuilder.java --self-test        # prints ok/FAIL per assertion; exits non-zero on failure
+```
+
+**7. Behind a proxy** — same curl-style env vars as `Mirror.java`:
+```sh
+HTTPS_PROXY=http://proxy.corp:3128 NO_PROXY=.corp.example \
+  java BundlesTsvBuilder.java --repo https://download.eclipse.org/releases/2025-09/ --repin bundles.tsv > bundles.tsv
+```
 
 The manual fallback still works: pick a release from
 `https://download.eclipse.org/modeling/emf/emf/builds/release/`, read its `artifacts.jar` for the exact
