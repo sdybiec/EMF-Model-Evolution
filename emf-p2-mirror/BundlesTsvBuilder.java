@@ -74,17 +74,56 @@ public class BundlesTsvBuilder {
             ".example"};
     static final int MAX_DEPTH = 12;
 
-    /** A discovered bundle: its exact OSGi version and the p2 repo base that provides it. */
+    /** A discovered bundle: its exact OSGi version, the p2 repo base that provides it, and its requirements. */
     static final class Unit {
         final String id;
         final String version;
         final String base; // the (child) repo base URL this unit came from
+        final List<Req> requires;
 
-        Unit(String id, String version, String base) {
+        Unit(String id, String version, String base, List<Req> requires) {
             this.id = id;
             this.version = version;
             this.base = base;
+            this.requires = requires;
         }
+    }
+
+    /** One p2 {@code <required>} of a unit — a Require-Bundle ({@code osgi.bundle}) or Import-Package ({@code java.package}). */
+    static final class Req {
+        final String namespace;
+        final String name;
+        final boolean optional;
+
+        Req(String namespace, String name, boolean optional) {
+            this.namespace = namespace;
+            this.name = name;
+            this.optional = optional;
+        }
+    }
+
+    // --- dependency policy (mirrors Mirror.java's constants, so the emitted code drops straight in) ---
+    // Platform / JDT bundle -> the Mirror.java range-constant NAME used for it (emitted verbatim, unquoted).
+    static final Map<String, String> PLATFORM_RANGE = platformRanges();
+    static final Map<String, String> JDT_RANGE = jdtRanges();
+
+    private static Map<String, String> platformRanges() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("org.eclipse.core.runtime", "RUNTIME_RANGE");
+        m.put("org.eclipse.core.resources", "RESOURCES_RANGE");
+        m.put("org.eclipse.core.expressions", "EXPRESSIONS_RANGE");
+        m.put("org.eclipse.core.commands", "COMMANDS_RANGE");
+        m.put("org.eclipse.core.filesystem", "FILESYSTEM_RANGE");
+        m.put("org.eclipse.text", "TEXT_RANGE");
+        m.put("org.eclipse.debug.core", "DEBUG_CORE_RANGE");
+        return m;
+    }
+
+    private static Map<String, String> jdtRanges() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("org.eclipse.jdt.core", "JDT_CORE_RANGE");
+        m.put("org.eclipse.jdt.launching", "JDT_LAUNCHING_RANGE");
+        return m;
     }
 
     /** Fetches bytes for a URL. Implementations: real HTTP, or an in-memory map for the self-test. */
@@ -103,6 +142,7 @@ public class BundlesTsvBuilder {
         String repo = null;
         String repinPath = null;
         boolean list = false;
+        boolean emitDeps = false;
         boolean includeExtras = false;
         List<String> allow = new ArrayList<>();
 
@@ -124,6 +164,9 @@ public class BundlesTsvBuilder {
                     break;
                 case "--list":
                     list = true;
+                    break;
+                case "--emit-deps":
+                    emitDeps = true;
                     break;
                 case "--allow":
                     for (String p : requireValue(args, ++i, a).split(",")) {
@@ -151,11 +194,12 @@ public class BundlesTsvBuilder {
         Map<String, Unit> units = readRepo(base, fetcher);
         System.err.println("Discovered " + units.size() + " bundle(s) in the repository.");
 
-        if (list) {
+        if (emitDeps) {
+            doEmitDeps(resolveTsv(repinPath), units, base);
+        } else if (list) {
             doList(units, allow, includeExtras, base);
         } else {
-            Path tsv = resolveTsv(repinPath);
-            doRepin(tsv, units, base);
+            doRepin(resolveTsv(repinPath), units, base);
         }
     }
 
@@ -245,6 +289,109 @@ public class BundlesTsvBuilder {
                 + (includeExtras ? "" : " (source/test/doc/UI excluded; --include-extras to keep them)"));
     }
 
+    // --- emit-deps mode: regenerate Mirror.depsFor(...) cases from the repo's <requires> ---------
+
+    /** An emitted dependency line: {@code new Dep(<groupToken>, "<artifact>", <rangeExpr>, <optional>)}. */
+    static final class EmittedDep {
+        final int groupOrder;      // for a stable sort: EMF(0) < PLATFORM(1) < JDT(2) < GUAVA(3)
+        final String groupToken;   // GROUP_ID / PLATFORM / JDT / GUAVA (a Mirror.java constant)
+        final String artifact;
+        final String rangeExpr;    // a quoted "[x,3.0.0)" for EMF, or a bare constant name for the rest
+        final boolean optional;
+
+        EmittedDep(int groupOrder, String groupToken, String artifact, String rangeExpr, boolean optional) {
+            this.groupOrder = groupOrder;
+            this.groupToken = groupToken;
+            this.artifact = artifact;
+            this.rangeExpr = rangeExpr;
+            this.optional = optional;
+        }
+    }
+
+    static void doEmitDeps(Path tsv, Map<String, Unit> units, String repoBase) throws IOException {
+        if (!Files.isRegularFile(tsv)) {
+            fail("no bundles.tsv at " + tsv + " to derive dependencies for (pass --repin <path>)");
+        }
+        Map<String, String> mirrored = readTsvMavenVersions(tsv); // id -> mavenVersion, in file order
+
+        System.out.println("// depsFor(...) cases generated by BundlesTsvBuilder --emit-deps from");
+        System.out.println("//   " + repoBase);
+        System.out.println("// EMF->EMF ranges use the mirrored maven version from bundles.tsv; Platform/JDT ranges and");
+        System.out.println("// optionality come from the p2 <requires>. Paste these cases into Mirror.depsFor, replacing");
+        System.out.println("// the corresponding ones. Rows on a different satellite site are reported and left for a");
+        System.out.println("// per-site run (they are not in this repo).");
+        System.out.println();
+
+        int emitted = 0, missing = 0;
+        for (Map.Entry<String, String> e : mirrored.entrySet()) {
+            String id = e.getKey();
+            Unit unit = units.get(id);
+            if (unit == null) {
+                System.err.println("  !! not in repo (satellite on its own site?), case left for a per-site run: " + id);
+                missing++;
+                continue;
+            }
+            List<EmittedDep> deps = derivedeps(unit, mirrored);
+            System.out.println("            case \"" + id + "\":");
+            for (EmittedDep d : deps) {
+                System.out.println("                d.add(new Dep(" + d.groupToken + ", \"" + d.artifact + "\", "
+                        + d.rangeExpr + ", " + d.optional + "));");
+            }
+            System.out.println("                break;");
+            emitted++;
+        }
+        System.err.println();
+        System.err.println("emit-deps summary: " + emitted + " case(s) generated, " + missing + " not-in-repo.");
+    }
+
+    /** Maps a unit's p2 {@code <requires>} to the curated Maven dependency lines, applying the mirror's policy. */
+    static List<EmittedDep> derivedeps(Unit unit, Map<String, String> mirrored) {
+        Map<String, EmittedDep> byKey = new LinkedHashMap<>(); // dedup by group+artifact
+        boolean needsGuava = false;
+        for (Req r : unit.requires) {
+            if ("osgi.bundle".equals(r.namespace)) {
+                if (mirrored.containsKey(r.name)) {
+                    put(byKey, new EmittedDep(0, "GROUP_ID", r.name,
+                            "\"[" + mirrored.get(r.name) + ",3.0.0)\"", r.optional));
+                } else if (PLATFORM_RANGE.containsKey(r.name)) {
+                    put(byKey, new EmittedDep(1, "PLATFORM", r.name, PLATFORM_RANGE.get(r.name), r.optional));
+                } else if (JDT_RANGE.containsKey(r.name)) {
+                    put(byKey, new EmittedDep(2, "JDT", r.name, JDT_RANGE.get(r.name), r.optional));
+                }
+                // other osgi.bundle requires (osgi, equinox, ...) are intentionally not mirrored here
+            } else if ("java.package".equals(r.namespace) && r.name.startsWith("com.google.common")) {
+                needsGuava = true;
+            }
+        }
+        List<EmittedDep> deps = new ArrayList<>(byKey.values());
+        if (needsGuava) {
+            deps.add(new EmittedDep(3, "GUAVA", "guava", "GUAVA_VERSION", false));
+        }
+        deps.sort((a, b) -> a.groupOrder != b.groupOrder ? Integer.compare(a.groupOrder, b.groupOrder)
+                : a.artifact.compareTo(b.artifact));
+        return deps;
+    }
+
+    private static void put(Map<String, EmittedDep> byKey, EmittedDep dep) {
+        byKey.putIfAbsent(dep.groupToken + ":" + dep.artifact, dep);
+    }
+
+    /** Reads {@code bundleId -> mavenVersion} from a bundles.tsv, in file order, ignoring comments/blank lines. */
+    static Map<String, String> readTsvMavenVersions(Path tsv) throws IOException {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String line : Files.readAllLines(tsv, StandardCharsets.UTF_8)) {
+            String t = line.trim();
+            if (t.isEmpty() || t.startsWith("#")) {
+                continue;
+            }
+            String[] f = t.split("\\s+");
+            if (f.length >= 3) {
+                out.put(f[0], f[2]);
+            }
+        }
+        return out;
+    }
+
     // --- p2 repo reading (simple + composite) ---------------------------------------------------
 
     static Map<String, Unit> readRepo(String base, Fetcher fetcher) throws IOException {
@@ -296,6 +443,7 @@ public class BundlesTsvBuilder {
             String unitId;
             String unitVersion;
             boolean isBundle;
+            List<Req> reqs = new ArrayList<>();
 
             @Override
             public void startElement(String uri, String local, String name, Attributes at) {
@@ -303,8 +451,15 @@ public class BundlesTsvBuilder {
                     unitId = at.getValue("id");
                     unitVersion = at.getValue("version");
                     isBundle = false;
+                    reqs = new ArrayList<>();
                 } else if ("artifact".equals(name) && "osgi.bundle".equals(at.getValue("classifier"))) {
                     isBundle = true;
+                } else if ("required".equals(name) && unitId != null) {
+                    String ns = at.getValue("namespace");
+                    String reqName = at.getValue("name");
+                    if (ns != null && reqName != null) {
+                        reqs.add(new Req(ns, reqName, "true".equals(at.getValue("optional"))));
+                    }
                 }
             }
 
@@ -313,11 +468,12 @@ public class BundlesTsvBuilder {
                 if ("unit".equals(name) && isBundle && unitId != null && unitVersion != null) {
                     Unit existing = out.get(unitId);
                     if (existing == null || compareOsgi(unitVersion, existing.version) > 0) {
-                        out.put(unitId, new Unit(unitId, unitVersion, base));
+                        out.put(unitId, new Unit(unitId, unitVersion, base, reqs));
                     }
                     unitId = null;
                     unitVersion = null;
                     isBundle = false;
+                    reqs = new ArrayList<>();
                 }
             }
         };
@@ -477,6 +633,8 @@ public class BundlesTsvBuilder {
         System.out.println("  --repo           source p2 repo (default: " + DEFAULT_REPO + ")");
         System.out.println("  --emf-release    shortcut for EMF's own simple release site for version x.y.z");
         System.out.println("  --repin <path>   re-emit an existing bundles.tsv with updated versions (default mode)");
+        System.out.println("  --emit-deps      generate Mirror.depsFor(...) cases from the repo's <requires> for the");
+        System.out.println("                   mirrored set (reads bundles.tsv for versions; paste over the matching cases)");
         System.out.println("  --list           emit fresh rows for every discovered bundle matching --allow");
         System.out.println("  --allow <csv>    id prefixes for --list (default: org.eclipse.emf.,org.eclipse.xsd)");
         System.out.println("  --include-extras keep .source/.tests/.doc/UI bundles in --list output");
@@ -621,11 +779,21 @@ public class BundlesTsvBuilder {
                         + unit("org.eclipse.emf.ecore.source", "2.42.0.v20251210-1145", true)
                         + unit("org.eclipse.emf.feature.group", "1.0.0", false) // a feature: no osgi.bundle artifact
                         + "</units>"));
-        // childB: content.xml (raw).
+        // childB: content.xml (raw). ecore.xmi + compare carry <requires> to exercise --emit-deps.
         served.put(childB + "content.xml",
                 ("<units>"
                         + unit("org.eclipse.emf.common", "2.45.0.v20260311-1301", true)
                         + unit("org.eclipse.xsd", "2.22.0.v20260311-1301", true)
+                        + unitReq("org.eclipse.emf.ecore.xmi", "2.39.0.v20250414-1351",
+                                "<requires size='2'>"
+                                        + "<required namespace='osgi.bundle' name='org.eclipse.emf.ecore' range='[2.40.0,3.0.0)'/>"
+                                        + "<required namespace='osgi.bundle' name='org.eclipse.core.runtime' range='0.0.0' optional='true'/>"
+                                        + "</requires>")
+                        + unitReq("org.eclipse.emf.compare", "3.5.3.202508281322",
+                                "<requires size='2'>"
+                                        + "<required namespace='osgi.bundle' name='org.eclipse.emf.ecore' range='[2.40.0,3.0.0)'/>"
+                                        + "<required namespace='java.package' name='com.google.common.base' range='[27.0.0,34.0.0)'/>"
+                                        + "</requires>")
                         + "</units>").getBytes(StandardCharsets.UTF_8));
 
         Fetcher fetcher = url -> {
@@ -676,6 +844,30 @@ public class BundlesTsvBuilder {
                 result.contains("org.eclipse.emf.compare\t3.5.3.202401051648\t3.5.3\thttps://other.site/compare/plugins"));
         Files.deleteIfExists(tmp);
 
+        // emit-deps: cross-refs use the mirrored maven version; platform range + optionality come from p2;
+        // a com.google.common java.package import injects the pinned Guava dependency.
+        Path depTsv = Files.createTempFile("bundles-dep-", ".tsv");
+        Files.write(depTsv, ("org.eclipse.emf.ecore\t2.40.0.vX\t2.40.0\n"
+                + "org.eclipse.emf.ecore.xmi\t2.39.0.vX\t2.39.0\n"
+                + "org.eclipse.emf.compare\t3.5.3.202508281322\t3.5.3\n").getBytes(StandardCharsets.UTF_8));
+        java.io.ByteArrayOutputStream depBuf = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(depBuf, true, "UTF-8"));
+        try {
+            doEmitDeps(depTsv, units, root);
+        } finally {
+            System.setOut(origOut);
+        }
+        String dep = new String(depBuf.toByteArray(), StandardCharsets.UTF_8);
+        failures += check("emit-deps EMF cross-ref uses the mirrored maven version",
+                dep.contains("d.add(new Dep(GROUP_ID, \"org.eclipse.emf.ecore\", \"[2.40.0,3.0.0)\", false));"));
+        failures += check("emit-deps platform range + optionality read from p2",
+                dep.contains("d.add(new Dep(PLATFORM, \"org.eclipse.core.runtime\", RUNTIME_RANGE, true));"));
+        failures += check("emit-deps injects Guava from a com.google.common java.package import",
+                dep.contains("d.add(new Dep(GUAVA, \"guava\", GUAVA_VERSION, false));"));
+        failures += check("emit-deps emits a case per mirrored bundle",
+                dep.contains("case \"org.eclipse.emf.ecore.xmi\":") && dep.contains("case \"org.eclipse.emf.compare\":"));
+        Files.deleteIfExists(depTsv);
+
         System.out.println();
         if (failures == 0) {
             System.out.println("SELF-TEST PASSED");
@@ -697,6 +889,12 @@ public class BundlesTsvBuilder {
                 : "<artifacts size='1'><artifact classifier='org.eclipse.update.feature' id='" + id + "' version='"
                         + version + "'/></artifacts>";
         return "<unit id='" + id + "' version='" + version + "'>" + artifact + "</unit>";
+    }
+
+    private static String unitReq(String id, String version, String reqsXml) {
+        return "<unit id='" + id + "' version='" + version + "'>"
+                + "<artifacts size='1'><artifact classifier='osgi.bundle' id='" + id + "' version='" + version
+                + "'/></artifacts>" + reqsXml + "</unit>";
     }
 
     private static byte[] zip(String entryName, String xml) throws IOException {

@@ -170,6 +170,27 @@ mv bundles-2025-09.tsv bundles.tsv && java Mirror.java
 java BundlesTsvBuilder.java --emf-release 2.46.0 --repin bundles.tsv > bundles.tsv
 ```
 
+**Emit-deps** — `--emit-deps` closes the other hand-curated gap: the dependency **ranges** in
+`Mirror.depsFor`. It reads each mirrored bundle's p2 `<requires>` and prints ready-to-paste
+`case "<id>": …` blocks — EMF→EMF ranges use the mirrored Maven version from `bundles.tsv`
+(`[<version>,3.0.0)`), Platform/JDT ranges use `Mirror.java`'s existing constants, **optionality is read
+from the manifest**, and a `com.google.common` import injects the pinned Guava dependency. Repin first,
+then regenerate the deps against the same repo, and paste both:
+
+```sh
+java BundlesTsvBuilder.java --repo <p2-repo> --repin bundles.tsv > bundles-new.tsv   # 1. versions
+# ...review, then: mv bundles-new.tsv bundles.tsv
+java BundlesTsvBuilder.java --repo <p2-repo> --emit-deps > depsfor-cases.txt          # 2. dep ranges
+# ...paste the case blocks over the matching ones in Mirror.depsFor.
+```
+
+Only bundles present in the queried repo get a case (satellites on their own sites are reported and left
+for a per-site run). Validated against EMF 2.46.0: 15 of the 18 core/same-site cases reproduce the
+hand-curated `depsFor` exactly, and the 3 differences are the generated output being **more faithful to the
+OSGi manifests** (two deps the manifest marks `resolution:=optional`, one direct-but-transitive edge). Note
+that EMF's Maven Central POMs can mark optionality slightly differently than the p2 manifest, so **review the
+diff** before pasting rather than replacing blind.
+
 **List** — `--list` emits fresh rows for every discovered bundle matching `--allow`
 (`org.eclipse.emf.,org.eclipse.xsd` by default; `.source`/`.tests`/`.doc`/UI excluded unless
 `--include-extras`), each with the providing child repo's `plugins/` URL in the 4th column — for building a
