@@ -48,6 +48,8 @@ import java.util.zip.ZipFile;
  *
  * <p>Command-line options:
  * <ul>
+ *   <li>{@code --manifest <file>} — the bundle TSV to read (default {@code bundles.tsv} in the module
+ *       dir); an absolute path, or one relative to the current directory.</li>
  *   <li>{@code --sources} — also mirror each bundle's source bundle as a {@code -sources.jar}
  *       classifier artifact, where the p2 site publishes one (so IDEs can attach sources).</li>
  * </ul>
@@ -100,11 +102,17 @@ public class Mirror {
 
     public static void main(String[] args) throws Exception {
         boolean includeSources = false;
-        for (String arg : args) {
+        String manifestArg = null;
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
             switch (arg) {
                 case "--sources":
                 case "--include-sources":
                     includeSources = true;
+                    break;
+                case "--manifest":
+                case "--bundles":
+                    manifestArg = requireValue(args, ++i, arg);
                     break;
                 case "--help":
                 case "-h":
@@ -115,13 +123,26 @@ public class Mirror {
             }
         }
 
-        Path home = resolveHome();
+        // The manifest (bundle TSV) defaults to bundles.tsv in the module dir; --manifest overrides it with any
+        // path (absolute, or relative to the current directory). When one is given, outputs anchor at MIRROR_HOME
+        // if set, otherwise at the manifest's own directory — so a custom manifest doesn't require a bundles.tsv.
+        Path home;
+        Path manifest;
+        if (manifestArg != null && !manifestArg.isEmpty()) {
+            Path m = Paths.get(manifestArg);
+            manifest = m.isAbsolute() ? m : Paths.get("").toAbsolutePath().resolve(manifestArg);
+            String envHome = System.getenv("MIRROR_HOME");
+            home = (envHome != null && !envHome.isEmpty()) ? Paths.get(envHome).toAbsolutePath()
+                    : (manifest.getParent() != null ? manifest.getParent() : Paths.get("").toAbsolutePath());
+        } else {
+            home = resolveHome();
+            manifest = home.resolve("bundles.tsv");
+        }
         String release = env("P2_RELEASE", "2.46.0");
         String defaultBase = env("P2_BASE",
                 "https://download.eclipse.org/modeling/emf/emf/builds/release/" + release + "/plugins");
         Path downloadDir = pathEnv("DOWNLOAD_DIR", home.resolve("downloads"));
         Path repoDir = pathEnv("REPO_DIR", home.resolve("repository"));
-        Path manifest = home.resolve("bundles.tsv");
 
         if (!Files.isRegularFile(manifest)) {
             fail("manifest not found: " + manifest);
@@ -644,17 +665,26 @@ public class Mirror {
         return null;
     }
 
+    static String requireValue(String[] args, int index, String option) {
+        if (index >= args.length) {
+            fail(option + " requires a value");
+        }
+        return args[index];
+    }
+
     static void fail(String msg) {
         System.err.println("ERROR: " + msg);
         System.exit(1);
     }
 
     static void printUsage() {
-        System.out.println("Usage: java Mirror.java [--sources]");
+        System.out.println("Usage: java Mirror.java [--manifest <file>] [--sources]");
         System.out.println();
-        System.out.println("  --sources   also mirror each bundle's source bundle as a -sources.jar classifier");
-        System.out.println("              artifact, where the p2 site publishes one (so IDEs can attach sources)");
-        System.out.println("  --help, -h  show this help");
+        System.out.println("  --manifest <file>  bundle TSV to read (default: bundles.tsv in the module dir);");
+        System.out.println("                     absolute, or relative to the current directory");
+        System.out.println("  --sources          also mirror each bundle's source bundle as a -sources.jar");
+        System.out.println("                     classifier artifact, where the p2 site publishes one");
+        System.out.println("  --help, -h         show this help");
         System.out.println();
         System.out.println("Other configuration is via environment variables: P2_RELEASE, P2_BASE, REPO_DIR,");
         System.out.println("DOWNLOAD_DIR, MIRROR_HOME, HTTPS_PROXY/HTTP_PROXY/NO_PROXY.");

@@ -52,10 +52,11 @@ Pinned set (EMF p2 release `2.46.0`):
 Requires a **JDK 11+** on the `PATH`. Run from this directory:
 
 ```bash
-java Mirror.java            # download from p2 + build the flat-file repo   (needs network)
-java Mirror.java --sources  # also pull each bundle's -sources.jar, where published
-java Verify.java            # portable offline smoke test                   (no network, no Maven)
-java Verify.java --maven    # also run the Maven-resolution smoke, if mvn is installed
+java Mirror.java                              # download from p2 + build the flat-file repo   (needs network)
+java Mirror.java --sources                    # also pull each bundle's -sources.jar, where published
+java Mirror.java --manifest bundles-2025-09.tsv  # read a different bundle TSV
+java Verify.java                              # portable offline smoke test                   (no network, no Maven)
+java Verify.java --maven                      # also run the Maven-resolution smoke, if mvn is installed
 ```
 
 `Mirror.java` is the only step that touches the network (it fetches from
@@ -150,9 +151,14 @@ All overridable via environment variables:
 | `MIRROR_HOME` | auto-detected | module dir holding `bundles.tsv` (else CWD or `./emf-p2-mirror`) |
 | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | — | curl-style proxy for the download step |
 
-`Mirror.java` also takes a `--sources` flag: with it, each bundle's source bundle is mirrored too, as a
-`-sources.jar` classifier artifact beside the main jar (where the p2 site publishes one), so IDEs can attach
-sources. `java Mirror.java --help` lists the options.
+`Mirror.java` also takes command-line options (`java Mirror.java --help` lists them):
+
+- `--manifest <file>` — read a bundle TSV other than the default `bundles.tsv` (absolute, or relative to the
+  current directory), e.g. to keep a per-release `bundles-2025-09.tsv` alongside the default. When given,
+  outputs anchor at `MIRROR_HOME` if set, otherwise at the manifest's own directory, so a stand-alone
+  manifest works without a `bundles.tsv` present.
+- `--sources` — also mirror each bundle's source bundle as a `-sources.jar` classifier artifact beside the
+  main jar (where the p2 site publishes one), so IDEs can attach sources.
 
 ### Re-basing `bundles.tsv` onto another Eclipse / EMF release
 
