@@ -71,13 +71,17 @@ its own Eclipse project metadata so the IDE will compile and run the tools:
 1. **Import once:** *File → Import… → General → Existing Projects into Workspace*,
    select the `emf-p2-mirror` folder, Finish. (The top-level Maven import skips
    this folder because it isn't a `<module>`.) Eclipse now compiles `Mirror.java`
-   and `Verify.java` as a plain Java project.
+   `Verify.java`, and `BundlesTsvBuilder.java` as a plain Java project.
 2. **Run:** committed launch configurations appear under *Run → Run
    Configurations… → Java Application*:
    - **Mirror** — download + build the flat-file repo (needs network).
    - **Verify** — offline smoke test.
    - **Verify (with Maven check)** — adds `--maven` (needs `mvn` on the PATH;
      degrades to a "skipped" note if absent).
+   - **BundlesTsvBuilder** — repin `bundles.tsv` onto Eclipse 2025-09 (needs
+     network); prints the new tsv to the Console. Edit its *Program arguments* to
+     target another `--repo` / `--emf-release`, or add `--emit-deps` / `--list`.
+   - **BundlesTsvBuilder (self-test)** — offline assertions, a safe first run.
 
    Or right-click a `*.launch` file → *Run As*. Each launch sets the working
    directory to the project root so `bundles.tsv` resolves.
