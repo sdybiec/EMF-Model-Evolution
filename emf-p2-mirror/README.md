@@ -55,6 +55,7 @@ Requires a **JDK 11+** on the `PATH`. Run from this directory:
 java Mirror.java                              # download from p2 + build the flat-file repo   (needs network)
 java Mirror.java --sources                    # also pull each bundle's -sources.jar, where published
 java Mirror.java --manifest bundles-2025-09.tsv  # read a different bundle TSV
+java Mirror.java --release 2.43.0 --manifest bundles-2025-09.tsv  # mirror from a different EMF release
 java Verify.java                              # portable offline smoke test                   (no network, no Maven)
 java Verify.java --maven                      # also run the Maven-resolution smoke, if mvn is installed
 ```
@@ -143,7 +144,7 @@ All overridable via environment variables:
 
 | Var | Default | Meaning |
 |---|---|---|
-| `P2_RELEASE` | `2.46.0` | Eclipse EMF p2 release to mirror |
+| `P2_RELEASE` | `2.46.0` | Eclipse EMF p2 release the default source URL points at (overridable by `--release`) |
 | `P2_BASE` | `…/builds/release/${P2_RELEASE}/plugins` | **default** p2 `plugins/` base URL; a bundle can override it via the `bundles.tsv` 4th column |
 | `REPO_DIR` | `./repository` | output flat-file repo |
 | `DOWNLOAD_DIR` | `./downloads` | jar download cache |
@@ -153,6 +154,10 @@ All overridable via environment variables:
 
 `Mirror.java` also takes command-line options (`java Mirror.java --help` lists them):
 
+- `--release <version>` — the EMF p2 release the default source URL points at
+  (`.../builds/release/<version>/plugins`), default `2.46.0`, e.g. `--release 2.43.0` for the EMF that ships
+  in Eclipse 2025-09. Overrides `P2_RELEASE`; `P2_BASE` (whole URL) and a `bundles.tsv` 4th column still win.
+  Pair it with a `--manifest` repinned to that release (see [re-basing](#re-basing-bundlestsv-onto-another-eclipse--emf-release)).
 - `--manifest <file>` — read a bundle TSV other than the default `bundles.tsv` (absolute, or relative to the
   current directory), e.g. to keep a per-release `bundles-2025-09.tsv` alongside the default. When given,
   outputs anchor at `MIRROR_HOME` if set, otherwise at the manifest's own directory, so a stand-alone

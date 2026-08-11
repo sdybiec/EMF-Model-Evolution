@@ -48,6 +48,9 @@ import java.util.zip.ZipFile;
  *
  * <p>Command-line options:
  * <ul>
+ *   <li>{@code --release <version>} — the EMF p2 release the default source URL points at
+ *       ({@code .../builds/release/<version>/plugins}); default {@code 2.46.0}. Overrides the
+ *       {@code P2_RELEASE} env var. {@code P2_BASE} (whole URL) and a bundles.tsv 4th column still win.</li>
  *   <li>{@code --manifest <file>} — the bundle TSV to read (default {@code bundles.tsv} in the module
  *       dir); an absolute path, or one relative to the current directory.</li>
  *   <li>{@code --sources} — also mirror each bundle's source bundle as a {@code -sources.jar}
@@ -103,6 +106,7 @@ public class Mirror {
     public static void main(String[] args) throws Exception {
         boolean includeSources = false;
         String manifestArg = null;
+        String releaseArg = null;
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
             switch (arg) {
@@ -113,6 +117,10 @@ public class Mirror {
                 case "--manifest":
                 case "--bundles":
                     manifestArg = requireValue(args, ++i, arg);
+                    break;
+                case "--release":
+                case "--emf-release":
+                    releaseArg = requireValue(args, ++i, arg);
                     break;
                 case "--help":
                 case "-h":
@@ -138,7 +146,10 @@ public class Mirror {
             home = resolveHome();
             manifest = home.resolve("bundles.tsv");
         }
-        String release = env("P2_RELEASE", "2.46.0");
+        // The EMF release feeds the default p2 base URL (.../builds/release/<release>/plugins).
+        // Precedence: --release  >  P2_RELEASE env  >  built-in default. P2_BASE still overrides the whole URL,
+        // and a bundles.tsv 4th column overrides it per-bundle (for satellites on their own sites).
+        String release = (releaseArg != null && !releaseArg.isEmpty()) ? releaseArg : env("P2_RELEASE", "2.46.0");
         String defaultBase = env("P2_BASE",
                 "https://download.eclipse.org/modeling/emf/emf/builds/release/" + release + "/plugins");
         Path downloadDir = pathEnv("DOWNLOAD_DIR", home.resolve("downloads"));
@@ -678,8 +689,10 @@ public class Mirror {
     }
 
     static void printUsage() {
-        System.out.println("Usage: java Mirror.java [--manifest <file>] [--sources]");
+        System.out.println("Usage: java Mirror.java [--release <version>] [--manifest <file>] [--sources]");
         System.out.println();
+        System.out.println("  --release <version>  EMF p2 release for the default source URL (default: 2.46.0),");
+        System.out.println("                       e.g. --release 2.43.0; overrides the P2_RELEASE env var");
         System.out.println("  --manifest <file>  bundle TSV to read (default: bundles.tsv in the module dir);");
         System.out.println("                     absolute, or relative to the current directory");
         System.out.println("  --sources          also mirror each bundle's source bundle as a -sources.jar");
