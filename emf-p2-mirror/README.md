@@ -144,10 +144,46 @@ All overridable via environment variables:
 | `MIRROR_HOME` | auto-detected | module dir holding `bundles.tsv` (else CWD or `./emf-p2-mirror`) |
 | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | — | curl-style proxy for the download step |
 
-To bump the EMF version: pick a release from
-`https://download.eclipse.org/modeling/emf/emf/builds/release/`, read its
-`artifacts.jar` for the exact `id_version` of each bundle, update
-[`bundles.tsv`](bundles.tsv) and `P2_RELEASE`, then re-run `java Mirror.java`.
+### Re-basing `bundles.tsv` onto another Eclipse / EMF release
+
+Rather than hand-reading `artifacts.jar`, **`BundlesTsvBuilder.java`** reads a p2 repo's metadata and
+emits the exact versions for a target release (same zero-dependency, source-launch style as `Mirror.java`;
+JDK 11+). It handles both a **simple** repo (EMF's own release site, with a flat `plugins/`) and a
+**composite** repo (a SimRel train such as `releases/2025-09`, whose `compositeContent.jar` points at
+child repos), following the composite to its children and keeping every unit that provides an
+`osgi.bundle` artifact.
+
+**Repin (default)** — re-emit the current `bundles.tsv` with each row's versions updated to the target
+repo, *preserving all comments, grouping, and structure*. Only rows served from the target repo are
+touched; a satellite row pinned to its own 4th-column site is left as-is and reported (repin those with a
+second run against that site). Output is the new tsv on **stdout** (redirect it); the change report is on
+**stderr**. It never edits the file in place — review the diff, then replace and re-run `java Mirror.java`:
+
+```sh
+# Target the Eclipse 2025-09 (4.37) train:
+java BundlesTsvBuilder.java --repo https://download.eclipse.org/releases/2025-09/ \
+     --repin bundles.tsv > bundles-2025-09.tsv
+# ...review the diff and the stderr report, then:
+mv bundles-2025-09.tsv bundles.tsv && java Mirror.java
+
+# Or pin an EMF point-release from EMF's own (simple) site:
+java BundlesTsvBuilder.java --emf-release 2.46.0 --repin bundles.tsv > bundles.tsv
+```
+
+**List** — `--list` emits fresh rows for every discovered bundle matching `--allow`
+(`org.eclipse.emf.,org.eclipse.xsd` by default; `.source`/`.tests`/`.doc`/UI excluded unless
+`--include-extras`), each with the providing child repo's `plugins/` URL in the 4th column — for building a
+new pinned set from scratch. `--self-test` runs offline assertions (no network).
+
+Two things to note when repinning to a **train** like 2025-09: the versions typically go **down** (a
+train ships an older EMF than the newest standalone builds this repo pins by default), and the curated
+dependency **ranges** in `Mirror.depsFor` (e.g. `[2.42.0,3.0.0)`) still reference the previous set — lower
+those bounds by hand to match, or leave them (they only constrain the mirror's own inter-EMF resolution).
+
+The manual fallback still works: pick a release from
+`https://download.eclipse.org/modeling/emf/emf/builds/release/`, read its `artifacts.jar` for the exact
+`id_version` of each bundle, update [`bundles.tsv`](bundles.tsv) and `P2_RELEASE`, then re-run
+`java Mirror.java`.
 
 ## Adding more bundles
 
