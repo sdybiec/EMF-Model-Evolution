@@ -44,6 +44,8 @@ import java.util.zip.ZipFile;
  *   <li>{@code REPO_DIR}     — output flat-file repo (default ./repository)</li>
  *   <li>{@code DOWNLOAD_DIR} — jar download cache (default ./downloads)</li>
  *   <li>{@code MIRROR_HOME}  — module dir holding bundles.tsv (auto-detected)</li>
+ *   <li>{@code INCLUDE_SOURCES} also mirror each bundle's source bundle as a
+ *       {@code -sources.jar} classifier artifact, where published (default {@code false})</li>
  * </ul>
  */
 public class Mirror {
@@ -100,6 +102,7 @@ public class Mirror {
         Path downloadDir = pathEnv("DOWNLOAD_DIR", home.resolve("downloads"));
         Path repoDir = pathEnv("REPO_DIR", home.resolve("repository"));
         Path manifest = home.resolve("bundles.tsv");
+        boolean includeSources = "true".equalsIgnoreCase(env("INCLUDE_SOURCES", "false"));
 
         if (!Files.isRegularFile(manifest)) {
             fail("manifest not found: " + manifest);
@@ -113,9 +116,13 @@ public class Mirror {
         System.out.println("Mirroring " + bundles.size() + " bundle(s)");
         System.out.println("  default source: " + defaultBase + "  (EMF core " + release + ")");
         System.out.println("  into: " + repoDir);
+        if (includeSources) {
+            System.out.println("  including source bundles (-sources.jar) where available");
+        }
         System.out.println();
 
         int count = 0;
+        int sources = 0;
         for (Bundle b : bundles) {
             String base = b.sourceBase != null ? b.sourceBase : defaultBase;
             System.out.println("  - " + b.id + " " + b.mavenVersion + "  (osgi " + b.osgiVersion + ")"
@@ -131,10 +138,14 @@ public class Mirror {
             }
             install(repoDir, b, jar);
             count++;
+            if (includeSources && installSourceIfAvailable(client, base, downloadDir, repoDir, b)) {
+                sources++;
+            }
         }
 
         System.out.println();
-        System.out.println("Mirrored " + count + " bundle(s) into " + repoDir);
+        System.out.println("Mirrored " + count + " bundle(s)"
+                + (includeSources ? " (" + sources + " with sources)" : "") + " into " + repoDir);
         System.out.println("Next: java Verify.java   (offline resolution smoke test)");
     }
 
@@ -159,6 +170,38 @@ public class Mirror {
         writeString(metaDir.resolve("maven-metadata-local.xml"), metadataXml(b));
 
         System.out.println("      install -> " + GROUP_ID + ":" + b.id + ":" + b.mavenVersion);
+    }
+
+    /**
+     * Downloads a bundle's p2 source bundle ({@code <id>.source_<osgiVersion>.jar}) from the same site and
+     * installs it as the Maven sources-classifier artifact ({@code <id>-<mavenVersion>-sources.jar}) beside
+     * the main jar, so an IDE can attach sources to the mirrored binary. Not every bundle publishes a source
+     * bundle; returns {@code false} (with a note) when there is none, so the run continues.
+     */
+    static boolean installSourceIfAvailable(HttpClient client, String base, Path downloadDir, Path repoDir,
+            Bundle b) throws Exception {
+        String srcName = b.id + ".source_" + b.osgiVersion + ".jar";
+        Path srcJar = downloadDir.resolve(srcName);
+        if (Files.isRegularFile(srcJar) && isValidJar(srcJar)) {
+            System.out.println("      cached  " + srcName);
+        } else {
+            if (!downloadOptional(client, base + "/" + srcName, srcJar)) {
+                System.out.println("      (no source bundle published for " + b.id + ")");
+                return false;
+            }
+            System.out.println("      download " + srcName);
+        }
+        installSource(repoDir, b, srcJar);
+        return true;
+    }
+
+    static void installSource(Path repoDir, Bundle b, Path srcJar) throws Exception {
+        Path dir = repoDir.resolve(GROUP_PATH).resolve(b.id).resolve(b.mavenVersion);
+        Files.createDirectories(dir);
+        Path out = dir.resolve(b.id + "-" + b.mavenVersion + "-sources.jar");
+        Files.copy(srcJar, out, StandardCopyOption.REPLACE_EXISTING);
+        writeChecksums(out);
+        System.out.println("      install -> " + GROUP_ID + ":" + b.id + ":" + b.mavenVersion + ":sources");
     }
 
     static void writeChecksums(Path file) throws Exception {
@@ -409,6 +452,46 @@ public class Mirror {
                 }
                 Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
                 return;
+            } catch (IOException | InterruptedException e) {
+                last = e;
+                Files.deleteIfExists(tmp);
+                if (attempt < 4) {
+                    System.out.println("      retry " + attempt + " after error: " + e.getMessage());
+                    Thread.sleep(backoffMs);
+                    backoffMs *= 2;
+                }
+            }
+        }
+        throw new IOException("failed to download after retries: " + url, last);
+    }
+
+    /**
+     * Like {@link #download} but for an <em>optional</em> artifact: returns {@code false} instead of failing
+     * the run when the server has no such file (HTTP 404) — used for source bundles, which not every bundle
+     * publishes. Genuine network errors still retry, then throw.
+     */
+    static boolean downloadOptional(HttpClient client, String url, Path dest) throws Exception {
+        Path tmp = Paths.get(dest + ".part");
+        Exception last = null;
+        long backoffMs = 2000;
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            try {
+                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                        .timeout(Duration.ofMinutes(5)).GET().build();
+                HttpResponse<Path> resp = client.send(req, HttpResponse.BodyHandlers.ofFile(
+                        tmp, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
+                if (resp.statusCode() == 404) {
+                    Files.deleteIfExists(tmp);
+                    return false; // no source bundle published — skip, don't fail the run
+                }
+                if (resp.statusCode() != 200) {
+                    throw new IOException("HTTP " + resp.statusCode() + " for " + url);
+                }
+                if (!isValidJar(tmp)) {
+                    throw new IOException("downloaded file is not a valid jar: " + url);
+                }
+                Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
+                return true;
             } catch (IOException | InterruptedException e) {
                 last = e;
                 Files.deleteIfExists(tmp);
