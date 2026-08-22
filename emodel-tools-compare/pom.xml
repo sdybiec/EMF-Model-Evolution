@@ -25,8 +25,9 @@
       <artifactId>emodel-tools-core</artifactId>
     </dependency>
 
-    <!-- EMF Compare headless core + the ecore/xmi its curated POM requires (newer than the
-         project-wide pins, so declared explicitly here to override the managed versions). -->
+    <!-- EMF Compare headless core: a satellite, mirrored from p2 (not on Maven Central). ecore/xmi are
+         NOT overridden here — the parent's EMF 2.43.0 train already provides the newer ecore/xmi EMF Compare
+         needs, so the project-wide managed versions apply and the whole build stays on one EMF version. -->
     <dependency>
       <groupId>org.eclipse.emf</groupId>
       <artifactId>org.eclipse.emf.compare</artifactId>
@@ -34,12 +35,10 @@
     <dependency>
       <groupId>org.eclipse.emf</groupId>
       <artifactId>org.eclipse.emf.ecore</artifactId>
-      <version>${emf.compare.ecore.version}</version>
     </dependency>
     <dependency>
       <groupId>org.eclipse.emf</groupId>
       <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
-      <version>${emf.compare.xmi.version}</version>
     </dependency>
 
     <dependency>

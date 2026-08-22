@@ -58,10 +58,10 @@
     <emf.ecore.change.version>2.17.0</emf.ecore.change.version>
     <emf.codegen.version>2.27.0</emf.codegen.version>
     <emf.codegen.ecore.version>2.43.0</emf.codegen.ecore.version>
-    <!-- EMF Compare + the newer ecore/xmi its curated POM requires (mirrored from p2). -->
+    <!-- EMF Compare (headless core) — a satellite mirrored from p2 (not on Maven Central); it runs against
+         the EMF 2.43.0 train above, so it needs no separate ecore/xmi pin. Pick a compare version compatible
+         with that EMF core when re-pinning the mirror. -->
     <emf.compare.version>3.5.3</emf.compare.version>
-    <emf.compare.ecore.version>2.42.0</emf.compare.ecore.version>
-    <emf.compare.xmi.version>2.40.0</emf.compare.xmi.version>
     <!-- Eclipse platform, aligned with Eclipse 2025-09 (4.37). -->
     <eclipse.runtime.version>3.34.0</eclipse.runtime.version>
     <eclipse.resources.version>3.22.0</eclipse.resources.version>
