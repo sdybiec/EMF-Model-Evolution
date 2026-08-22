@@ -24,7 +24,8 @@
     <maven.api.version>3.6.3</maven.api.version>
     <maven.plugin.tools.version>3.13.1</maven.plugin.tools.version>
 
-    <!-- Override the inherited EMF versions to ONE coherent EMF release for the generator's runtime.
+    <!-- Override the inherited EMF versions to ONE coherent EMF release (the EMF 2.45.0 release train,
+         https://download.eclipse.org/modeling/emf/emf/builds/release/2.45.0/) for the generator's runtime.
          The inherited set (common 2.29 / codegen 2.23 / codegen.ecore 2.35) is internally INCONSISTENT:
          org.eclipse.emf.codegen.ecore declares its sibling org.eclipse.emf.codegen with an open range
          ([2.23.0,3.0.0)), so on a machine whose local repository has newer codegen jars, Maven floats
@@ -34,14 +35,13 @@
          consuming builds like Vellum's vellum-sdk-emf-sample-editor). Trying to fix this on the consumer
          side by pinning codegen back down fails too, because codegen.ecore's range then can't be satisfied.
 
-         The real fix is here: align all five EMF artifacts to one release that ships together and is
-         internally consistent — codegen 2.28.0 pins common 2.45.0 (which HAS newURL); ecore 2.42.0 pins
-         common 2.45.0; ecore.xmi 2.40.0 pins ecore 2.42.0; codegen.ecore 2.38.0 accepts all of them. Now
-         common is new enough for whatever codegen the range resolves to, so the generator is robust
-         regardless of what the local repo has cached — consumers need no version tweaks. Scoped to this
-         module (not emodel-parent) so the OSGi/Tycho modules that share these properties keep resolving
-         against their own target platform. -->
-    <emf.codegen.ecore.version>2.38.0</emf.codegen.ecore.version>
+         The real fix is here: align all EMF artifacts to the versions the EMF 2.45.0 release ships together,
+         which are internally consistent by construction — common 2.45.0 (has newURL), ecore 2.42.0,
+         ecore.xmi 2.40.0, codegen 2.28.0, codegen.ecore 2.46.0. common is now new enough for whatever
+         codegen the range resolves to, so the generator is robust regardless of what the local repo has
+         cached — consumers need no version tweaks. Scoped to this module (not emodel-parent) so the
+         OSGi/Tycho modules that share these properties keep resolving against their own target platform. -->
+    <emf.codegen.ecore.version>2.46.0</emf.codegen.ecore.version>
     <emf.codegen.version>2.28.0</emf.codegen.version>
     <emf.ecore.version>2.42.0</emf.ecore.version>
     <emf.xmi.version>2.40.0</emf.xmi.version>
