@@ -47,17 +47,24 @@
     <osgi.symbolic.name>unset</osgi.symbolic.name>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
-    <emf.ecore.version>2.35.0</emf.ecore.version>
-    <emf.common.version>2.29.0</emf.common.version>
-    <emf.xmi.version>2.36.0</emf.xmi.version>
-    <emf.codegen.version>2.23.0</emf.codegen.version>
-    <emf.codegen.ecore.version>2.35.0</emf.codegen.ecore.version>
+    <!-- The EMF 2.43.0 release train, aligned with Eclipse 2025-09 (4.37). These versions ship together, so the
+         set is internally consistent by construction — critically, common 2.43.0 has CommonUtil.newURL, which the
+         codegen tier calls. Always bump the whole train together, never one artifact in isolation (an older common
+         with a newer codegen is the NoSuchMethodError: CommonUtil.newURL(String) trap that a mismatched set hits).
+         https://download.eclipse.org/modeling/emf/emf/builds/release/2.43.0/ -->
+    <emf.common.version>2.43.0</emf.common.version>
+    <emf.ecore.version>2.40.0</emf.ecore.version>
+    <emf.xmi.version>2.39.0</emf.xmi.version>
+    <emf.ecore.change.version>2.17.0</emf.ecore.change.version>
+    <emf.codegen.version>2.27.0</emf.codegen.version>
+    <emf.codegen.ecore.version>2.43.0</emf.codegen.ecore.version>
     <!-- EMF Compare + the newer ecore/xmi its curated POM requires (mirrored from p2). -->
     <emf.compare.version>3.5.3</emf.compare.version>
     <emf.compare.ecore.version>2.42.0</emf.compare.ecore.version>
     <emf.compare.xmi.version>2.40.0</emf.compare.xmi.version>
-    <eclipse.runtime.version>3.31.100</eclipse.runtime.version>
-    <eclipse.resources.version>3.20.100</eclipse.resources.version>
+    <!-- Eclipse platform, aligned with Eclipse 2025-09 (4.37). -->
+    <eclipse.runtime.version>3.34.0</eclipse.runtime.version>
+    <eclipse.resources.version>3.22.0</eclipse.resources.version>
     <osgi.core.version>8.0.0</osgi.core.version>
     <slf4j.version>2.0.16</slf4j.version>
     <junit.version>5.10.2</junit.version>
@@ -100,6 +107,21 @@
         <groupId>org.eclipse.emf</groupId>
         <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
         <version>${emf.xmi.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.ecore.change</artifactId>
+        <version>${emf.ecore.change.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.codegen</artifactId>
+        <version>${emf.codegen.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
+        <version>${emf.codegen.ecore.version}</version>
       </dependency>
       <dependency>
         <groupId>org.eclipse.platform</groupId>
