@@ -18,6 +18,13 @@ up instead.
 > A value marked with a trailing `~` is **inferred, not confirmed** on a release
 > page or a Maven publish for that exact SimRel — see [Confidence](#confidence).
 
+> **Interactive version:** a self-contained, themed HTML rendering of the same
+> table (sticky header, per-row docs links, hover tooltips on inferred values)
+> lives alongside this file at
+> [`EMF-Eclipse-Version-Alignment.html`](./EMF-Eclipse-Version-Alignment.html) —
+> open it in a browser. This Markdown page is the source of truth; the two carry
+> identical data.
+
 ## The table
 
 | Year | Eclipse | Release | Released (GA) | Java (min) | EMF | ecore | OSGi Core | `org.eclipse.osgi` | `osgi.services` | Tycho (at GA) |
