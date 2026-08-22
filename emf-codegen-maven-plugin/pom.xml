@@ -24,8 +24,8 @@
     <maven.api.version>3.6.3</maven.api.version>
     <maven.plugin.tools.version>3.13.1</maven.plugin.tools.version>
 
-    <!-- Override the inherited EMF versions to ONE coherent EMF release (the EMF 2.45.0 release train,
-         https://download.eclipse.org/modeling/emf/emf/builds/release/2.45.0/) for the generator's runtime.
+    <!-- Override the inherited EMF versions to ONE coherent EMF release — the EMF 2.45.0 release train
+         (https://download.eclipse.org/modeling/emf/emf/builds/release/2.45.0/) — for the generator's runtime.
          The inherited set (common 2.29 / codegen 2.23 / codegen.ecore 2.35) is internally INCONSISTENT:
          org.eclipse.emf.codegen.ecore declares its sibling org.eclipse.emf.codegen with an open range
          ([2.23.0,3.0.0)), so on a machine whose local repository has newer codegen jars, Maven floats
@@ -35,18 +35,56 @@
          consuming builds like Vellum's vellum-sdk-emf-sample-editor). Trying to fix this on the consumer
          side by pinning codegen back down fails too, because codegen.ecore's range then can't be satisfied.
 
-         The real fix is here: align all EMF artifacts to the versions the EMF 2.45.0 release ships together,
-         which are internally consistent by construction — common 2.45.0 (has newURL), ecore 2.42.0,
-         ecore.xmi 2.40.0, codegen 2.28.0, codegen.ecore 2.46.0. common is now new enough for whatever
-         codegen the range resolves to, so the generator is robust regardless of what the local repo has
-         cached — consumers need no version tweaks. Scoped to this module (not emodel-parent) so the
-         OSGi/Tycho modules that share these properties keep resolving against their own target platform. -->
-    <emf.codegen.ecore.version>2.46.0</emf.codegen.ecore.version>
-    <emf.codegen.version>2.28.0</emf.codegen.version>
+         The whole train is pinned in this module's <dependencyManagement> below (values from these
+         properties), so every EMF artifact resolves to its 2.45.0-release version — internally consistent by
+         construction, common has newURL, and the generator is robust regardless of what the local repo has
+         cached (consumers need no version tweaks). Scoped to this module (not emodel-parent) so the
+         OSGi/Tycho modules that share these properties keep resolving EMF from their own target platform. -->
+    <emf.common.version>2.45.0</emf.common.version>
     <emf.ecore.version>2.42.0</emf.ecore.version>
     <emf.xmi.version>2.40.0</emf.xmi.version>
-    <emf.common.version>2.45.0</emf.common.version>
+    <emf.ecore.change.version>2.17.0</emf.ecore.change.version>
+    <emf.codegen.version>2.28.0</emf.codegen.version>
+    <emf.codegen.ecore.version>2.46.0</emf.codegen.ecore.version>
   </properties>
+
+  <!-- Pin the full EMF 2.45.0 release train as one coherent set. Management only (no dependencies added):
+       ecore.change is listed for completeness/documentation of the train even though the generator's closure
+       does not currently pull it; the artifacts actually used are declared (unversioned) in <dependencies>. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.common</artifactId>
+        <version>${emf.common.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.ecore</artifactId>
+        <version>${emf.ecore.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+        <version>${emf.xmi.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.ecore.change</artifactId>
+        <version>${emf.ecore.change.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.codegen</artifactId>
+        <version>${emf.codegen.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.emf</groupId>
+        <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
+        <version>${emf.codegen.ecore.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <!-- Maven plugin API (provided by the running Maven at execution time). -->
@@ -76,16 +114,15 @@
     </dependency>
 
     <!-- The generation engine's runtime: EMF codegen + core. Carried by the plugin
-         so consuming projects need none of it on their own classpath. -->
+         so consuming projects need none of it on their own classpath. Versions come
+         from the 2.45.0-train <dependencyManagement> above. -->
     <dependency>
       <groupId>org.eclipse.emf</groupId>
       <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
-      <version>${emf.codegen.ecore.version}</version>
     </dependency>
     <dependency>
       <groupId>org.eclipse.emf</groupId>
       <artifactId>org.eclipse.emf.codegen</artifactId>
-      <version>${emf.codegen.version}</version>
     </dependency>
     <dependency>
       <groupId>org.eclipse.emf</groupId>
