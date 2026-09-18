@@ -1,0 +1,109 @@
+# Pinned EMF bundles to mirror from the Eclipse p2 site(s) into a
+# Maven-Central-shaped local repository.
+#
+# Default source p2 repo (P2_RELEASE / P2_BASE in Mirror.java):
+#   https://download.eclipse.org/modeling/emf/emf/builds/release/<P2_RELEASE>/plugins/
+#
+# These are the newest EMF builds (release 2.46.0, 2026-03/04) that are NOT yet
+# published to Maven Central. The mirror publishes each as
+#   org.eclipse.emf:<bundleId>:<mavenVersion>
+# stripping the OSGi ".v<qualifier>" so consumers use plain 3-part versions,
+# exactly as Central does.
+#
+# Columns (tab-separated): bundleId   osgiVersion   mavenVersion   [sourceBase]
+#
+# The optional 4th column is the p2 plugins/ URL to fetch that bundle from. Omit it to
+# use the default EMF-core site above; give it a value to pin a bundle from a *satellite*
+# project on its own update site (EMF Compare, Validation, Transaction, Query, XSD, ...)
+# without hard-coding a second global site. Satellite projects release independently, so
+# pick a version compatible with the EMF-core version below.
+#
+# --- EMF core: runtime + codegen (default source) -----------------------------------
+org.eclipse.emf.common	2.13.0.v20170609-0707	2.13.0
+org.eclipse.emf.ecore	2.13.0.v20170609-0707	2.13.0
+org.eclipse.emf.ecore.xmi	2.13.0.v20170609-0707	2.13.0
+org.eclipse.emf.ecore.change	2.11.0.v20170609-0707	2.11.0
+org.eclipse.emf.codegen	2.12.0.v20170609-0928	2.12.0
+org.eclipse.emf.codegen.ecore	2.13.0.v20170609-0928	2.13.0
+#
+# ======================================================================================
+# Optional groups — uncomment the bundles you need, then re-run `java Mirror.java`.
+# All groups below are pinned with curated POM deps in Mirror.depsFor; just uncomment.
+# Groups 1/2/4 are on the same EMF 2.46.0 site as the core above. Groups 5/6/7 are
+# satellites on their own update sites (given via the 4th column) and release on
+# independent trains. Group 5 also requires Group 1 (edit) uncommented. Bundles with an
+# .ui/editor part are omitted — they pull the Eclipse Platform UI tree.
+# ======================================================================================
+#
+# --- Group 1: EMF Edit — headless model-editing layer (item providers, EditingDomain,
+#     commands/undo). Generated *.edit code needs it. Same site.
+org.eclipse.emf.edit	2.12.0.v20170609-0928	2.12.0
+org.eclipse.emf.ecore.edit	2.9.0.v20170609-0928	2.9.0
+org.eclipse.emf.ecore.change.edit	2.6.0.v20170609-0928	2.6.0
+#
+# --- Group 2: model importers / converters — build Ecore from annotated Java / XML /
+#     another model (the importerID your genmodels reference). Same site.
+org.eclipse.emf.converter	2.8.0.v20170609-0928	2.8.0
+org.eclipse.emf.importer	2.9.0.v20170609-0928	2.9.0
+org.eclipse.emf.importer.ecore	2.8.0.v20170609-0928	2.8.0
+org.eclipse.emf.importer.java	2.8.0.v20170609-0928	2.8.0
+org.eclipse.emf.mapping.ecore2xml	2.9.0.v20170609-0928	2.9.0
+#
+# --- Group 4: XSD / XML-Schema interop — round-trip Ecore <-> XML Schema. Same site.
+#     mapping + mapping.xsd2ecore add the XSD->Ecore *mapping* layer; they reexport EMF
+#     Edit (edit + ecore.edit), so uncommenting them also needs Group 1. Plain XSD<->Ecore
+#     (xsd, xsd.edit) works without them.
+org.eclipse.xsd	2.13.0.v20170609-0928	2.13.0
+org.eclipse.xsd.edit	2.8.0.v20170609-0928	2.8.0
+org.eclipse.emf.mapping	2.9.0.v20170609-0928	2.9.0
+org.eclipse.emf.mapping.xsd2ecore	2.6.0.v20170609-0928	2.6.0
+#
+# --- Group 5: Validation & transactional integrity — constraints + transactional
+#     editing domains. Separate MDT projects, but still maintained: pinned to the latest
+#     builds (R202605251143, May 2026). These bundles reexport EMF Edit, so ALSO uncomment
+#     Group 1 (edit) to use them. validation needs edit; transaction needs validation;
+#     workspace needs transaction. Curated deps are in Mirror.depsFor. Platform deps
+#     (core.runtime/resources/expressions/commands/filesystem) resolve from Central.
+org.eclipse.emf.validation	1.9.1.202605251143	1.9.1	https://download.eclipse.org/modeling/emf/validation/updates/releases/R202605251143/plugins
+org.eclipse.emf.transaction	1.10.0.202605251143	1.10.0	https://download.eclipse.org/modeling/emf/transaction/updates/releases/R202605251143/plugins
+org.eclipse.emf.workspace	1.6.0.202605251143	1.6.0	https://download.eclipse.org/modeling/emf/transaction/updates/releases/R202605251143/plugins
+#
+# --- Group 6: EMF Query — declarative model queries. Separate MDT project; last released
+#     R202208101410 (Aug 2022). The core engine only needs ecore (curated in Mirror.depsFor).
+#     (org.eclipse.emf.query.ocl also exists but reexports org.eclipse.ocl — the separate
+#      MDT OCL runtime, not curated here — so it is intentionally omitted.)
+org.eclipse.emf.query		1.7.0.202208101410	1.7.0	https://download.eclipse.org/modeling/emf/query/updates/releases/R202208101410/plugins
+#
+# --- Group 7: EMF Compare — headless model diff/merge (an alternative to
+#     EcoreUtil.equals for migration verification). Its own update site; pinned to the
+#     latest 3.3.x maintenance build (R202401051648, Jan 2024). The core engine bundle
+#     is genuinely headless — Require-Bundle is just ecore + ecore.xmi, plus Guava from
+#     Central (curated in Mirror.depsFor). Uncomment to mirror it.
+org.eclipse.emf.compare	3.5.3.202401051648	3.5.3	https://download.eclipse.org/modeling/emf/compare/updates/releases/3.3/R202401051648/core/plugins
+#
+# --- Group 8: Extra EMF Components
+org.eclipse.emf.common.ui	2.12.0.v20170609-0928	2.12.0
+org.eclipse.emf.codegen.ui	2.6.0.v20170609-0928	2.6.0
+org.eclipse.emf.codegen.ecore.ui	2.13.0.v20170609-0928	2.13.0
+org.eclipse.emf.edit.ui	2.13.0.v20170609-0928	2.13.0
+org.eclipse.emf.ecore.editor	2.13.0.v20170609-0928	2.13.0
+org.eclipse.emf.databinding.edit	1.3.0.v20170609-0928	1.3.0
+org.eclipse.emf.databinding	1.3.0.v20170609-0928	1.3.0
+org.eclipse.emf.exporter	2.7.0.v20170609-0928	2.7.0
+org.eclipse.emf.exporter.html	2.6.0.v20170609-0928	2.6.0
+org.eclipse.emf.examples.library.editor	2.6.0.v20170609-0928	2.6.0
+org.eclipse.emf.examples.library	2.6.0.v20170609-0928	2.6.0
+org.eclipse.emf.examples.library.edit	2.6.0.v20170609-0928	2.6.0
+org.eclipse.emf.examples	2.6.0.v20170609-0928	2.6.0
+
+
+
+
+
+
+
+
+
+
+
+
