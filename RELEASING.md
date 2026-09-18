@@ -41,6 +41,61 @@ The version is a single source of truth (`release.version` in the root POM); eve
 9. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate` so `main` builds
    `X.Y.(Z+1)-SNAPSHOT` again; commit.
 
+## Publishing the codegen plugin to GitHub Packages
+
+`emf-codegen-maven-plugin` is also published to this repository's **GitHub Packages** Maven registry, so
+other projects depend on it instead of vendoring a copy. This is independent of the Maven Central / p2
+flow above: it uses the `github-packages` profile (which retargets `distributionManagement` at
+`https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution`) and **no GPG** — GitHub Packages does not
+require signed artifacts. Publishing deploys the plugin **and its parent POM** (`emodel-parent`); the
+plugin's EMF runtime dependencies resolve from Maven Central.
+
+**Publish (CI).** Run the **“Release codegen plugin”** workflow (`.github/workflows/release.yml`):
+`workflow_dispatch` it (optionally entering a version), or push a `v*` tag. It deploys as a release
+(`-Prelease` drops `-SNAPSHOT`) using the built-in `GITHUB_TOKEN` (`packages: write`). GitHub Packages
+rejects re-publishing an existing release version, so bump (`mvn -N -Pbump -Dnewversion=X.Y.Z validate`)
+before re-running.
+
+**Publish (local).** With a `<server id="github">` in `settings.xml` (username = your GitHub login,
+password = a PAT with `write:packages`):
+
+```sh
+mvn -Prelease,github-packages -pl :emf-codegen-maven-plugin -am -DskipTests deploy
+```
+
+**Consume it (retire the vendored copy).** In the downstream project:
+
+1. `settings.xml` — a token to read the registry (a PAT with `read:packages`; GitHub Packages requires
+   auth even for reads):
+   ```xml
+   <server>
+     <id>github-emodel</id>
+     <username>YOUR_GITHUB_LOGIN</username>
+     <password>${env.GITHUB_TOKEN}</password>
+   </server>
+   ```
+2. `pom.xml` — point plugin resolution at the registry (one `<pluginRepository>` covers the plugin *and*
+   its parent POM; the EMF runtime deps come from Central):
+   ```xml
+   <pluginRepositories>
+     <pluginRepository>
+       <id>github-emodel</id>
+       <url>https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution</url>
+     </pluginRepository>
+   </pluginRepositories>
+   ```
+3. Use the plugin (drop the vendored module):
+   ```xml
+   <plugin>
+     <groupId>com.humanfactor.emf</groupId>
+     <artifactId>emf-codegen-maven-plugin</artifactId>
+     <version>4.2.0</version>
+     <!-- executions / genmodel config as before -->
+   </plugin>
+   ```
+
+The `<pluginRepository>` `<id>` must match the `settings.xml` `<server>` `<id>`.
+
 ## Notes
 
 - **`publish` is opt-in.** Javadoc generation and GPG signing run only under `-Ppublish`, so ordinary

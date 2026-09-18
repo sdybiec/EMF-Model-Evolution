@@ -1,0 +1,65 @@
+name: Release codegen plugin
+
+# Publishes the EMF Codegen Maven Plugin (and its parent POM) to this repository's GitHub Packages
+# Maven registry, as a released, non-SNAPSHOT artifact. Downstream projects then depend on
+# com.humanfactor.emf:emf-codegen-maven-plugin instead of vendoring it — see RELEASING.md.
+#
+# The version is the pom's release.version (bump it with `mvn -N -Pbump -Dnewversion=X.Y.Z validate`
+# and commit before releasing); a workflow_dispatch may override it for a one-off. GitHub Packages
+# rejects re-publishing an existing release version, so bump before re-running.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (blank = the pom's release.version)"
+        required: false
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Deploy emf-codegen-maven-plugin to GitHub Packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          # Generates a settings.xml <server id="github"> using the GITHUB_ACTOR / GITHUB_TOKEN env vars,
+          # matching the `github` repository id the github-packages profile deploys to.
+          server-id: github
+
+      # -Prelease drops the -SNAPSHOT (revision -> release.version); -Pgithub-packages points
+      # distributionManagement at maven.pkg.github.com. `-pl :emf-codegen-maven-plugin -am` builds and
+      # deploys exactly the plugin and its parent POM. Tests run in ci.yml on every push/PR, so the
+      # release build skips them. GITHUB_TOKEN (packages: write) authenticates the deploy.
+      - name: Deploy to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION_OVERRIDE=""
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION_OVERRIDE="-Drelease.version=$INPUT_VERSION"
+          fi
+          mvn -B -ntp -Dstyle.color=never \
+              -Prelease,github-packages \
+              -pl :emf-codegen-maven-plugin -am \
+              -DskipTests \
+              $VERSION_OVERRIDE \
+              deploy
