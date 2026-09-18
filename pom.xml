@@ -414,6 +414,24 @@
       </build>
     </profile>
 
+    <!-- Publish to THIS repository's GitHub Packages Maven registry instead of Sonatype: it only overrides
+         the property-driven distributionManagement to maven.pkg.github.com and selects the `github` server
+         (a GitHub token in settings.xml / CI). No GPG — GitHub Packages does not require signed artifacts —
+         so this profile is used on its own, NOT combined with `publish`. The release workflow deploys just
+         the codegen plugin and its parent POM (the `-am` reactor is exactly those two) as a release:
+             mvn -Prelease,github-packages -pl :emf-codegen-maven-plugin -am -DskipTests deploy
+         Consumers add the same registry as a <pluginRepository> and a <server id="github"> token in their
+         settings.xml — see RELEASING.md ("Publishing the codegen plugin to GitHub Packages"). -->
+    <profile>
+      <id>github-packages</id>
+      <properties>
+        <publish.releases.id>github</publish.releases.id>
+        <publish.releases.url>https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution</publish.releases.url>
+        <publish.snapshots.id>github</publish.snapshots.id>
+        <publish.snapshots.url>https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution</publish.snapshots.url>
+      </properties>
+    </profile>
+
     <!-- Publish a clean release: drops the -SNAPSHOT so the whole reactor becomes ${release.version},
          i.e. `mvn -Prelease install` produces com.humanfactor.emf:*:1.0.0. The number itself lives in
          the release.version property above (bump it with `mvn -N -Pbump -Dnewversion=X.Y.Z validate`);

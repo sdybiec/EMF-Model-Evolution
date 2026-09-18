@@ -80,6 +80,7 @@ org.eclipse.emf.query		1.7.0.202208101410	1.7.0	https://download.eclipse.org/mod
 #     is genuinely headless — Require-Bundle is just ecore + ecore.xmi, plus Guava from
 #     Central (curated in Mirror.depsFor). Uncomment to mirror it.
 org.eclipse.emf.compare	3.5.3.202401051648	3.5.3	https://download.eclipse.org/modeling/emf/compare/updates/releases/3.3/R202401051648/core/plugins
+<<<<<<< HEAD
 #
 # --- Group 8: Extra EMF Components
 org.eclipse.emf.common.ui	2.25.0.v20250329-0911	2.25.0
@@ -107,3 +108,5 @@ org.eclipse.emf.examples	2.9.0.v20230211-1150	2.9.0
 
 
 
+=======
+>>>>>>> refs/remotes/origin/claude/emodel-framework-spec-qvjvsp

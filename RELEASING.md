@@ -41,6 +41,74 @@ The version is a single source of truth (`release.version` in the root POM); eve
 9. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate` so `main` builds
    `X.Y.(Z+1)-SNAPSHOT` again; commit.
 
+## Publishing to GitHub Packages (framework + codegen plugin)
+
+The EModel framework's Maven artifacts are also published to this repository's **GitHub Packages** registry,
+so other projects depend on them instead of vendoring. This is independent of the Maven Central / p2 flow
+above: it uses the `github-packages` profile (which retargets `distributionManagement` at
+`https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution`) and **no GPG** — GitHub Packages does not
+require signed artifacts. The framework's EMF runtime dependencies resolve from Maven Central.
+
+**What is published** (all `com.humanfactor.emf:*`, at `release.version`): `emodel`, `emodel-tools-core`,
+`emodel-maven-plugin`, `emf-codegen-maven-plugin`, `com.humanfactor.emf.emodel.evolutionbuilder`,
+`com.humanfactor.emf.emodel.evolutionbuilder.projectmap`, `com.humanfactor.emf.util.projectmap`,
+`com.humanfactor.emf.util.projectmap.standalone`, `emodel-archetype`, and the `emodel-parent` POM. The
+test-fixture, harness, and `examples/` demo modules are **not** published.
+
+**Publish (CI).** Run the **“Release to GitHub Packages”** workflow (`.github/workflows/release.yml`):
+`workflow_dispatch` it (choose `scope`: `framework` — the default, everything above — or `codegen-plugin`
+for just the code generator + parent; optionally enter a version), or push a `v*` tag (publishes the full
+framework). It deploys as a release (`-Prelease` drops `-SNAPSHOT`) using the built-in `GITHUB_TOKEN`
+(`packages: write`). GitHub Packages rejects re-publishing an existing release version, so bump
+(`mvn -N -Pbump -Dnewversion=X.Y.Z validate`) and commit before re-running.
+
+**Publish (local).** With a `<server id="github">` in `settings.xml` (username = your GitHub login,
+password = a PAT with `write:packages`):
+
+```sh
+# whole framework
+mvn -Prelease,github-packages -DskipTests deploy \
+    -pl emodel,emodel-tools-core,emodel-maven-plugin,emf-codegen-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
+# or just the codegen plugin + parent
+mvn -Prelease,github-packages -DskipTests deploy -pl emf-codegen-maven-plugin -am
+```
+
+**Consume it (retire the vendored copies).** In the downstream project:
+
+1. `settings.xml` — a token to read the registry (a PAT with `read:packages`; GitHub Packages requires
+   auth even for reads):
+   ```xml
+   <server>
+     <id>github-emodel</id>
+     <username>YOUR_GITHUB_LOGIN</username>
+     <password>${env.GITHUB_TOKEN}</password>
+   </server>
+   ```
+2. `pom.xml` — point resolution at the registry. `<repository>` covers the runtime/tooling **jars**;
+   `<pluginRepository>` covers the **Maven plugins** (`emf-codegen-maven-plugin`, `emodel-maven-plugin`).
+   Add only the one(s) you need — a project that just runs the code generator needs the
+   `<pluginRepository>` alone. The framework's EMF deps come from Central.
+   ```xml
+   <repositories>
+     <repository>
+       <id>github-emodel</id>
+       <url>https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution</url>
+     </repository>
+   </repositories>
+   <pluginRepositories>
+     <pluginRepository>
+       <id>github-emodel</id>
+       <url>https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution</url>
+     </pluginRepository>
+   </pluginRepositories>
+   ```
+3. Depend on the framework and/or use a plugin at `4.2.0` (drop the vendored module), e.g.
+   `com.humanfactor.emf:emodel` as a dependency, or `com.humanfactor.emf:emf-codegen-maven-plugin` as a
+   `<plugin>`.
+
+The `<repository>` / `<pluginRepository>` `<id>` must match the `settings.xml` `<server>` `<id>`.
+
+
 ## Notes
 
 - **`publish` is opt-in.** Javadoc generation and GPG signing run only under `-Ppublish`, so ordinary
