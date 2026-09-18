@@ -1,16 +1,29 @@
-name: Release codegen plugin
+name: Release to GitHub Packages
 
-# Publishes the EMF Codegen Maven Plugin (and its parent POM) to this repository's GitHub Packages
-# Maven registry, as a released, non-SNAPSHOT artifact. Downstream projects then depend on
-# com.humanfactor.emf:emf-codegen-maven-plugin instead of vendoring it — see RELEASING.md.
+# Publishes the EModel framework (the com.humanfactor.emf:* artifacts) to this repository's GitHub
+# Packages Maven registry, as released, non-SNAPSHOT artifacts. Downstream projects then depend on them
+# instead of vendoring — see RELEASING.md.
+#
+# Scope (workflow_dispatch input; a v* tag publishes the full framework):
+#   framework      — the whole framework: the runtime + tooling modules + parent POM (includes the
+#                    codegen plugin). Default.
+#   codegen-plugin — just emf-codegen-maven-plugin + its parent POM (a fast, narrow release for the
+#                    projects that only need the code generator).
 #
 # The version is the pom's release.version (bump it with `mvn -N -Pbump -Dnewversion=X.Y.Z validate`
-# and commit before releasing); a workflow_dispatch may override it for a one-off. GitHub Packages
-# rejects re-publishing an existing release version, so bump before re-running.
+# and commit before releasing); a workflow_dispatch may override it. GitHub Packages rejects
+# re-publishing an existing release version, so bump before re-running.
 
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: "What to publish"
+        type: choice
+        options:
+          - framework
+          - codegen-plugin
+        default: framework
       version:
         description: "Release version (blank = the pom's release.version)"
         required: false
@@ -29,7 +42,7 @@ concurrency:
 
 jobs:
   release:
-    name: Deploy emf-codegen-maven-plugin to GitHub Packages
+    name: Deploy to GitHub Packages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,21 +58,29 @@ jobs:
           server-id: github
 
       # -Prelease drops the -SNAPSHOT (revision -> release.version); -Pgithub-packages points
-      # distributionManagement at maven.pkg.github.com. `-pl :emf-codegen-maven-plugin -am` builds and
-      # deploys exactly the plugin and its parent POM. Tests run in ci.yml on every push/PR, so the
-      # release build skips them. GITHUB_TOKEN (packages: write) authenticates the deploy.
+      # distributionManagement at maven.pkg.github.com. The `-pl … -am` reactor is exactly the modules to
+      # publish (test/fixture and example/demo modules are excluded). Tests run in ci.yml on every
+      # push/PR, so the release build skips them. GITHUB_TOKEN (packages: write) authenticates the deploy.
       - name: Deploy to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VERSION: ${{ inputs.version }}
+          SCOPE: ${{ inputs.scope || 'framework' }}
         run: |
+          case "$SCOPE" in
+            codegen-plugin)
+              PROJECTS="-pl emf-codegen-maven-plugin -am" ;;
+            *)
+              PROJECTS="-pl emodel,emodel-tools-core,emodel-maven-plugin,emf-codegen-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am" ;;
+          esac
           VERSION_OVERRIDE=""
           if [ -n "$INPUT_VERSION" ]; then
             VERSION_OVERRIDE="-Drelease.version=$INPUT_VERSION"
           fi
+          echo "Releasing scope=$SCOPE ${INPUT_VERSION:+version=$INPUT_VERSION}"
           mvn -B -ntp -Dstyle.color=never \
               -Prelease,github-packages \
-              -pl :emf-codegen-maven-plugin -am \
+              $PROJECTS \
               -DskipTests \
               $VERSION_OVERRIDE \
               deploy
