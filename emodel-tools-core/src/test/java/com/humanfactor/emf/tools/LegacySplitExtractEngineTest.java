@@ -921,6 +921,9 @@ class LegacySplitExtractEngineTest {
 				continue;
 			}
 			String xml = read(target, rel);
+			// LF only — the writer normalizes the platform transformer's separator, so a CRLF regression
+			// (which turns a blank line into a space-only "\r" on Windows) is caught on every platform.
+			assertFalse(xml.contains("\r"), "plugin.xml must use LF line endings, no CR, in " + rel + ":\n" + xml);
 			for (String line : xml.split("\n", -1)) {
 				assertTrue(line.isEmpty() || !line.trim().isEmpty(),
 						"no space-only lines in " + rel + ":\n" + xml);

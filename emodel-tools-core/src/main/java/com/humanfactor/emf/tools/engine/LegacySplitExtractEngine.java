@@ -904,8 +904,13 @@ public final class LegacySplitExtractEngine {
 		transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "3");
 		java.io.StringWriter body = new java.io.StringWriter();
 		transformer.transform(new DOMSource(plugin), new StreamResult(body));
+		// The JDK transformer emits the platform line separator (CRLF on Windows), while the hand-written
+		// header and PluginXmlRenderer both work in '\n'. Left mixed, a blank line serialized as "\r\n"
+		// becomes a lone "\r" — a space-only line — when the file is later split on '\n'. Normalize to LF so
+		// plugin.xml is byte-identical on every platform (matching the projection skeleton and Eclipse's own).
+		String bodyText = body.toString().replace("\r\n", "\n").replace("\r", "\n");
 		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?eclipse version=\"3.0\"?>\n"
-				+ (body.toString().endsWith("\n") ? body.toString() : body.toString() + "\n");
+				+ (bodyText.endsWith("\n") ? bodyText : bodyText + "\n");
 	}
 
 	/**
