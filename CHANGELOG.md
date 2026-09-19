@@ -10,6 +10,14 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 
 ## [Unreleased]
 
+### Changed
+- **EMF Edit layer aligned to the 2.43.0 train.** `org.eclipse.emf.edit` (2.23.0) and
+  `org.eclipse.emf.ecore.edit` (2.15.0) are now managed in `emodel-parent` alongside the core and
+  codegen artifacts, so generated `*.edit`/`*.editor` code compiles against a coherent,
+  Central-resolvable set. The niche `org.eclipse.emf.ecore.change.edit` (2.10.0) is not published to
+  Maven Central, so it stays a p2-mirror-only satellite and is intentionally left unmanaged — the
+  default build remains Central-only.
+
 ## [4.2.1] — 2026-09-19
 
 The first **published** release (to this repository's GitHub Packages Maven registry). It bundles the
