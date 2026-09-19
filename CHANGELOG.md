@@ -10,6 +10,11 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 
 ## [Unreleased]
 
+## [4.2.1] — 2026-09-19
+
+The first **published** release (to this repository's GitHub Packages Maven registry). It bundles the
+4.2.0 baseline described below with the production-readiness work (PR-1 … PR-11 and large-model safety).
+
 ### Added
 - **Large-model safety: cancellation + pre-flight size guard** — a chained upgrade now honours its
   `Monitor`: `setCanceled(true)` stops it at the next checkpoint (between version steps, before load/save)
@@ -91,9 +96,10 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ### Security
 - Untrusted-instance XML parsing is hardened against XXE and entity-expansion DoS (see `SecureXml`).
 
-## [4.2.0] — unreleased
+## [4.2.0] — baseline (folded into 4.2.1)
 
-The first release tracked in this changelog. Established capabilities (not exhaustively re-listed
+The first version tracked in this changelog; it was never published on its own — its capabilities ship
+as part of the first published release, 4.2.1. Established capabilities (not exhaustively re-listed
 above): the chained-migration runtime (version detection → per-step copier → validation policy →
 metrics), dynamic and generated model support, brown-field adoption and freeze-and-bump, the
 authoring tooling (`adopt`, `add-version`, `diff-versions`, `check-coverage`, `new-migrator` with
@@ -101,5 +107,5 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.0...HEAD
-[4.2.0]: https://github.com/sdybiec/emf-model-evolution/releases/tag/v4.2.0
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.1...HEAD
+[4.2.1]: https://github.com/sdybiec/emf-model-evolution/releases/tag/v4.2.1

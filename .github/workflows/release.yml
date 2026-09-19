@@ -11,8 +11,9 @@ name: Release to GitHub Packages
 #                    projects that only need the code generator).
 #
 # The version is the pom's release.version (bump it with `mvn -N -Pbump -Dnewversion=X.Y.Z validate`
-# and commit before releasing); a workflow_dispatch may override it. GitHub Packages rejects
-# re-publishing an existing release version, so bump before re-running.
+# and commit before releasing); a workflow_dispatch may override it. GitHub Packages release versions
+# are immutable, so to publish anew you must bump; a run for an already-published version (e.g. the
+# tag-push that follows creating a GitHub release for a dispatch-published version) skips cleanly.
 
 on:
   workflow_dispatch:
@@ -77,7 +78,26 @@ jobs:
           if [ -n "$INPUT_VERSION" ]; then
             VERSION_OVERRIDE="-Drelease.version=$INPUT_VERSION"
           fi
-          echo "Releasing scope=$SCOPE ${INPUT_VERSION:+version=$INPUT_VERSION}"
+
+          # The version this run would publish: the dispatch override, else the pom's release.version.
+          RELEASE_VERSION="$INPUT_VERSION"
+          if [ -z "$RELEASE_VERSION" ]; then
+            RELEASE_VERSION=$(mvn -B -q -N help:evaluate -Dexpression=release.version -DforceStdout)
+          fi
+
+          # Idempotency guard. GitHub Packages release versions are immutable — re-publishing an existing
+          # version fails with 409 Conflict. This workflow's own tag-to-publish (push: tags) fires after a
+          # release is created for a version already published via workflow_dispatch, so probe the parent
+          # POM first and skip the (redundant) deploy when it already exists, rather than failing the run.
+          POM_URL="https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution/com/humanfactor/emf/emodel-parent/${RELEASE_VERSION}/emodel-parent-${RELEASE_VERSION}.pom"
+          HTTP_CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GITHUB_TOKEN" "$POM_URL" || echo "000")
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "emodel-parent:${RELEASE_VERSION} is already published to GitHub Packages (HTTP 200) — skipping deploy."
+            exit 0
+          fi
+          echo "emodel-parent:${RELEASE_VERSION} not present (HTTP ${HTTP_CODE}); proceeding."
+
+          echo "Releasing scope=$SCOPE version=$RELEASE_VERSION"
           mvn -B -ntp -Dstyle.color=never \
               -Prelease,github-packages \
               $PROJECTS \
