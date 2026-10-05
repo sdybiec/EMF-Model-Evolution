@@ -15,6 +15,7 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
+import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.util.FeatureMap;
 import org.eclipse.emf.ecore.util.FeatureMapUtil;
@@ -244,17 +245,20 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 				if (originResource.getID(original) != null)
 					copyResource.setID(copy, originResource.getID(original));
 			} else {
-				String resourceURI;
-				String version;
-				if (!(original.eResource() instanceof XMIResource)) {
-					version = "source";
-					resourceURI = original.eResource().getURI().toString();
-				} else {
-					version = "target";
-					resourceURI = copy.eResource().getURI().toString();
-				}
-				logger.warn("Unable to copy XMI IDs to the migrated copy, because " + version + " resource "
-						+ resourceURI + " is not an instance of XMIResource.");
+				/*
+				 * Say which side and why, without assuming either side is in a resource at all. A
+				 * migration driven purely in memory is the SPI's own shape -- migrate(EObject, Monitor)
+				 * takes a graph, not a resource -- so a null eResource() here is the ordinary case for
+				 * an in-memory upgrade, not a fault. Dereferencing it to build the message turned "the
+				 * XMI IDs were not carried over" into a NullPointerException thrown from the reporting
+				 * path, after a copy that had already succeeded.
+				 */
+				final boolean sourceIsXMI = original.eResource() instanceof XMIResource;
+				final String version = sourceIsXMI ? "target" : "source";
+				final Resource resource = sourceIsXMI ? copy.eResource() : original.eResource();
+				logger.warn("Unable to copy XMI IDs to the migrated copy, because the " + version
+						+ (resource == null ? " object is not in a resource."
+								: " resource " + resource.getURI() + " is not an instance of XMIResource."));
 				break;
 			}
 		}
