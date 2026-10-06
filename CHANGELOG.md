@@ -10,6 +10,19 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 
 ## [Unreleased]
 
+## [4.2.3] — 2026-10-06
+
+### Fixed
+- **`VersionCopier.copyXMIIDs` threw instead of reporting when a graph is in no resource.** The
+  method falls into an `else` branch whenever either side is not an `XMIResource`, and that branch
+  exists to log why the XMI ids could not be carried over. It built its message with
+  `original.eResource().getURI()`, which is a `NullPointerException` whenever the source is in no
+  resource at all — and that is the ordinary case for an in-memory upgrade, since
+  `IMigrator.migrate(EObject, Monitor)` takes an object rather than a resource. The effect was a
+  migration failing in its *reporting* path after `copy()` and `copyReferences()` had both
+  succeeded. The branch now names the side and says either which resource is not an `XMIResource` or
+  that the object is in no resource, and copies no ids either way.
+
 ### Changed
 - **EMF Edit layer aligned to the 2.43.0 train.** `org.eclipse.emf.edit` (2.23.0) and
   `org.eclipse.emf.ecore.edit` (2.15.0) are now managed in `emodel-parent` alongside the core and
@@ -115,5 +128,6 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.1...HEAD
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.3...HEAD
+[4.2.3]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.1...v4.2.3
 [4.2.1]: https://github.com/sdybiec/emf-model-evolution/releases/tag/v4.2.1

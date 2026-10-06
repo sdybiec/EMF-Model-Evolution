@@ -61,43 +61,43 @@
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
-				   <version>4.2.2</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
-				   <version>4.2.2</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
-				   <version>4.2.2</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
-				   <version>4.2.2</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
-				   <version>4.2.2</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>emodel-tools-core</artifactId>
-				   <version>4.2.2</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>emodel</artifactId>
-				   <version>4.2.2</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
