@@ -50,7 +50,7 @@ import java.util.regex.Pattern;
  *   releng/pom.xml                              &lt;release.version&gt;    a SEPARATE reactor
  *   releng/…emodel.feature/feature.xml          the feature's own version
  *   releng/…emodel.runtime.feature/feature.xml  likewise
- *   releng/self-hosting/cambium-maven.target    seven pinned Maven coordinates
+ *   releng/self-hosting/*.target                pinned Maven coordinates, every file in there
  *   CHANGELOG.md                                the section and its link, by hand
  * </pre>
  *
@@ -76,13 +76,21 @@ import java.util.regex.Pattern;
  */
 public final class ReleaseGate {
 
-  /** See the class note: a pinned-or-forgotten target whose status is the maintainer's to settle. */
+  /**
+   * Self-hosting targets rule 3 skips. The class note says why this one, and what question it leaves
+   * open. It is consulted by rule 3's directory walk, so a name here is what excludes a file - as
+   * opposed to a comment claiming a file is excluded, which was this constant's first form and
+   * excluded nothing, because no rule read that path to begin with.
+   */
   private static final Set<String> NOT_OURS_TO_BUMP =
       Set.of("releng/self-hosting/cambium-maven-3.8.0.target");
 
   private static final String ROOT_POM = "pom.xml";
   private static final String RELENG_POM = "releng/pom.xml";
-  private static final String MAVEN_TARGET = "releng/self-hosting/cambium-maven.target";
+  private static final String SELF_HOSTING = "releng/self-hosting";
+
+  /** The one the self-test injects into; rule 3 reads every {@code .target} beside it. */
+  private static final String MAVEN_TARGET = SELF_HOSTING + "/cambium-maven.target";
   private static final String CHANGELOG = "CHANGELOG.md";
   private static final List<String> FEATURES = List.of(
       "releng/com.humanfactor.emf.emodel.feature/feature.xml",
@@ -193,15 +201,26 @@ public final class ReleaseGate {
       }
     }
 
-    // 3. The m2e-PDE self-hosting target pins each Cambium bundle by exact coordinate, because a
-    //    Maven location cannot interpolate ${revision}. Stale here means Eclipse silently resolves
-    //    the OLD bundles however often you `mvn install` — the failure its own header warns about.
-    //    slf4j and anything else keep their versions: the match is anchored on our groupId.
-    Matcher pinned = OUR_COORDINATE.matcher(tree.read(MAVEN_TARGET));
-    while (pinned.find()) {
-      if (!pinned.group(2).trim().equals(version)) {
-        found.add(new Disagreement(
-            MAVEN_TARGET + " (" + pinned.group(1) + ")", pinned.group(2).trim(), version));
+    // 3. The m2e-PDE self-hosting targets pin each Cambium bundle by exact coordinate, because a
+    //    Maven location cannot interpolate ${revision}. Stale here means Eclipse silently resolves the
+    //    OLD bundles however often you `mvn install` - the failure one of their own headers warns
+    //    about. slf4j and anything else keep their versions: the match is anchored on our groupId.
+    //
+    //    EVERY .target IN THE DIRECTORY, not the one file the bump profile happens to name. This gate
+    //    exists because the profile writes what it knows about, so checking only what it writes would
+    //    inherit the very blind spot it is here to cover, and a sixth surface added next year is the
+    //    case worth catching. The platform-only targets name no com.humanfactor.emf coordinate, so
+    //    they cost a read and report nothing.
+    for (String target : tree.list(SELF_HOSTING, ".target")) {
+      if (NOT_OURS_TO_BUMP.contains(target)) {
+        continue;
+      }
+      Matcher pinned = OUR_COORDINATE.matcher(tree.read(target));
+      while (pinned.find()) {
+        if (!pinned.group(2).trim().equals(version)) {
+          found.add(new Disagreement(
+              target + " (" + pinned.group(1) + ")", pinned.group(2).trim(), version));
+        }
       }
     }
 
@@ -492,11 +511,24 @@ public final class ReleaseGate {
       return new Tree(root, extended);
     }
 
-    String read(String relative) {
-      if (NOT_OURS_TO_BUMP.contains(relative)) {
-        throw new GateException("refusing to read " + relative
-            + ", which is excluded by name - see the class note");
+    /**
+     * The files directly in {@code directory} whose name ends with {@code suffix}, repo-relative and
+     * sorted, so this gate's output never depends on the filesystem's order.
+     */
+    List<String> list(String directory, String suffix) {
+      try (var entries = Files.list(root.resolve(directory))) {
+        return entries
+            .filter(Files::isRegularFile)
+            .map(each -> directory + "/" + each.getFileName())
+            .filter(each -> each.endsWith(suffix))
+            .sorted()
+            .toList();
+      } catch (IOException unreadable) {
+        throw new GateException("cannot list " + directory + "; this gate is reading the wrong tree");
       }
+    }
+
+    String read(String relative) {
       String injected = overlay.get(relative);
       if (injected != null) {
         return injected;
