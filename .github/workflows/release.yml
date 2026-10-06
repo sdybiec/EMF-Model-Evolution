@@ -58,6 +58,20 @@ jobs:
           # matching the `github` repository id the github-packages profile deploys to.
           server-id: github
 
+      # The release-day half of the gate. The tag check runs only on a tag push: a workflow_dispatch
+      # may deliberately override the version (-Drelease.version=...), so comparing the pom against
+      # that run would refuse the escape hatch the input exists to provide. The surface checks and the
+      # self-test run either way, because those are true of the commit regardless of what is being
+      # published.
+      - name: Check that every stated version agrees
+        run: |
+          java tools/ReleaseGate.java --self-test
+          if [ "${{ github.event_name }}" = "push" ]; then
+            java tools/ReleaseGate.java --tag "${{ github.ref_name }}"
+          else
+            java tools/ReleaseGate.java
+          fi
+
       # -Prelease drops the -SNAPSHOT (revision -> release.version); -Pgithub-packages points
       # distributionManagement at maven.pkg.github.com. The `-pl … -am` reactor is exactly the modules to
       # publish (test/fixture and example/demo modules are excluded). Tests run in ci.yml on every

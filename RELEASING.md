@@ -28,17 +28,25 @@ The version is a single source of truth (`release.version` in the root POM); eve
    policy): breaking API → MAJOR, additions → MINOR, fixes → PATCH.
 3. **Update the changelog.** In `CHANGELOG.md`, rename `[Unreleased]` to `[X.Y.Z] — <date>`, add a fresh
    empty `[Unreleased]`, and fix the compare/tag links at the bottom.
-4. **Commit & tag.** `git commit -am "Release X.Y.Z"` then `git tag -a vX.Y.Z -m "Cambium X.Y.Z"`.
-5. **Build the release.** `mvn -Prelease clean verify` — the reactor becomes `X.Y.Z` (no `-SNAPSHOT`),
+4. **Prove every surface agrees.** `java tools/ReleaseGate.java --tag vX.Y.Z` — it checks the five
+   version surfaces the bump writes, the changelog section and links you just edited, and that the tag
+   names this commit's `release.version`. It needs only a JDK (no Python, no install), runs on every CI
+   build as well, and `--self-test` injects each drift it claims to catch. **Do not skip it on the
+   grounds that step 2 reported success:** the bump writes what it knows about, and the gate is what
+   knows whether that was everything.
+5. **Commit & tag.** `git commit -am "Release X.Y.Z"` then `git tag -a vX.Y.Z -m "Cambium X.Y.Z"`.
+   The `v` prefix is not optional — every compare link in `CHANGELOG.md` is built as `compare/vA...vB`
+   and the release workflow fires on `v*`. The gate refuses a bare tag for that reason.
+6. **Build the release.** `mvn -Prelease clean verify` — the reactor becomes `X.Y.Z` (no `-SNAPSHOT`),
    tests run, `-sources.jar`s are produced.
-6. **Publish Maven artifacts.** `mvn -Prelease,publish deploy` — the `publish` profile attaches
+7. **Publish Maven artifacts.** `mvn -Prelease,publish deploy` — the `publish` profile attaches
    `-javadoc.jar`s and GPG-signs every artifact, then `deploy` uploads to the configured repository.
    For Central, then release the staging repository (Sonatype UI or `nexus-staging:release`).
-7. **Publish the p2 update site.** Build the Tycho releng module (`releng/`), which assembles the
+8. **Publish the p2 update site.** Build the Tycho releng module (`releng/`), which assembles the
    feature + update site under `releng/…/repository/target/repository`. Host that directory as the p2
    site (e.g. GitHub Pages or a static server) and record the URL in the release notes.
-8. **GitHub release.** Create a release from `vX.Y.Z` with the changelog section as the notes.
-9. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate` so `main` builds
+9. **GitHub release.** Create a release from `vX.Y.Z` with the changelog section as the notes.
+10. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate` so `main` builds
    `X.Y.(Z+1)-SNAPSHOT` again; commit.
 
 ## Publishing to GitHub Packages (framework + codegen plugin)
@@ -102,7 +110,9 @@ mvn -Prelease,github-packages -DskipTests deploy -pl emf-codegen-maven-plugin -a
      </pluginRepository>
    </pluginRepositories>
    ```
-3. Depend on the framework and/or use a plugin at `4.2.0` (drop the vendored module), e.g.
+3. Depend on the framework and/or use a plugin at the current release — `release.version` in the root
+   POM, which `java tools/ReleaseGate.java` prints — rather than a number written down here, which said
+   `4.2.0` for three patch releases after that stopped being true. For example:
    `com.humanfactor.emf:emodel` as a dependency, or `com.humanfactor.emf:emf-codegen-maven-plugin` as a
    `<plugin>`.
 

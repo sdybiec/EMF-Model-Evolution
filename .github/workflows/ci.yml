@@ -31,6 +31,15 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
 
+      # The gate runs its own self-test first: a gate that has never fired is a gate nobody has
+      # verified. It needs only a JDK, so it is a step rather than a job -- and it runs here, on every
+      # push and PR, rather than only in release.yml, because a release-only gate is one that first
+      # speaks on the day its findings are least actionable.
+      - name: Check that every stated version agrees
+        run: |
+          java tools/ReleaseGate.java --self-test
+          java tools/ReleaseGate.java
+
       # `install` (not just `verify`): the archetype module's integration test generates a sample
       # project that resolves the framework artifacts from the local repository, so they must be
       # installed first. The default reactor excludes the EMF-Compare and Tycho/releng profiles.

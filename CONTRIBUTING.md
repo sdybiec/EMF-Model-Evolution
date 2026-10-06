@@ -14,7 +14,14 @@ itself must run under a JDK ≥ 17 (check the *Java version* line of `mvn -versi
 mvn clean install                 # Central-only core reactor
 mvn -Peclipse-ui install          # + the Eclipse tooling plug-in
 mvn -Pemf-compare install         # + the EMF Compare rename detector (needs the p2 mirror)
+java tools/ReleaseGate.java       # do the five version surfaces and the changelog agree?
 ```
+
+`tools/ReleaseGate.java` runs on every CI build and needs nothing but the JDK the build already
+requires (`java Foo.java` compiles in memory). It is worth running by hand after any edit to a
+version, a feature, the self-hosting target or `CHANGELOG.md` — and after `mvn -Pbump`, which writes
+five surfaces but cannot know about a sixth. `--self-test` injects each drift it claims to catch;
+`--tag vX.Y.Z` adds the release-day checks. See RELEASING.md.
 
 Run a single module's tests with `mvn -pl <module> test` (e.g. `mvn -pl test test` for the
 acceptance harness).
