@@ -27,8 +27,15 @@ public final class TychoScaffold {
 	/** The Tycho version the generated reactor builds with (kept in step with {@code releng/}). */
 	static final String TYCHO_VERSION = "4.0.8";
 
-	/** The Eclipse release p2 repository the target platform draws the platform + EMF SDK from. */
-	static final String ECLIPSE_P2_REPO = "https://download.eclipse.org/releases/2024-06/";
+	/**
+	 * The Eclipse release p2 repository the target platform draws the platform + EMF SDK from.
+	 *
+	 * <p>Kept equal to {@code releng/pom.xml}'s {@code eclipse.p2.repo}, which is the release this
+	 * project supports. It said {@code 2024-06} while the framework had moved to {@code 2025-09}, so
+	 * every scaffolded project was handed a target platform Cambium no longer supports - and nothing
+	 * failed, because an older Eclipse release still resolves.
+	 */
+	static final String ECLIPSE_P2_REPO = "https://download.eclipse.org/releases/2025-09/";
 
 	/** The p2 feature-group IU that pulls the whole framework runtime (the {@code releng/} runtime feature). */
 	static final String RUNTIME_FEATURE_IU = "com.humanfactor.emf.emodel.runtime.feature.feature.group";

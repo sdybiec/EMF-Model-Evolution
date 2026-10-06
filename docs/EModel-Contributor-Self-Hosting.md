@@ -12,14 +12,16 @@ Two committed artifacts do the heavy lifting, both under [`releng/self-hosting/`
 | `Cambium Tooling.launch` | An **Eclipse Application** (runtime-workbench) launch configuration. It starts a second Eclipse containing the platform, the EMF SDK, and the Cambium tooling bundles. Clears its workspace each run (a clean-room launch). |
 | `cambium-maven.target` | Same platform + EMF SDK, but pulls **every Cambium bundle (plus `org.slf4j`) into the target by Maven coordinate** from your local Maven repo via the m2e-PDE *Maven* location — no per-module Directory clicks. See *Faster iteration* below. |
 | `Cambium Tooling (hot).launch` | A **hot** variant of the launch that **keeps** its scratch workspace between runs (your test project + editors survive a relaunch) and validates the plug-in set before starting. See *Faster iteration* below. |
-| `cambium-maven-2024-06.target` | The Maven-location variant for an older Eclipse **2024-06** workspace, where `cambium-maven.target` targets the current 2025-09. Same pinned Cambium coordinates, same gotcha. |
-| `cambium-2024-06.target`, `cambium-2025-09.target` | Directory-location variants naming one Eclipse release explicitly. `cambium-2025-09.target` names the same release `cambium.target` currently does; `cambium-2024-06.target` is there to check the tooling against the older platform. |
+| `cambium-2025-09.target` | A copy of `cambium.target` under an explicitly-versioned name. **Byte-identical to it**, so there is nothing to choose between them; see the note below. |
 
 > **This table is the whole directory, and that is deliberate.** It used to list four of the seven
-> files, and the one it omitted — the Maven variant for 2024-06 — sat a release behind for several
-> releases with nobody looking at it, because nothing pointed at it. `java tools/ReleaseGate.java` now
-> checks every `.target` in there and `mvn -Pbump` writes every one, both by walking the directory
-> rather than by naming files; a row here is the third place that stops a new one from being invisible.
+> files it then held, and the one it omitted — a Maven variant pinned to Eclipse 2024-06 — sat a
+> release behind for several releases with nobody looking at it, because nothing pointed at it. It and
+> its Directory-location sibling are **deleted**: Cambium supports Eclipse **2025-09** only, and a
+> committed target platform for a release nobody supports is an invitation to develop against it.
+> `java tools/ReleaseGate.java` checks every `.target` in here and `mvn -Pbump` writes every one, both
+> by walking the directory rather than by naming files; a row here is the third place that stops a new
+> one from being invisible.
 
 ## Prerequisites
 

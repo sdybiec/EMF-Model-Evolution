@@ -208,7 +208,7 @@ public final class ExtLibraryExampleScaffold {
 				.append("framework's own `*.target` files).\n");
 		sb.append("2. Otherwise, add a **Software Site** location to your target platform (*Window > Preferences ")
 				.append("> Plug-in Development > Target Platform > Edit > Add > Software Site*):\n");
-		sb.append("   - the Eclipse release `https://download.eclipse.org/releases/2024-06/` — select the ")
+		sb.append("   - the Eclipse release `" + TychoScaffold.ECLIPSE_P2_REPO + "` — select the ")
 				.append("**EMF SDK** and (for SLF4J) an **Orbit/SimRel** unit providing `slf4j.api`;\n");
 		sb.append("   - the **Cambium EModel p2 site** (your published update site, or a local ")
 				.append("`file:` URL of `releng/com.humanfactor.emf.emodel.repository/target/repository`) — select the ")

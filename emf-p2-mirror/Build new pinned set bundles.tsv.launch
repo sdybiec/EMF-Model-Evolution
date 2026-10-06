@@ -15,7 +15,7 @@
     <booleanAttribute key="org.eclipse.jdt.launching.ATTR_USE_CLASSPATH_ONLY_JAR" value="false"/>
     <stringAttribute key="org.eclipse.jdt.launching.MAIN_TYPE" value="BundlesTsvBuilder"/>
     <stringAttribute key="org.eclipse.jdt.launching.MODULE_NAME" value="emf-p2-mirror"/>
-    <stringAttribute key="org.eclipse.jdt.launching.PROGRAM_ARGUMENTS" value="--repo https://download.eclipse.org/releases/2024-06/ --list"/>
+    <stringAttribute key="org.eclipse.jdt.launching.PROGRAM_ARGUMENTS" value="--repo https://download.eclipse.org/releases/2025-09/ --list"/>
     <stringAttribute key="org.eclipse.jdt.launching.PROJECT_ATTR" value="emf-p2-mirror"/>
     <stringAttribute key="org.eclipse.jdt.launching.WORKING_DIRECTORY" value="${workspace_loc:emf-p2-mirror}"/>
 </launchConfiguration>

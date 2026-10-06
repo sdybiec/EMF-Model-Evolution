@@ -31,7 +31,7 @@ acceptance harness).
 To launch a runtime Eclipse with the Cambium tooling loaded from this repo — for setting breakpoints
 in the wizards, builder, or Lineage view — use the committed self-hosting kit in
 [`releng/self-hosting/`](releng/self-hosting): a `cambium.target` target-platform definition (pinned to
-the same Eclipse 2024-06 the releng build uses) and a `Cambium Tooling.launch` Eclipse Application
+the same Eclipse 2025-09 the releng build uses) and a `Cambium Tooling.launch` Eclipse Application
 launch. The full walkthrough, including the one-time `mvn -Peclipse-ui install` the launch depends on
 and why (the plug-ins build with `maven-bundle-plugin`, not PDE), is in
 [Contributor Self-Hosting](docs/EModel-Contributor-Self-Hosting.md).

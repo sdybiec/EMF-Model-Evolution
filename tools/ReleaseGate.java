@@ -64,20 +64,19 @@ import java.util.regex.Pattern;
  * {@code "4.2.2, 20 Aug 2000"} — a book edition, in test data, which is the single best argument
  * against a gate that scans for bare semvers instead of anchoring on markup.
  *
- * <p><b>Nothing is excluded, and one file is the reason that sentence is worth writing.</b>
- * {@code cambium-maven-3.8.0.target} pinned the same seven bundles as {@code cambium-maven.target} but
- * at {@code 3.8.0}, against Eclipse 2024-06, while its own header claimed the pins tracked the
- * reactor - "currently 1.6.0", in a reactor at 4.2.3. So it disagreed with the reactor and with
- * itself, and nothing referenced it. This gate's first version excluded it by name and said the
- * maintainer had to decide whether it was a deliberate pin or a file left behind. It was left behind.
+ * <p><b>Nothing is excluded, and one file is the reason that sentence is worth writing.</b> A second
+ * Maven-location target used to sit beside {@code cambium-maven.target}, pinning the same seven bundles
+ * at {@code 3.8.0} against Eclipse 2024-06, while its own header claimed the pins tracked the reactor -
+ * "currently 1.6.0", in a reactor at 4.2.3. So it disagreed with the reactor and with itself, and
+ * nothing referenced it. This gate's first version excluded it by name and left the maintainer to
+ * decide whether it was a deliberate pin or a file left behind.
  *
- * <p>So: its pins are healed, the version is out of its prose (a number in prose is a number that
- * drifts, and that sentence is how this went unnoticed), it is renamed
- * {@code cambium-maven-2024-06.target} to match the directory's convention - the suffix names the
- * Eclipse release, and {@code 3.8.0} was only the Cambium version it was last touched at - and the
- * {@code bump} profile writes it, through a <b>fileset over this directory rather than a list of
- * filenames</b>. That is also why rule 3 walks the directory: naming files is how the second one gets
- * forgotten, and the bump and this gate now cover one set by one principle.
+ * <p>It was left behind, and the answer went further than this gate: Cambium supports Eclipse
+ * <b>2025-09</b> only, so both 2024-06 targets are deleted rather than bumped. What survives from the
+ * episode is the shape. The {@code bump} profile writes these files through a <b>fileset over this
+ * directory rather than a list of filenames</b>, and rule 3 walks the same directory, because naming
+ * files is how the second one got forgotten in the first place - so the bump and this gate cover one
+ * set by one principle, and a target added next year is covered by both on the day it appears.
  */
 public final class ReleaseGate {
 

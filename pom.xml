@@ -532,10 +532,11 @@
 
                       A fileset and not two <replaceregexp>s with two filenames, and that is the lesson
                       rather than a tidiness preference: this rule used to name cambium-maven.target
-                      alone, and cambium-maven-2024-06.target sat at 3.8.0 through several releases
-                      while its own header claimed it tracked the reactor. Naming files is how the
-                      second one gets forgotten; a fileset is how the next one is covered on the day it
-                      is added. `java tools/ReleaseGate.java` walks the same directory for the same
+                      alone, and a second Maven target beside it sat at 3.8.0 through several releases
+                      while its own header claimed it tracked the reactor (it was pinned to Eclipse
+                      2024-06 and has since been deleted, Cambium supporting 2025-09 only). Naming
+                      files is how the second one gets forgotten; a fileset is how the next one is
+                      covered on the day it is added. `java tools/ReleaseGate.java` walks the same directory for the same
                       reason, so the bump and the gate cover one set by one principle.
 
                       Matches only the <version> that FOLLOWS a com.humanfactor.emf groupId in the same
