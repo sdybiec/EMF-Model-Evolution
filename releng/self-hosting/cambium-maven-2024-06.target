@@ -24,8 +24,13 @@
   iteration, swap the Maven location below for Directory locations at each module's target/classes
   (a valid bundle root after `mvn -o process-classes`) - see docs/EModel-Contributor-Self-Hosting.md.
 
-  VERSION: the Maven <version>s below track the reactor's ${revision} (= <release.version>-SNAPSHOT in
-  the root pom.xml, currently 1.6.0). Bump them together with release.version (the root `bump` profile).
+  VERSION: the Maven <version>s below pin exact coordinates - a Maven location cannot interpolate
+  ${revision} - and the root `bump` profile rewrites them in lockstep with release.version, this file
+  included. Do not hand-edit a number here, and do not write one into this prose: the sentence that
+  used to say "currently 1.6.0" was wrong about a file whose pins said 3.8.0 in a reactor at 4.2.3,
+  which is how this file came to be a release behind for several releases. `java tools/ReleaseGate.java`
+  checks it now. The same version-pinning gotcha as cambium-maven.target applies in full; it is
+  spelled out there.
 --><target name="Cambium (Maven) - Eclipse 2024-06" sequenceNumber="1">
    <locations>
       <!-- The platform SDK + PDE + EMF SDK the tooling runs against (identical to cambium.target). -->
@@ -53,43 +58,43 @@
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
-				   <version>3.8.0</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
-				   <version>3.8.0</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.emodel.ui</artifactId>
-				   <version>3.8.0</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
-				   <version>3.8.0</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
-				   <version>3.8.0</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>emodel-tools-core</artifactId>
-				   <version>3.8.0</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>
 				   <groupId>com.humanfactor.emf</groupId>
 				   <artifactId>emodel</artifactId>
-				   <version>3.8.0</version>
+				   <version>4.2.3</version>
 				   <type>jar</type>
 			   </dependency>
 			   <dependency>

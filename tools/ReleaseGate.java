@@ -64,26 +64,22 @@ import java.util.regex.Pattern;
  * {@code "4.2.2, 20 Aug 2000"} — a book edition, in test data, which is the single best argument
  * against a gate that scans for bare semvers instead of anchoring on markup.
  *
- * <p><b>{@code cambium-maven-3.8.0.target} is excluded BY NAME, and that is a question rather than a
- * decision.</b> It pins the same seven bundles as {@code cambium-maven.target} but at {@code 3.8.0},
- * against Eclipse 2024-06 rather than 2025-09, and its own header says the versions "track the
- * reactor's ${revision} … currently 1.6.0" — so it has drifted twice over and disagrees with its own
- * prose. Nothing in the repository references it. Either it is a deliberate pin for self-hosting
- * against the 3.8.0 release, in which case this exclusion is right and its header is what needs
- * fixing, or it was left behind, in which case the {@code bump} profile should write it and this
- * exclusion should go. That is the maintainer's call, not this gate's, and it is named here so the
- * choice is on the page rather than an absence nobody notices.
+ * <p><b>Nothing is excluded, and one file is the reason that sentence is worth writing.</b>
+ * {@code cambium-maven-3.8.0.target} pinned the same seven bundles as {@code cambium-maven.target} but
+ * at {@code 3.8.0}, against Eclipse 2024-06, while its own header claimed the pins tracked the
+ * reactor - "currently 1.6.0", in a reactor at 4.2.3. So it disagreed with the reactor and with
+ * itself, and nothing referenced it. This gate's first version excluded it by name and said the
+ * maintainer had to decide whether it was a deliberate pin or a file left behind. It was left behind.
+ *
+ * <p>So: its pins are healed, the version is out of its prose (a number in prose is a number that
+ * drifts, and that sentence is how this went unnoticed), it is renamed
+ * {@code cambium-maven-2024-06.target} to match the directory's convention - the suffix names the
+ * Eclipse release, and {@code 3.8.0} was only the Cambium version it was last touched at - and the
+ * {@code bump} profile writes it, through a <b>fileset over this directory rather than a list of
+ * filenames</b>. That is also why rule 3 walks the directory: naming files is how the second one gets
+ * forgotten, and the bump and this gate now cover one set by one principle.
  */
 public final class ReleaseGate {
-
-  /**
-   * Self-hosting targets rule 3 skips. The class note says why this one, and what question it leaves
-   * open. It is consulted by rule 3's directory walk, so a name here is what excludes a file - as
-   * opposed to a comment claiming a file is excluded, which was this constant's first form and
-   * excluded nothing, because no rule read that path to begin with.
-   */
-  private static final Set<String> NOT_OURS_TO_BUMP =
-      Set.of("releng/self-hosting/cambium-maven-3.8.0.target");
 
   private static final String ROOT_POM = "pom.xml";
   private static final String RELENG_POM = "releng/pom.xml";
@@ -212,9 +208,6 @@ public final class ReleaseGate {
     //    case worth catching. The platform-only targets name no com.humanfactor.emf coordinate, so
     //    they cost a read and report nothing.
     for (String target : tree.list(SELF_HOSTING, ".target")) {
-      if (NOT_OURS_TO_BUMP.contains(target)) {
-        continue;
-      }
       Matcher pinned = OUR_COORDINATE.matcher(tree.read(target));
       while (pinned.find()) {
         if (!pinned.group(2).trim().equals(version)) {

@@ -8,15 +8,23 @@ Two committed artifacts do the heavy lifting, both under [`releng/self-hosting/`
 
 | File | What it is |
 |------|-----------|
-| `cambium.target` | A **target-platform definition** pinning the Eclipse platform + EMF SDK to the **same 2024-06 release** the Tycho releng build resolves against (`releng/pom.xml` → `eclipse.p2.repo`), so a source launch behaves like the shipped feature. You then hand-add a Directory location per built module. |
+| `cambium.target` | A **target-platform definition** pinning the Eclipse platform + EMF SDK to the **same 2025-09 release** the Tycho releng build resolves against (`releng/pom.xml` → `eclipse.p2.repo`), so a source launch behaves like the shipped feature. You then hand-add a Directory location per built module. |
 | `Cambium Tooling.launch` | An **Eclipse Application** (runtime-workbench) launch configuration. It starts a second Eclipse containing the platform, the EMF SDK, and the Cambium tooling bundles. Clears its workspace each run (a clean-room launch). |
 | `cambium-maven.target` | Same platform + EMF SDK, but pulls **every Cambium bundle (plus `org.slf4j`) into the target by Maven coordinate** from your local Maven repo via the m2e-PDE *Maven* location — no per-module Directory clicks. See *Faster iteration* below. |
 | `Cambium Tooling (hot).launch` | A **hot** variant of the launch that **keeps** its scratch workspace between runs (your test project + editors survive a relaunch) and validates the plug-in set before starting. See *Faster iteration* below. |
+| `cambium-maven-2024-06.target` | The Maven-location variant for an older Eclipse **2024-06** workspace, where `cambium-maven.target` targets the current 2025-09. Same pinned Cambium coordinates, same gotcha. |
+| `cambium-2024-06.target`, `cambium-2025-09.target` | Directory-location variants naming one Eclipse release explicitly. `cambium-2025-09.target` names the same release `cambium.target` currently does; `cambium-2024-06.target` is there to check the tooling against the older platform. |
+
+> **This table is the whole directory, and that is deliberate.** It used to list four of the seven
+> files, and the one it omitted — the Maven variant for 2024-06 — sat a release behind for several
+> releases with nobody looking at it, because nothing pointed at it. `java tools/ReleaseGate.java` now
+> checks every `.target` in there and `mvn -Pbump` writes every one, both by walking the directory
+> rather than by naming files; a row here is the third place that stops a new one from being invisible.
 
 ## Prerequisites
 
 - **JDK 17+** (the whole reactor compiles with `--release 17`).
-- An Eclipse **2024-06** *for RCP and RAP Developers* (or any 2024-06 with **PDE** + the **EMF SDK**);
+- An Eclipse **2025-09** *for RCP and RAP Developers* (or any 2025-09 with **PDE** + the **EMF SDK**);
   PDE provides the target-platform editor and the Eclipse Application launcher.
 - **m2e** (Eclipse Maven integration) to import the reactor.
 - One command-line Maven build (below) — this repo's plug-ins build with `maven-bundle-plugin`, so a
@@ -40,7 +48,7 @@ finish. The modules import as Java/Maven projects (m2e), including `com.humanfac
 **3. Set the target platform:** open
 [`releng/self-hosting/cambium.target`](../releng/self-hosting/cambium.target) and click **Set as
 Active Target Platform** (top-right of the editor). Eclipse resolves the platform + EMF SDK from
-`download.eclipse.org/releases/2024-06/` — the first resolve downloads, later launches are cached.
+`download.eclipse.org/releases/2025-09/` — the first resolve downloads, later launches are cached.
 
 In the same target editor, **add the two built tooling bundles** so the runtime Eclipse can load them:
 *Add… ▸ Directory ▸* point at `com.humanfactor.emf.emodel.ui/target`, finish; repeat for

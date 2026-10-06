@@ -466,8 +466,9 @@
              mvn -N -Pbump -Dnewversion=1.2.0 validate
          Updates the release.version single source of truth (root + releng poms), the two Tycho
          feature.xml versions (literal OSGi versions that can't reference a Maven property), and the
-         hand-pinned com.humanfactor.emf coordinates in the m2e-PDE self-hosting target
-         (cambium-maven.target — a Maven location can't interpolate ${revision}). All literal versions
+         hand-pinned com.humanfactor.emf coordinates in EVERY m2e-PDE self-hosting target under
+         releng/self-hosting (a Maven location can't interpolate ${revision}; matched by fileset rather
+         than by filename, because naming them is how the second one got forgotten). All literal versions
          are matched by pattern (any non-0.0.0 semver), NOT by the current ${release.version}, so a
          file that has drifted out of lockstep is still bumped (and healed) rather than silently
          skipped; the <plugin version="0.0.0"> feature refs and the slf4j coordinate are never touched.
@@ -523,18 +524,33 @@
                     <replaceregexp file="${project.basedir}/releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml"
                                    match="version=&quot;(?!0\.0\.0&quot;)\d+\.\d+\.\d+&quot;"
                                    replace="version=&quot;${newversion}&quot;"/>
-                    <!-- The m2e-PDE self-hosting target pins each Cambium bundle by exact Maven
-                         coordinate (a Maven location can't interpolate ${revision}), so it drifts out of
-                         lockstep unless bumped here. Match only the <version> that FOLLOWS a
-                         com.humanfactor.emf groupId in the same <dependency> (the flags="s" dotall lets
-                         the group span the intervening artifactId lines), so slf4j and any other
-                         coordinate keep their versions. Matches any semver (optionally -SNAPSHOT) and
-                         rewrites to the clean ${newversion}, healing drift rather than keying on the old
-                         number. -->
-                    <replaceregexp file="${project.basedir}/releng/self-hosting/cambium-maven.target"
-                                   flags="gs"
+                    <!--
+                      EVERY self-hosting target, by one anchored rule over a FILESET rather than a
+                      named file. Each m2e-PDE Maven location pins Cambium bundles by exact coordinate,
+                      because a Maven location cannot interpolate ${revision}, so each one drifts out of
+                      lockstep unless bumped here.
+
+                      A fileset and not two <replaceregexp>s with two filenames, and that is the lesson
+                      rather than a tidiness preference: this rule used to name cambium-maven.target
+                      alone, and cambium-maven-2024-06.target sat at 3.8.0 through several releases
+                      while its own header claimed it tracked the reactor. Naming files is how the
+                      second one gets forgotten; a fileset is how the next one is covered on the day it
+                      is added. `java tools/ReleaseGate.java` walks the same directory for the same
+                      reason, so the bump and the gate cover one set by one principle.
+
+                      Matches only the <version> that FOLLOWS a com.humanfactor.emf groupId in the same
+                      <dependency> (flags="s" dotall lets the group span the intervening artifactId
+                      lines), so slf4j and every Eclipse coordinate keep their versions, and the three
+                      platform-only targets - which name no com.humanfactor.emf coordinate at all - are
+                      rewritten not at all while still being in the fileset. Matches any semver
+                      (optionally -SNAPSHOT) and rewrites to the clean ${newversion}, healing drift
+                      rather than keying on the old number.
+                    -->
+                    <replaceregexp flags="gs"
                                    match="(&lt;groupId&gt;com\.humanfactor\.emf&lt;/groupId&gt;\s*&lt;artifactId&gt;[^&lt;]*&lt;/artifactId&gt;\s*&lt;version&gt;)[^&lt;]*(&lt;/version&gt;)"
-                                   replace="\1${newversion}\2"/>
+                                   replace="\1${newversion}\2">
+                      <fileset dir="${project.basedir}/releng/self-hosting" includes="*.target"/>
+                    </replaceregexp>
                     <echo message="Done. Review 'git diff', then commit + tag v${newversion} and build with -Prelease."/>
                   </target>
                 </configuration>
