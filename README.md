@@ -49,10 +49,19 @@ Tycho feature versions) with one cross-platform Maven command** (Windows too), t
 
 ```bash
 mvn -N -Pbump -Dnewversion=1.2.0 validate       # updates release.version + both feature.xml versions
-git commit -am "Release 1.2.0" && git tag v1.2.0
+#   then CHANGELOG.md: [Unreleased] -> [1.2.0] — <date>, a fresh [Unreleased], fix the compare links
+java tools/ReleaseGate.java --tag v1.2.0        # prove every surface agrees, the changelog included
+git commit -am "Release 1.2.0" && git tag -a v1.2.0 -m "Cambium 1.2.0"
 mvn -Peclipse-ui -Prelease install             # release the framework + tooling bundles (…:1.2.0)
 mvn -Prelease -f releng/pom.xml clean verify   # build the p2 site against those release bundles
 ```
+
+This block builds a release; it does not publish one. **Nothing leaves this machine until the tag is
+pushed** — `git push origin v1.2.0`, which is what fires the release workflow, and the step that
+cannot be taken back. The gate and the annotated tag are [`RELEASING.md`](RELEASING.md)'s steps 4 and
+5 rather than extras: the bump writes what it knows about, the gate is what knows whether that was
+everything, and `v` is not optional because every `CHANGELOG.md` compare link is built as
+`compare/vA...vB` and the workflow fires on `v*`.
 
 `-Drelease.version=1.2.3` overrides the number for a one-off build without editing the poms. See
 [`releng/README.md`](releng/README.md) for the full release flow.

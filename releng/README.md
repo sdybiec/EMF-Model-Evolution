@@ -141,10 +141,17 @@ same on Windows, macOS, and Linux:
 
 ```bash
 mvn -N -Pbump -Dnewversion=1.2.0 validate       # from the repo root; -N = just the root module
-git commit -am "Release 1.2.0" && git tag v1.2.0
+#   then CHANGELOG.md: [Unreleased] -> [1.2.0] — <date>, a fresh [Unreleased], fix the compare links
+java tools/ReleaseGate.java --tag v1.2.0        # prove every surface agrees, the changelog included
+git commit -am "Release 1.2.0" && git tag -a v1.2.0 -m "Cambium 1.2.0"
 mvn -Peclipse-ui -Prelease install             # framework + tooling bundles at :1.2.0
 mvn -Prelease -f releng/pom.xml clean verify   # p2 site, all _1.2.0.jar
 ```
+
+As in the root [`README.md`](../README.md), this builds a release rather than publishing one: the
+tag stays local until `git push origin v1.2.0`, and that push is the irreversible step. The gate is
+not optional — see [`RELEASING.md`](../RELEASING.md), whose step 4 says why running it after a
+successful bump is still worth the second.
 
 (The bump edits the current `${release.version}` in place — four spots: `release.version` in the two
 poms and `version="…"` in the two `feature.xml`. `-Drelease.version=1.2.3` overrides the number for a
