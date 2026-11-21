@@ -10,6 +10,20 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 
 ## [Unreleased]
 
+### Added
+- **`emf-codegen-maven-plugin` can generate through other generator adapter factories.** Two new
+  parameters on `generate` and `generate-all`: `generatorAdapterFactories` names
+  `GeneratorAdapterFactory` classes to register for the GenModel package in place of EMF's
+  `GenModelGeneratorAdapterFactory`, and `generatorClasspath` names jars or class directories they load
+  from, besides the plugin's dependencies. This is the only way custom templates reach a headless
+  build: outside a running Eclipse, EMF never compiles a genmodel's dynamic templates and silently
+  uses its own precompiled ones, so a different template has to arrive as a precompiled class named by
+  a factory's adapters. A factory is created from a `DESCRIPTOR` it declares itself, or from its
+  no-argument constructor, and an unloadable class, a class that is not a factory, and a missing
+  classpath element are each refused with the remedy. `GenerationEngine.run` gains a six-argument
+  overload; the four-argument one is unchanged. Covered by `CodegenAdapterFactoryJourneyTest`, whose
+  factories are compiled into a directory on no class path but `generatorClasspath`.
+
 ## [4.2.3] — 2026-10-06
 
 ### Fixed

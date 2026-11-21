@@ -56,6 +56,17 @@ public class GenerateAllMojo extends AbstractMojo {
 	@Parameter(property = "emf.addCompileSourceRoot", defaultValue = "true")
 	private boolean addCompileSourceRoot;
 
+	/**
+	 * Generator adapter factories to generate every genmodel through, in place of
+	 * EMF's own; as for {@code generate}'s parameter of the same name.
+	 */
+	@Parameter
+	private List<String> generatorAdapterFactories;
+
+	/** Jars or class directories the {@link #generatorAdapterFactories} load from; as for {@code generate}. */
+	@Parameter
+	private List<File> generatorClasspath;
+
 	/** Skip execution entirely. */
 	@Parameter(property = "emf.skip", defaultValue = "false")
 	private boolean skip;
@@ -94,7 +105,8 @@ public class GenerateAllMojo extends AbstractMojo {
 		for (Path genmodel : genmodels) {
 			try {
 				List<String> written = IsolatedGeneration.run(getClass().getClassLoader(),
-						genmodel.toAbsolutePath().toString(), outputs, forceOverwrite, null);
+						genmodel.toAbsolutePath().toString(), outputs, forceOverwrite, null, generatorAdapterFactories,
+						factoryClasspath());
 				totalFiles += written.size();
 				getLog().info("  " + modelDirectory.toPath().relativize(genmodel) + " -> " + written.size()
 						+ " file(s)");
@@ -113,6 +125,16 @@ public class GenerateAllMojo extends AbstractMojo {
 			throw new MojoFailureException(failures.size() + " genmodel(s) failed to generate:\n  "
 					+ String.join("\n  ", failures));
 		}
+	}
+
+	private List<String> factoryClasspath() {
+		List<String> paths = new ArrayList<String>();
+		if (generatorClasspath != null) {
+			for (File element : generatorClasspath) {
+				paths.add(element.getAbsolutePath());
+			}
+		}
+		return paths;
 	}
 
 	/** Every {@code *.genmodel} beneath {@code root}, sorted for stable ordering. */

@@ -1,7 +1,12 @@
 package com.humanfactor.emf.codegen.maven;
 
 import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.net.MalformedURLException;
 import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -10,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.emf.codegen.ecore.generator.Generator;
+import org.eclipse.emf.codegen.ecore.generator.GeneratorAdapterFactory;
 import org.eclipse.emf.codegen.ecore.genmodel.GenModel;
 import org.eclipse.emf.codegen.ecore.genmodel.GenModelPackage;
 import org.eclipse.emf.codegen.ecore.genmodel.generator.GenBaseGeneratorAdapter;
@@ -53,6 +59,16 @@ import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
  * large parallel reactors, run it in a dedicated class loader (as
  * {@link GenerateMojo} does).
  * </p>
+ *
+ * <p>
+ * By default the generator uses EMF's own {@link GenModelGeneratorAdapterFactory},
+ * and so EMF's own precompiled templates. A caller can name other generator
+ * adapter factories instead (see {@link #run(String, Map, boolean, Map, List, List)}),
+ * which is how custom templates reach a headless build: outside a running Eclipse,
+ * EMF never compiles a genmodel's dynamic templates, so the only way to generate
+ * from different templates is a factory whose adapters name different precompiled
+ * template classes.
+ * </p>
  */
 public final class GenerationEngine {
 
@@ -89,6 +105,31 @@ public final class GenerationEngine {
 	 */
 	public static List<String> run(String genmodelPath, Map<String, String> outputDirsByType, boolean forceOverwrite,
 			Map<String, String> uriMappings) throws GenerationException {
+		return run(genmodelPath, outputDirsByType, forceOverwrite, uriMappings, null, null);
+	}
+
+	/**
+	 * As {@link #run(String, Map, boolean, Map)}, generating through the named
+	 * generator adapter factories instead of EMF's default one.
+	 *
+	 * @param generatorAdapterFactories fully qualified names of
+	 *                                  {@link GeneratorAdapterFactory} classes to register
+	 *                                  for the GenModel package <em>in place of</em> EMF's
+	 *                                  {@link GenModelGeneratorAdapterFactory}; null or
+	 *                                  empty keeps EMF's. Each class either declares a
+	 *                                  public static {@code DESCRIPTOR} of type
+	 *                                  {@link GeneratorAdapterFactory.Descriptor} or has a
+	 *                                  public no-argument constructor. To add to EMF's
+	 *                                  generation rather than replace it, list EMF's class
+	 *                                  too, or extend it.
+	 * @param generatorClasspath        jars or class directories the factories are loaded
+	 *                                  from, besides the engine's own class loader (which,
+	 *                                  in the plugin, holds the plugin's dependencies); may
+	 *                                  be null.
+	 */
+	public static List<String> run(String genmodelPath, Map<String, String> outputDirsByType, boolean forceOverwrite,
+			Map<String, String> uriMappings, List<String> generatorAdapterFactories, List<String> generatorClasspath)
+			throws GenerationException {
 
 		File genmodelFile = new File(genmodelPath).getAbsoluteFile();
 		if (!genmodelFile.isFile()) {
@@ -126,6 +167,7 @@ public final class GenerationEngine {
 		// keys we add so we can remove them afterwards (in-process leak avoidance).
 		Map<URI, URI> uriMap = URIConverter.URI_MAP;
 		List<URI> addedKeys = new ArrayList<URI>();
+		URLClassLoader factoryLoader = null;
 		try {
 			addMapping(uriMap, addedKeys, "platform:/plugin/org.eclipse.emf.ecore/model/Ecore.genmodel",
 					jarModelURI("/model/Ecore.genmodel"));
@@ -163,10 +205,23 @@ public final class GenerationEngine {
 			}
 
 			Generator generator = new Generator();
-			// Without this descriptor the generator finds no adapter and silently
+			// Without a descriptor the generator finds no adapter and silently
 			// produces nothing.
-			generator.getAdapterFactoryDescriptorRegistry().addDescriptor(GenModelPackage.eNS_URI,
-					GenModelGeneratorAdapterFactory.DESCRIPTOR);
+			if (generatorAdapterFactories == null || generatorAdapterFactories.isEmpty()) {
+				generator.getAdapterFactoryDescriptorRegistry().addDescriptor(GenModelPackage.eNS_URI,
+						GenModelGeneratorAdapterFactory.DESCRIPTOR);
+			} else {
+				ClassLoader engineLoader = GenerationEngine.class.getClassLoader();
+				ClassLoader loader = engineLoader;
+				if (generatorClasspath != null && !generatorClasspath.isEmpty()) {
+					factoryLoader = new URLClassLoader(urls(generatorClasspath), engineLoader);
+					loader = factoryLoader;
+				}
+				for (String factory : generatorAdapterFactories) {
+					generator.getAdapterFactoryDescriptorRegistry().addDescriptor(GenModelPackage.eNS_URI,
+							descriptor(factory.trim(), loader, generatorClasspath));
+				}
+			}
 			generator.setInput(genModel);
 			generator.getOptions().resourceSet = resourceSet;
 			generator.getOptions().forceOverwrite = forceOverwrite;
@@ -198,7 +253,81 @@ public final class GenerationEngine {
 			for (URI key : addedKeys) {
 				uriMap.remove(key);
 			}
+			if (factoryLoader != null) {
+				try {
+					factoryLoader.close();
+				} catch (IOException ignore) {
+					// best effort
+				}
+			}
 		}
+	}
+
+	/**
+	 * The descriptor for the factory class {@code className}: its public static
+	 * {@code DESCRIPTOR} if it declares one, otherwise one that instantiates it.
+	 */
+	private static GeneratorAdapterFactory.Descriptor descriptor(String className, ClassLoader loader,
+			List<String> generatorClasspath) throws GenerationException {
+		Class<?> type;
+		try {
+			type = Class.forName(className, true, loader);
+		} catch (ClassNotFoundException | LinkageError e) {
+			throw new GenerationException("Generator adapter factory " + className + " could not be loaded ("
+					+ e + "). Add the jar that holds it as a dependency of the plugin, or name its jar or class "
+					+ "directory in generatorClasspath" + (generatorClasspath == null || generatorClasspath.isEmpty()
+							? "" : " (searched " + generatorClasspath + ")")
+					+ ".", e);
+		}
+		if (!GeneratorAdapterFactory.class.isAssignableFrom(type)) {
+			throw new GenerationException("Generator adapter factory " + className + " is not a "
+					+ GeneratorAdapterFactory.class.getName() + " as the plugin loads it. Either it is not one, or "
+					+ "its jar bundles its own copy of EMF codegen; load it from a jar that does not.");
+		}
+		// Only a DESCRIPTOR the class declares itself. getField would also find an inherited one, and a factory
+		// extending EMF's inherits EMF's DESCRIPTOR, which creates EMF's factory and not the one named.
+		try {
+			Field field = type.getDeclaredField("DESCRIPTOR");
+			int modifiers = field.getModifiers();
+			if (Modifier.isPublic(modifiers) && Modifier.isStatic(modifiers)
+					&& GeneratorAdapterFactory.Descriptor.class.isAssignableFrom(field.getType())) {
+				return (GeneratorAdapterFactory.Descriptor) field.get(null);
+			}
+		} catch (NoSuchFieldException | IllegalAccessException noDescriptor) {
+			// no usable DESCRIPTOR of its own: fall back to the constructor
+		}
+		final java.lang.reflect.Constructor<?> constructor;
+		try {
+			constructor = type.getConstructor();
+		} catch (NoSuchMethodException e) {
+			throw new GenerationException("Generator adapter factory " + className + " has neither a public "
+					+ "static DESCRIPTOR nor a public no-argument constructor.", e);
+		}
+		return new GeneratorAdapterFactory.Descriptor() {
+			public GeneratorAdapterFactory createAdapterFactory() {
+				try {
+					return (GeneratorAdapterFactory) constructor.newInstance();
+				} catch (ReflectiveOperationException e) {
+					throw new IllegalStateException("could not create generator adapter factory " + className, e);
+				}
+			}
+		};
+	}
+
+	private static URL[] urls(List<String> classpath) throws GenerationException {
+		URL[] urls = new URL[classpath.size()];
+		for (int i = 0; i < urls.length; i++) {
+			File element = new File(classpath.get(i)).getAbsoluteFile();
+			if (!element.exists()) {
+				throw new GenerationException("generatorClasspath element does not exist: " + element);
+			}
+			try {
+				urls[i] = element.toURI().toURL();
+			} catch (MalformedURLException e) {
+				throw new GenerationException("generatorClasspath element is not a valid location: " + element, e);
+			}
+		}
+		return urls;
 	}
 
 	/** Records absolute path → lastModified for every file under {@code dir}. */

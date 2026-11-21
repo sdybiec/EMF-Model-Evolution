@@ -80,6 +80,8 @@ types you actually request.)
 | `checkStaleness` | `emf.checkStaleness` | `true` | skip when every requested output is newer than the genmodel (+ sibling `.ecore`) |
 | `verbose` | `emf.verbose` | `false` | compact (default) logs the generated-file **count**; verbose lists **each** generated file. The list is always emitted at `-X` debug level. |
 | `isolatedClassLoader` | `emf.isolatedClassLoader` | `true` | run in a dedicated class loader |
+| `generatorAdapterFactories` | — | — (EMF's) | `GeneratorAdapterFactory` class names to generate through **in place of** EMF's `GenModelGeneratorAdapterFactory`; see *Custom templates* below |
+| `generatorClasspath` | — | — | jars or class directories the factories load from, besides the plugin's dependencies |
 | `skip` | `emf.skip` | `false` | skip entirely |
 
 ## Usage
@@ -153,6 +155,50 @@ generated sources exist and the added compile source root resolves) and
 skips when the genmodel and sibling `.ecore` are unchanged, and the mojo refreshes
 the `BuildContext` as m2e requires). No project-level `<pluginManagement>` /
 `lifecycle-mapping` boilerplate is needed in consuming POMs.
+
+## Custom templates, headless (`generatorAdapterFactories`)
+
+Outside a running Eclipse, EMF never compiles a genmodel's dynamic templates. `JETEmitter` compiles a
+template only when `EMFPlugin.IS_ECLIPSE_RUNNING`, and otherwise loads EMF's own precompiled class,
+silently. So `dynamicTemplates` and `templateDirectory` on a genmodel change nothing in a Maven build.
+
+The route that works headless is the one EMF's generator already exposes: precompile the templates
+(EMF's `JETCompiler`), and write a generator adapter factory whose adapters name those classes in
+`getJETEmitterDescriptors()`. `generatorAdapterFactories` tells the plugin to generate through that
+factory instead of EMF's:
+
+```xml
+<execution>
+  <!-- process-classes, so that the factory this project compiles exists -->
+  <phase>process-classes</phase>
+  <goals><goal>generate</goal></goals>
+  <configuration>
+    <genmodel>${project.basedir}/model/MyModel.genmodel</genmodel>
+    <projectTypes>EDITOR</projectTypes>
+    <generatorAdapterFactories>
+      <factory>com.example.codegen.MyGeneratorAdapterFactory</factory>
+    </generatorAdapterFactories>
+    <generatorClasspath>
+      <element>${project.build.outputDirectory}</element>
+    </generatorClasspath>
+  </configuration>
+</execution>
+```
+
+- **In place of, not beside.** Two factories registered for the GenModel package would each generate
+  every file. A factory that only changes some templates should extend `GenModelGeneratorAdapterFactory`
+  and override the adapters it changes. To run an additional factory beside EMF's, list
+  `org.eclipse.emf.codegen.ecore.genmodel.generator.GenModelGeneratorAdapterFactory` too.
+- **How a factory is created.** From a `public static GeneratorAdapterFactory.Descriptor DESCRIPTOR` the
+  class declares itself, otherwise from its public no-argument constructor. A `DESCRIPTOR` inherited from
+  EMF's factory does not count, since it would create EMF's factory and not the one named.
+- **Where it is loaded from.** The plugin's own dependencies (declare the factory's jar under the
+  plugin's `<dependencies>`), or `generatorClasspath`, through a class loader whose parent holds the
+  plugin's EMF. Either way the factory must not bring its own copy of EMF codegen, or it is not a
+  `GeneratorAdapterFactory` as the plugin sees it. The plugin refuses that case, a class it cannot load,
+  and a `generatorClasspath` element that does not exist, each naming the remedy.
+
+`generate-all` takes the same two parameters.
 
 ## Known limitations / future hardening
 

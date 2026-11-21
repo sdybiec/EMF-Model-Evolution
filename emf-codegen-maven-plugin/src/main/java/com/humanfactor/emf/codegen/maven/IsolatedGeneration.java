@@ -29,12 +29,20 @@ final class IsolatedGeneration {
 	 * @param outputs        project type -> output directory.
 	 * @param forceOverwrite overwrite even where JMerge would otherwise skip.
 	 * @param uriMappings    extra {@code sourceURI -> targetURI} mappings (may be null).
+	 * @param factories      generator adapter factories to use in place of EMF's (may be null).
+	 * @param factoryClasspath jars or class directories the factories load from (may be null).
 	 * @return the paths written this run.
 	 * @throws GenerationException      on any generation error (unwrapped from reflection).
 	 * @throws IllegalStateException    if the plugin loader is not a {@link URLClassLoader}.
 	 */
 	static List<String> run(ClassLoader pluginLoader, String genmodelPath, Map<String, String> outputs,
 			boolean forceOverwrite, Map<String, String> uriMappings) throws GenerationException {
+		return run(pluginLoader, genmodelPath, outputs, forceOverwrite, uriMappings, null, null);
+	}
+
+	static List<String> run(ClassLoader pluginLoader, String genmodelPath, Map<String, String> outputs,
+			boolean forceOverwrite, Map<String, String> uriMappings, List<String> factories,
+			List<String> factoryClasspath) throws GenerationException {
 		if (!(pluginLoader instanceof URLClassLoader)) {
 			throw new IllegalStateException("plugin class loader is not a URLClassLoader");
 		}
@@ -46,8 +54,10 @@ final class IsolatedGeneration {
 		try {
 			Thread.currentThread().setContextClassLoader(isolated);
 			Class<?> engine = isolated.loadClass(GenerationEngine.class.getName());
-			Method run = engine.getMethod("run", String.class, Map.class, boolean.class, Map.class);
-			Object result = run.invoke(null, genmodelPath, outputs, forceOverwrite, mappings);
+			Method run = engine.getMethod("run", String.class, Map.class, boolean.class, Map.class, List.class,
+					List.class);
+			Object result = run.invoke(null, genmodelPath, outputs, forceOverwrite, mappings, factories,
+					factoryClasspath);
 			@SuppressWarnings("unchecked")
 			List<String> generated = (List<String>) result;
 			return generated;

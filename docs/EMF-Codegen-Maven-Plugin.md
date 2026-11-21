@@ -55,6 +55,16 @@ running `generate` on that genmodel yields `<basePackage>.library240.*`, which i
 what `emodel:new-migrator -Demf.generatedBasePackage=<basePackage>` imports. See
 [EModel-Developer-On-Ramp.md](./EModel-Developer-On-Ramp.md#type-safe-copiers-against-generated-models).
 
+## Generating through other templates (`generatorAdapterFactories`)
+
+Headless, EMF ignores a genmodel's `dynamicTemplates`/`templateDirectory`: it compiles dynamic templates
+only inside a running Eclipse and otherwise uses its own precompiled classes, without a message. To
+generate from other templates in a Maven build, precompile them and name a generator adapter factory
+whose adapters use them, in `generatorAdapterFactories`, loaded from the plugin's dependencies or from
+`generatorClasspath`. The factory replaces EMF's for the GenModel package. See the plugin
+[README](../emf-codegen-maven-plugin/README.md#custom-templates-headless-generatoradapterfactories) for
+the configuration and the rules.
+
 ## Generating the whole lineage at once (`generate-all`)
 
 A versioned model keeps a `.genmodel` per version, and running `generate` on each by hand is

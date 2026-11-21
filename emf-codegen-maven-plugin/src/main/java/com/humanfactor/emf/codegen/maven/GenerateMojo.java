@@ -70,6 +70,29 @@ public class GenerateMojo extends AbstractMojo {
 	@Parameter
 	private Map<String, String> uriMappings;
 
+	/**
+	 * Generator adapter factories to generate through, in place of EMF's own
+	 * {@code GenModelGeneratorAdapterFactory}: fully qualified class names, each a
+	 * {@code GeneratorAdapterFactory} with a public static {@code DESCRIPTOR} or a
+	 * public no-argument constructor. This is how custom templates reach a headless
+	 * build, since outside Eclipse EMF never compiles a genmodel's dynamic templates:
+	 * a factory's adapters name precompiled template classes instead. Empty keeps
+	 * EMF's factory; to add to EMF's generation rather than replace it, extend EMF's
+	 * factory or list it too. The classes come from the plugin's dependencies or
+	 * from {@link #generatorClasspath}.
+	 */
+	@Parameter
+	private List<String> generatorAdapterFactories;
+
+	/**
+	 * Jars or class directories the {@link #generatorAdapterFactories} are loaded
+	 * from, besides the plugin's dependencies — for example
+	 * {@code ${project.build.outputDirectory}}, to use factories the same project
+	 * compiles (bind the execution to {@code process-classes} so they exist).
+	 */
+	@Parameter
+	private List<File> generatorClasspath;
+
 	/** Register {@link #outputDirectory} as a compile source root. */
 	@Parameter(property = "emf.addCompileSourceRoot", defaultValue = "true")
 	private boolean addCompileSourceRoot;
@@ -126,7 +149,9 @@ public class GenerateMojo extends AbstractMojo {
 		}
 
 		getLog().info("Generating EMF model code from " + genmodel.getName() + " for " + outputs.keySet()
-				+ " into " + outputs.values());
+				+ " into " + outputs.values()
+				+ (generatorAdapterFactories == null || generatorAdapterFactories.isEmpty() ? ""
+						: " through " + generatorAdapterFactories));
 		try {
 			List<String> generated = isolatedClassLoader ? runIsolated(outputs) : runInProcess(outputs);
 			logGenerated(generated, outputs.values());
@@ -206,7 +231,8 @@ public class GenerateMojo extends AbstractMojo {
 	}
 
 	private List<String> runInProcess(Map<String, String> outputs) throws GenerationException {
-		return GenerationEngine.run(genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
+		return GenerationEngine.run(genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings(),
+				generatorAdapterFactories, generatorClasspath());
 	}
 
 	/**
@@ -222,7 +248,18 @@ public class GenerateMojo extends AbstractMojo {
 			getLog().warn("Plugin class loader is not a URLClassLoader; falling back to in-process generation.");
 			return runInProcess(outputs);
 		}
-		return IsolatedGeneration.run(pluginLoader, genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings());
+		return IsolatedGeneration.run(pluginLoader, genmodel.getAbsolutePath(), outputs, forceOverwrite, uriMappings(),
+				generatorAdapterFactories, generatorClasspath());
+	}
+
+	private List<String> generatorClasspath() {
+		List<String> paths = new ArrayList<String>();
+		if (generatorClasspath != null) {
+			for (File element : generatorClasspath) {
+				paths.add(element.getAbsolutePath());
+			}
+		}
+		return paths;
 	}
 
 	private Map<String, String> uriMappings() {
