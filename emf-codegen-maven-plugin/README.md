@@ -75,7 +75,7 @@ types you actually request.)
 | `editorOutputDirectory` | `emf.editorOutputDirectory` | `…/generated-sources/emf-editor` | where `EDITOR` sources are written |
 | `testsOutputDirectory` | `emf.testsOutputDirectory` | `…/generated-sources/emf-tests` | where `TESTS` sources are written |
 | `forceOverwrite` | `emf.forceOverwrite` | `true` | overwrite even where JMerge would skip |
-| `uriMappings` | — | — | extra `sourceURI → targetURI` entries for the global URI map (e.g. to resolve `platform:/plugin/...` references) |
+| `uriMappings` | — | — | extra `sourceURI → targetURI` entries for the global URI map (e.g. to resolve `platform:/plugin/...` references), each a `<property>` with `<name>` and `<value>`; see *Usage* |
 | `addCompileSourceRoot` | `emf.addCompileSourceRoot` | `true` | register each requested output directory as a compile source root |
 | `checkStaleness` | `emf.checkStaleness` | `true` | skip when every requested output is newer than the genmodel (+ sibling `.ecore`) |
 | `verbose` | `emf.verbose` | `false` | compact (default) logs the generated-file **count**; verbose lists **each** generated file. The list is always emitted at `-X` debug level. |
@@ -111,10 +111,21 @@ Resolving a `platform:/plugin/...` reference the genmodel depends on:
 <configuration>
   <genmodel>${project.basedir}/model/MyModel.genmodel</genmodel>
   <uriMappings>
-    <platform:/plugin/some.other.model/model/Other.genmodel>${project.basedir}/../other/model/Other.genmodel</platform:/plugin/some.other.model/model/Other.genmodel>
+    <property>
+      <name>platform:/plugin/some.other.model/</name>
+      <value>${project.baseUri}../other/</value>
+    </property>
   </uriMappings>
 </configuration>
 ```
+
+- **Each mapping is a `<property>`**, with the source URI as its `<name>` and the target as its `<value>`. A URI
+  cannot be an XML element name, so the `<source>target</source>` form a `Map` parameter would take is not
+  available. Until the parameter became a `Properties`, writing such a mapping meant a POM Maven refuses to parse.
+- **A source ending in `/` maps every URI under it**, so one entry covers a whole plug-in: here,
+  `platform:/plugin/some.other.model/model/Other.genmodel` and its `.ecore` alike.
+- **Write the target as a URI.** `${project.baseUri}` is the project directory as a `file:` URI, ending in `/`. A
+  bare path works on Unix but not on Windows, where `C:` reads as a URI scheme.
 
 ## How this project uses it
 

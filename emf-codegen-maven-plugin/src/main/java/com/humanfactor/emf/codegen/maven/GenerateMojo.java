@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -65,10 +66,19 @@ public class GenerateMojo extends AbstractMojo {
 
 	/**
 	 * Extra {@code sourceURI -> targetURI} mappings applied to EMF's global URI map,
-	 * e.g. to resolve {@code platform:/plugin/...} references in the genmodel.
+	 * e.g. to resolve {@code platform:/plugin/...} references in the genmodel. Each is
+	 * a {@code <property>} with the source URI as its {@code <name>} and the target as
+	 * its {@code <value>}; a source ending in {@code /} maps every URI under it.
+	 *
+	 * <p>
+	 * {@link java.util.Properties} rather than a {@code Map}, because Maven takes a
+	 * {@code Map}'s keys from element names, and a URI, with its {@code :} and
+	 * {@code /}, cannot be one: the only way to write such a mapping was a POM Maven
+	 * refuses to parse.
+	 * </p>
 	 */
 	@Parameter
-	private Map<String, String> uriMappings;
+	private Properties uriMappings;
 
 	/**
 	 * Generator adapter factories to generate through, in place of EMF's own
@@ -263,7 +273,13 @@ public class GenerateMojo extends AbstractMojo {
 	}
 
 	private Map<String, String> uriMappings() {
-		return uriMappings == null ? new LinkedHashMap<String, String>() : uriMappings;
+		Map<String, String> mappings = new LinkedHashMap<String, String>();
+		if (uriMappings != null) {
+			for (String source : uriMappings.stringPropertyNames()) {
+				mappings.put(source, uriMappings.getProperty(source));
+			}
+		}
+		return mappings;
 	}
 
 	/**

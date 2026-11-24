@@ -24,6 +24,15 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   overload; the four-argument one is unchanged. Covered by `CodegenAdapterFactoryJourneyTest`, whose
   factories are compiled into a directory on no class path but `generatorClasspath`.
 
+### Fixed
+- **`emf-codegen-maven-plugin`'s `uriMappings` could not be written.** It was a `Map`, and Maven takes a `Map`
+  parameter's keys from XML element names, which cannot hold a URI's `:` and `/`. The README's own example was a POM
+  Maven refuses to parse ("Non-parseable POM … expected > to end empty tag"). The parameter is now a
+  `java.util.Properties`, written as `<property><name>platform:/plugin/x/</name><value>file:…</value></property>`.
+  Checked end to end: a genmodel whose `.ecore` is referenced only through `platform:/plugin/…` fails without a
+  mapping (unresolved reference) and generates with one. No configuration could have used the old form for a URI,
+  so nothing that worked before breaks.
+
 ## [4.2.3] — 2026-10-06
 
 ### Fixed
