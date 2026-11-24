@@ -82,7 +82,7 @@ types you actually request.)
 | `isolatedClassLoader` | `emf.isolatedClassLoader` | `true` | run in a dedicated class loader |
 | `generatorAdapterFactories` | — | — (EMF's) | `GeneratorAdapterFactory` class names to generate through **in place of** EMF's `GenModelGeneratorAdapterFactory`; see *Custom templates* below |
 | `generatorClasspath` | — | — | jars or class directories the factories load from, besides the plugin's dependencies |
-| `ignoreDynamicTemplates` | `emf.ignoreDynamicTemplates` | `false` | generate from precompiled templates even when the genmodel sets `dynamicTemplates`, which otherwise is refused; see *Custom templates* below |
+| `ignoreDynamicTemplates` | `emf.ignoreDynamicTemplates` | `false` | generate from precompiled templates even when the genmodel sets `dynamicTemplates`, whose templates the plugin otherwise compiles; see *Dynamic templates* below |
 | `skip` | `emf.skip` | `false` | skip entirely |
 
 ## Usage
@@ -168,27 +168,58 @@ skips when the genmodel and sibling `.ecore` are unchanged, and the mojo refresh
 the `BuildContext` as m2e requires). No project-level `<pluginManagement>` /
 `lifecycle-mapping` boilerplate is needed in consuming POMs.
 
-## Custom templates, headless (`generatorAdapterFactories`)
+## Dynamic templates (`dynamicTemplates`, `templateDirectory`)
 
-Outside a running Eclipse, EMF never compiles a genmodel's dynamic templates: `JETEmitter` compiles a template
-only when `EMFPlugin.IS_ECLIPSE_RUNNING`. What happens instead depends on the genmodel's `dynamicTemplates`:
+A genmodel with `dynamicTemplates="true"` generates from its `templateDirectory` first and EMF's own templates
+after, so the directory can hold whole templates or only the include files EMF's templates look for. Inside Eclipse,
+EMF compiles those templates as it generates. Outside one it compiles none: `JETEmitter` compiles only when
+`EMFPlugin.IS_ECLIPSE_RUNNING`, and the precompiled classes are skipped too, so every template would generate an
+empty string, and in place JMerge would empty the existing files of every `@generated` member. (Measured on EMF
+2.43: a 59,448-byte generated editor came back as 5,825 bytes, with a successful build.)
 
-- **Off:** `templateDirectory` is ignored and EMF's own precompiled templates generate, without a message.
-- **On:** EMF skips the precompiled templates as well, so every template generates an empty string. Into an empty
-  directory that writes empty files; generating in place, JMerge merges the empty source into the existing files and
-  removes every `@generated` member. The build used to report success. Measured on EMF 2.43: a 59,448-byte generated
-  editor came back as 5,825 bytes of package line, imports and comment.
+So **the plugin compiles them itself**, the way Eclipse does, and `templateDirectory` means in the build what it means
+in the IDE:
 
-So the plugin **refuses a genmodel that sets `dynamicTemplates`** before writing anything, and says why. Where the
-genmodel keeps the attribute for the Eclipse IDE, set `ignoreDynamicTemplates` (`-Demf.ignoreDynamicTemplates=true`)
-and the build generates from the precompiled templates instead, with a warning; the genmodel file is not changed.
-And a run that writes any **empty** file fails, naming it, which catches a precompiled template class that could not
+- each adapter's own template path is used, with `JETCompiler`, and the Java is compiled with the JDK's compiler, or
+  with ECJ (a dependency of the plugin) when Maven runs on a JRE;
+- a compiled class keeps its template's package and class, with `_` appended as EMF does in the IDE
+  (`Editor` becomes `Editor_`), so that it does not collide with EMF's precompiled class of that name;
+- icons (`edit/Item.gif`, …) and merge rules (`emf-merge.xml`) are taken from the template directory too, as in the
+  IDE;
+- everything is compiled **before anything is written**. A template that does not compile fails the run, naming the
+  template and the compiler's message, and leaves the output as it was.
+
+With no `templateDirectory`, the compiled templates are EMF's own, and they generate byte-identical output to the
+precompiled classes, fresh and in place, for all four project types. Compiling costs a few seconds per genmodel.
+
+**Map the template directory.** A `templateDirectory` such as `/my.project/templates` is a workspace path, and outside
+Eclipse there is no workspace. Map its project with `uriMappings`, both URIs ending in `/`:
+
+```xml
+<uriMappings>
+  <property>
+    <name>platform:/resource/my.project/</name>
+    <value>file:${project.basedir}/</value>
+  </property>
+</uriMappings>
+```
+
+An unmapped template directory is refused before anything is written. EMF would otherwise fall through to its own
+templates without a word.
+
+Where the genmodel keeps `dynamicTemplates` for the IDE and the build should use the precompiled templates instead,
+set `ignoreDynamicTemplates` (`-Demf.ignoreDynamicTemplates=true`): the attribute is turned off on the loaded genmodel,
+with a warning, and the genmodel file is not changed.
+
+And a run that writes any **empty** file fails, naming it. That catches a precompiled template class that could not
 be loaded, since EMF's adapters skip a missing class quietly and the template then generates nothing.
 
-The route that works headless is the one EMF's generator already exposes: precompile the templates
-(EMF's `JETCompiler`), and write a generator adapter factory whose adapters name those classes in
-`getJETEmitterDescriptors()`. `generatorAdapterFactories` tells the plugin to generate through that
-factory instead of EMF's:
+## Custom templates, headless (`generatorAdapterFactories`)
+
+The other route is the one EMF's generator already exposes: precompile the templates (EMF's `JETCompiler`), and write
+a generator adapter factory whose adapters name those classes in `getJETEmitterDescriptors()`. It suits templates
+that ship as a library rather than as a project directory, and it needs no compiler at generation time.
+`generatorAdapterFactories` tells the plugin to generate through that factory instead of EMF's:
 
 ```xml
 <execution>

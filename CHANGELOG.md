@@ -15,9 +15,9 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   parameters on `generate` and `generate-all`: `generatorAdapterFactories` names
   `GeneratorAdapterFactory` classes to register for the GenModel package in place of EMF's
   `GenModelGeneratorAdapterFactory`, and `generatorClasspath` names jars or class directories they load
-  from, besides the plugin's dependencies. This is the only way custom templates reach a headless
-  build: outside a running Eclipse, EMF never compiles a genmodel's dynamic templates, so a different
-  template has to arrive as a precompiled class named by a factory's adapters. A factory is created from a `DESCRIPTOR` it declares itself, or from its
+  from, besides the plugin's dependencies. This is how templates precompiled into a library reach a
+  build: a factory's adapters name the classes. (A genmodel's dynamic templates are compiled by the
+  plugin itself; see *Fixed*.) A factory is created from a `DESCRIPTOR` it declares itself, or from its
   no-argument constructor, and an unloadable class, a class that is not a factory, and a missing
   classpath element are each refused with the remedy. `GenerationEngine.run` gains a six-argument
   overload; the four-argument one is unchanged. Covered by `CodegenAdapterFactoryJourneyTest`, whose
@@ -29,12 +29,16 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   templates; outside a running Eclipse `JETEmitter` compiles nothing, so every template generated an empty
   string. Into an empty directory that wrote empty files; in place, JMerge merged the empty source into the
   existing files and removed every `@generated` member (a 59,448-byte generated editor came back as 5,825 bytes).
-  Such a genmodel is now refused before anything is written, with the cause; the new `ignoreDynamicTemplates`
+  The plugin now **compiles such a genmodel's templates itself**, as Eclipse does, so `templateDirectory` means in
+  a Maven build what it means in the IDE: whole templates and include files, icons and merge rules, from the
+  directory first and EMF's own templates after. Each adapter's own template path is compiled with `JETCompiler`
+  and the JDK's compiler, or ECJ on a JRE, before anything is written; a template that does not compile, or a
+  template directory with no `uriMappings` entry, fails the run, naming it. With no template directory the
+  compiled templates generate byte-identical output to the precompiled ones. The new `ignoreDynamicTemplates`
   (`emf.ignoreDynamicTemplates`) generates from the precompiled templates instead, with a warning, leaving the
-  genmodel file as it is. And any run that writes an empty file now fails, naming it, which also catches a
-  precompiled template class that could not be loaded. `GenerationEngine.run` gains an eight-argument overload;
-  the shorter ones are unchanged apart from refusing such a genmodel. Covered by
-  `CodegenDynamicTemplatesJourneyTest`.
+  genmodel file as it is. And any run that writes an empty file now fails, naming it, which catches a precompiled
+  template class that could not be loaded. `GenerationEngine.run` gains an eight-argument overload. Covered by
+  `CodegenDynamicTemplatesJourneyTest`, ten tests, each of whose nine guarded behaviours was falsified once.
 - **`emf-codegen-maven-plugin`'s `uriMappings` could not be written.** It was a `Map`, and Maven takes a `Map`
   parameter's keys from XML element names, which cannot hold a URI's `:` and `/`. The README's own example was a POM
   Maven refuses to parse ("Non-parseable POM … expected > to end empty tag"). The parameter is now a

@@ -5,24 +5,32 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import com.humanfactor.emf.codegen.maven.GenerationEngine;
 import com.humanfactor.emf.codegen.maven.GenerationException;
 
 /**
- * The code-generation engine refuses, outside Eclipse, a genmodel that sets {@code dynamicTemplates}, and fails any
- * run that writes an empty file.
+ * Outside Eclipse, the code-generation engine compiles the templates of a genmodel that sets {@code dynamicTemplates},
+ * as Eclipse would, and fails any run that writes an empty file.
  *
- * <p><b>Why refuse.</b> EMF copies the genmodel's {@code dynamicTemplates} into the generator's options, and those
+ * <p><b>Why compile.</b> EMF copies the genmodel's {@code dynamicTemplates} into the generator's options, and those
  * then skip the precompiled template classes. Outside a running Eclipse, {@code JETEmitter} compiles nothing, so
- * each template generates an empty string. Into an empty directory that writes empty files; generating in place,
- * JMerge merges the empty source into the existing files and removes every {@code @generated} member. Either way
- * the build reports success. A generated editor of 59,448 bytes came back as 5,825 bytes of package line, imports
- * and comment.
+ * each template generates an empty string: empty files, or, generating in place, files JMerge has emptied of every
+ * {@code @generated} member, with a successful build (a generated editor of 59,448 bytes came back as 5,825). The
+ * engine compiles the templates itself instead, from the genmodel's {@code templateDirectory} first and EMF's own
+ * templates after, so the attribute means here what it means in the IDE.
+ *
+ * <p><b>The checks.</b> With no template directory, the compiled templates are EMF's own, and they must generate
+ * exactly what the precompiled classes generate, fresh and in place. A template directory must reach the output,
+ * both through an include file and as a whole template. A template that does not compile, and a template directory
+ * this build cannot read, must each fail the run before anything is written. ECJ must do the compiling when asked,
+ * as it does when Maven runs on a JRE.
  *
  * <p><b>Why the empty-file check as well.</b> A precompiled template class that cannot be loaded produces the same
  * empty string, since EMF's adapters fail quietly when the class is missing. The test provokes that with a factory
@@ -57,37 +65,208 @@ public class CodegenDynamicTemplatesJourneyTest extends JourneyTestBase {
 			"}",
 			"");
 
-	public void testADynamicTemplatesGenmodelIsRefusedBeforeAnythingIsWritten() throws Exception {
-		Path out = work.resolve("gen");
-		generate(genmodel("plain", false), out, false, null);
-		Path library = find(out, "Library.java");
-		byte[] before = Files.readAllBytes(library);
-		assertTrue("the first, plain generation wrote a real Library.java", before.length > 1000);
+	/** An include EMF's {@code Class.javajet} looks for, inside the class body. */
+	private static final String CLASS_INSERT = "model/Class/insert.javajetinc";
 
+	private static final String MARKER = "compiled from the template directory";
+
+	/** The four project types, so every one of EMF's adapters (model, package, class, enum) runs. */
+	private static final String[] ALL_TYPES = {GenerationEngine.MODEL, GenerationEngine.EDIT, GenerationEngine.EDITOR,
+			GenerationEngine.TESTS};
+
+	public void testWithoutATemplateDirectoryTheCompiledTemplatesGenerateWhatThePrecompiledOnesDo() throws Exception {
+		Path precompiled = work.resolve("precompiled");
+		generate(genmodel("plain", false, null), precompiled, ALL_TYPES);
+		Map<String, byte[]> expected = tree(precompiled);
+		assertTrue("the precompiled templates generated the four projects: " + expected.keySet(), expected.size() > 40);
+
+		Path fresh = work.resolve("fresh");
+		generate(genmodel("dynamic", true, null), fresh, ALL_TYPES);
+		assertSameTree("compiled into an empty directory", expected, tree(fresh));
+
+		// The destructive case this replaces: dynamic templates over existing output used to empty every file. The
+		// control is the precompiled templates in place over the same output, not the fresh output: JMerge's first
+		// merge of the model wizard moves a brace whichever templates produced the source.
+		generate(genmodel("plain", false, null), precompiled, ALL_TYPES);
+		generate(genmodel("dynamic", true, null), fresh, ALL_TYPES);
+		assertSameTree("compiled in place, against precompiled in place", tree(precompiled), tree(fresh));
+	}
+
+	public void testAnIncludeInTheTemplateDirectoryReachesEveryClass() throws Exception {
+		Path templates = templateDirectory(CLASS_INSERT,
+				"\t// " + MARKER + ": <%=genClass.getName()%>\n");
+		Path out = work.resolve("gen");
+		generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+				GenerationEngine.MODEL);
+		String library = read(find(out, "LibraryImpl.java"));
+		assertTrue(library, library.contains("// " + MARKER + ": Library"));
+		assertTrue("the interface takes the insert too",
+				read(find(out, "Library.java")).contains("// " + MARKER + ": Library"));
+		assertFalse("a file from another template does not",
+				read(find(out, "LibraryFactoryImpl.java")).contains(MARKER));
+	}
+
+	public void testAWholeTemplateInTheTemplateDirectoryReplacesEMFs() throws Exception {
+		Path templates = templateDirectory("model/manifest.mfjet", String.join("\n",
+				"<%@ jet package=\"org.eclipse.emf.codegen.ecore.templates.model\" imports=\"org.eclipse.emf.codegen.ecore.genmodel.*\" class=\"ManifestMF\"%>",
+				"<%GenModel genModel = (GenModel)argument;%>",
+				"Manifest-Version: 1.0",
+				"Bundle-SymbolicName: <%=genModel.getModelPluginID()%>",
+				"X-Generated-By: the template directory",
+				""));
+		Path out = work.resolve("gen");
+		generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+				GenerationEngine.MODEL);
+		String manifest = read(find(out, "MANIFEST.MF"));
+		assertEquals("Manifest-Version: 1.0\nBundle-SymbolicName: com.humanfactor.emf.emodel.manager.test.model\n"
+				+ "X-Generated-By: the template directory\n", manifest.replace("\r\n", "\n"));
+		assertTrue("the other templates are still EMF's", read(find(out, "LibraryImpl.java")).length() > 1000);
+	}
+
+	public void testATemplateThatDoesNotCompileFailsBeforeAnythingIsWritten() throws Exception {
+		Path out = work.resolve("gen");
+		generate(genmodel("plain", false, null), out, GenerationEngine.MODEL);
+		Map<String, byte[]> before = tree(out);
+
+		Path templates = templateDirectory(CLASS_INSERT, "\tint broken = <%=noSuchVariable%>;\n");
 		try {
-			generate(genmodel("dynamic", true), out, false, null);
-			fail("a genmodel with dynamicTemplates must be refused outside Eclipse, not generated as empty strings");
+			generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+					GenerationEngine.MODEL);
+			fail("a template whose Java does not compile must fail the run");
 		} catch (GenerationException expected) {
 			String message = expected.getMessage();
-			assertTrue(message, message.contains("dynamicTemplates"));
+			assertTrue(message, message.contains("model/Class.javajet"));
+			assertTrue(message, message.contains("noSuchVariable"));
 			assertTrue(message, message.contains("ignoreDynamicTemplates"));
-			assertTrue(message, message.contains("Nothing has been written"));
 		}
-		assertTrue("the refused run left the existing output exactly as it was",
-				java.util.Arrays.equals(before, Files.readAllBytes(library)));
+		assertSameTree("the failed run left the output as it was", before, tree(out));
+
+		Files.write(templates.resolve(CLASS_INSERT), "<% int unclosed = 1;\n".getBytes(StandardCharsets.UTF_8));
+		try {
+			generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+					GenerationEngine.MODEL);
+			fail("a template JET cannot parse must fail the run");
+		} catch (GenerationException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("model/Class.javajet"));
+		}
+		assertSameTree("that failed run too", before, tree(out));
+	}
+
+	public void testATemplateDirectoryThisBuildCannotReadIsRefused() throws Exception {
+		Path out = work.resolve("gen");
+		generate(genmodel("plain", false, null), out, GenerationEngine.MODEL);
+		Map<String, byte[]> before = tree(out);
+		try {
+			generate(genmodel("dynamic", true, "/unmapped-project/templates"), out, GenerationEngine.MODEL);
+			fail("a template directory with no mapping must be refused, not skipped in favour of EMF's templates");
+		} catch (GenerationException expected) {
+			String message = expected.getMessage();
+			assertTrue(message, message.contains("platform:/resource/unmapped-project/"));
+			assertTrue(message, message.contains("uriMappings"));
+		}
+		assertSameTree("the refused run left the output as it was", before, tree(out));
+	}
+
+	public void testEcjCompilesThemWhenAsked() throws Exception {
+		Path templates = templateDirectory(CLASS_INSERT, "\tint broken = <%=noSuchVariable%>;\n");
+		Path out = work.resolve("gen");
+		String previous = System.getProperty("emf.codegen.templateCompiler");
+		System.setProperty("emf.codegen.templateCompiler", "ecj");
+		try {
+			// A compile error names the compiler, which is how this test knows ECJ did the compiling.
+			try {
+				generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+						GenerationEngine.MODEL);
+				fail("the broken insert must not compile under ECJ either");
+			} catch (GenerationException expected) {
+				assertTrue(expected.getMessage(),
+						expected.getMessage().contains("org.eclipse.jdt.internal.compiler.tool.EclipseCompiler"));
+			}
+			templateDirectory(CLASS_INSERT, "\t// " + MARKER + ": <%=genClass.getName()%>\n");
+			generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+					GenerationEngine.MODEL);
+		} finally {
+			if (previous == null) {
+				System.clearProperty("emf.codegen.templateCompiler");
+			} else {
+				System.setProperty("emf.codegen.templateCompiler", previous);
+			}
+		}
+		assertTrue(read(find(out, "LibraryImpl.java")).contains("// " + MARKER + ": Library"));
+	}
+
+	public void testAnIconInTheTemplateDirectoryIsTheOneColoured() throws Exception {
+		Path precompiled = work.resolve("precompiled");
+		generate(genmodel("plain", false, null), precompiled, GenerationEngine.EDIT);
+		byte[] emfs = Files.readAllBytes(find(precompiled, "Library.gif"));
+
+		// EMF's own input with one byte of its image data changed. EMF colours an item icon by rewriting the
+		// input's palette, so the image data passes through to the output as it is.
+		byte[] input;
+		try (InputStream in = open("templates/edit/Item.gif")) {
+			input = in.readAllBytes();
+		}
+		input[input.length - 3] ^= 0x01;
+		Path templates = work.resolve("templates-project/templates");
+		Files.createDirectories(templates.resolve("edit"));
+		Files.write(templates.resolve("edit/Item.gif"), input);
+
+		Path out = work.resolve("gen");
+		generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+				GenerationEngine.EDIT);
+		byte[] ours = Files.readAllBytes(find(out, "Library.gif"));
+		assertEquals("the same icon size", emfs.length, ours.length);
+		assertFalse("coloured from the template directory's input, not EMF's", Arrays.equals(emfs, ours));
+		assertEquals("which differs exactly where the input does", emfs[emfs.length - 3] ^ 0x01, ours[ours.length - 3]);
+	}
+
+	public void testMergeRulesInTheTemplateDirectoryAreTheOnesUsed() throws Exception {
+		// EMF's own rules without their pull rules: JMerge then copies nothing from the new source into the
+		// existing file, so a hand edit to a @generated method survives regeneration, where EMF's rules undo it.
+		String rules;
+		try (InputStream in = open("templates/emf-merge.xml")) {
+			rules = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+		String withoutPulls = rules.replaceAll("(?s)<merge:pull\\b.*?/>", "");
+		assertFalse("the fixture removed EMF's pull rules", withoutPulls.equals(rules));
+		Path templates = templateDirectory("emf-merge.xml", withoutPulls);
+
+		for (boolean ours : new boolean[] {false, true}) {
+			Path out = work.resolve(ours ? "with-rules" : "without-rules");
+			generate(genmodel("plain", false, null), out, GenerationEngine.MODEL);
+			Path library = find(out, "LibraryImpl.java");
+			String generated = read(library);
+			String edited = generated.replaceFirst("(eStaticClass\\(\\) \\{\\s*return )", "$1/* edited */ ");
+			assertFalse("the fixture edited eStaticClass", edited.equals(generated));
+			Files.write(library, edited.getBytes(StandardCharsets.UTF_8));
+			if (!ours) {
+				Files.delete(templates.resolve("emf-merge.xml"));
+			} else {
+				Files.write(templates.resolve("emf-merge.xml"), withoutPulls.getBytes(StandardCharsets.UTF_8));
+			}
+			generate(genmodel("dynamic", true, "/templates-project/templates"), out, mapping(templates),
+					GenerationEngine.MODEL);
+			assertEquals(ours ? "the template directory's rules kept the edit" : "EMF's rules undid the edit", ours,
+					read(library).contains("/* edited */"));
+		}
 	}
 
 	public void testIgnoringTheAttributeGeneratesFromThePrecompiledTemplatesWithAWarning() throws Exception {
+		Path templates = templateDirectory(CLASS_INSERT, "\t// " + MARKER + "\n");
 		Path out = work.resolve("gen");
 		List<String> warnings = new ArrayList<String>();
-		generate(genmodel("dynamic", true), out, true, warnings::add);
-		assertTrue("the precompiled templates generated a real Library.java",
-				Files.size(find(out, "Library.java")) > 1000);
+		Map<String, String> outputs = new TreeMap<String, String>();
+		outputs.put(GenerationEngine.MODEL, out.toString());
+		GenerationEngine.run(genmodel("dynamic", true, "/templates-project/templates").toString(), outputs, true,
+				mapping(templates), null, null, true, warnings::add);
+		String library = read(find(out, "LibraryImpl.java"));
+		assertTrue("the precompiled templates generated a real LibraryImpl.java", library.length() > 1000);
+		assertFalse("and not the template directory's", library.contains(MARKER));
 		assertEquals(warnings.toString(), 1, warnings.size());
 		assertTrue(warnings.get(0), warnings.get(0).contains("dynamicTemplates"));
+		assertTrue(warnings.get(0), warnings.get(0).contains("/templates-project/templates"));
 		assertTrue("the genmodel file itself is not changed",
-				new String(Files.readAllBytes(work.resolve("model/dynamic.genmodel")), StandardCharsets.UTF_8)
-						.contains("dynamicTemplates=\"true\""));
+				read(work.resolve("model-dynamic/library.genmodel")).contains("dynamicTemplates=\"true\""));
 	}
 
 	public void testARunThatWritesAnEmptyFileFails() throws Exception {
@@ -107,7 +286,7 @@ public class CodegenDynamicTemplatesJourneyTest extends JourneyTestBase {
 		Path out = work.resolve("gen");
 		outputs.put(GenerationEngine.MODEL, out.toString());
 		try {
-			GenerationEngine.run(genmodel("plain", false).toString(), outputs, true, null,
+			GenerationEngine.run(genmodel("plain", false, null).toString(), outputs, true, null,
 					Collections.singletonList(BROKEN_FACTORY), Collections.singletonList(classes.toString()), false,
 					null);
 			fail("a run whose manifest template had no class wrote an empty MANIFEST.MF and must fail");
@@ -120,16 +299,41 @@ public class CodegenDynamicTemplatesJourneyTest extends JourneyTestBase {
 
 	// -------------------------------------------------------------------------------------------------------------
 
-	private void generate(Path genmodel, Path out, boolean ignoreDynamicTemplates,
-			java.util.function.Consumer<String> warnings) throws Exception {
-		Map<String, String> outputs = new TreeMap<String, String>();
-		outputs.put(GenerationEngine.MODEL, out.toString());
-		GenerationEngine.run(genmodel.toString(), outputs, true, null, null, null, ignoreDynamicTemplates, warnings);
+	private void generate(Path genmodel, Path out, String... types) throws Exception {
+		generate(genmodel, out, null, types);
 	}
 
-	/** The corpus Library 1.0.0 genmodel and its ecore, with {@code dynamicTemplates} set or not. */
-	private Path genmodel(String name, boolean dynamicTemplates) throws Exception {
-		Path modelDir = work.resolve("model");
+	private void generate(Path genmodel, Path out, Map<String, String> uriMappings, String... types) throws Exception {
+		Map<String, String> outputs = new TreeMap<String, String>();
+		for (String type : types) {
+			outputs.put(type, out.resolve(type.toLowerCase()).toString());
+		}
+		GenerationEngine.run(genmodel.toString(), outputs, true, uriMappings, null, null, false, null);
+	}
+
+	/** A template directory under {@code work/templates-project/templates} holding one file. */
+	private Path templateDirectory(String relativePath, String content) throws Exception {
+		Path templates = work.resolve("templates-project/templates");
+		Path file = templates.resolve(relativePath);
+		Files.createDirectories(file.getParent());
+		Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+		return templates;
+	}
+
+	/** Maps the template directory's project, as a build maps a workspace project. */
+	private Map<String, String> mapping(Path templates) {
+		Map<String, String> mappings = new TreeMap<String, String>();
+		mappings.put("platform:/resource/templates-project/", templates.getParent().toUri().toString());
+		return mappings;
+	}
+
+	/**
+	 * The corpus Library 1.0.0 genmodel and its ecore, with {@code dynamicTemplates} set or not, and a template
+	 * directory or none. Each variant is {@code library.genmodel} in its own directory, since the generated
+	 * {@code plugin.xml} records the genmodel's file name.
+	 */
+	private Path genmodel(String name, boolean dynamicTemplates, String templateDirectory) throws Exception {
+		Path modelDir = work.resolve("model-" + name);
 		Files.createDirectories(modelDir);
 		Path ecore = modelDir.resolve("library.ecore");
 		if (!Files.exists(ecore)) {
@@ -141,12 +345,14 @@ public class CodegenDynamicTemplatesJourneyTest extends JourneyTestBase {
 		try (InputStream in = open("model/www.humanfactor.com/Library/1.0.0/library.genmodel")) {
 			genmodel = new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
-		if (dynamicTemplates) {
-			String marked = genmodel.replaceFirst("<genmodel:GenModel ", "<genmodel:GenModel dynamicTemplates=\"true\" ");
-			assertFalse("the fixture took the dynamicTemplates attribute", marked.equals(genmodel));
+		String attributes = (dynamicTemplates ? "dynamicTemplates=\"true\" " : "")
+				+ (templateDirectory == null ? "" : "templateDirectory=\"" + templateDirectory + "\" ");
+		if (!attributes.isEmpty()) {
+			String marked = genmodel.replaceFirst("<genmodel:GenModel ", "<genmodel:GenModel " + attributes);
+			assertFalse("the fixture took the attributes", marked.equals(genmodel));
 			genmodel = marked;
 		}
-		Path file = modelDir.resolve(name + ".genmodel");
+		Path file = modelDir.resolve("library.genmodel");
 		Files.write(file, genmodel.getBytes(StandardCharsets.UTF_8));
 		return file;
 	}
@@ -157,13 +363,41 @@ public class CodegenDynamicTemplatesJourneyTest extends JourneyTestBase {
 		return in;
 	}
 
-	private static Path find(Path root, String simpleName) throws Exception {
-		for (Path java : InProcessBuild.javaFilesUnder(root)) {
-			if (java.getFileName().toString().equals(simpleName)) {
-				return java;
+	/** Every file under {@code root}, by path relative to it, with its bytes. */
+	private static Map<String, byte[]> tree(Path root) throws Exception {
+		Map<String, byte[]> files = new TreeMap<String, byte[]>();
+		try (Stream<Path> paths = Files.walk(root)) {
+			for (Path path : (Iterable<Path>) paths.filter(Files::isRegularFile)::iterator) {
+				files.put(root.relativize(path).toString().replace('\\', '/'), Files.readAllBytes(path));
 			}
 		}
-		fail("no " + simpleName + " under " + root);
+		return files;
+	}
+
+	private static void assertSameTree(String what, Map<String, byte[]> expected, Map<String, byte[]> actual) {
+		assertEquals(what + ": the same files", expected.keySet(), actual.keySet());
+		List<String> differ = new ArrayList<String>();
+		for (Map.Entry<String, byte[]> e : expected.entrySet()) {
+			if (!Arrays.equals(e.getValue(), actual.get(e.getKey()))) {
+				differ.add(e.getKey());
+			}
+		}
+		assertTrue(what + ": byte-identical, but these differ: " + differ, differ.isEmpty());
+	}
+
+	private static String read(Path file) throws Exception {
+		return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+	}
+
+	private static Path find(Path root, String fileName) throws Exception {
+		try (Stream<Path> paths = Files.walk(root)) {
+			for (Path path : (Iterable<Path>) paths::iterator) {
+				if (path.getFileName().toString().equals(fileName)) {
+					return path;
+				}
+			}
+		}
+		fail("no " + fileName + " under " + root);
 		return null;
 	}
 }

@@ -84,9 +84,9 @@ public class GenerateMojo extends AbstractMojo {
 	 * Generator adapter factories to generate through, in place of EMF's own
 	 * {@code GenModelGeneratorAdapterFactory}: fully qualified class names, each a
 	 * {@code GeneratorAdapterFactory} with a public static {@code DESCRIPTOR} or a
-	 * public no-argument constructor. This is how custom templates reach a headless
-	 * build, since outside Eclipse EMF never compiles a genmodel's dynamic templates:
-	 * a factory's adapters name precompiled template classes instead. Empty keeps
+	 * public no-argument constructor. This is how precompiled custom templates reach
+	 * a build: a factory's adapters name the template classes. (A genmodel's dynamic
+	 * templates need no factory; the plugin compiles them.) Empty keeps
 	 * EMF's factory; to add to EMF's generation rather than replace it, extend EMF's
 	 * factory or list it too. The classes come from the plugin's dependencies or
 	 * from {@link #generatorClasspath}.
@@ -128,13 +128,13 @@ public class GenerateMojo extends AbstractMojo {
 
 	/**
 	 * Generate from the precompiled templates even when the genmodel sets
-	 * {@code dynamicTemplates}, with a warning. By default such a genmodel is refused:
-	 * outside a running Eclipse, EMF compiles no dynamic template and skips the
-	 * precompiled ones, so every template generates an empty string, and generating
-	 * in place empties the existing files of their {@code @generated} members with a
-	 * successful build. Set this where the genmodel keeps {@code dynamicTemplates} for
-	 * the Eclipse IDE and the Maven build should use precompiled templates (EMF's own,
-	 * or those of the named {@code generatorAdapterFactories}).
+	 * {@code dynamicTemplates}, with a warning. By default the plugin compiles such a
+	 * genmodel's templates itself, as Eclipse would: its {@code templateDirectory}
+	 * first, EMF's own templates after, before anything is written. (EMF alone compiles
+	 * none outside Eclipse, so every template would generate an empty string.) Set this
+	 * where the genmodel keeps {@code dynamicTemplates} for the Eclipse IDE and the
+	 * Maven build should use precompiled templates instead (EMF's own, or those of the
+	 * named {@code generatorAdapterFactories}).
 	 */
 	@Parameter(property = "emf.ignoreDynamicTemplates", defaultValue = "false")
 	private boolean ignoreDynamicTemplates;

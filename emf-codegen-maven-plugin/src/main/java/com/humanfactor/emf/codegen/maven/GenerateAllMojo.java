@@ -69,13 +69,13 @@ public class GenerateAllMojo extends AbstractMojo {
 
 	/**
 	 * Generate from the precompiled templates even when the genmodel sets
-	 * {@code dynamicTemplates}, with a warning. By default such a genmodel is refused:
-	 * outside a running Eclipse, EMF compiles no dynamic template and skips the
-	 * precompiled ones, so every template generates an empty string, and generating
-	 * in place empties the existing files of their {@code @generated} members with a
-	 * successful build. Set this where the genmodel keeps {@code dynamicTemplates} for
-	 * the Eclipse IDE and the Maven build should use precompiled templates (EMF's own,
-	 * or those of the named {@code generatorAdapterFactories}).
+	 * {@code dynamicTemplates}, with a warning. By default the plugin compiles such a
+	 * genmodel's templates itself, as Eclipse would: its {@code templateDirectory}
+	 * first, EMF's own templates after, before anything is written. (EMF alone compiles
+	 * none outside Eclipse, so every template would generate an empty string.) Set this
+	 * where the genmodel keeps {@code dynamicTemplates} for the Eclipse IDE and the
+	 * Maven build should use precompiled templates instead (EMF's own, or those of the
+	 * named {@code generatorAdapterFactories}).
 	 */
 	@Parameter(property = "emf.ignoreDynamicTemplates", defaultValue = "false")
 	private boolean ignoreDynamicTemplates;

@@ -66,32 +66,29 @@ import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
  * By default the generator uses EMF's own {@link GenModelGeneratorAdapterFactory},
  * and so EMF's own precompiled templates. A caller can name other generator
  * adapter factories instead (see {@link #run(String, Map, boolean, Map, List, List)}),
- * which is how custom templates reach a headless build: outside a running Eclipse,
- * EMF never compiles a genmodel's dynamic templates, so the only way to generate
- * from different templates is a factory whose adapters name different precompiled
- * template classes.
+ * whose adapters may name other precompiled template classes.
  * </p>
  *
  * <p>
- * <b>A genmodel with {@code dynamicTemplates} is refused outside Eclipse.</b> EMF
- * copies that attribute into the generator's options, which then skip the
- * precompiled template classes, and outside a running Eclipse {@code JETEmitter}
- * compiles nothing, so each template returns an empty string. Into an empty
- * directory that writes empty files; in place, JMerge merges the empty source into
- * the existing files and removes every {@code @generated} member, and the run
- * reports success. Measured on EMF 2.43: a 59,448-byte generated editor came back as
- * 5,825 bytes of package line, imports and comment. So the engine refuses such a
- * genmodel before writing anything, unless the caller asks to ignore the attribute,
- * in which case it is turned off on the loaded genmodel (never saved) and the
- * precompiled templates are used.
+ * <b>A genmodel with {@code dynamicTemplates} has its templates compiled here.</b>
+ * Inside Eclipse, EMF compiles such a genmodel's templates as it generates, from its
+ * {@code templateDirectory} first and EMF's own templates after. Outside one, EMF
+ * compiles nothing and skips the precompiled classes as well, so each template
+ * returns an empty string: empty files, or, in place, files JMerge has emptied of
+ * every {@code @generated} member, with a successful run (measured on EMF 2.43: a
+ * 59,448-byte generated editor came back as 5,825 bytes). So the engine compiles
+ * them itself, with {@link DynamicTemplates}, before anything is written, and
+ * {@code templateDirectory} means here what it means in the IDE. A caller can ask
+ * to ignore the attribute instead, in which case it is turned off on the loaded
+ * genmodel (never saved) and the precompiled templates are used.
  * </p>
  *
  * <p>
  * <b>And no file may be written empty.</b> A template whose class could not be
  * loaded produces an empty string the same way, whatever the cause. A run that
  * writes an empty file fails, naming it. This catches a fresh output directory; an
- * in-place merge of an empty result is not empty, which is why the refusal above
- * is the fix for its one known cause.
+ * in-place merge of an empty result is not empty, which is why compiling the
+ * dynamic templates, above, is the fix for its one known cause.
  * </p>
  */
 public final class GenerationEngine {
@@ -162,10 +159,11 @@ public final class GenerationEngine {
 	 * As {@link #run(String, Map, boolean, Map, List, List)}, deciding what to do with a
 	 * genmodel whose {@code dynamicTemplates} is set.
 	 *
-	 * @param ignoreDynamicTemplates outside Eclipse, {@code false} refuses a genmodel with
-	 *                               {@code dynamicTemplates} before anything is written;
-	 *                               {@code true} turns the attribute off on the loaded
-	 *                               genmodel and generates from the precompiled templates
+	 * @param ignoreDynamicTemplates outside Eclipse, {@code false} compiles the templates of a
+	 *                               genmodel with {@code dynamicTemplates}, as Eclipse would,
+	 *                               before anything is written; {@code true} turns the
+	 *                               attribute off on the loaded genmodel and generates from
+	 *                               the precompiled templates
 	 * @param warnings               receives a warning when the attribute is ignored; may
 	 *                               be null
 	 */
@@ -210,6 +208,8 @@ public final class GenerationEngine {
 		Map<URI, URI> uriMap = URIConverter.URI_MAP;
 		List<URI> addedKeys = new ArrayList<URI>();
 		URLClassLoader factoryLoader = null;
+		DynamicTemplates dynamicTemplates = null;
+		String templateDirectory = null;
 		try {
 			addMapping(uriMap, addedKeys, "platform:/plugin/org.eclipse.emf.ecore/model/Ecore.genmodel",
 					jarModelURI("/model/Ecore.genmodel"));
@@ -239,23 +239,18 @@ public final class GenerationEngine {
 				setDirectory(genModel, type, sentinelPath(type));
 			}
 			if (genModel.isDynamicTemplates() && !EMFPlugin.IS_ECLIPSE_RUNNING) {
-				if (!ignoreDynamicTemplates) {
-					throw new GenerationException(genmodelFile.getName() + " sets dynamicTemplates=\"true\""
-							+ (genModel.getTemplateDirectory() == null ? ""
-									: " (templateDirectory=\"" + genModel.getTemplateDirectory() + "\")")
-							+ ", which EMF honours only inside a running Eclipse. Outside one it compiles no template"
-							+ " and skips the precompiled ones, so every template generates an empty string: empty"
-							+ " files, or, generating in place, files JMerge has emptied of every @generated member,"
-							+ " with a successful build. Nothing has been written. Either set ignoreDynamicTemplates"
-							+ " (emf.ignoreDynamicTemplates) to generate from the precompiled templates, which are"
-							+ " EMF's own unless generatorAdapterFactories names others, or remove dynamicTemplates"
-							+ " from the genmodel.");
-				}
-				genModel.setDynamicTemplates(false);
-				if (warnings != null) {
-					warnings.accept(genmodelFile.getName() + " sets dynamicTemplates=\"true\"; ignored, as asked"
-							+ " (ignoreDynamicTemplates): generating from the precompiled templates, since outside"
-							+ " Eclipse EMF compiles none.");
+				if (ignoreDynamicTemplates) {
+					genModel.setDynamicTemplates(false);
+					if (warnings != null) {
+						warnings.accept(genmodelFile.getName() + " sets dynamicTemplates=\"true\"; ignored, as asked"
+								+ " (ignoreDynamicTemplates): generating from the precompiled templates"
+								+ (genModel.getTemplateDirectory() == null ? ""
+										: ", not from templateDirectory=\"" + genModel.getTemplateDirectory() + "\"")
+								+ ".");
+					}
+				} else {
+					dynamicTemplates = new DynamicTemplates(resourceSet.getURIConverter());
+					templateDirectory = genModel.getTemplateDirectory();
 				}
 			}
 			genModel.setCanGenerate(true);
@@ -266,7 +261,8 @@ public final class GenerationEngine {
 				throw new GenerationException("GenModel failed its consistency check:\n" + format(consistency));
 			}
 
-			Generator generator = new Generator();
+			Generator generator = dynamicTemplates == null ? new Generator()
+					: new DynamicTemplates.CompilingGenerator(dynamicTemplates);
 			// Without a descriptor the generator finds no adapter and silently
 			// produces nothing.
 			if (generatorAdapterFactories == null || generatorAdapterFactories.isEmpty()) {
@@ -288,6 +284,16 @@ public final class GenerationEngine {
 			generator.getOptions().resourceSet = resourceSet;
 			generator.getOptions().forceOverwrite = forceOverwrite;
 
+			// Compile every dynamic template before anything is written, so a template that does not compile leaves
+			// the output as it was.
+			if (generator instanceof DynamicTemplates.CompilingGenerator) {
+				List<Object> types = new ArrayList<Object>();
+				for (String type : outputs.keySet()) {
+					types.add(projectTypeConstant(type));
+				}
+				((DynamicTemplates.CompilingGenerator) generator).prepare(types);
+			}
+
 			// Snapshot the output tree so we can report exactly which files the
 			// generator wrote (created or modified) — the generator itself returns
 			// only a diagnostic, not a file list.
@@ -297,8 +303,7 @@ public final class GenerationEngine {
 			}
 
 			for (String type : outputs.keySet()) {
-				Diagnostic result = generator.generate(genModel, projectTypeConstant(type),
-						new BasicMonitor());
+				Diagnostic result = generator.generate(genModel, projectTypeConstant(type), new BasicMonitor());
 				if (result.getSeverity() == Diagnostic.ERROR) {
 					throw new GenerationException("EMF generation failed for project type " + type + ":\n"
 							+ format(result));
@@ -318,11 +323,20 @@ public final class GenerationEngine {
 			}
 			if (!empty.isEmpty()) {
 				throw new GenerationException(empty.size() + " generated file(s) are empty, which a template does"
-						+ " when it has no class to run: a precompiled template class that could not be loaded, or"
-						+ " dynamic templates outside Eclipse. Empty:\n  " + String.join("\n  ", empty));
+						+ " when it has no class to run, as when a precompiled template class named by a generator"
+						+ " adapter could not be loaded. Empty:\n  " + String.join("\n  ", empty));
 			}
 			return generatedFiles;
+		} catch (IOException e) {
+			throw new GenerationException("Could not prepare to compile the dynamic templates: " + e, e);
+		} catch (DynamicTemplates.Failure e) {
+			// Thrown from inside the generator (as early as setInput, which initializes the adapter factories),
+			// and always before the first file is written.
+			throw dynamicTemplatesFailed(genmodelFile, templateDirectory, e);
 		} finally {
+			if (dynamicTemplates != null) {
+				dynamicTemplates.close();
+			}
 			for (URI key : addedKeys) {
 				uriMap.remove(key);
 			}
@@ -334,6 +348,15 @@ public final class GenerationEngine {
 				}
 			}
 		}
+	}
+
+	private static GenerationException dynamicTemplatesFailed(File genmodelFile, String templateDirectory,
+			DynamicTemplates.Failure failure) {
+		return new GenerationException(genmodelFile.getName() + " sets dynamicTemplates=\"true\""
+				+ (templateDirectory == null ? "" : " (templateDirectory=\"" + templateDirectory + "\")")
+				+ ", so its templates are compiled here, as Eclipse would compile them. " + failure.getMessage()
+				+ "\nNothing has been written. To generate from the precompiled templates instead, set"
+				+ " ignoreDynamicTemplates (emf.ignoreDynamicTemplates).", failure);
 	}
 
 	/**

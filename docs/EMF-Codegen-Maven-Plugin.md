@@ -57,12 +57,13 @@ what `emodel:new-migrator -Demf.generatedBasePackage=<basePackage>` imports. See
 
 ## Generating through other templates (`generatorAdapterFactories`)
 
-Headless, EMF compiles a genmodel's dynamic templates only inside a running Eclipse. With
-`dynamicTemplates` off, `templateDirectory` is simply ignored; with it **on**, every template generates an
-empty string, which in place empties the existing files of their `@generated` members, so the plugin refuses
-such a genmodel unless `ignoreDynamicTemplates` is set. To generate from other templates in a Maven build, precompile them and name a generator adapter factory
-whose adapters use them, in `generatorAdapterFactories`, loaded from the plugin's dependencies or from
-`generatorClasspath`. The factory replaces EMF's for the GenModel package. See the plugin
+A genmodel that sets `dynamicTemplates` generates from its `templateDirectory` here as it does in the IDE: EMF
+compiles no template outside Eclipse, so the plugin compiles them itself, before anything is written, and the
+directory's project is mapped with `uriMappings` (see the plugin
+[README](../emf-codegen-maven-plugin/README.md#dynamic-templates-dynamictemplates-templatedirectory)).
+`ignoreDynamicTemplates` generates from the precompiled templates instead. To generate from templates precompiled
+into a library, name a generator adapter factory whose adapters use them, in `generatorAdapterFactories`, loaded
+from the plugin's dependencies or from `generatorClasspath`. The factory replaces EMF's for the GenModel package. See the plugin
 [README](../emf-codegen-maven-plugin/README.md#custom-templates-headless-generatoradapterfactories) for
 the configuration and the rules.
 
