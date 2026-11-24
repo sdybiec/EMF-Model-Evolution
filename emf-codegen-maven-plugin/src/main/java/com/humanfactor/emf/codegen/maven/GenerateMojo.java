@@ -60,7 +60,13 @@ public class GenerateMojo extends AbstractMojo {
 	@Parameter(property = "emf.projectTypes", defaultValue = "MODEL")
 	private String[] projectTypes;
 
-	/** Overwrite even where JMerge would otherwise skip. */
+	/**
+	 * Make a read-only generated file writable and write it, as EMF's
+	 * {@code forceOverwrite} does. When false, EMF leaves such a file as it was and writes
+	 * the new content beside it as {@code .<name>.new}, and the plugin warns, naming each.
+	 * Overrides the genmodel's own {@code forceOverwrite}. (Files JMerge merges are
+	 * written whatever this says; it is about read-only files only.)
+	 */
 	@Parameter(property = "emf.forceOverwrite", defaultValue = "true")
 	private boolean forceOverwrite;
 

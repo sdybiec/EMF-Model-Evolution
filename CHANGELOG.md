@@ -24,6 +24,15 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   factories are compiled into a directory on no class path but `generatorClasspath`.
 
 ### Fixed
+- **`emf-codegen-maven-plugin`'s `forceOverwrite` did nothing.** The engine set EMF's option on the generator, and
+  EMF's `GenModelGeneratorAdapterFactory` copies the genmodel's own `forceOverwrite` over it when generation starts,
+  so the genmodel's value (by default `false`) always won. A read-only generated file then stayed stale, its new
+  content went into a hidden `.<name>.new` beside it, and the build reported success. The parameter is now set on
+  the loaded genmodel, as EMF's own headless `Generator` application does, and overrides the genmodel's value; the
+  default, `true`, now takes effect, so **a read-only generated file is made writable and regenerated**. With
+  `false`, the plugin warns, naming each file left as it was. The parameter's description said it overwrote "where
+  JMerge would otherwise skip", which is not what EMF's option does; it is about read-only files only. Covered by
+  `CodegenForceOverwriteJourneyTest`, which needs a user that cannot write a read-only file and says so as root.
 - **`emf-codegen-maven-plugin` emptied generated code, with a successful build, for a genmodel that sets
   `dynamicTemplates`.** EMF copies the attribute into the generator's options, which then skip the precompiled
   templates; outside a running Eclipse `JETEmitter` compiles nothing, so every template generated an empty

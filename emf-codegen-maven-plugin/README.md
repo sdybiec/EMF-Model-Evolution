@@ -74,7 +74,7 @@ types you actually request.)
 | `editOutputDirectory` | `emf.editOutputDirectory` | `…/generated-sources/emf-edit` | where `EDIT` sources are written |
 | `editorOutputDirectory` | `emf.editorOutputDirectory` | `…/generated-sources/emf-editor` | where `EDITOR` sources are written |
 | `testsOutputDirectory` | `emf.testsOutputDirectory` | `…/generated-sources/emf-tests` | where `TESTS` sources are written |
-| `forceOverwrite` | `emf.forceOverwrite` | `true` | overwrite even where JMerge would skip |
+| `forceOverwrite` | `emf.forceOverwrite` | `true` | make a **read-only** generated file writable and write it (EMF's `forceOverwrite`); when `false`, such a file is left as it was, its new content goes beside it as `.<name>.new`, and the plugin warns. Overrides the genmodel's own `forceOverwrite`. |
 | `uriMappings` | — | — | extra `sourceURI → targetURI` entries for the global URI map (e.g. to resolve `platform:/plugin/...` references), each a `<property>` with `<name>` and `<value>`; see *Usage* |
 | `addCompileSourceRoot` | `emf.addCompileSourceRoot` | `true` | register each requested output directory as a compile source root |
 | `checkStaleness` | `emf.checkStaleness` | `true` | skip when every requested output is newer than the genmodel (+ sibling `.ecore`) |

@@ -28,7 +28,8 @@ final class IsolatedGeneration {
 	 * @param pluginLoader   the plugin's own class loader (source of the EMF/engine jars).
 	 * @param genmodelPath   the {@code .genmodel} to generate from.
 	 * @param outputs        project type -> output directory.
-	 * @param forceOverwrite overwrite even where JMerge would otherwise skip.
+	 * @param forceOverwrite make read-only generated files writable and write them (see
+	 *                       {@link GenerationEngine#run(String, Map, boolean, Map)}).
 	 * @param uriMappings    extra {@code sourceURI -> targetURI} mappings (may be null).
 	 * @param factories      generator adapter factories to use in place of EMF's (may be null).
 	 * @param factoryClasspath jars or class directories the factories load from (may be null).

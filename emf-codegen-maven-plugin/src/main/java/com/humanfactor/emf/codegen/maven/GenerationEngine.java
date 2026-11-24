@@ -115,7 +115,11 @@ public final class GenerationEngine {
 	 *                         {@code EDITOR} / {@code TESTS}) → the directory that
 	 *                         type's sources are written to. The key set selects
 	 *                         which types are generated; must be non-empty.
-	 * @param forceOverwrite   overwrite even where JMerge would otherwise skip.
+	 * @param forceOverwrite   make a read-only generated file writable and write it, as
+	 *                         EMF's {@code forceOverwrite} does; otherwise EMF leaves the
+	 *                         file as it was and writes the new content beside it as
+	 *                         {@code .<name>.new}. Overrides the genmodel's own
+	 *                         {@code forceOverwrite}.
 	 * @param uriMappings      extra {@code sourceURI -> targetURI} mappings applied
 	 *                         to the global URI map (e.g. to resolve referenced
 	 *                         models); may be null.
@@ -254,6 +258,11 @@ public final class GenerationEngine {
 				}
 			}
 			genModel.setCanGenerate(true);
+			// On the genmodel, not only on the generator's options: EMF's GenModelGeneratorAdapterFactory copies the
+			// genmodel's forceOverwrite into the options whenever the generator initializes, which it does again
+			// when generation starts, so an option set beforehand is overwritten and the genmodel's value wins.
+			// EMF's own headless Generator application sets it here for the same reason.
+			genModel.setForceOverwrite(forceOverwrite);
 			genModel.setValidateModel(false);
 
 			Diagnostic consistency = genModel.diagnose();
@@ -282,6 +291,7 @@ public final class GenerationEngine {
 			}
 			generator.setInput(genModel);
 			generator.getOptions().resourceSet = resourceSet;
+			// And on the options, for a factory that does not copy it from the genmodel.
 			generator.getOptions().forceOverwrite = forceOverwrite;
 
 			// Compile every dynamic template before anything is written, so a template that does not compile leaves
@@ -325,6 +335,19 @@ public final class GenerationEngine {
 				throw new GenerationException(empty.size() + " generated file(s) are empty, which a template does"
 						+ " when it has no class to run, as when a precompiled template class named by a generator"
 						+ " adapter could not be loaded. Empty:\n  " + String.join("\n  ", empty));
+			}
+			List<String> notOverwritten = new ArrayList<String>();
+			for (String path : generatedFiles) {
+				String name = new File(path).getName();
+				if (name.startsWith(".") && name.endsWith(".new") && name.length() > ".new".length() + 1) {
+					notOverwritten.add(new File(new File(path).getParentFile(),
+							name.substring(1, name.length() - ".new".length())).getPath());
+				}
+			}
+			if (!notOverwritten.isEmpty() && warnings != null) {
+				warnings.accept(notOverwritten.size() + " generated file(s) are read-only and were left as they"
+						+ " were, since forceOverwrite is off; the new content of each is beside it, as .<name>.new:\n  "
+						+ String.join("\n  ", notOverwritten));
 			}
 			return generatedFiles;
 		} catch (IOException e) {
