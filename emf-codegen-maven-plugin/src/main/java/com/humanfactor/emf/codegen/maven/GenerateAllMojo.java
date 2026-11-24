@@ -67,6 +67,19 @@ public class GenerateAllMojo extends AbstractMojo {
 	@Parameter
 	private List<File> generatorClasspath;
 
+	/**
+	 * Generate from the precompiled templates even when the genmodel sets
+	 * {@code dynamicTemplates}, with a warning. By default such a genmodel is refused:
+	 * outside a running Eclipse, EMF compiles no dynamic template and skips the
+	 * precompiled ones, so every template generates an empty string, and generating
+	 * in place empties the existing files of their {@code @generated} members with a
+	 * successful build. Set this where the genmodel keeps {@code dynamicTemplates} for
+	 * the Eclipse IDE and the Maven build should use precompiled templates (EMF's own,
+	 * or those of the named {@code generatorAdapterFactories}).
+	 */
+	@Parameter(property = "emf.ignoreDynamicTemplates", defaultValue = "false")
+	private boolean ignoreDynamicTemplates;
+
 	/** Skip execution entirely. */
 	@Parameter(property = "emf.skip", defaultValue = "false")
 	private boolean skip;
@@ -106,7 +119,7 @@ public class GenerateAllMojo extends AbstractMojo {
 			try {
 				List<String> written = IsolatedGeneration.run(getClass().getClassLoader(),
 						genmodel.toAbsolutePath().toString(), outputs, forceOverwrite, null, generatorAdapterFactories,
-						factoryClasspath());
+						factoryClasspath(), ignoreDynamicTemplates, warning -> getLog().warn(warning));
 				totalFiles += written.size();
 				getLog().info("  " + modelDirectory.toPath().relativize(genmodel) + " -> " + written.size()
 						+ " file(s)");

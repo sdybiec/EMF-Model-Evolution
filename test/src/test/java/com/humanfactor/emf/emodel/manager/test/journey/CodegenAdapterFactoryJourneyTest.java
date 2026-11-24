@@ -19,8 +19,9 @@ import com.humanfactor.emf.codegen.maven.GenerationException;
  * ({@code generatorClasspath}).
  *
  * <p>This is how custom templates reach a headless build. Outside a running Eclipse, EMF never compiles a genmodel's
- * dynamic templates: {@code JETEmitter} silently falls back to EMF's own precompiled class. So a different editor or
- * model template can only be used through a factory whose adapters name different precompiled classes.
+ * dynamic templates (and with {@code dynamicTemplates} on, generates nothing at all, which the engine now refuses;
+ * see {@code CodegenDynamicTemplatesJourneyTest}). So a different editor or model template can only be used through a
+ * factory whose adapters name different precompiled classes.
  *
  * <p>The factories here are compiled from source into a directory of their own, which is on no class path but the one
  * passed in {@code generatorClasspath}. A run that finds them proves that route, and a run that does not name the

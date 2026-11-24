@@ -7,6 +7,7 @@ import java.net.URLClassLoader;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Runs {@link GenerationEngine#run} in a class loader that reloads EMF and the engine fresh from
@@ -43,6 +44,14 @@ final class IsolatedGeneration {
 	static List<String> run(ClassLoader pluginLoader, String genmodelPath, Map<String, String> outputs,
 			boolean forceOverwrite, Map<String, String> uriMappings, List<String> factories,
 			List<String> factoryClasspath) throws GenerationException {
+		return run(pluginLoader, genmodelPath, outputs, forceOverwrite, uriMappings, factories, factoryClasspath, false,
+				null);
+	}
+
+	static List<String> run(ClassLoader pluginLoader, String genmodelPath, Map<String, String> outputs,
+			boolean forceOverwrite, Map<String, String> uriMappings, List<String> factories,
+			List<String> factoryClasspath, boolean ignoreDynamicTemplates, Consumer<String> warnings)
+			throws GenerationException {
 		if (!(pluginLoader instanceof URLClassLoader)) {
 			throw new IllegalStateException("plugin class loader is not a URLClassLoader");
 		}
@@ -55,9 +64,9 @@ final class IsolatedGeneration {
 			Thread.currentThread().setContextClassLoader(isolated);
 			Class<?> engine = isolated.loadClass(GenerationEngine.class.getName());
 			Method run = engine.getMethod("run", String.class, Map.class, boolean.class, Map.class, List.class,
-					List.class);
+					List.class, boolean.class, Consumer.class);
 			Object result = run.invoke(null, genmodelPath, outputs, forceOverwrite, mappings, factories,
-					factoryClasspath);
+					factoryClasspath, ignoreDynamicTemplates, warnings);
 			@SuppressWarnings("unchecked")
 			List<String> generated = (List<String>) result;
 			return generated;

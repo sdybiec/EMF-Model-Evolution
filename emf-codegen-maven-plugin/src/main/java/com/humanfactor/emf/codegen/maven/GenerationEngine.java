@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import org.eclipse.emf.codegen.ecore.generator.Generator;
 import org.eclipse.emf.codegen.ecore.generator.GeneratorAdapterFactory;
@@ -20,6 +21,7 @@ import org.eclipse.emf.codegen.ecore.genmodel.GenModel;
 import org.eclipse.emf.codegen.ecore.genmodel.GenModelPackage;
 import org.eclipse.emf.codegen.ecore.genmodel.generator.GenBaseGeneratorAdapter;
 import org.eclipse.emf.codegen.ecore.genmodel.generator.GenModelGeneratorAdapterFactory;
+import org.eclipse.emf.common.EMFPlugin;
 import org.eclipse.emf.common.util.BasicMonitor;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
@@ -68,6 +70,28 @@ import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
  * EMF never compiles a genmodel's dynamic templates, so the only way to generate
  * from different templates is a factory whose adapters name different precompiled
  * template classes.
+ * </p>
+ *
+ * <p>
+ * <b>A genmodel with {@code dynamicTemplates} is refused outside Eclipse.</b> EMF
+ * copies that attribute into the generator's options, which then skip the
+ * precompiled template classes, and outside a running Eclipse {@code JETEmitter}
+ * compiles nothing, so each template returns an empty string. Into an empty
+ * directory that writes empty files; in place, JMerge merges the empty source into
+ * the existing files and removes every {@code @generated} member, and the run
+ * reports success. Measured on EMF 2.43: a 59,448-byte generated editor came back as
+ * 5,825 bytes of package line, imports and comment. So the engine refuses such a
+ * genmodel before writing anything, unless the caller asks to ignore the attribute,
+ * in which case it is turned off on the loaded genmodel (never saved) and the
+ * precompiled templates are used.
+ * </p>
+ *
+ * <p>
+ * <b>And no file may be written empty.</b> A template whose class could not be
+ * loaded produces an empty string the same way, whatever the cause. A run that
+ * writes an empty file fails, naming it. This catches a fresh output directory; an
+ * in-place merge of an empty result is not empty, which is why the refusal above
+ * is the fix for its one known cause.
  * </p>
  */
 public final class GenerationEngine {
@@ -130,6 +154,24 @@ public final class GenerationEngine {
 	public static List<String> run(String genmodelPath, Map<String, String> outputDirsByType, boolean forceOverwrite,
 			Map<String, String> uriMappings, List<String> generatorAdapterFactories, List<String> generatorClasspath)
 			throws GenerationException {
+		return run(genmodelPath, outputDirsByType, forceOverwrite, uriMappings, generatorAdapterFactories,
+				generatorClasspath, false, null);
+	}
+
+	/**
+	 * As {@link #run(String, Map, boolean, Map, List, List)}, deciding what to do with a
+	 * genmodel whose {@code dynamicTemplates} is set.
+	 *
+	 * @param ignoreDynamicTemplates outside Eclipse, {@code false} refuses a genmodel with
+	 *                               {@code dynamicTemplates} before anything is written;
+	 *                               {@code true} turns the attribute off on the loaded
+	 *                               genmodel and generates from the precompiled templates
+	 * @param warnings               receives a warning when the attribute is ignored; may
+	 *                               be null
+	 */
+	public static List<String> run(String genmodelPath, Map<String, String> outputDirsByType, boolean forceOverwrite,
+			Map<String, String> uriMappings, List<String> generatorAdapterFactories, List<String> generatorClasspath,
+			boolean ignoreDynamicTemplates, Consumer<String> warnings) throws GenerationException {
 
 		File genmodelFile = new File(genmodelPath).getAbsoluteFile();
 		if (!genmodelFile.isFile()) {
@@ -196,6 +238,26 @@ public final class GenerationEngine {
 			for (String type : outputs.keySet()) {
 				setDirectory(genModel, type, sentinelPath(type));
 			}
+			if (genModel.isDynamicTemplates() && !EMFPlugin.IS_ECLIPSE_RUNNING) {
+				if (!ignoreDynamicTemplates) {
+					throw new GenerationException(genmodelFile.getName() + " sets dynamicTemplates=\"true\""
+							+ (genModel.getTemplateDirectory() == null ? ""
+									: " (templateDirectory=\"" + genModel.getTemplateDirectory() + "\")")
+							+ ", which EMF honours only inside a running Eclipse. Outside one it compiles no template"
+							+ " and skips the precompiled ones, so every template generates an empty string: empty"
+							+ " files, or, generating in place, files JMerge has emptied of every @generated member,"
+							+ " with a successful build. Nothing has been written. Either set ignoreDynamicTemplates"
+							+ " (emf.ignoreDynamicTemplates) to generate from the precompiled templates, which are"
+							+ " EMF's own unless generatorAdapterFactories names others, or remove dynamicTemplates"
+							+ " from the genmodel.");
+				}
+				genModel.setDynamicTemplates(false);
+				if (warnings != null) {
+					warnings.accept(genmodelFile.getName() + " sets dynamicTemplates=\"true\"; ignored, as asked"
+							+ " (ignoreDynamicTemplates): generating from the precompiled templates, since outside"
+							+ " Eclipse EMF compiles none.");
+				}
+			}
 			genModel.setCanGenerate(true);
 			genModel.setValidateModel(false);
 
@@ -248,6 +310,17 @@ public final class GenerationEngine {
 				collectGenerated(dir, before, generatedFiles);
 			}
 			Collections.sort(generatedFiles);
+			List<String> empty = new ArrayList<String>();
+			for (String path : generatedFiles) {
+				if (new File(path).length() == 0) {
+					empty.add(path);
+				}
+			}
+			if (!empty.isEmpty()) {
+				throw new GenerationException(empty.size() + " generated file(s) are empty, which a template does"
+						+ " when it has no class to run: a precompiled template class that could not be loaded, or"
+						+ " dynamic templates outside Eclipse. Empty:\n  " + String.join("\n  ", empty));
+			}
 			return generatedFiles;
 		} finally {
 			for (URI key : addedKeys) {

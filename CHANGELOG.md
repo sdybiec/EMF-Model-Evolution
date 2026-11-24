@@ -16,15 +16,25 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   `GeneratorAdapterFactory` classes to register for the GenModel package in place of EMF's
   `GenModelGeneratorAdapterFactory`, and `generatorClasspath` names jars or class directories they load
   from, besides the plugin's dependencies. This is the only way custom templates reach a headless
-  build: outside a running Eclipse, EMF never compiles a genmodel's dynamic templates and silently
-  uses its own precompiled ones, so a different template has to arrive as a precompiled class named by
-  a factory's adapters. A factory is created from a `DESCRIPTOR` it declares itself, or from its
+  build: outside a running Eclipse, EMF never compiles a genmodel's dynamic templates, so a different
+  template has to arrive as a precompiled class named by a factory's adapters. A factory is created from a `DESCRIPTOR` it declares itself, or from its
   no-argument constructor, and an unloadable class, a class that is not a factory, and a missing
   classpath element are each refused with the remedy. `GenerationEngine.run` gains a six-argument
   overload; the four-argument one is unchanged. Covered by `CodegenAdapterFactoryJourneyTest`, whose
   factories are compiled into a directory on no class path but `generatorClasspath`.
 
 ### Fixed
+- **`emf-codegen-maven-plugin` emptied generated code, with a successful build, for a genmodel that sets
+  `dynamicTemplates`.** EMF copies the attribute into the generator's options, which then skip the precompiled
+  templates; outside a running Eclipse `JETEmitter` compiles nothing, so every template generated an empty
+  string. Into an empty directory that wrote empty files; in place, JMerge merged the empty source into the
+  existing files and removed every `@generated` member (a 59,448-byte generated editor came back as 5,825 bytes).
+  Such a genmodel is now refused before anything is written, with the cause; the new `ignoreDynamicTemplates`
+  (`emf.ignoreDynamicTemplates`) generates from the precompiled templates instead, with a warning, leaving the
+  genmodel file as it is. And any run that writes an empty file now fails, naming it, which also catches a
+  precompiled template class that could not be loaded. `GenerationEngine.run` gains an eight-argument overload;
+  the shorter ones are unchanged apart from refusing such a genmodel. Covered by
+  `CodegenDynamicTemplatesJourneyTest`.
 - **`emf-codegen-maven-plugin`'s `uriMappings` could not be written.** It was a `Map`, and Maven takes a `Map`
   parameter's keys from XML element names, which cannot hold a URI's `:` and `/`. The README's own example was a POM
   Maven refuses to parse ("Non-parseable POM … expected > to end empty tag"). The parameter is now a
