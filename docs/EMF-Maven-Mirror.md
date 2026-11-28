@@ -9,7 +9,7 @@ convention, curated POMs) in a flat-file repository, and verifies them offline.
 ## Motivation
 
 This project depends on EMF at build time (runtime bundles `common` / `ecore` /
-`ecore.xmi`, and codegen for `emf-codegen-maven-plugin`). Pinning to Central caps
+`ecore.xmi`, and codegen for the code generator, now [ModelForge](https://github.com/sdybiec/ModelForge)). Pinning to Central caps
 us at older EMF versions. Consuming p2 bundles directly isn't possible from a
 plain (non-Tycho) Maven build. The mirror lets us adopt the current EMF release
 through the normal Maven dependency mechanism, on our schedule.

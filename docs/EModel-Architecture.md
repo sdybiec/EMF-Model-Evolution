@@ -26,7 +26,7 @@ Dependencies point **downward** — a module depends only on those in the same o
   ┌─────────────────────────────────────────────────────────────────────┐
   │ Authoring & IDE (build/design time only — not on the runtime path)   │
   │                                                                       │
-  │  emf-codegen-maven-plugin   emodel-maven-plugin   emodel-archetype    │
+  │  ModelForge (external)      emodel-maven-plugin   emodel-archetype    │
   │  (headless EMF codegen)     (goal → engine adapters)  (project gen)   │
   │                                    │                                  │
   │  com.humanfactor.emf.emodel.ui     │   emodel-tools-compare           │
@@ -65,7 +65,7 @@ Dependencies point **downward** — a module depends only on those in the same o
 | `evolutionbuilder.projectmap` | `…evolutionbuilder.projectmap` | bundle | Bridges the evolution builder to the project-map bootstrap. |
 | `emodel-tools-core` | `emodel-tools-core` | bundle | **Authoring engines**, pure Java (no Maven/Eclipse): scaffold, schema-diff, freeze-and-bump, coverage/lineage guards, runtime-adapter generation. |
 | `emodel-tools-compare` | `emodel-tools-compare` | bundle | EMF Compare-based rename detector — separate so `emodel-tools-core` stays dependency-free. |
-| `emf-codegen-maven-plugin` | `emf-codegen-maven-plugin` | maven-plugin | **Headless EMF code generation** from a `.genmodel` (used for the emodel metamodel itself and for user models). |
+| — | — | — | **Headless EMF code generation** from a `.genmodel` (used for the emodel metamodel itself and for user models) is [ModelForge](https://github.com/sdybiec/ModelForge) (`com.humanfactor.modelforge:modelforge-maven-plugin`), which moved out of this reactor; see [EMF-Codegen-Maven-Plugin.md](EMF-Codegen-Maven-Plugin.md). |
 | `emodel-maven-plugin` | `emodel-maven-plugin` | maven-plugin | The Maven **goals** (`add-version`, `new-migrator`, `diff-versions`, `freeze-and-bump`, `generate-runtime`, `batch-upgrade`, …) — thin adapters over `emodel-tools-core`. |
 | `emodel-archetype` | `emodel-archetype` | maven-archetype | Getting-started project generator. |
 | `com.humanfactor.emf.emodel.ui` | `…emodel.ui` | bundle | **Eclipse tooling** — authoring wizards, builder + markers/quick-fixes, lineage view, batch-upgrade launch. Split by concern into `…emodel.ui` (shared infra: `Messages`, `EModelStatus`, `EModelProjectContext`, `EngineProgress`, `EModelImages`), `.nature` (nature + builder + marker resolutions), `.wizards`, `.commands` (handlers, launches, generators), `.preferences`, and `.views`. |

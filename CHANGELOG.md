@@ -10,51 +10,32 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 
 ## [Unreleased]
 
-### Added
-- **`emf-codegen-maven-plugin` can generate through other generator adapter factories.** Two new
-  parameters on `generate` and `generate-all`: `generatorAdapterFactories` names
-  `GeneratorAdapterFactory` classes to register for the GenModel package in place of EMF's
-  `GenModelGeneratorAdapterFactory`, and `generatorClasspath` names jars or class directories they load
-  from, besides the plugin's dependencies. This is how templates precompiled into a library reach a
-  build: a factory's adapters name the classes. (A genmodel's dynamic templates are compiled by the
-  plugin itself; see *Fixed*.) A factory is created from a `DESCRIPTOR` it declares itself, or from its
-  no-argument constructor, and an unloadable class, a class that is not a factory, and a missing
-  classpath element are each refused with the remedy. `GenerationEngine.run` gains a six-argument
-  overload; the four-argument one is unchanged. Covered by `CodegenAdapterFactoryJourneyTest`, whose
-  factories are compiled into a directory on no class path but `generatorClasspath`.
+### Removed
+- **`emf-codegen-maven-plugin` moved out of Cambium, to [ModelForge](https://github.com/sdybiec/ModelForge).**
+  The headless EMF code generator is now its own project,
+  `com.humanfactor.modelforge:modelforge-maven-plugin` (goal prefix `modelforge:`), released from its own
+  repository to `https://maven.pkg.github.com/sdybiec/ModelForge`, so projects that are not Cambium can share
+  and version it on their own. Cambium no longer builds or publishes `com.humanfactor.emf:emf-codegen-maven-plugin`;
+  the 4.2.x releases already published stay available. Migrating is a change of coordinates: goals, parameters
+  and the `emf.*` properties are unchanged.
+  - `emodel`'s opt-in `generate-model` profile now generates with ModelForge 1.0.0 (`modelforge.version`), and
+    declares ModelForge's registry itself, so only that profile needs a GitHub read token. The default build
+    still resolves from Maven Central alone.
+  - The four code-generation journey tests (`CodegenIsolationJourneyTest`, `CodegenForceOverwriteJourneyTest`,
+    `CodegenAdapterFactoryJourneyTest`, `CodegenDynamicTemplatesJourneyTest`) moved with the generator and run in
+    ModelForge's CI on Linux and Windows. The `test` module now depends on `org.eclipse.emf.codegen.ecore`
+    directly, for the one remaining test that uses it.
+  - The release workflow loses its `codegen-plugin` scope; a release publishes the framework modules only.
+  - The generator changes made here after 4.2.3 — generating through other generator adapter factories,
+    `forceOverwrite` taking effect, compiling a genmodel's dynamic templates, and `uriMappings` as `Properties` —
+    ship in ModelForge 1.0.0; see its CHANGELOG.
 
 ### Fixed
-- **`emf-codegen-maven-plugin`'s `forceOverwrite` did nothing.** The engine set EMF's option on the generator, and
-  EMF's `GenModelGeneratorAdapterFactory` copies the genmodel's own `forceOverwrite` over it when generation starts,
-  so the genmodel's value (by default `false`) always won. A read-only generated file then stayed stale, its new
-  content went into a hidden `.<name>.new` beside it, and the build reported success. The parameter is now set on
-  the loaded genmodel, as EMF's own headless `Generator` application does, and overrides the genmodel's value; the
-  default, `true`, now takes effect, so **a read-only generated file is made writable and regenerated**. With
-  `false`, the plugin warns, naming each file left as it was. The parameter's description said it overwrote "where
-  JMerge would otherwise skip", which is not what EMF's option does; it is about read-only files only. Covered by
-  `CodegenForceOverwriteJourneyTest`, which needs a user that cannot write a read-only file and says so as root.
-- **`emf-codegen-maven-plugin` emptied generated code, with a successful build, for a genmodel that sets
-  `dynamicTemplates`.** EMF copies the attribute into the generator's options, which then skip the precompiled
-  templates; outside a running Eclipse `JETEmitter` compiles nothing, so every template generated an empty
-  string. Into an empty directory that wrote empty files; in place, JMerge merged the empty source into the
-  existing files and removed every `@generated` member (a 59,448-byte generated editor came back as 5,825 bytes).
-  The plugin now **compiles such a genmodel's templates itself**, as Eclipse does, so `templateDirectory` means in
-  a Maven build what it means in the IDE: whole templates and include files, icons and merge rules, from the
-  directory first and EMF's own templates after. Each adapter's own template path is compiled with `JETCompiler`
-  and the JDK's compiler, or ECJ on a JRE, before anything is written; a template that does not compile, or a
-  template directory with no `uriMappings` entry, fails the run, naming it. With no template directory the
-  compiled templates generate byte-identical output to the precompiled ones. The new `ignoreDynamicTemplates`
-  (`emf.ignoreDynamicTemplates`) generates from the precompiled templates instead, with a warning, leaving the
-  genmodel file as it is. And any run that writes an empty file now fails, naming it, which catches a precompiled
-  template class that could not be loaded. `GenerationEngine.run` gains an eight-argument overload. Covered by
-  `CodegenDynamicTemplatesJourneyTest`, ten tests, each of whose nine guarded behaviours was falsified once.
-- **`emf-codegen-maven-plugin`'s `uriMappings` could not be written.** It was a `Map`, and Maven takes a `Map`
-  parameter's keys from XML element names, which cannot hold a URI's `:` and `/`. The README's own example was a POM
-  Maven refuses to parse ("Non-parseable POM … expected > to end empty tag"). The parameter is now a
-  `java.util.Properties`, written as `<property><name>platform:/plugin/x/</name><value>file:…</value></property>`.
-  Checked end to end: a genmodel whose `.ecore` is referenced only through `platform:/plugin/…` fails without a
-  mapping (unresolved reference) and generates with one. No configuration could have used the old form for a URI,
-  so nothing that worked before breaks.
+- **The release workflow's idempotency guard let a 409 through.** GitHub Packages answers a GET for a published
+  file with a 302 redirect to its storage, not a 200, and the guard only skipped on 200, so a run for an
+  already-published version (such as the tag push after a `workflow_dispatch` release) deployed and failed with
+  409 Conflict. A 2xx or 3xx now skips, a 404 deploys, and any other answer fails the run rather than deploying on
+  an unknown state.
 
 ## [4.2.3] — 2026-10-06
 

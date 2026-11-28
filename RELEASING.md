@@ -49,7 +49,7 @@ The version is a single source of truth (`release.version` in the root POM); eve
 10. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate` so `main` builds
    `X.Y.(Z+1)-SNAPSHOT` again; commit.
 
-## Publishing to GitHub Packages (framework + codegen plugin)
+## Publishing to GitHub Packages
 
 The EModel framework's Maven artifacts are also published to this repository's **GitHub Packages** registry,
 so other projects depend on them instead of vendoring. This is independent of the Maven Central / p2 flow
@@ -58,27 +58,26 @@ above: it uses the `github-packages` profile (which retargets `distributionManag
 require signed artifacts. The framework's EMF runtime dependencies resolve from Maven Central.
 
 **What is published** (all `com.humanfactor.emf:*`, at `release.version`): `emodel`, `emodel-tools-core`,
-`emodel-maven-plugin`, `emf-codegen-maven-plugin`, `com.humanfactor.emf.emodel.evolutionbuilder`,
+`emodel-maven-plugin`, `com.humanfactor.emf.emodel.evolutionbuilder`,
 `com.humanfactor.emf.emodel.evolutionbuilder.projectmap`, `com.humanfactor.emf.util.projectmap`,
 `com.humanfactor.emf.util.projectmap.standalone`, `emodel-archetype`, and the `emodel-parent` POM. The
-test-fixture, harness, and `examples/` demo modules are **not** published.
+test-fixture, harness, and `examples/` demo modules are **not** published. The EMF code generator is no
+longer one of these modules: it is [ModelForge](https://github.com/sdybiec/ModelForge)
+(`com.humanfactor.modelforge:modelforge-maven-plugin`), released from its own repository.
 
 **Publish (CI).** Run the **“Release to GitHub Packages”** workflow (`.github/workflows/release.yml`):
-`workflow_dispatch` it (choose `scope`: `framework` — the default, everything above — or `codegen-plugin`
-for just the code generator + parent; optionally enter a version), or push a `v*` tag (publishes the full
-framework). It deploys as a release (`-Prelease` drops `-SNAPSHOT`) using the built-in `GITHUB_TOKEN`
-(`packages: write`). GitHub Packages rejects re-publishing an existing release version, so bump
-(`mvn -N -Pbump -Dnewversion=X.Y.Z validate`) and commit before re-running.
+`workflow_dispatch` it (optionally entering a version), or push a `v*` tag. It deploys everything above as
+a release (`-Prelease` drops `-SNAPSHOT`) using the built-in `GITHUB_TOKEN` (`packages: write`). GitHub
+Packages rejects re-publishing an existing release version, so bump
+(`mvn -N -Pbump -Dnewversion=X.Y.Z validate`) and commit before publishing anew; a run for a version that is
+already published (such as the tag push after a dispatch release) skips the deploy.
 
 **Publish (local).** With a `<server id="github">` in `settings.xml` (username = your GitHub login,
 password = a PAT with `write:packages`):
 
 ```sh
-# whole framework
 mvn -Prelease,github-packages -DskipTests deploy \
-    -pl emodel,emodel-tools-core,emodel-maven-plugin,emf-codegen-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
-# or just the codegen plugin + parent
-mvn -Prelease,github-packages -DskipTests deploy -pl emf-codegen-maven-plugin -am
+    -pl emodel,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
 ```
 
 **Consume it (retire the vendored copies).** In the downstream project:
@@ -93,9 +92,9 @@ mvn -Prelease,github-packages -DskipTests deploy -pl emf-codegen-maven-plugin -a
    </server>
    ```
 2. `pom.xml` — point resolution at the registry. `<repository>` covers the runtime/tooling **jars**;
-   `<pluginRepository>` covers the **Maven plugins** (`emf-codegen-maven-plugin`, `emodel-maven-plugin`).
-   Add only the one(s) you need — a project that just runs the code generator needs the
-   `<pluginRepository>` alone. The framework's EMF deps come from Central.
+   `<pluginRepository>` covers the **Maven plugin** (`emodel-maven-plugin`). Add only the one(s) you need.
+   The framework's EMF deps come from Central. (For the code generator, see ModelForge's README: it is
+   published to that repository's registry, `https://maven.pkg.github.com/sdybiec/ModelForge`.)
    ```xml
    <repositories>
      <repository>
@@ -113,7 +112,7 @@ mvn -Prelease,github-packages -DskipTests deploy -pl emf-codegen-maven-plugin -a
 3. Depend on the framework and/or use a plugin at the current release — `release.version` in the root
    POM, which `java tools/ReleaseGate.java` prints — rather than a number written down here, which said
    `4.2.0` for three patch releases after that stopped being true. For example:
-   `com.humanfactor.emf:emodel` as a dependency, or `com.humanfactor.emf:emf-codegen-maven-plugin` as a
+   `com.humanfactor.emf:emodel` as a dependency, or `com.humanfactor.emf:emodel-maven-plugin` as a
    `<plugin>`.
 
 The `<repository>` / `<pluginRepository>` `<id>` must match the `settings.xml` `<server>` `<id>`.

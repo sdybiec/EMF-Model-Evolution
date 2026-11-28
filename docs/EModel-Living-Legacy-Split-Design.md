@@ -464,7 +464,7 @@ target, and the genmodel/`.settings` PDE dirs). **Stage 1** is the envelope + la
 headless CI still favors Tycho, so the Tycho style remains the escape hatch.
 
 **Stage 2 — codegen without Maven (done).** A pom-less project can't run `mvn emodel:generate-all`, so the
-one Maven-coupled capability (`emf-codegen-maven-plugin`) is now also reachable from the IDE: a **Cambium:
+one Maven-coupled capability (headless codegen, then `emf-codegen-maven-plugin`, now ModelForge) is now also reachable from the IDE: a **Cambium:
 Generate Model Code** project action (the native-PDE / IDE equivalent of `generate-all`). It finds the
 project's genmodels — the living tip plus, for a split, the sibling legacy project's frozen versions — via
 the JDK-only `GenmodelDiscovery` (unit-tested in `emodel-tools-core`), and runs EMF's model-code generator

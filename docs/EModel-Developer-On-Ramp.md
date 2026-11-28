@@ -339,7 +339,7 @@ sides on (and `reflective` forces both off), overriding the two flags when set �
 `freeze-and-bump` takes.
 
 The generated model classes a type-safe copier imports must actually exist. Produce them
-from the version's `.genmodel` with the [emf-codegen-maven-plugin](./EMF-Codegen-Maven-Plugin.md):
+from the version's `.genmodel` with the [ModelForge](./EMF-Codegen-Maven-Plugin.md) code generator:
 
 1. **Scaffold the model** with a genmodel: `add-version --generated` (§2 above) writes the
    `.ecore` with a version-suffixed package `name` (`library240` for 2.4.0) and a matching
@@ -348,8 +348,9 @@ from the version's `.genmodel` with the [emf-codegen-maven-plugin](./EMF-Codegen
 3. **Generate the Java** — point the codegen plugin at that genmodel:
    ```xml
    <plugin>
-     <groupId>com.humanfactor.emf</groupId>
-     <artifactId>emf-codegen-maven-plugin</artifactId>
+     <groupId>com.humanfactor.modelforge</groupId>
+     <artifactId>modelforge-maven-plugin</artifactId>
+     <version>1.0.0</version>
      <configuration>
        <genmodel>model/www.humanfactor.com/Library/2.4.0/library.genmodel</genmodel>
        <outputDirectory>${project.basedir}/src/main/java</outputDirectory>
@@ -357,7 +358,9 @@ from the version's `.genmodel` with the [emf-codegen-maven-plugin](./EMF-Codegen
    </plugin>
    ```
    `mvn generate-sources` then produces `<basePackage>.library240.*` (`Library`,
-   `LibraryPackage`, `LibraryFactory`, `impl/`, `util/`).
+   `LibraryPackage`, `LibraryFactory`, `impl/`, `util/`). ModelForge is on GitHub Packages, so
+   the project also declares its registry as a `<pluginRepository>`, with a read token in
+   `settings.xml`; see [EMF-Codegen-Maven-Plugin.md](./EMF-Codegen-Maven-Plugin.md#getting-modelforge).
 
 The leaf package the codegen produces — `<basePackage>.<model><digits>` (e.g.
 `com.acme.model.library240`) — is **exactly** what `new-migrator`'s `generatedBasePackage`

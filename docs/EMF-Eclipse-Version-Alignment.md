@@ -141,7 +141,7 @@ on a release page or a Maven publish for that exact SimRel:
 | Concern | Pinned in |
 |---|---|
 | EMF train (common / ecore / xmi / codegen) | [`emodel-parent`](../pom.xml) properties + `dependencyManagement` |
-| EMF codegen runtime (generator plugin) | inherits the parent train — [`emf-codegen-maven-plugin`](../emf-codegen-maven-plugin/pom.xml) |
+| EMF codegen runtime (generator plugin) | the same 2.43.0 train, pinned in [ModelForge](https://github.com/sdybiec/ModelForge)'s own `pom.xml` (the generator moved out of this reactor) |
 | p2 platform for the Tycho / releng build | `eclipse.p2.repo` → 2025-09 in [`releng/pom.xml`](../releng/pom.xml) |
 | Tycho version | `tycho.version` = 4.0.8 in [`releng/pom.xml`](../releng/pom.xml) |
 | Pinned EMF p2 bundles (2.43) | [`emf-p2-mirror/bundles-2.43.0.tsv`](../emf-p2-mirror/bundles-2.43.0.tsv) |

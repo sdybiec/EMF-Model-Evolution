@@ -2,13 +2,8 @@ name: Release to GitHub Packages
 
 # Publishes the EModel framework (the com.humanfactor.emf:* artifacts) to this repository's GitHub
 # Packages Maven registry, as released, non-SNAPSHOT artifacts. Downstream projects then depend on them
-# instead of vendoring — see RELEASING.md.
-#
-# Scope (workflow_dispatch input; a v* tag publishes the full framework):
-#   framework      — the whole framework: the runtime + tooling modules + parent POM (includes the
-#                    codegen plugin). Default.
-#   codegen-plugin — just emf-codegen-maven-plugin + its parent POM (a fast, narrow release for the
-#                    projects that only need the code generator).
+# instead of vendoring — see RELEASING.md. (The EMF code generator is no longer part of the framework:
+# it is ModelForge, https://github.com/sdybiec/ModelForge, released from its own repository.)
 #
 # The version is the pom's release.version (bump it with `mvn -N -Pbump -Dnewversion=X.Y.Z validate`
 # and commit before releasing); a workflow_dispatch may override it. GitHub Packages release versions
@@ -18,13 +13,6 @@ name: Release to GitHub Packages
 on:
   workflow_dispatch:
     inputs:
-      scope:
-        description: "What to publish"
-        type: choice
-        options:
-          - framework
-          - codegen-plugin
-        default: framework
       version:
         description: "Release version (blank = the pom's release.version)"
         required: false
@@ -80,14 +68,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VERSION: ${{ inputs.version }}
-          SCOPE: ${{ inputs.scope || 'framework' }}
         run: |
-          case "$SCOPE" in
-            codegen-plugin)
-              PROJECTS="-pl emf-codegen-maven-plugin -am" ;;
-            *)
-              PROJECTS="-pl emodel,emodel-tools-core,emodel-maven-plugin,emf-codegen-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am" ;;
-          esac
+          PROJECTS="-pl emodel,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am"
           VERSION_OVERRIDE=""
           if [ -n "$INPUT_VERSION" ]; then
             VERSION_OVERRIDE="-Drelease.version=$INPUT_VERSION"
@@ -103,15 +85,23 @@ jobs:
           # version fails with 409 Conflict. This workflow's own tag-to-publish (push: tags) fires after a
           # release is created for a version already published via workflow_dispatch, so probe the parent
           # POM first and skip the (redundant) deploy when it already exists, rather than failing the run.
+          # GitHub Packages answers a GET for a published file with a 302 redirect to its storage, not a
+          # 200, so any 2xx/3xx means "published"; only a 404 means "absent". Anything else (401, 5xx, no
+          # connection) is an error: deploying on an unknown answer is how this guard once let a 409 through.
           POM_URL="https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution/com/humanfactor/emf/emodel-parent/${RELEASE_VERSION}/emodel-parent-${RELEASE_VERSION}.pom"
           HTTP_CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GITHUB_TOKEN" "$POM_URL" || echo "000")
-          if [ "$HTTP_CODE" = "200" ]; then
-            echo "emodel-parent:${RELEASE_VERSION} is already published to GitHub Packages (HTTP 200) — skipping deploy."
-            exit 0
-          fi
-          echo "emodel-parent:${RELEASE_VERSION} not present (HTTP ${HTTP_CODE}); proceeding."
+          case "$HTTP_CODE" in
+            2??|3??)
+              echo "emodel-parent:${RELEASE_VERSION} is already published to GitHub Packages (HTTP ${HTTP_CODE}); skipping deploy."
+              exit 0 ;;
+            404)
+              echo "emodel-parent:${RELEASE_VERSION} not present (HTTP 404); proceeding." ;;
+            *)
+              echo "::error::Could not tell whether emodel-parent:${RELEASE_VERSION} is published (HTTP ${HTTP_CODE}); not deploying."
+              exit 1 ;;
+          esac
 
-          echo "Releasing scope=$SCOPE version=$RELEASE_VERSION"
+          echo "Releasing version=$RELEASE_VERSION"
           mvn -B -ntp -Dstyle.color=never \
               -Prelease,github-packages \
               $PROJECTS \

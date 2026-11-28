@@ -75,10 +75,10 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <!-- The standalone EMF code-generation engine, for the codegen-isolation journey (Phase 4). -->
-      <groupId>com.humanfactor.emf</groupId>
-      <artifactId>emf-codegen-maven-plugin</artifactId>
-      <version>${project.version}</version>
+      <!-- GenModelPackage, for GeneratedEPackagePathTest. (The code-generation journey tests moved out with
+           the generator, to ModelForge: https://github.com/sdybiec/ModelForge.) Version from emodel-parent. -->
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

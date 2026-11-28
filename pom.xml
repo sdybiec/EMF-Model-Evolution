@@ -13,7 +13,6 @@
   <description>Extensible framework for upgrading EMF model instances across Ecore model evolution.</description>
 
   <modules>
-    <module>emf-codegen-maven-plugin</module>
     <module>emodel-tools-core</module>
     <module>emodel-maven-plugin</module>
     <module>emodel</module>
@@ -434,11 +433,10 @@
     <!-- Publish to THIS repository's GitHub Packages Maven registry instead of Sonatype: it only overrides
          the property-driven distributionManagement to maven.pkg.github.com and selects the `github` server
          (a GitHub token in settings.xml / CI). No GPG — GitHub Packages does not require signed artifacts —
-         so this profile is used on its own, NOT combined with `publish`. The release workflow deploys just
-         the codegen plugin and its parent POM (the `-am` reactor is exactly those two) as a release:
-             mvn -Prelease,github-packages -pl :emf-codegen-maven-plugin -am -DskipTests deploy
-         Consumers add the same registry as a <pluginRepository> and a <server id="github"> token in their
-         settings.xml — see RELEASING.md ("Publishing the codegen plugin to GitHub Packages"). -->
+         so this profile is used on its own, NOT combined with `publish`. The release workflow
+         (.github/workflows/release.yml) deploys the framework modules and their parent POM as a release.
+         Consumers add the same registry as a <repository> / <pluginRepository> and a <server> token in their
+         settings.xml — see RELEASING.md ("Publishing to GitHub Packages"). -->
     <profile>
       <id>github-packages</id>
       <properties>

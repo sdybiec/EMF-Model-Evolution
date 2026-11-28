@@ -71,7 +71,7 @@ touches the interface, the `*Impl`, `EModelPackage`, and `EModelPackageImpl` —
 four consistent; doing it by hand rarely does.)
 
 Other models (user models, the test corpus) are generated the same way via the
-[emf-codegen-maven-plugin](docs/EMF-Codegen-Maven-Plugin.md) / [Headless Code Generation](docs/Headless-Code-Generation.md).
+[ModelForge](docs/EMF-Codegen-Maven-Plugin.md) code generator / [Headless Code Generation](docs/Headless-Code-Generation.md).
 
 ## Authoring logic goes in `emodel-tools-core`
 

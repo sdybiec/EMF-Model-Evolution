@@ -268,7 +268,7 @@ To add Library version `X.Y.Z` (successor of `P.Q.R`):
    (and `library.genmodel` if the version is *generated*), with nsURI
    `http://www.humanfactor.com/Library/X.Y.Z`.
 2. **Generated code** (generated versions only). Generate the model into `test.model`
-   (see the [emf-codegen-maven-plugin](./EMF-Codegen-Maven-Plugin.md)); its package
+   (see the [ModelForge](./EMF-Codegen-Maven-Plugin.md) code generator); its package
    will be `…test.model.library<XYZ>`.
 3. **Instance.** Add `…/Library/X.Y.Z/gutenberg.library` (the migrated output of the
    previous step is a good starting point).

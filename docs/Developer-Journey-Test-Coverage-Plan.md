@@ -207,9 +207,11 @@ Each phase is independently shippable and green before the next starts.
   and split-package defects) and loads the generated package to confirm its nsURI; and asserts the OSGi bundle
   identity is derived correctly from the genmodel — `Bundle-SymbolicName` / `Automatic-Module-Name` from
   `modelPluginID`, and BREE `JavaSE-1.8` from `complianceLevel` (the exact surface of the recent
-  legacy-manifest identity + execution-environment defects). Fast (~3s) and hermetic — no Maven fork. Added
-  `emf-codegen-maven-plugin` as a test-scope dependency of the `test/` module for the engine. *Exit met:*
-  codegen isolation with versioned package + compile + manifest-identity assertions.
+  legacy-manifest identity + execution-environment defects). Fast (~3s) and hermetic — no Maven fork. *Exit
+  met:* codegen isolation with versioned package + compile + manifest-identity assertions. **Moved:** this test
+  and the other code-generation journeys (`forceOverwrite`, generator adapter factories, dynamic templates)
+  now live with the generator in [ModelForge](https://github.com/sdybiec/ModelForge), as `GenerationIsolationTest` and its siblings,
+  and run in its CI on Linux and Windows.
 
 - **Phase 5 — Opt-in packaging journeys (S5, S6). ✅ Delivered (Maven + Tycho + native-PDE all migrate).**
   - ✅ *Maven real-build migration.* Covered by the `example`-based archetype IT (`-Parchetype-it`, the

@@ -20,7 +20,7 @@ import org.eclipse.emf.ecore.xmi.impl.EcoreResourceFactoryImpl;
  * behind the <b>Cambium: Generate Model Code</b> action, the IDE / native-PDE equivalent of {@code mvn
  * emodel:generate-all} (which does not run without a pom).
  *
- * <p>Unlike the headless Maven-side generator ({@code GenerationEngine} in {@code emf-codegen-maven-plugin},
+ * <p>Unlike the headless Maven-side generator ({@code GenerationEngine} in ModelForge, {@code modelforge-maven-plugin},
  * which routes output through the global URI map because there is no workspace), this runs in the workbench,
  * so the genmodel's own {@code modelDirectory} ({@code platform:/resource/<bundle>/src}) resolves against
  * the open workspace project — the same thing the EMF genmodel editor's <i>Generate Model Code</i> does.

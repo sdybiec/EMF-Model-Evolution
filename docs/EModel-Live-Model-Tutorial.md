@@ -231,14 +231,15 @@ carries the version). The one command that codegens **every** version's genmodel
 living one and all the frozen snapshots — is:
 
 ```bash
-mvn com.humanfactor.emf:emf-codegen-maven-plugin:generate-all \
+mvn com.humanfactor.modelforge:modelforge-maven-plugin:1.0.0:generate-all \
   -Demf.modelDirectory=src/main/resources/model -Demf.outputDirectory=src/main/java
 ```
 
 It finds each `.genmodel` and generates it in its own isolated classloader, so `widget100`,
 `widget200`, … and the living `widget` all land in their own packages under `src/main/java`
 in one run. See [Headless Code Generation](Headless-Code-Generation.md) and the
-[codegen plugin](EMF-Codegen-Maven-Plugin.md) for the single-genmodel `generate` goal.
+[ModelForge code generator](EMF-Codegen-Maven-Plugin.md) for the single-genmodel `generate` goal and
+how to resolve it.
 
 ### (c) Implement the copier hook
 
