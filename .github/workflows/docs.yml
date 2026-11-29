@@ -1,7 +1,8 @@
 # Builds the docs site (mkdocs.yml) in strict mode, so a broken link, a missing #anchor or a page left out of the
-# nav fails the check. The built site is kept as a workflow artifact for review. Nothing is deployed yet: where the
-# site is hosted is still to be decided. It runs on every change, not only docs/ ones, because the docs link into
-# the source tree: moving or deleting a linked file breaks a docs link too.
+# nav fails the check, and publishes it to GitHub Pages (https://sdybiec.github.io/EMF-Model-Evolution/) from main.
+# A pull request only builds; its site is kept as the docs-site artifact for review. It runs on every change, not
+# only docs/ ones, because the docs link into the source tree: moving or deleting a linked file breaks a docs link
+# too. Publishing needs Settings > Pages > Source set to "GitHub Actions".
 name: Docs
 
 on:
@@ -25,8 +26,31 @@ jobs:
           cache-dependency-path: tools/docs/requirements.txt
       - run: pip install -r tools/docs/requirements.txt
       - run: mkdocs build --strict
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
         with:
           name: docs-site
           path: site/
           retention-days: 14
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # One deployment at a time, and a newer push waits rather than cancelling one that is half done.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
