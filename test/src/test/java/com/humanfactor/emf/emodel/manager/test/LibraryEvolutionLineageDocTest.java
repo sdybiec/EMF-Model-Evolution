@@ -10,6 +10,8 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.humanfactor.emf.emodel.manager.test.util.TestModelUtil;
+
 import junit.framework.TestCase;
 
 /**
@@ -43,18 +45,17 @@ public class LibraryEvolutionLineageDocTest extends TestCase {
 				+ "version is added or removed.", DOCUMENTED, declared);
 	}
 
-	private static Path locateEvolutionFile() {
-		Path[] candidates = {
-				Paths.get("library.evolution"),         // cwd = the test module (Surefire default)
-				Paths.get("test", "library.evolution"), // cwd = repo root
-		};
-		for (Path candidate : candidates) {
-			if (Files.isRegularFile(candidate)) {
-				return candidate;
-			}
-		}
-		fail("Could not locate library.evolution (looked in " + Arrays.toString(candidates)
-				+ "; cwd=" + Paths.get("").toAbsolutePath() + ")");
-		return null; // unreachable
+	/**
+	 * Builds the Library evolution from the corpus and returns the {@code library.evolution} it writes. The file is
+	 * build output (git-ignored), written to the working directory by {@link TestModelUtil#saveEModelEvolution}, so
+	 * this test makes it rather than reading whatever an earlier test, or an earlier build, left behind: with no
+	 * file it would fail whenever it ran first (test order differs between platforms), and with a stale one it
+	 * would check the documentation against an old corpus.
+	 */
+	private static Path locateEvolutionFile() throws Exception {
+		TestModelUtil.createLibraryEModelEvolution();
+		Path written = Paths.get("library.evolution");
+		assertTrue("createLibraryEModelEvolution did not write " + written.toAbsolutePath(), Files.isRegularFile(written));
+		return written;
 	}
 }
