@@ -42,6 +42,10 @@ and why (the plug-ins build with `maven-bundle-plugin`, not PDE), is in
 - A merged pull request is finished — start follow-up work as a fresh branch off the latest default
   branch rather than reusing merged history.
 - Keep changes scoped; update the relevant docs and the module `README.md` alongside code.
+- The docs site is built from those same files (`docs/`, the top-level Markdown and every module `README.md`).
+  Preview it with `pip install -r tools/docs/requirements.txt` and `mkdocs serve`. The `Docs` check builds it in
+  strict mode, so a broken link or `#anchor` fails it, and so does a page missing from the nav: a new module
+  `README.md` needs an entry under Modules in `mkdocs.yml`.
 
 ## Changing the EModel metamodel
 

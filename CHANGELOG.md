@@ -11,11 +11,14 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
-- **A docs site, built from `docs/` with MkDocs Material** (`mkdocs.yml`; `pip install -r tools/docs/requirements.txt`,
-  then `mkdocs serve`). The pages are the same files that read on GitHub: `tools/docs/hooks.py` adds `README.md` as
-  the home page and the top-level CHANGELOG/CONTRIBUTING/RELEASING as pages, and turns links that leave `docs/`
-  into GitHub links. The build is strict, so a broken link, a missing `#anchor` or a page left out of the nav
-  fails it; the new `Docs` workflow runs it on every pull request and push to `main`. Not hosted yet.
+- **A docs site, [sdybiec.github.io/EMF-Model-Evolution](https://sdybiec.github.io/EMF-Model-Evolution/), built
+  from `docs/` with MkDocs Material** (`mkdocs.yml`; `pip install -r tools/docs/requirements.txt`, then
+  `mkdocs serve`). The pages are the same files that read on GitHub: `tools/docs/hooks.py` adds `README.md` as the
+  home page, the top-level CHANGELOG/CONTRIBUTING/RELEASING under Project and every module `README.md` under
+  Modules, and turns links to anything else in the repository into GitHub links. Heading anchors are made the way
+  GitHub makes them, so `#links` work in both places. The build is strict, so a broken link, a missing `#anchor`
+  or a page left out of the nav fails it; the `Docs` workflow runs it on every pull request and publishes the
+  site to GitHub Pages from `main`.
 
 ### Removed
 - **`emf-codegen-maven-plugin` moved out of Cambium, to [ModelForge](https://github.com/sdybiec/ModelForge).**
