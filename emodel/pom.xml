@@ -25,7 +25,7 @@
     <!-- Where the headless EMF generator writes the regenerated model code. -->
     <emf.gen.outputDir>${project.build.directory}/generated-sources/emodel</emf.gen.outputDir>
     <!-- The ModelForge release the generate-model profile generates with. -->
-    <modelforge.version>1.0.0</modelforge.version>
+    <modelforge.version>1.0.3</modelforge.version>
   </properties>
   
   <pluginRepositories>

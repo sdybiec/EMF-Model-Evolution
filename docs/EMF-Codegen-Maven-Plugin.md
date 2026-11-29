@@ -62,11 +62,12 @@ covered in [Headless-Code-Generation.md](./Headless-Code-Generation.md):
 
 ## EMF baseline & newer codegen
 
-ModelForge 1.0 generates with the **EMF 2.43.0 train** (`codegen.ecore 2.43.0`, `codegen 2.27.0`),
-carried inside the plugin — the same train as Cambium's own `emodel-parent`. To generate against a
-**newer** EMF codegen than Maven Central publishes, mirror it with
+ModelForge 1.0.3 generates with the **EMF 2.43.0 train** (`codegen.ecore 2.43.0`, `codegen 2.27.0`),
+carried inside the plugin — the same train as Cambium's own `emodel-parent` — with the Eclipse platform
+under it pinned in full (since ModelForge 1.0.2), so the generator's runtime is the same on every build.
+To generate against a **newer** EMF codegen than Maven Central publishes, mirror it with
 [`emf-p2-mirror`](./EMF-Maven-Mirror.md) and build ModelForge with its `emf.*` properties bumped
-together (see ModelForge's README, *EMF baseline*).
+together and its platform re-pinned (see ModelForge's RELEASING.md, *Bump EMF*).
 
 ## Generating a versioned model for a migrator
 
@@ -98,7 +99,7 @@ generates each in its own fresh, isolated class loader (so their process-global 
 never cross-talk), all into distinct version-suffixed packages under one output root.
 
 ```
-mvn com.humanfactor.modelforge:modelforge-maven-plugin:1.0.0:generate-all \
+mvn com.humanfactor.modelforge:modelforge-maven-plugin:1.0.3:generate-all \
     -Demf.modelDirectory=src/main/resources/model -Demf.outputDirectory=src/main/java
 ```
 

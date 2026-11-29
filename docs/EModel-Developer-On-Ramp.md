@@ -350,7 +350,7 @@ from the version's `.genmodel` with the [ModelForge](./EMF-Codegen-Maven-Plugin.
    <plugin>
      <groupId>com.humanfactor.modelforge</groupId>
      <artifactId>modelforge-maven-plugin</artifactId>
-     <version>1.0.0</version>
+     <version>1.0.3</version>
      <configuration>
        <genmodel>model/www.humanfactor.com/Library/2.4.0/library.genmodel</genmodel>
        <outputDirectory>${project.basedir}/src/main/java</outputDirectory>

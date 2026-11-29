@@ -18,7 +18,8 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   and version it on their own. Cambium no longer builds or publishes `com.humanfactor.emf:emf-codegen-maven-plugin`;
   the 4.2.x releases already published stay available. Migrating is a change of coordinates: goals, parameters
   and the `emf.*` properties are unchanged.
-  - `emodel`'s opt-in `generate-model` profile now generates with ModelForge 1.0.0 (`modelforge.version`), and
+  - `emodel`'s opt-in `generate-model` profile now generates with ModelForge 1.0.3 (`modelforge.version`), whose
+    generator runtime is pinned in full, Eclipse platform included, and
     declares ModelForge's registry itself, so only that profile needs a GitHub read token. The default build
     still resolves from Maven Central alone.
   - The four code-generation journey tests (`CodegenIsolationJourneyTest`, `CodegenForceOverwriteJourneyTest`,
