@@ -12,11 +12,19 @@ concurrency:
 
 jobs:
   build:
-    name: build (JDK ${{ matrix.java }})
-    runs-on: ubuntu-latest
+    name: build (${{ matrix.os }}, JDK ${{ matrix.java }})
+    runs-on: ${{ matrix.os }}
+    # bash on every OS: Windows' default shell, PowerShell, splits -Dstyle.color=never at the dot.
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
+        # Windows is in the matrix on purpose: the tooling writes files (plugin.xml, ecore, scaffolds), and
+        # line endings and file handling differ there -- a CRLF-only failure once reached a Windows dev box
+        # without any CI noticing.
+        os: [ubuntu-latest, windows-latest]
         # Cambium's supported JDK baseline (17+, enforced by the build) — the compatibility matrix
         # from docs/EModel-Versioning-and-API-Policy.md. The EMF baseline is pinned via the emf.*.version
         # properties in the root POM; override them here to add an EMF axis when needed.
@@ -50,6 +58,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: surefire-reports-jdk${{ matrix.java }}
+          name: surefire-reports-${{ matrix.os }}-jdk${{ matrix.java }}
           path: '**/target/surefire-reports/*.txt'
           if-no-files-found: ignore
