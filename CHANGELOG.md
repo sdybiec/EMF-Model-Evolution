@@ -32,6 +32,11 @@ This changelog begins at 4.2.0; for earlier history see the git log.
     ship in ModelForge 1.0.0; see its CHANGELOG.
 
 ### Fixed
+- **Regenerating the metamodel in place would have deleted a hand-written fix.**
+  `EModelFactoryImpl.createResourceFactoryDescriptorFromString` maps an empty literal to `null` (EMF rejects `""`,
+  which broke `ResourceDescriptorImpl` initialization), but the method was still marked `@generated`, so JMerge
+  replaced it with the generated body on any in-place regeneration (`-Pgenerate-model
+  -Demf.gen.outputDir=src/main/java`). It is now `@generated NOT`, like the class's other hand edits, and survives.
 - **The release workflow's idempotency guard let a 409 through.** GitHub Packages answers a GET for a published
   file with a 302 redirect to its storage, not a 200, and the guard only skipped on 200, so a run for an
   already-published version (such as the tag push after a `workflow_dispatch` release) deployed and failed with

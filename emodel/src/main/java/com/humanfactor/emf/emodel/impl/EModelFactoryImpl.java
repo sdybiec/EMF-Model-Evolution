@@ -540,7 +540,7 @@ public class EModelFactoryImpl extends EFactoryImpl implements EModelFactory {
 	/**
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @generated
+	 * @generated NOT
 	 */
 	public Descriptor createResourceFactoryDescriptorFromString(EDataType eDataType, String initialValue) {
 		// An empty literal (the attribute's default) means "no persisted descriptor —
