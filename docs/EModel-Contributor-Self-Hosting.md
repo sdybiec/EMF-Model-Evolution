@@ -9,7 +9,7 @@ Two committed artifacts do the heavy lifting, both under [`releng/self-hosting/`
 | File | What it is |
 |------|-----------|
 | `cambium.target` | A **target-platform definition** pinning the Eclipse platform + EMF SDK to the **same 2025-09 release** the Tycho releng build resolves against (`releng/pom.xml` → `eclipse.p2.repo`), so a source launch behaves like the shipped feature. You then hand-add a Directory location per built module. |
-| `Cambium Tooling.launch` | An **Eclipse Application** (runtime-workbench) launch configuration. It starts a second Eclipse containing the platform, the EMF SDK, and the Cambium tooling bundles. Clears its workspace each run (a clean-room launch). |
+| `Cambium-Tooling.launch` | An **Eclipse Application** (runtime-workbench) launch configuration. It starts a second Eclipse containing the platform, the EMF SDK, and the Cambium tooling bundles. Clears its workspace each run (a clean-room launch). |
 | `cambium-maven.target` | Same platform + EMF SDK, but pulls **every Cambium bundle (plus `org.slf4j`) into the target by Maven coordinate** from your local Maven repo via the m2e-PDE *Maven* location — no per-module Directory clicks. See *Faster iteration* below. |
 | `Cambium Tooling (hot).launch` | A **hot** variant of the launch that **keeps** its scratch workspace between runs (your test project + editors survive a relaunch) and validates the plug-in set before starting. See *Faster iteration* below. |
 
@@ -65,7 +65,7 @@ jars alongside are harmless.) **Apply and Close.**
 
 **4. Import the launch configuration:** *Run ▸ Run Configurations… ▸* right-click **Eclipse
 Application ▸ Import…*, or simply *File ▸ Import ▸ Run/Debug ▸ Launch Configurations* and select
-[`releng/self-hosting/Cambium Tooling.launch`](../releng/self-hosting/Cambium%20Tooling.launch).
+[`releng/self-hosting/Cambium-Tooling.launch`](../releng/self-hosting/Cambium-Tooling.launch).
 
 ## Launch
 

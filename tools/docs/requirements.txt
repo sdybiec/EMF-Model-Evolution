@@ -1,0 +1,3 @@
+# The docs site toolchain (see mkdocs.yml). Pinned so the site builds the same everywhere.
+mkdocs==1.6.1
+mkdocs-material==9.8.2

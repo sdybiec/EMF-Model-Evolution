@@ -14,7 +14,9 @@ it is designed to test, how the harness runs, and how to add a new version.
 - **Current (2.3.0) generated model:** `test.model.library` module.
 - **Terminal (2.4.0) generated model:** the versioned `library240` package in `test.model`.
 - **Harness** (tests, copiers, migrators, wiring): `test` module.
-- **Lineage/descriptors model:** [`test/library.evolution`](../test/library.evolution).
+- **Lineage/descriptors model:** `test/library.evolution`, build output (git-ignored), written by
+  [`TestModelUtil.createLibraryEModelEvolution()`](../test/src/test/java/com/humanfactor/emf/emodel/manager/test/util/TestModelUtil.java)
+  when the tests run.
 
 ---
 
