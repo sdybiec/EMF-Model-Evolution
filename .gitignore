@@ -17,3 +17,4 @@ bin/
 
 # MkDocs build output (mkdocs build)
 /site/
+__pycache__/
