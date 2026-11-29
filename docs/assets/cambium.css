@@ -1,0 +1,23 @@
+/* Cambium brand palette (docs/branding/README.md): exactly one green, the living layer, against warm neutral
+   wood. */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #2E9E7B;
+  --md-primary-fg-color--light: #46C79A;
+  --md-primary-fg-color--dark: #22201D;
+  --md-accent-fg-color: #2E9E7B;
+  --md-typeset-a-color: #2E9E7B;
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #1A1815;
+  --md-primary-fg-color--light: #2A2722;
+  --md-primary-fg-color--dark: #1A1815;
+  --md-accent-fg-color: #46C79A;
+  --md-typeset-a-color: #46C79A;
+  --md-default-bg-color: #1A1815;
+  --md-default-fg-color: #F2EEE8;
+}
+
+/* On the green light-mode header the green mark disappears: render it white there (dark mode keeps its colours). */
+[data-md-color-scheme="default"] .md-header__button.md-logo img {
+  filter: brightness(0) invert(1);
+}

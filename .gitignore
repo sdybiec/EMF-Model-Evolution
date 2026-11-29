@@ -14,3 +14,7 @@ bin/
 # flatten-maven-plugin CI-friendly-version output (regenerated each build)
 .flattened-pom.xml
 **/.flattened-pom.xml
+
+# MkDocs build output (mkdocs build)
+/site/
+__pycache__/

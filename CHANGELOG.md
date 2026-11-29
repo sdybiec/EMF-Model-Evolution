@@ -10,6 +10,13 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 
 ## [Unreleased]
 
+### Added
+- **A docs site, built from `docs/` with MkDocs Material** (`mkdocs.yml`; `pip install -r tools/docs/requirements.txt`,
+  then `mkdocs serve`). The pages are the same files that read on GitHub: `tools/docs/hooks.py` adds `README.md` as
+  the home page and the top-level CHANGELOG/CONTRIBUTING/RELEASING as pages, and turns links that leave `docs/`
+  into GitHub links. The build is strict, so a broken link, a missing `#anchor` or a page left out of the nav
+  fails it; the new `Docs` workflow runs it on every pull request and push to `main`. Not hosted yet.
+
 ### Removed
 - **`emf-codegen-maven-plugin` moved out of Cambium, to [ModelForge](https://github.com/sdybiec/ModelForge).**
   The headless EMF code generator is now its own project,
@@ -42,6 +49,8 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   already-published version (such as the tag push after a `workflow_dispatch` release) deployed and failed with
   409 Conflict. A 2xx or 3xx now skips, a 404 deploys, and any other answer fails the run rather than deploying on
   an unknown state.
+- Two broken docs links, found by the strict docs build: the Library evolution test cases pointed at a gitignored
+  test output, and Contributor self-hosting at `Cambium Tooling.launch`, since renamed `Cambium-Tooling.launch`.
 
 ## [4.2.3] — 2026-10-06
 
