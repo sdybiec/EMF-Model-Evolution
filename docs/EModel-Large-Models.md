@@ -67,7 +67,10 @@ cut B/C):
 
 - **Partitioned / fragmented resources** — a model split across many resources (EMF cross-resource
   containment), migrated fragment-by-fragment so only a bounded working set is resident at a time. Requires
-  fragmented input and careful cross-fragment reference handling.
+  fragmented input and careful cross-fragment reference handling. **Designed:**
+  [Out-of-core migration with Tessera](EModel-Out-of-Core-Migration-Design.md) proposes doing this on models
+  partitioned by [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/), so that peak memory follows the
+  largest partition rather than the whole model. It is a proposal, not yet built.
 - **A lazy-loading store** (CDO or a binary/DB-backed resource) — migrate object-by-object while the store
   pages the graph in and out.
 
