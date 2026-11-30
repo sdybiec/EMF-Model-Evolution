@@ -75,6 +75,16 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- Tessera (https://github.com/sdybiec/EMF-Model-Partitioning), for the out-of-core migration spike
+           (com.humanfactor.emf.emodel.outofcore): it partitions the generated test models, and its
+           PartitionManager reads neighbouring partitions under an eviction budget. Test scope only: nothing in
+           Cambium's main code depends on it. -->
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>partitioning</artifactId>
+      <version>1.1.0</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <!-- GenModelPackage, for GeneratedEPackagePathTest. (The code-generation journey tests moved out with
            the generator, to ModelForge: https://github.com/sdybiec/ModelForge.) Version from emodel-parent. -->
       <groupId>org.eclipse.emf</groupId>
