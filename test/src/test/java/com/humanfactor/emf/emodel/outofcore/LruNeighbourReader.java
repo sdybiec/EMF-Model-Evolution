@@ -13,8 +13,9 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 /**
  * Reads neighbouring partitions through a plain {@link ResourceSet} holding at most {@code budget} of them, least
  * recently used first out. An evicted partition is unloaded <em>and removed</em> from the resource set, so nothing
- * of it stays reachable. This is the reader whose memory stays bounded over a pass that touches every partition;
- * see {@link TesseraNeighbourReader} for why Tessera's own manager does not, as of Tessera 1.1.0.
+ * of it stays reachable. The spike's workaround while Tessera's own manager kept evicted partitions reachable
+ * (Tessera 1.1.0; see {@link TesseraNeighbourReader}); kept as a baseline that does not depend on Tessera's
+ * eviction.
  */
 public final class LruNeighbourReader implements NeighbourReader {
 

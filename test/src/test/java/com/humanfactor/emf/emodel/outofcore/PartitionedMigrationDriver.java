@@ -60,11 +60,11 @@ public final class PartitionedMigrationDriver {
 		/** How many neighbouring partitions an L1 step may hold resident. */
 		public int neighbourBudget = 4;
 		/**
-		 * Read neighbours through Tessera's own {@code PartitionManager} ({@link TesseraNeighbourReader}) instead of
-		 * a plain LRU resource set ({@link LruNeighbourReader}). Same results; see the former for why its memory
-		 * grows over a pass.
+		 * Read neighbours through a plain LRU resource set ({@link LruNeighbourReader}) instead of Tessera's own
+		 * {@code PartitionManager} ({@link TesseraNeighbourReader}, the default). Same results and, since Tessera
+		 * 1.1.2, the same memory; kept as a baseline.
 		 */
-		public boolean tesseraReader;
+		public boolean lruReader;
 		/** Keep partitions the work directory's journal records as done, instead of migrating them again. */
 		public boolean resume;
 		/** Test hook: fail the run after this many partitions have been written in it. Negative: never. */
@@ -180,10 +180,10 @@ public final class PartitionedMigrationDriver {
 		boolean readsNeighbours = first.getClass().getAnnotation(MigrationLocality.class).value() == Locality.L1;
 		NeighbourReader reader = null;
 		if (readsNeighbours) {
-			reader = options.tesseraReader
-					? new TesseraNeighbourReader(input, extLibrary.getEPackage(first.getSourceEModelPackageURI()),
-							options.neighbourBudget)
-					: new LruNeighbourReader(extLibrary.newResourceSet(), options.neighbourBudget);
+			reader = options.lruReader
+					? new LruNeighbourReader(extLibrary.newResourceSet(), options.neighbourBudget)
+					: new TesseraNeighbourReader(input, extLibrary.getEPackage(first.getSourceEModelPackageURI()),
+							options.neighbourBudget);
 		}
 
 		for (Path partition : listPartitions(input)) {

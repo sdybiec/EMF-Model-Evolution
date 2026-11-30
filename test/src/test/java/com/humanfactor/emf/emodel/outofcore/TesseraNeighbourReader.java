@@ -14,14 +14,12 @@ import com.humanfactor.emf.partitioning.eviction.DirtyPolicy;
 
 /**
  * Reads neighbouring partitions through a Tessera {@link DefaultPartitionManager} opened on the step's input,
- * with an LRU eviction manager holding at most {@code budget} partitions resident: the design's §5.4 as written.
- * Reads only: the eviction manager refuses to evict a dirty partition rather than save it.
+ * with an LRU eviction manager holding at most {@code budget} partitions resident: the design's §5.4. Reads only:
+ * the eviction manager refuses to evict a dirty partition rather than save it. The driver's default reader.
  * <p>
- * <b>Its memory is not bounded over a whole pass</b> (Tessera 1.1.0). Eviction unloads a partition, which turns its
- * objects into proxies but leaves their containment lists in place, and the manager's registry keeps a record of
- * every partition it has loaded, holding that partition's root. So every partition the reader has ever loaded stays
- * reachable as a tree of proxies, and a pass that reads into every partition ends up holding about the whole model.
- * {@link LruNeighbourReader} drops evicted partitions entirely, and is the driver's default.
+ * Its memory is bounded over a whole pass since Tessera 1.1.2. In 1.1.0 it was not: an evicted partition stayed
+ * reachable through the manager's registry, so a pass that read into every partition held about the whole model,
+ * as proxies (the spike found it; Tessera 1.1.1 fixed it).
  */
 public final class TesseraNeighbourReader implements NeighbourReader {
 

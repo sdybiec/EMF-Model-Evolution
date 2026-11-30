@@ -166,12 +166,12 @@ public class OutOfCoreMigrationTest {
 	}
 
 	@Test
-	public void readingNeighboursThroughTesserasManagerGivesTheSameModel() throws Exception {
+	public void readingNeighboursThroughAPlainLruResourceSetGivesTheSameModel() throws Exception {
 		Path base = temp.getRoot().toPath().resolve("model");
 		ExtLibraryModels.generate(base, SEED, 6);
 		Path reference = copyOf(base, "reference");
 		Options options = new Options();
-		options.tesseraReader = true;
+		options.lruReader = true;
 		Report report = driver.migrate(base, ExtLibraryEvolution.V2_0_0, temp.getRoot().toPath().resolve("work"),
 				PartitionedMigrationDriver.directorySwap(base), options);
 		assertTrue(report.neighbourReads > 0);

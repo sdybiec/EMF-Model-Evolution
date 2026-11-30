@@ -42,7 +42,11 @@ To be released as 1.0.0.
   proxies into the next version) and driver (passes, staging, resume, all-or-nothing publish). The result is checked
   against the stock full-DOM engine on the same files, object by object, and in forked JVMs it completes in a heap
   the full-DOM migration does not fit. Test code only: `emodel` is unchanged. The `test` module gains a test-scope
-  dependency on Tessera, `com.humanfactor.emf:partitioning:1.1.0` from Maven Central.
+  dependency on Tessera, `com.humanfactor.emf:partitioning:1.1.2` from Maven Central: the spike found two Tessera
+  bugs, and 1.1.2 is the first release with both fixed. Its `PartitionManager` now frees evicted partitions, so the
+  spike reads neighbouring partitions through it (it had used its own LRU reader); and it names partition files
+  case-safely, so ids that differ only in case no longer share a file on Windows or macOS (the spike had
+  regenerated models until none did).
 - **A docs site, [sdybiec.github.io/EMF-Model-Evolution](https://sdybiec.github.io/EMF-Model-Evolution/), built
   from `docs/` with MkDocs Material** (`mkdocs.yml`; `pip install -r tools/docs/requirements.txt`, then
   `mkdocs serve`). The pages are the same files that read on GitHub: `tools/docs/hooks.py` adds `README.md` as the
