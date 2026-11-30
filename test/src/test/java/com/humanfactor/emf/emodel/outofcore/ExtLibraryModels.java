@@ -39,10 +39,13 @@ public final class ExtLibraryModels {
 	public static final class Generated {
 		public final String rootPartitionId;
 		public final LibraryDataGenerator.Stats stats;
+		/** Pairs of partition ids that differ only in case; empty for a model {@link #generate} returns. */
+		final List<String> caseCollisions;
 
-		Generated(String rootPartitionId, LibraryDataGenerator.Stats stats) {
+		Generated(String rootPartitionId, LibraryDataGenerator.Stats stats, List<String> caseCollisions) {
 			this.rootPartitionId = rootPartitionId;
 			this.stats = stats;
+			this.caseCollisions = caseCollisions;
 		}
 	}
 
@@ -51,6 +54,26 @@ public final class ExtLibraryModels {
 	 * objects each) and partitions it under {@code base}, one partition per branch.
 	 */
 	public static Generated generate(Path base, long seed, int scale) throws IOException {
+		// Tessera names each partition's file after its root's id, and EMF's time-based UUIDs often differ only in
+		// case (consecutive ones share all but a digit or two, and base64 spells digits 26 apart as A and a). On a
+		// case-insensitive file system - Windows, macOS by default - two such partitions are one file, and the
+		// second overwrites the first. Generate again (new ids) until no two partition ids collide that way.
+		for (int attempt = 1;; attempt++) {
+			Generated generated = generateOnce(base, seed, scale);
+			if (generated.caseCollisions.isEmpty()) {
+				return generated;
+			}
+			if (attempt == MAX_ATTEMPTS) {
+				throw new IllegalStateException(attempt + " generations each gave partitions whose ids differ only in "
+						+ "case, e.g. " + generated.caseCollisions);
+			}
+			PartitionedMigrationDriver.deleteRecursively(base);
+		}
+	}
+
+	private static final int MAX_ATTEMPTS = 20;
+
+	private static Generated generateOnce(Path base, long seed, int scale) throws IOException {
 		Files.createDirectories(base);
 		// Tessera's metamodel reads /extlibrary.ecore from the classpath: the test classpath's copy, Cambium's 1.0.0.
 		ExtendedLibraryMetamodel mm = new ExtendedLibraryMetamodel();
@@ -66,7 +89,16 @@ public final class ExtLibraryModels {
 				.generate(LibraryDataGenerator.Config.scale(seed, scale));
 		Resource monolithic = manager.resourceSet().createResource(baseUri.appendSegment("source.xmi"));
 		monolithic.getContents().add(model.system());
-		return new Generated(manager.partition(monolithic).id(), model.stats());
+		String rootId = manager.partition(monolithic).id();
+		java.util.Map<String, String> byFoldedId = new java.util.HashMap<String, String>();
+		List<String> collisions = new ArrayList<String>();
+		for (com.humanfactor.emf.partitioning.core.Partition partition : manager.partitions()) {
+			String other = byFoldedId.put(partition.id().toLowerCase(java.util.Locale.ROOT), partition.id());
+			if (other != null) {
+				collisions.add(other + " / " + partition.id());
+			}
+		}
+		return new Generated(rootId, model.stats(), collisions);
 	}
 
 	/** Loads every partition under {@code base} into one resource set and resolves all proxies. */
