@@ -70,7 +70,9 @@ cut B/C):
   fragmented input and careful cross-fragment reference handling. **Designed:**
   [Out-of-core migration with Tessera](EModel-Out-of-Core-Migration-Design.md) proposes doing this on models
   partitioned by [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/), so that peak memory follows the
-  largest partition rather than the whole model. It is a proposal, not yet built.
+  largest partition rather than the whole model. It is a proposal, not yet built, but a
+  [spike](EModel-Out-of-Core-Migration-Design.md#101-the-p0-spike) has measured it: a 356,000-object model
+  migrated in a 28 MB heap, where the full-DOM migration needs 384 MB.
 - **A lazy-loading store** (CDO or a binary/DB-backed resource) — migrate object-by-object while the store
   pages the graph in and out.
 

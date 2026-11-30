@@ -17,6 +17,13 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   partition-scoped copier that never resolves proxies, an offline driver committed atomically through Tessera's
   manifest, and upgrade on load per partition, with a phased plan starting from a measuring spike. A proposal;
   nothing is built yet. *Large models* and the roadmap link to it.
+- **The out-of-core design's P0 spike** (`test` module, `com.humanfactor.emf.emodel.outofcore`; results in the
+  design's §10.1). A Tessera-partitioned ExtLibrary model is migrated 1.0.0 → 1.1.0 → 2.0.0 one partition at a
+  time, through ordinary scanned `CopierMigrator`s, by a prototype partition-scoped copier (never resolves, translates
+  proxies into the next version) and driver (passes, staging, resume, all-or-nothing publish). The result is checked
+  against the stock full-DOM engine on the same files, object by object, and in forked JVMs it completes in a heap
+  the full-DOM migration does not fit. Test code only: `emodel` is unchanged. The `test` module gains a test-scope
+  dependency on Tessera, `com.humanfactor.emf:partitioning:1.1.0` from Maven Central.
 - **A docs site, [sdybiec.github.io/EMF-Model-Evolution](https://sdybiec.github.io/EMF-Model-Evolution/), built
   from `docs/` with MkDocs Material** (`mkdocs.yml`; `pip install -r tools/docs/requirements.txt`, then
   `mkdocs serve`). The pages are the same files that read on GitHub: `tools/docs/hooks.py` adds `README.md` as the
