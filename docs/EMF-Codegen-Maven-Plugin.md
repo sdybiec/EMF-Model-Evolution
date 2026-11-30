@@ -7,27 +7,17 @@ Cambium generates EMF code with **[ModelForge](https://github.com/sdybiec/ModelF
 `emf-codegen-maven-plugin` module until it moved to its own repository, so that projects that are
 not Cambium can share and version it on their own.
 
-> **Reference:** ModelForge's [README](https://github.com/sdybiec/ModelForge#readme) is the
-> canonical documentation — goals, the full parameter table, class-loader isolation, the staleness
-> check, dynamic templates, and usage. This page covers only how *Cambium* uses it.
+> **Reference:** ModelForge's [docs site](https://sdybiec.github.io/ModelForge/) is the canonical
+> documentation: goals and their parameters, class-loader isolation, the staleness check, dynamic
+> templates, examples and use cases. This page covers only how *Cambium* uses it.
 
 ## Getting ModelForge
 
-ModelForge is published to its repository's **GitHub Packages** registry,
-`https://maven.pkg.github.com/sdybiec/ModelForge`, which needs a token even to read. Add a server to
-`~/.m2/settings.xml` with a GitHub token that has the `read:packages` scope:
-
-```xml
-<server>
-  <id>github-modelforge</id>
-  <username>YOUR_GITHUB_LOGIN</username>
-  <password>${env.GITHUB_TOKEN}</password>
-</server>
-```
-
-Its `<id>` matches the `<pluginRepository>` that `emodel`'s `generate-model` profile declares. That
-profile is the only place in the build that uses ModelForge, so the **default build needs no token**:
-it resolves from Maven Central alone.
+ModelForge is on **Maven Central** (from 1.0.4), so it resolves like any other plugin: no
+`<pluginRepository>` and no token. `emodel`'s `generate-model` profile is the only place in the build that
+uses it. (Versions 1.0.0 to 1.0.3 are only in ModelForge's GitHub Packages registry, which needs a
+`read:packages` token; see ModelForge's [Install](https://sdybiec.github.io/ModelForge/getting-started/installation/)
+page if you need one of them.)
 
 Coming from `emf-codegen-maven-plugin`? It is a change of coordinates: `com.humanfactor.emf` →
 `com.humanfactor.modelforge`, `emf-codegen-maven-plugin` → `modelforge-maven-plugin`, and the goal
@@ -62,7 +52,7 @@ covered in [Headless-Code-Generation.md](./Headless-Code-Generation.md):
 
 ## EMF baseline & newer codegen
 
-ModelForge 1.0.3 generates with the **EMF 2.43.0 train** (`codegen.ecore 2.43.0`, `codegen 2.27.0`),
+ModelForge 1.0.5 generates with the **EMF 2.43.0 train** (`codegen.ecore 2.43.0`, `codegen 2.27.0`),
 carried inside the plugin — the same train as Cambium's own `emodel-parent` — with the Eclipse platform
 under it pinned in full (since ModelForge 1.0.2), so the generator's runtime is the same on every build.
 To generate against a **newer** EMF codegen than Maven Central publishes, mirror it with
@@ -83,12 +73,12 @@ what `emodel:new-migrator -Demf.generatedBasePackage=<basePackage>` imports. See
 A genmodel that sets `dynamicTemplates` generates from its `templateDirectory` here as it does in the
 IDE: EMF compiles no template outside Eclipse, so ModelForge compiles them itself, before anything is
 written, and the directory's project is mapped with `uriMappings` (see ModelForge's
-[README](https://github.com/sdybiec/ModelForge#dynamic-templates-dynamictemplates-templatedirectory)).
+[Customize code with templates](https://sdybiec.github.io/ModelForge/use-cases/dynamic-templates/)).
 `ignoreDynamicTemplates` generates from the precompiled templates instead. To generate from templates
 precompiled into a library, name a generator adapter factory whose adapters use them, in
 `generatorAdapterFactories`, loaded from the plugin's dependencies or from `generatorClasspath`. The
 factory replaces EMF's for the GenModel package. See ModelForge's
-[README](https://github.com/sdybiec/ModelForge#custom-templates-headless-generatoradapterfactories)
+[Plug in your own generator](https://sdybiec.github.io/ModelForge/use-cases/custom-generators/)
 for the configuration and the rules.
 
 ## Generating the whole lineage at once (`generate-all`)
@@ -99,12 +89,11 @@ generates each in its own fresh, isolated class loader (so their process-global 
 never cross-talk), all into distinct version-suffixed packages under one output root.
 
 ```
-mvn com.humanfactor.modelforge:modelforge-maven-plugin:1.0.3:generate-all \
+mvn com.humanfactor.modelforge:modelforge-maven-plugin:1.0.5:generate-all \
     -Demf.modelDirectory=src/main/resources/model -Demf.outputDirectory=src/main/java
 ```
 
-(Outside a project that declares ModelForge's registry, add it as a plugin repository, or install it
-locally from a ModelForge checkout with `mvn install`.) Each genmodel reports its file count; the run
+It resolves from Maven Central, so this works in any project. Each genmodel reports its file count; the run
 fails if any genmodel fails, listing which. It is not bound to a phase by default (run it when
 versions change) — bind it to `generate-sources` if you want it every compile. This is the codegen
 step the live-model tutorial's iteration loop and every `add-version --generated` / `freeze-and-bump`

@@ -25,7 +25,7 @@
     <!-- Where the headless EMF generator writes the regenerated model code. -->
     <emf.gen.outputDir>${project.build.directory}/generated-sources/emodel</emf.gen.outputDir>
     <!-- The ModelForge release the generate-model profile generates with. -->
-    <modelforge.version>1.0.3</modelforge.version>
+    <modelforge.version>1.0.5</modelforge.version>
   </properties>
   
   <pluginRepositories>
@@ -151,22 +151,11 @@
 
         mvn -Pgenerate-model generate-sources   (run from this module)
 
-      ModelForge is published to GitHub Packages, which needs a token even to read:
-      a <server id="github-modelforge"> in settings.xml with a read:packages token.
-      The registry is declared in this profile only, so the default build stays
-      Maven-Central-only. See docs/EMF-Codegen-Maven-Plugin.md.
+      ModelForge resolves from Maven Central, like everything else in the build:
+      no repository to declare and no token. See docs/EMF-Codegen-Maven-Plugin.md.
     -->
     <profile>
       <id>generate-model</id>
-      <pluginRepositories>
-        <pluginRepository>
-          <id>github-modelforge</id>
-          <url>https://maven.pkg.github.com/sdybiec/ModelForge</url>
-          <snapshots>
-            <enabled>false</enabled>
-          </snapshots>
-        </pluginRepository>
-      </pluginRepositories>
       <build>
         <plugins>
           <plugin>
