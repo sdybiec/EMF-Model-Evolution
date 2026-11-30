@@ -18,7 +18,9 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   Modules, and turns links to anything else in the repository into GitHub links. Heading anchors are made the way
   GitHub makes them, so `#links` work in both places. The build is strict, so a broken link, a missing `#anchor`
   or a page left out of the nav fails it; the `Docs` workflow runs it on every pull request and publishes the
-  site to GitHub Pages from `main`.
+  site to GitHub Pages from `main`. The site serves Mermaid itself (11.17.2, put in
+  `docs/assets/vendor/mermaid/` by `tools/docs/vendor-mermaid.sh`, which checks the download against a pinned
+  integrity hash), so its diagrams load nothing from unpkg.com.
 
 ### Removed
 - **`emf-codegen-maven-plugin` moved out of Cambium, to [ModelForge](https://github.com/sdybiec/ModelForge).**

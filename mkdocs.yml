@@ -57,6 +57,10 @@ theme:
 
 extra_css:
   - assets/cambium.css
+# Mermaid, served by the site itself (tools/docs/vendor-mermaid.sh puts it there). Material for MkDocs loads it
+# from unpkg.com only when a page has no Mermaid of its own, so with this it loads nothing from there.
+extra_javascript:
+  - assets/vendor/mermaid/mermaid.min.js
 
 markdown_extensions:
   - tables
