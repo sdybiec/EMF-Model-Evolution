@@ -402,6 +402,92 @@ the manager's per-partition bookkeeping.)
 Version detection peeks at each file's namespace declarations, where the real driver would use the evolution's
 content handlers.
 
+### 10.2 Testing and documenting beyond the spike
+
+The spike (§10.1) settled what it set out to: memory follows the largest partition, and proxy translation keeps
+old nsURIs out. It also shows where testing pays: it found three Tessera bugs, all in paths no test had exercised
+(eviction under a resident root, an already-unloaded partition, case-insensitive file systems). This section plans
+the rest of the testing and the documentation, by what it needs.
+
+**What the spike leaves open.**
+
+- **It is test code.** `emodel` has no partition-scoped copier and no driver; there is nothing for a user to call,
+  so nothing yet for user documentation to describe (§11, P1).
+- **One metamodel, one shape.** ExtLibrary is dynamic, with one fragmenting reference and a two-step chain
+  (L1, then L0). Generated models, several packages, FeatureMaps, references typed by a superclass (the
+  `xsi:type`-on-`href` case of §12, so far shown only by a one-off EMF experiment), a chain whose L1 step is not
+  first (two passes, which `planPasses` plans but no test executes), mixed versions (refused) and L2 are untested.
+- **One store.** Tessera's local directory layout. Its object store (`S3PartitionStore`, testable with Tessera's
+  `InMemoryS3Api`) and `ManifestCommit` against a concurrent writer are not exercised.
+- **Failure is simulated.** An injected exception stands in for a crash; a killed process, a crash between the two
+  renames of a directory swap (§8), a full disk and a corrupt partition are not tested.
+- **The oracle needs the whole model.** Equivalence is checked against the full-DOM engine on the same files, so
+  only for models that fit the test heap: not for the models out-of-core exists for.
+
+**Tests that need nothing but test code** (now, alongside the spike):
+
+1. **A scheduled large-model workflow** (nightly or weekly, and by hand), on Linux, Windows and macOS: macOS
+   because its default file system is case-insensitive, where Tessera's file-name collision lived. It runs
+   `OutOfCoreHeapProbe` at 4,000 to 10,000 branches with a fixed small heap, and searches for the smallest heap
+   that completes, both readers, uploading the table as an artifact. Not in pull-request CI: a heap threshold is
+   noisy (a single run once read 40 MB where repeated runs settled on 28 MB, §10.1), so pull-request tests keep a
+   margin of about two, as `OutOfCoreHeapTest` does, and precise numbers come from repeated scheduled runs.
+2. **Oracles for models that do not fit.** Checks made partition by partition, never loading the whole model:
+   no dangling `href`, every cross-partition `eOpposite` mirrored, counts per class, and a checksum of attribute
+   values per class, compared before and after (for the values a chain does not change) or against the chain's
+   expected change. And a metamorphic check: the same model partitioned at two granularities must migrate to
+   the same objects, values and links, which needs no full-DOM run either.
+3. **The cases above that need no product code**: an end-to-end two-pass chain (an L0 step, then an L1 step);
+   a reference typed by a superclass holding cross-partition proxies; a partition whose root is a hub (§10.1);
+   generator parameters (cross-partition probability, skew, branch sizes) swept for shape, not only size.
+4. **Real failure.** Kill the forked migration (`destroyForcibly`) at a random partition and resume; fail between
+   the two renames and check that recovery (to be written, §8) finds the model whole; run the publish step over
+   Tessera's in-memory S3 store, and against a concurrent `ManifestCommit` that must lose its compare-and-set.
+
+**Tests that come with P1** (the real module, §11):
+
+5. **One suite, two engines.** The corpus fixtures and the generated workloads run through the full-DOM engine
+   and the partitioned driver, with the results compared (§10, items 2 and 3); the spike's tests become that
+   suite's first members. Partitioned variants of the Library corpus need a fragmenting reference in one of its
+   versions and the step declared L0, or a new partitioned example (below).
+6. **Generated models**: a `containmentProxies` genmodel generated with ModelForge, so fragmenting lists are the
+   generated `.Resolving` kind (§12, *Copying without resolving*).
+7. **The negative tests of §10, item 4**, against the real locality declaration.
+
+**Documentation.**
+
+- **Now:** this page, as design and measured results, and a decision guide to add to
+  [Large models](EModel-Large-Models.md): whether a model fits the heap (full-DOM needed about six times its XMI
+  size, 384 MB for 66 MB, §10.1), what out-of-core needs instead (the largest partition, watching for hubs), and
+  what L1 steps cost in time (19,601 partition loads at 4,000 branches).
+  Generated numbers rather than hand-copied ones: the scheduled workflow's table, linked, so they cannot go stale.
+- **With P1:**
+  - a worked example module, `examples/library-partitioned-example`, beside the dynamic and generated ones:
+    generate, partition with Tessera, migrate, verify, built in CI, with a walkthrough page;
+  - a user guide, *Migrating partitioned models*: when to use it and how to size it; the requirements of §7
+    (stable IDs, `containmentProxies`, the fragmenting annotation in every version); declaring locality; running
+    the driver, its publish modes and resume; troubleshooting (out of memory, hubs, slow L1 steps, partitions a
+    Windows or macOS disk merged before Tessera 1.1.2);
+  - reference: the locality annotation and the driver's options in the Javadoc, and a Large models link.
+- **Provenance:** ExtLibrary comes from EMF's example (EPL-2.0), by way of Tessera; it belongs in
+  [Example provenance](EModel-Example-Provenance.md) once it ships in an example rather than only in tests.
+
+**Considerations.**
+
+- **Documentation follows the product.** A user guide for test code would promise an API that P1 may change; until
+  P1 the documentation is this design page and the Large models guidance.
+- **CI time.** The build already takes about six and a half minutes on each of four jobs; anything at scale is
+  scheduled. GitHub's standard hosted runners have at least 7 GB of memory (more for a public repository): enough
+  for the full-DOM oracle at 10,000 branches, which by §10.1's figures needs about 1 GB.
+- **Determinism.** EMF's UUIDs are time-based, so ids differ between runs; tests compare by id within one run
+  (as the spike does) or by content across runs, never by id across runs. Generator seeds fix the content.
+- **Tessera's version.** Cambium pins Tessera; a scheduled job against its newest release would catch a change
+  before a pin bump does, and Tessera's own CI could build the spike as a consumer.
+
+**Order.** First the test-only work above, items 1 to 4: cheap, and the kind that found the three Tessera bugs.
+Then P1 with items 5 to 7, built test-first against the suite. Then the example module, its walkthrough and the
+user guide, written against P1 as it ships.
+
 ## 11. Phased plan
 
 | Phase | Delivers | Depends on |
@@ -412,7 +498,8 @@ content handlers.
 | **P3 · on load** | `UpgradingURIConverter` composed with Tessera's loading; drain job and progress report | P1 |
 | **P4 · L1** | read-beyond steps under an eviction budget | P1 |
 
-P1 alone meets PR-6's acceptance for the common case, chains of local steps.
+P1 alone meets PR-6's acceptance for the common case, chains of local steps. §10.2 plans the testing and the
+documentation around these phases: what can be tested now, and what waits for P1.
 
 ## 12. Open questions and risks
 
