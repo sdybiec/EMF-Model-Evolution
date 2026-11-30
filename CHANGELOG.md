@@ -27,7 +27,7 @@ To be released as 1.0.0.
   time, so peak memory follows the largest partition. It classifies migration steps by locality, designs a
   partition-scoped copier that never resolves proxies, an offline driver committed atomically through Tessera's
   manifest, and upgrade on load per partition, with a phased plan starting from a measuring spike. A proposal;
-  nothing is built yet. *Large models* and the roadmap link to it.
+  the engine is not built yet, but its spike (below) has measured it. *Large models* and the roadmap link to it.
 - **The out-of-core design's P0 spike** (`test` module, `com.humanfactor.emf.emodel.outofcore`; results in the
   design's §10.1). A Tessera-partitioned ExtLibrary model is migrated 1.0.0 → 1.1.0 → 2.0.0 one partition at a
   time, through ordinary scanned `CopierMigrator`s, by a prototype partition-scoped copier (never resolves, translates
