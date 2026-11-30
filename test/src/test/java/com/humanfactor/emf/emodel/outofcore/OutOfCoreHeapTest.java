@@ -24,8 +24,9 @@ import org.junit.rules.TemporaryFolder;
  * The bounded-memory check: the same Tessera-partitioned model, migrated 1.0.0 → 2.0.0 in forked JVMs with the
  * same fixed heap, completes out-of-core and runs out of memory full-DOM.
  * <p>
- * The default build uses a model of {@value #DEFAULT_SCALE} branches (about 36,000 objects) and a
- * {@value #DEFAULT_HEAP} heap, which takes a few seconds. Larger runs, on demand:
+ * The default build uses a model of {@value #DEFAULT_SCALE} branches (about 44,500 objects; the full-DOM
+ * migration needs about 48 MB, the out-of-core one about 12 MB) and a {@value #DEFAULT_HEAP} heap, which takes
+ * a few seconds. Larger runs, on demand:
  * {@code mvn -pl test test -Dtest=OutOfCoreHeapTest -Dcambium.outofcore.scale=4000 -Dcambium.outofcore.heap=96m}.
  * Out-of-core memory is bounded by the largest partition, not the model, and in Tessera's generated models the root
  * partition grows with the model (it holds the system-wide writers, and with them an href to every book they
@@ -33,8 +34,8 @@ import org.junit.rules.TemporaryFolder;
  */
 public class OutOfCoreHeapTest {
 
-	static final int DEFAULT_SCALE = 400;
-	static final String DEFAULT_HEAP = "32m";
+	static final int DEFAULT_SCALE = 500;
+	static final String DEFAULT_HEAP = "24m";
 
 	@Rule
 	public TemporaryFolder temp = new TemporaryFolder();
