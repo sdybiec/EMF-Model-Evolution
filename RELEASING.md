@@ -11,14 +11,12 @@ The version is a single source of truth (`release.version` in the root POM); eve
 ## One-time prerequisites
 
 - **JDK 17+** (the build enforces it).
-- **Credentials in `~/.m2/settings.xml`**, never in the POM:
-  - a `<server>` whose `<id>` matches `publish.releases.id` / `publish.snapshots.id` (default `ossrh`)
-    with your repository username/token;
-  - a published **GPG key** and its passphrase (`<gpg.passphrase>` in an active profile, or
-    `-Dgpg.passphrase=…`) — Maven Central requires signed artifacts.
-- For Maven Central: an account with the **`com.humanfactor.emf` group** verified (domain ownership).
-  For a private Nexus/Artifactory instead, override `publish.releases.url` / `publish.snapshots.url`
-  (and the ids) — no GPG needed there.
+- **For Maven Central**: the one-time setup in [Publish to Maven Central](#publish-to-maven-central) (a Central
+  Portal account with the `com.humanfactor` namespace, a Portal user token, a GPG key, and four repository
+  secrets). Credentials never go in the POM.
+- **For a workstation deploy to GitHub Packages** (or a private Nexus/Artifactory, by overriding the
+  `publish.*` properties): a `<server>` in `~/.m2/settings.xml` whose `<id>` matches `publish.releases.id`
+  (default `github`).
 
 ## Cut a release
 
@@ -39,15 +37,72 @@ The version is a single source of truth (`release.version` in the root POM); eve
    and the release workflow fires on `v*`. The gate refuses a bare tag for that reason.
 6. **Build the release.** `mvn -Prelease clean verify` — the reactor becomes `X.Y.Z` (no `-SNAPSHOT`),
    tests run, `-sources.jar`s are produced.
-7. **Publish Maven artifacts.** `mvn -Prelease,publish deploy` — the `publish` profile attaches
-   `-javadoc.jar`s and GPG-signs every artifact, then `deploy` uploads to the configured repository.
-   For Central, then release the staging repository (Sonatype UI or `nexus-staging:release`).
+7. **Publish Maven artifacts.** Push the tag: the **Release to GitHub Packages** workflow publishes it there
+   ([below](#publishing-to-github-packages)). Then run **Publish to Maven Central** on the tag and click
+   *Publish* in the Central Portal ([below](#publish-to-maven-central)).
 8. **Publish the p2 update site.** Build the Tycho releng module (`releng/`), which assembles the
    feature + update site under `releng/…/repository/target/repository`. Host that directory as the p2
    site (e.g. GitHub Pages or a static server) and record the URL in the release notes.
 9. **GitHub release.** Create a release from `vX.Y.Z` with the changelog section as the notes.
 10. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate` so `main` builds
    `X.Y.(Z+1)-SNAPSHOT` again; commit.
+
+## Publish to Maven Central
+
+Cambium's groupId is `com.humanfactor.emf`, so Central publishes it under the **`com.humanfactor`** namespace,
+the one ModelForge (`com.humanfactor.modelforge`) and Tessera (`com.humanfactor.emf:partitioning`) already publish
+under. Publishing goes through the Central Portal (<https://central.sonatype.com>) with
+`central-publishing-maven-plugin`, from the root POM's `central` profile, which adds javadoc jars and GPG
+signatures. It publishes the same nine artifacts as GitHub Packages (listed
+[below](#publishing-to-github-packages)), each with its sources and javadoc jars. Central versions are
+**permanent**: a published version can never be changed or deleted.
+
+### One-time setup
+
+1. **Portal account and namespace.** Sign in at <https://central.sonatype.com>. The `com.humanfactor` namespace
+   must show as verified under Publishing → Namespaces. It already is, for ModelForge and Tessera; on a new
+   account, add it and verify it with the DNS **TXT** record the Portal shows, on `humanfactor.com`.
+2. **Four repository secrets** in this repository (Settings → Secrets and variables → Actions, or `gh secret set
+   NAME --repo sdybiec/EMF-Model-Evolution`). Secrets are per repository, so ModelForge's are not visible here,
+   but the same token and key can be used:
+   - `CENTRAL_TOKEN_USERNAME` and `CENTRAL_TOKEN_PASSWORD`: a Portal user token (Account → *Generate User
+     Token*), not the Portal login;
+   - `GPG_PRIVATE_KEY`: the ASCII-armoured private signing key
+     (`gpg --armor --export-secret-keys KEY_ID | gh secret set GPG_PRIVATE_KEY --repo sdybiec/EMF-Model-Evolution`),
+     whose public half is on a keyserver Central reads (`gpg --keyserver keyserver.ubuntu.com --send-keys KEY_ID`);
+   - `GPG_PASSPHRASE`: its passphrase.
+
+The workflow checks all four first and names any that are missing.
+
+### Each release
+
+1. Cut the release as above (bump, changelog, gate, tag) and push the tag. The tag's commit must contain the
+   `central` profile and `.github/workflows/central.yml`, so the first release Central can get is the first one
+   tagged after they were added.
+2. Run **Publish to Maven Central** on the release's **tag**: Actions → Publish to Maven Central → Run workflow,
+   and under *Use workflow from* pick Tags → `vX.Y.Z` (or `gh workflow run central.yml --ref vX.Y.Z`). Leave the
+   version blank: the tagged commit's `release.version` is the released version, and on a tag the workflow runs
+   the release gate with `--tag`, so the tag, the POM and the changelog must agree. (Do not enter an older
+   version on a newer commit: Central would keep newer code under it, permanently.)
+3. With *auto_publish* off (the default), the deployment is uploaded and validated, then waits: open
+   <https://central.sonatype.com/publishing/deployments>, check *Cambium X.Y.Z*, and click **Publish**. With it
+   on, it is published as soon as it validates.
+4. It reaches `repo1.maven.org` within about 30 minutes, and search a little later. A re-run for a version
+   already on Central skips instead of failing.
+
+**Check the bundle without uploading**, with your own key:
+
+```sh
+MAVEN_GPG_PASSPHRASE=… mvn -Prelease,central -DskipTests -DskipUpload=true deploy \
+    -pl emodel,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
+```
+
+It writes `target/central-publishing/central-bundle.zip`: for each artifact its POM, jar, sources and javadoc
+jars, each signed (`.asc`) and checksummed. (The archetype has no Java API; its javadoc jar holds a README saying
+so, which is what Central accepts for an archetype.)
+
+**After the first Central release**, the install instructions can drop the GitHub Packages `<repository>` and
+token: Central needs neither.
 
 ## Publishing to GitHub Packages
 
@@ -119,10 +174,9 @@ The `<repository>` / `<pluginRepository>` `<id>` must match the `settings.xml` `
 
 ## Notes
 
-- **`publish` is opt-in.** Javadoc generation and GPG signing run only under `-Ppublish`, so ordinary
+- **`central` is opt-in.** Javadoc generation and GPG signing run only under `-Pcentral`, so ordinary
   `build`/`test`/`install` and CI never sign or generate javadoc. Javadoc is lenient (doclint off) so
   the large generated-EMF sources can't block a release.
-- **`distributionManagement`** in the root POM is inert except during `deploy`; it is driven by the
-  `publish.*` properties so you can retarget it without editing the POM.
-- **Dry run.** `mvn -Prelease,publish clean verify` (stopping before `deploy`) builds, signs, and
-  javadocs everything locally so you can inspect the artifacts before uploading.
+- **`distributionManagement`** in the root POM is inert except during a plain `deploy` (GitHub Packages, or what
+  the `publish.*` properties point it at); the `central` profile does not use it.
+- **Dry run.** See *Check the bundle without uploading* under [Publish to Maven Central](#publish-to-maven-central).

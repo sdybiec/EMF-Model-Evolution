@@ -22,6 +22,14 @@ To be released as 1.0.0.
   were.
 
 ### Added
+- **Publishing to Maven Central.** The root POM's new `central` profile publishes through the Central Portal
+  (`central-publishing-maven-plugin`), with javadoc jars and GPG signatures, and the **Publish to Maven Central**
+  workflow (`.github/workflows/central.yml`) runs it on a release tag, after the release gate. It publishes the
+  same nine `com.humanfactor.emf` artifacts as GitHub Packages. The POMs now carry what Central requires: the
+  project URL, license (EPL-2.0), developer, SCM and issue tracker. `emodel-maven-plugin` and `emodel-archetype`
+  now attach `-sources.jar`s, and the archetype a javadoc jar holding a README, since it has no Java API.
+  [RELEASING.md](RELEASING.md#publish-to-maven-central) has the one-time setup (namespace, Portal token, GPG key,
+  four repository secrets) and the steps for each release.
 - **A design for out-of-core migration** (`docs/EModel-Out-of-Core-Migration-Design.md`, roadmap PR-6 cut B):
   migrating models partitioned by [Tessera](https://github.com/sdybiec/EMF-Model-Partitioning) one partition at a
   time, so peak memory follows the largest partition. It classifies migration steps by locality, designs a
@@ -71,6 +79,11 @@ To be released as 1.0.0.
     ship in ModelForge 1.0.0; see its CHANGELOG.
 
 ### Fixed
+- **Two flaws in the published POMs**, found while checking the first Central bundle. `emodel-archetype`'s
+  dependency on `emodel-tools-core` was `${revision}`, which outside the reactor resolves through the parent to
+  the `-SNAPSHOT`, not the released version; it is `${project.version}` now. And `emodel` declared a
+  `local-cache` plugin repository at `file://${user.home}/.m2/repository`, which every consumer's build saw; it
+  is gone (it predates ModelForge on Central, and Maven reads the local repository first anyway).
 - **Regenerating the metamodel in place would have deleted a hand-written fix.**
   `EModelFactoryImpl.createResourceFactoryDescriptorFromString` maps an empty literal to `null` (EMF rejects `""`,
   which broke `ResourceDescriptorImpl` initialization), but the method was still marked `@generated`, so JMerge
