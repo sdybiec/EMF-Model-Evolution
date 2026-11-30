@@ -369,6 +369,12 @@ A mutation that drops proxies from reference lists fails the checks.
   full-DOM. An L1 step that only needs values could instead read a small index built by an earlier pass (§5.4).
 - **Tessera's `PartitionManager` is not a bounded reader** (§5.4). Its column grows with the model, and its
   minimum heap is not even monotonic, because what it retains depends on which partitions a run happened to touch.
+- **Tessera's partition file names are case-sensitive, and EMF's UUIDs often differ only in case.** Tessera
+  names each partition's file after its root's id, and consecutive time-based UUIDs share all but a digit or two,
+  which base64 may spell `A` and `a` (43% of 45,000 UUIDs generated in a row had such a twin). On a
+  case-insensitive file system, Windows or macOS by default, two such partitions are one file and the second
+  overwrites the first. The spike's Windows CI hit it as a missing object. The spike regenerates until no two ids
+  collide; the fix belongs in Tessera's file naming (§12).
 - `OutOfCoreHeapTest` runs in the default build: 500 branches and a 24 MB heap, in forked JVMs. Out-of-core must
   complete and full-DOM must run out of memory: a margin of about two either way.
 
@@ -423,7 +429,10 @@ P1 alone meets PR-6's acceptance for the common case, chains of local steps.
 - **Migrators' `finalize` hooks** today see the whole model. Each existing hook must be classified: if it only
   touches its own partition it is L0; otherwise it is L1 or L3.
 - **Publishing Tessera on Maven Central.** *Done*: Tessera 1.1.0 is on Central (§9).
-- **Tessera's eviction keeps evicted trees reachable** (§5.4). To be raised with Tessera; the driver works around it.
+- **Tessera's eviction keeps evicted trees reachable** (§5.4). Fixed in Tessera 1.1.1; until Cambium moves to
+  it, the driver uses its own reader.
+- **Partition files colliding on case-insensitive file systems** (§10.1). Ids that differ only in case name the
+  same file on Windows and macOS. Tessera needs a case-safe file naming, or to refuse such ids.
 - **Mixed versions at rest** (on-load mode) must be visible to operators and tooling, which today assume one version
   per instance.
 

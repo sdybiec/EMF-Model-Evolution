@@ -102,6 +102,9 @@ public class OutOfCoreMigrationTest {
 		Map<String, List<String>> hrefsBefore = ExtLibraryModels.hrefs(ExtLibraryModels.snapshot(base));
 		int partitions = PartitionedMigrationDriver.listPartitions(base).size();
 		assertEquals(SCALE + 1, partitions);
+		assertEquals("partition ids are distinct ignoring case (one file each on Windows and macOS)", partitions,
+				ExtLibraryModels.snapshot(base).keySet().stream().map(name -> name.toLowerCase(java.util.Locale.ROOT))
+						.distinct().count());
 
 		Options options = new Options();
 		Report report = driver.migrate(base, ExtLibraryEvolution.V2_0_0, temp.getRoot().toPath().resolve("work"),
