@@ -8,12 +8,13 @@
 > stays partition-local, what does not, how the engine and the batch runner change, and how the result is
 > committed atomically.
 
-**Status: proposal.** Nothing here is implemented. It is the design for roadmap
+**Status: proposal, with a measured spike.** The engine is not built; a prototype in the test module (§10.1)
+has migrated Tessera-partitioned models one partition at a time and measured them. It is the design for roadmap
 [PR-6](EModel-Production-Readiness-Roadmap.md#pr-6--large-model--streaming--out-of-core-support--p1--done-cut-a-safety--predictability-out-of-core-deferred-cut-bc)
 cut B, the "partitioned / fragmented resources" option that [Large models](EModel-Large-Models.md#the-ceiling--and-out-of-core-follow-up)
 names as the way past the current ceiling. Where it depends on Tessera, it cites
 [Tessera's specification](https://sdybiec.github.io/EMF-Model-Partitioning/emf-model-partitioning-spec/) by
-section (§n). The claims about memory are hypotheses until the spike in §10 measures them.
+section (§n). §10.1 reports what the spike measured, and the sections it changed say so.
 
 ## 1. Problem: why the current engine has a ceiling
 
@@ -77,7 +78,8 @@ flowchart LR
     C -- no --> X["abort: drop the staged files;<br/>version n is untouched"]
 ```
 
-Peak memory is about 2× the largest partition, plus the engine's fixed overhead. Tessera's adaptive granularity
+Peak memory is about 2× the largest partition, plus the engine's fixed overhead. The spike confirmed that it
+follows the largest partition (§10.1): on 356,000 objects, 28 MB against full-DOM's 384 MB. Tessera's adaptive granularity
 (§14) can bound partition size, which turns that into a configurable cap. Partitions are independent, so they can
 also run in parallel, trading memory for time.
 
@@ -285,7 +287,7 @@ This mode has costs the offline mode does not:
 
 ## 10. Verification
 
-1. **Spike, before anything is built.** Partition the Library corpus with Tessera, migrate it partition by
+1. **Spike, before anything is built.** *Done*: §10.1. Partition a model with Tessera, migrate it partition by
    partition with a prototype of §5.1, and measure peak heap against the full-DOM migration of the same model.
    This tests §3's claim that peak memory follows the largest partition, and shows whether proxy translation
    (§5.1) is enough to keep old nsURIs out of the result.
@@ -296,6 +298,96 @@ This mode has costs the offline mode does not:
 4. **Negative tests**: an undeclared or L3 step is refused; a step that moves objects without being declared L2 is
    detected (an object whose computed partition changed); a missing ID or a non-resolving fragmenting list fails
    with a message naming the object or feature.
+
+### 10.1 The P0 spike
+
+The spike is test code in the `test` module (package `com.humanfactor.emf.emodel.outofcore`, run by
+`mvn -pl test test`); `emodel` is unchanged. It runs on Tessera's own workload model rather than the Library
+corpus. Tessera's generator builds models of any size, and the corpus has no fragmenting reference.
+
+**The model and the chain.** Three versions of ExtLibrary, Tessera's workload metamodel, with Cambium nsURIs
+(`http://www.humanfactor.com/ExtLibrary/<version>`):
+
+| Step | Change | Locality |
+|---|---|---|
+| 1.0.0 → 1.1.0 | new `Loan.bookTitle`, the lent book's title; the book is in another partition one time in five | L1 |
+| 1.1.0 → 2.0.0 | `Book.pages` renamed `pageCount`; new `Loan.durationDays`, from the loan's own dates | L0 |
+
+Tessera's generator reads its metamodel from `/extlibrary.ecore` on the classpath. The test classpath's copy is
+ExtLibrary 1.0.0, which comes first, so Tessera generates instances of Cambium's schema. A model of *n* branch
+libraries has about 89 *n* objects in *n* + 1 partitions: the root library and one per branch, fragmenting on
+`Library.branches`.
+
+**What was built.**
+
+- A **partition-scoped mode** of a `NameMatchingVersionCopier` subclass (§5.1): overrides of `copy`,
+  `copyContainment` and `copyReference`, and a per-object hook for the step's own work. The steps are ordinary
+  `CopierMigrator`s, found by the usual classpath scan and run through `CopierMigrator`'s unchanged `prepare`,
+  `upgrade` and `finalize`. Only the copier differs.
+- A **driver** (§5.2) that runs the chain in passes, migrates each partition in its own `ResourceSet`, stages it in
+  a work directory with a journal, and publishes all partitions at once, either by swapping `partitions/` or
+  through a Tessera `LocalManifestCommit`.
+- A **locality annotation** (§4), read by the driver, which refuses undeclared, L2 and L3 steps.
+- Two **neighbour readers** for the L1 step (§5.4): Tessera's `PartitionManager` with LRU eviction, and a plain
+  LRU resource set.
+
+**Correctness.** On a 12-branch model (1,089 objects), all checked:
+
+- The out-of-core result equals the stock full-DOM engine's result on the same files, object by object. The
+  comparison is a dump of every object's ID, class, attribute values and referenced IDs.
+- Every cross-partition `href` is written byte for byte as before, including each branch's `href` to its parent.
+- No file names an old nsURI.
+- Loaded whole, every proxy resolves, IDs are unique and every `eOpposite` agrees.
+- Tessera opens the migrated model with its sidecars unchanged; they hold only IDs.
+- Copying a partition never loads another: each partition's `ResourceSet` ends holding one resource.
+- A failed run leaves the model byte-identical; a resumed run skips the partitions already staged and gives the
+  same model.
+
+A mutation that drops proxies from reference lists fails the checks.
+
+**Memory.** The smallest `-Xmx` (serial GC) at which each run completed, and the time at that heap:
+
+| Branches | Objects | Files | Root partition | Out-of-core | Out-of-core, Tessera reader | Full-DOM | Root partition alone |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 250 | 22,271 | 5 MB | 163 KB | ≤ 12 MB · 3 s | 14 MB · 8 s | 32 MB · 3 s | ≤ 12 MB |
+| 500 | 44,521 | 9 MB | 324 KB | ≤ 12 MB · 5 s | 48 MB · 7 s | 48 MB · 5 s | ≤ 12 MB |
+| 1,000 | 89,021 | 17 MB | 647 KB | ≤ 12 MB · 8 s | 40 MB · 15 s | 96 MB · 7 s | ≤ 12 MB |
+| 2,000 | 178,021 | 33 MB | 1.3 MB | 16 MB · 12 s | 96 MB · 13 s | 192 MB · 10 s | 16 MB |
+| 4,000 | 356,021 | 66 MB | 2.6 MB | 28 MB · 19 s | 128 MB · 63 s | 384 MB · 16 s | 24 MB |
+
+(12 MB was the smallest heap tried.)
+
+- **§3's claim holds:** out-of-core memory follows the largest partition, not the model. The out-of-core column
+  tracks the last one, which migrates only the root partition, and at 4,000 branches it is a fourteenth of
+  full-DOM's.
+- **But the largest partition grew with the model.** Tessera's generator puts 20 system-wide writers in the root
+  and gives them a fifth of all books. `Book.author` has the opposite `Writer.books`, and EMF stores both ends, so
+  the root holds an `href` to every one of those books. Any object that many partitions reference through an
+  `eOpposite` is such a hub (§12).
+- **The L1 step costs time, not memory.** With a budget of four partitions, nearly every read into another
+  partition was a load: 19,601 loads at 4,000 branches. That is the main reason out-of-core is slower than
+  full-DOM. An L1 step that only needs values could instead read a small index built by an earlier pass (§5.4).
+- **Tessera's `PartitionManager` is not a bounded reader** (§5.4). Its column grows with the model, and its
+  minimum heap is not even monotonic, because what it retains depends on which partitions a run happened to touch.
+- `OutOfCoreHeapTest` runs in the default build: 500 branches and a 24 MB heap, in forked JVMs. Out-of-core must
+  complete and full-DOM must run out of memory: a margin of about two either way.
+
+**Findings that change this design:** §5.2 (passes), §5.4 (the reader), §8 (Tessera's commit and
+`eOpposite`s), and the answers recorded in §12.
+
+**Not covered by P0:**
+
+- generated (non-dynamic) models;
+- L2 steps;
+- mixed-version models, which the driver refuses;
+- upgrade on load;
+- per-partition `ResourceBudget`, dry run, dead-letter and audit files;
+- cancellation;
+- crash recovery between the two renames of a directory swap;
+- parallel partitions.
+
+Version detection peeks at each file's namespace declarations, where the real driver would use the evolution's
+content handlers.
 
 ## 11. Phased plan
 
