@@ -69,23 +69,24 @@
       </resource>
     </resources>
 
-    <!-- The archetype IT reads its archetype.properties from target/test-classes/projects (the
-         integration-test goal's default testProjectsDirectory), so filter ONLY that file to stamp its
-         emodelVersion (@project.version@) with the reactor version; copy the rest of the IT's project
-         fixture unfiltered. -->
+    <!-- The archetype ITs read their archetype.properties from target/test-classes/projects (the
+         integration-test goal's default testProjectsDirectory), so filter ONLY those files to stamp each
+         emodelVersion (@project.version@) with the reactor version; copy the rest of the IT fixtures
+         unfiltered. (Every IT's properties, not only the first: the split IT's once went unfiltered and
+         asked for a framework version literally named @project.version@.) -->
     <testResources>
       <testResource>
         <directory>src/test/resources</directory>
         <filtering>true</filtering>
         <includes>
-          <include>projects/basic/archetype.properties</include>
+          <include>projects/*/archetype.properties</include>
         </includes>
       </testResource>
       <testResource>
         <directory>src/test/resources</directory>
         <filtering>false</filtering>
         <excludes>
-          <exclude>projects/basic/archetype.properties</exclude>
+          <exclude>projects/*/archetype.properties</exclude>
         </excludes>
       </testResource>
     </testResources>
