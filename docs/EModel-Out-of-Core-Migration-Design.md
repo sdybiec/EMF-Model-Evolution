@@ -186,12 +186,14 @@ reader that holds a bounded number of them, least recently used first out. The s
 partitions; writing them would need the L2 machinery. The cost is time: with a small budget, nearly every read into
 another partition is a load (§10.1).
 
-The reader cannot simply be Tessera's `PartitionManager` with eviction installed, as this design first proposed.
-The spike found that, in Tessera 1.1.0, its memory grows over a pass: eviction unloads a partition, which turns its
-objects into proxies without emptying their containment lists, and the manager's registry keeps a record, holding
-the root, of every partition it has loaded. A pass that reads into every partition ends up holding the model as
-proxies. A reader that unloads *and drops* evicted partitions stays bounded. The fix belongs in Tessera (forget an
-evicted partition's root, or clear its tree on unload); until then the driver uses its own reader.
+The reader is Tessera's `PartitionManager` with LRU eviction installed, as this design proposed, and since
+Tessera 1.1.2 that is what the spike's driver uses. Before that it could not be. The spike found that in Tessera
+1.1.0 its memory grew over a pass: eviction unloads a partition, which turns its objects into proxies without
+emptying their containment lists, and the manager's registry, and the loaded parent's containment list, kept the
+root of every partition it had loaded. A pass that read into every partition ended up holding the model as proxies.
+Tessera 1.1.1 fixed it (an evicted root is replaced by an empty proxy in both places), and with 1.1.2 the manager
+needs no more memory than a plain LRU resource set that drops evicted partitions, the spike's earlier workaround
+(§10.1).
 
 L3 steps are out of scope for the out-of-core path. The driver refuses a chain that contains one, naming the step,
 and the model can still be migrated full-DOM if it fits the heap. A step that is L3 only because it aggregates
@@ -281,7 +283,8 @@ This mode has costs the offline mode does not:
 - **Where Tessera is published.** Since 1.1.0 Tessera is on Maven Central, as `com.humanfactor.emf:partitioning`,
   so the module resolves it like every other Cambium dependency, with no registry or token. (1.0.0 was only in the
   repository's GitHub Packages registry, which needs a `read:packages` token even to read.) The spike (§10.1)
-  already depends on `partitioning:1.1.0`, at test scope, in the `test` module.
+  depends on `partitioning:1.1.2`, at test scope, in the `test` module: 1.1.2 is the first release with the eviction
+  and file-naming fixes the spike led to (§12).
 - **Store backends**: by loading and saving through Tessera's `ResourceSet` and URI handling, the driver works for
   any store Tessera supports (§13), not only local files.
 
@@ -328,8 +331,8 @@ libraries has about 89 *n* objects in *n* + 1 partitions: the root library and o
   a work directory with a journal, and publishes all partitions at once, either by swapping `partitions/` or
   through a Tessera `LocalManifestCommit`.
 - A **locality annotation** (§4), read by the driver, which refuses undeclared, L2 and L3 steps.
-- Two **neighbour readers** for the L1 step (§5.4): Tessera's `PartitionManager` with LRU eviction, and a plain
-  LRU resource set.
+- Two **neighbour readers** for the L1 step (§5.4): Tessera's `PartitionManager` with LRU eviction, the default,
+  and a plain LRU resource set, the baseline (and, before Tessera 1.1.1, the workaround).
 
 **Correctness.** On a 12-branch model (1,089 objects), all checked:
 
@@ -347,19 +350,22 @@ A mutation that drops proxies from reference lists fails the checks.
 
 **Memory.** The smallest `-Xmx` (serial GC) at which each run completed, and the time at that heap:
 
-| Branches | Objects | Files | Root partition | Out-of-core | Out-of-core, Tessera reader | Full-DOM | Root partition alone |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 250 | 22,271 | 5 MB | 163 KB | ≤ 12 MB · 3 s | 14 MB · 8 s | 32 MB · 3 s | ≤ 12 MB |
-| 500 | 44,521 | 9 MB | 324 KB | ≤ 12 MB · 5 s | 48 MB · 7 s | 48 MB · 5 s | ≤ 12 MB |
-| 1,000 | 89,021 | 17 MB | 647 KB | ≤ 12 MB · 8 s | 40 MB · 15 s | 96 MB · 7 s | ≤ 12 MB |
-| 2,000 | 178,021 | 33 MB | 1.3 MB | 16 MB · 12 s | 96 MB · 13 s | 192 MB · 10 s | 16 MB |
-| 4,000 | 356,021 | 66 MB | 2.6 MB | 28 MB · 19 s | 128 MB · 63 s | 384 MB · 16 s | 24 MB |
+| Branches | Objects | Files | Root partition | Out-of-core, LRU reader | Out-of-core, Tessera 1.1.0 reader | Out-of-core, Tessera 1.1.2 reader | Full-DOM | Root partition alone |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 250 | 22,271 | 5 MB | 163 KB | ≤ 12 MB · 3 s | 14 MB · 8 s | ≤ 12 MB · 5 s | 32 MB · 3 s | ≤ 12 MB |
+| 500 | 44,521 | 9 MB | 324 KB | ≤ 12 MB · 5 s | 48 MB · 7 s | ≤ 12 MB · 8 s | 48 MB · 5 s | ≤ 12 MB |
+| 1,000 | 89,021 | 17 MB | 647 KB | ≤ 12 MB · 8 s | 40 MB · 15 s | ≤ 12 MB · 18 s | 96 MB · 7 s | ≤ 12 MB |
+| 2,000 | 178,021 | 33 MB | 1.3 MB | 16 MB · 12 s | 96 MB · 13 s | 20 MB · 12 s | 192 MB · 10 s | 16 MB |
+| 4,000 | 356,021 | 66 MB | 2.6 MB | 28 MB · 19 s | 128 MB · 63 s | 28 MB | 384 MB · 16 s | 24 MB |
 
-(12 MB was the smallest heap tried.)
+(12 MB was the smallest heap tried. Near its threshold a run can fail one step above it, so the two readers were
+compared again on 1.1.2 with repeated runs at 2,000 and 4,000 branches: the figures above held in every run. The
+Tessera reader, the spike's default since 1.1.2, needs at most one 4 MB step more than the plain LRU reader, for
+the manager's per-partition bookkeeping.)
 
 - **§3's claim holds:** out-of-core memory follows the largest partition, not the model. The out-of-core column
   tracks the last one, which migrates only the root partition, and at 4,000 branches it is a fourteenth of
-  full-DOM's.
+  full-DOM's, with either reader.
 - **But the largest partition grew with the model.** Tessera's generator puts 20 system-wide writers in the root
   and gives them a fifth of all books. `Book.author` has the opposite `Writer.books`, and EMF stores both ends, so
   the root holds an `href` to every one of those books. Any object that many partitions reference through an
@@ -367,14 +373,15 @@ A mutation that drops proxies from reference lists fails the checks.
 - **The L1 step costs time, not memory.** With a budget of four partitions, nearly every read into another
   partition was a load: 19,601 loads at 4,000 branches. That is the main reason out-of-core is slower than
   full-DOM. An L1 step that only needs values could instead read a small index built by an earlier pass (§5.4).
-- **Tessera's `PartitionManager` is not a bounded reader** (§5.4). Its column grows with the model, and its
-  minimum heap is not even monotonic, because what it retains depends on which partitions a run happened to touch.
+- **Tessera 1.1.0's `PartitionManager` was not a bounded reader** (§5.4). Its column grew with the model, and its
+  minimum heap was not even monotonic, because what it retained depended on which partitions a run happened to
+  touch. Tessera 1.1.1 fixed it: on 1.1.2 the manager needs what the plain LRU reader needs.
 - **Tessera's partition file names are case-sensitive, and EMF's UUIDs often differ only in case.** Tessera
   names each partition's file after its root's id, and consecutive time-based UUIDs share all but a digit or two,
   which base64 may spell `A` and `a` (43% of 45,000 UUIDs generated in a row had such a twin). On a
   case-insensitive file system, Windows or macOS by default, two such partitions are one file and the second
-  overwrites the first. The spike's Windows CI hit it as a missing object. The spike regenerates until no two ids
-  collide; the fix belongs in Tessera's file naming (§12).
+  overwrites the first. The spike's Windows CI hit it as a missing object. Tessera 1.1.2 names files case-safely
+  (`A` as `~a`; its ADR 0010), so the spike's interim workaround, regenerating until no two ids collided, is gone.
 - `OutOfCoreHeapTest` runs in the default build: 500 branches and a 24 MB heap, in forked JVMs. Out-of-core must
   complete and full-DOM must run out of memory: a margin of about two either way.
 
@@ -399,7 +406,7 @@ content handlers.
 
 | Phase | Delivers | Depends on |
 |---|---|---|
-| **P0 · spike** ✅ | measured peak heap; proxy translation confirmed (§10.1) | Tessera 1.1.0 |
+| **P0 · spike** ✅ | measured peak heap; proxy translation confirmed (§10.1) | Tessera 1.1.2 |
 | **P1 · L0 offline** | partition-scoped copier, partitioned driver, manifest commit, locality declaration, the acceptance test | P0 |
 | **P2 · L2** | planning pass, re-homing through the reverse-reference index | P1 |
 | **P3 · on load** | `UpgradingURIConverter` composed with Tessera's loading; drain job and progress report | P1 |
@@ -428,11 +435,12 @@ P1 alone meets PR-6's acceptance for the common case, chains of local steps.
   back to every referrer, so its partition grows with the model. In Tessera's generated models the root does (§10.1).
 - **Migrators' `finalize` hooks** today see the whole model. Each existing hook must be classified: if it only
   touches its own partition it is L0; otherwise it is L1 or L3.
-- **Publishing Tessera on Maven Central.** *Done*: Tessera 1.1.0 is on Central (§9).
-- **Tessera's eviction keeps evicted trees reachable** (§5.4). Fixed in Tessera 1.1.1; until Cambium moves to
-  it, the driver uses its own reader.
-- **Partition files colliding on case-insensitive file systems** (§10.1). Ids that differ only in case name the
-  same file on Windows and macOS. Tessera needs a case-safe file naming, or to refuse such ids.
+- **Publishing Tessera on Maven Central.** *Done*: from 1.1.0 (§9).
+- **Tessera's eviction kept evicted trees reachable** (§5.4). *Fixed* in Tessera 1.1.1, which also stopped
+  `SAVE_THEN_EVICT` from saving an already-unloaded partition over its file.
+- **Partition files colliding on case-insensitive file systems** (§10.1). Ids that differ only in case named the
+  same file on Windows and macOS. *Fixed* in Tessera 1.1.2, with case-safe file names that still find a model's
+  older, raw-named files.
 - **Mixed versions at rest** (on-load mode) must be visible to operators and tooling, which today assume one version
   per instance.
 

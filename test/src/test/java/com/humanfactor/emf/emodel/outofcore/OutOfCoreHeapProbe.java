@@ -18,8 +18,8 @@ import org.eclipse.emf.ecore.EObject;
  * <li>{@code fulldom <dir>}: migrate it with the stock full-DOM engine.</li>
  * </ul>
  * It prints one {@code RESULT} line; a run that runs out of heap dies with {@link OutOfMemoryError} instead.
- * {@code -Dcambium.outofcore.reader=tessera} reads neighbours through Tessera's manager
- * ({@link TesseraNeighbourReader}) instead of the default {@link LruNeighbourReader}.
+ * {@code -Dcambium.outofcore.reader=lru} reads neighbours through a plain LRU resource set
+ * ({@link LruNeighbourReader}) instead of the default, Tessera's manager ({@link TesseraNeighbourReader}).
  */
 public final class OutOfCoreHeapProbe {
 
@@ -40,7 +40,7 @@ public final class OutOfCoreHeapProbe {
 		case "outofcore":
 			Path base = Paths.get(args[1]);
 			PartitionedMigrationDriver.Options options = new PartitionedMigrationDriver.Options();
-			options.tesseraReader = "tessera".equals(System.getProperty("cambium.outofcore.reader"));
+			options.lruReader = "lru".equals(System.getProperty("cambium.outofcore.reader"));
 			PartitionedMigrationDriver.Report report = new PartitionedMigrationDriver(ExtLibraryEvolution.get())
 					.migrate(base, args.length > 3 ? args[3] : ExtLibraryEvolution.V2_0_0, Paths.get(args[2]),
 							PartitionedMigrationDriver.directorySwap(base), options);
