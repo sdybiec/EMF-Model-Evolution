@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>com.humanfactor.emf</groupId>
@@ -10,7 +11,45 @@
   <packaging>pom</packaging>
 
   <name>EModel Framework (parent)</name>
-  <description>Extensible framework for upgrading EMF model instances across Ecore model evolution.</description>
+  <description>Cambium: an extensible framework for upgrading EMF model instances across Ecore model evolution.</description>
+  <!-- Every module inherits this url unchanged (child.project.url.inherit.append.path above), rather than
+       with its artifactId appended, which would name pages the site does not have. -->
+  <url>https://sdybiec.github.io/EMF-Model-Evolution/</url>
+
+  <organization>
+    <name>Human Factor</name>
+  </organization>
+
+  <licenses>
+    <license>
+      <name>Eclipse Public License - v 2.0</name>
+      <url>https://www.eclipse.org/legal/epl-2.0/</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <!-- Maven Central requires developer information. -->
+  <developers>
+    <developer>
+      <id>sdybiec</id>
+      <name>Human Factor</name>
+      <organization>Human Factor</organization>
+      <url>https://github.com/sdybiec</url>
+    </developer>
+  </developers>
+
+  <scm child.scm.connection.inherit.append.path="false"
+       child.scm.developerConnection.inherit.append.path="false"
+       child.scm.url.inherit.append.path="false">
+    <url>https://github.com/sdybiec/EMF-Model-Evolution</url>
+    <connection>scm:git:https://github.com/sdybiec/EMF-Model-Evolution.git</connection>
+    <developerConnection>scm:git:https://github.com/sdybiec/EMF-Model-Evolution.git</developerConnection>
+  </scm>
+
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/sdybiec/EMF-Model-Evolution/issues</url>
+  </issueManagement>
 
   <modules>
     <module>emodel-tools-core</module>
@@ -75,14 +114,14 @@
     <slf4j.version>2.0.16</slf4j.version>
     <junit.version>5.10.2</junit.version>
     <felix.bundle.plugin.version>5.1.9</felix.bundle.plugin.version>
-    <!-- Where `mvn deploy` publishes. Defaults target Sonatype Central (OSSRH); override any of these in
-         your settings.xml or on the command line for a private Nexus/Artifactory. The matching server
-         credentials (and, for Central, a published GPG key) live in settings.xml, never here. See
-         RELEASING.md. GPG signing is only wired in the `publish` profile, so ordinary builds never sign. -->
-    <publish.releases.id>ossrh</publish.releases.id>
-    <publish.releases.url>https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/</publish.releases.url>
-    <publish.snapshots.id>ossrh</publish.snapshots.id>
-    <publish.snapshots.url>https://s01.oss.sonatype.org/content/repositories/snapshots/</publish.snapshots.url>
+    <!-- Where a plain `mvn deploy` publishes: this repository's GitHub Packages registry (the github-packages
+         profile states the same). Override any of these in settings.xml or on the command line for a private
+         Nexus/Artifactory; credentials live in settings.xml, never here. Maven Central does not use them: the
+         `central` profile publishes through the Central Portal instead (see RELEASING.md). -->
+    <publish.releases.id>github</publish.releases.id>
+    <publish.releases.url>https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution</publish.releases.url>
+    <publish.snapshots.id>github</publish.snapshots.id>
+    <publish.snapshots.url>https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution</publish.snapshots.url>
   </properties>
 
   <!-- Inert for normal build/install; consulted only by `mvn deploy` (the publish step in RELEASING.md). -->
@@ -385,22 +424,31 @@
   </build>
 
   <profiles>
-    <!-- Release publishing add-ons: attach a -javadoc.jar and GPG-sign every artifact, as a Maven
-         Central deploy requires. Kept in a profile so ordinary build/test/install never runs javadoc
-         or signing. Activate for a release: `mvn -Prelease,publish deploy` (see RELEASING.md). Javadoc
-         is lenient (doclint off, failOnError=false) so the large generated-EMF sources don't block a
-         release; -sources.jar is already produced by maven-source-plugin in the default build. -->
+    <!-- Maven Central, through the Central Portal (central.sonatype.com): attach a -javadoc.jar, GPG-sign every
+         artifact, and upload the reactor as one deployment with central-publishing-maven-plugin. Combine with
+         `release`, and limit the reactor to the published modules, as .github/workflows/central.yml does:
+           mvn -Prelease,central -pl <the published modules> -am -DskipTests deploy
+         The Portal user token is the settings.xml <server id="central">; the signing passphrase comes from
+         MAVEN_GPG_PASSPHRASE. Kept in a profile so ordinary builds never run javadoc or sign. Javadoc is lenient
+         (doclint off) so generated-EMF sources don't block a release; -sources.jars come from the default
+         build. See RELEASING.md, "Publish to Maven Central". -->
     <profile>
-      <id>publish</id>
+      <id>central</id>
+      <properties>
+        <!-- false: a validated deployment waits in the Central Portal until "Publish" is clicked there.
+             true: it is published as soon as it validates. -->
+        <central.autoPublish>false</central.autoPublish>
+        <!-- How far the build waits: VALIDATED (default), or PUBLISHED with autoPublish. -->
+        <central.waitUntil>VALIDATED</central.waitUntil>
+      </properties>
       <build>
         <plugins>
           <plugin>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-javadoc-plugin</artifactId>
-            <version>3.6.3</version>
+            <version>3.12.0</version>
             <configuration>
               <doclint>none</doclint>
-              <failOnError>false</failOnError>
               <quiet>true</quiet>
             </configuration>
             <executions>
@@ -415,7 +463,7 @@
           <plugin>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-gpg-plugin</artifactId>
-            <version>3.2.4</version>
+            <version>3.2.8</version>
             <executions>
               <execution>
                 <id>sign-artifacts</id>
@@ -423,17 +471,34 @@
                 <goals>
                   <goal>sign</goal>
                 </goals>
+                <configuration>
+                  <!-- Read the passphrase from MAVEN_GPG_PASSPHRASE and hand it to gpg directly (no pinentry),
+                       which is what a CI runner needs. -->
+                  <bestPractices>true</bestPractices>
+                </configuration>
               </execution>
             </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>${central.autoPublish}</autoPublish>
+              <waitUntil>${central.waitUntil}</waitUntil>
+              <deploymentName>Cambium ${project.version}</deploymentName>
+            </configuration>
           </plugin>
         </plugins>
       </build>
     </profile>
 
-    <!-- Publish to THIS repository's GitHub Packages Maven registry instead of Sonatype: it only overrides
-         the property-driven distributionManagement to maven.pkg.github.com and selects the `github` server
-         (a GitHub token in settings.xml / CI). No GPG — GitHub Packages does not require signed artifacts —
-         so this profile is used on its own, NOT combined with `publish`. The release workflow
+    <!-- Publish to THIS repository's GitHub Packages Maven registry: it pins the property-driven
+         distributionManagement to maven.pkg.github.com and selects the `github` server (a GitHub token in
+         settings.xml / CI). No GPG — GitHub Packages does not require signed artifacts — so this profile is
+         used on its own, NOT combined with `central`. The release workflow
          (.github/workflows/release.yml) deploys the framework modules and their parent POM as a release.
          Consumers add the same registry as a <repository> / <pluginRepository> and a <server> token in their
          settings.xml — see RELEASING.md ("Publishing to GitHub Packages"). -->

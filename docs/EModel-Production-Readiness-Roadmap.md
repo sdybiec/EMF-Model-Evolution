@@ -172,10 +172,14 @@ channels; and the Maven release scaffolding — property-driven `distributionMan
 normal builds) plus a `publish` profile that attaches `-javadoc.jar`s and GPG-signs artifacts
 (release-only; the javadoc jar was verified to build). A CI workflow (`.github/workflows/ci.yml`)
 builds+tests the reactor on a JDK 17/21 matrix.
-**Needs a human (credentials/decisions).** Actually publishing to Maven Central requires a Sonatype
-account with the `com.humanfactor.emf` group verified, a published GPG key, and server credentials in
-`settings.xml`; hosting the p2 update site needs a static host. These are intentionally left to a
-maintainer — the process is a documented, credentialed button-press now. Original scope below.
+**Maven Central** (added later): the `publish` profile became the `central` profile, which publishes through the
+Central Portal with `central-publishing-maven-plugin`, and the **Publish to Maven Central** workflow
+(`.github/workflows/central.yml`) runs it on a release tag; see
+[RELEASING.md](../RELEASING.md#publish-to-maven-central).
+**Needs a human (credentials/decisions).** The Central Portal namespace (`com.humanfactor`), a Portal user token
+and a GPG key, stored as this repository's secrets; hosting the p2 update site needs a static host. These are
+intentionally left to a maintainer — the process is a documented, credentialed button-press now. Original scope
+below.
 
 
 **Problem.** `-SNAPSHOT` only, local `file://` p2 mirror, no `distributionManagement`, no published

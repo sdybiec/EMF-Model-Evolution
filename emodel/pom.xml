@@ -17,6 +17,8 @@
   <packaging>bundle</packaging>
 
   <name>EModel Framework</name>
+  <description>Cambium's runtime: versioned EPackage evolutions, the migrator registry and the copier-based upgrade
+    engine that migrates EMF model instances from one Ecore version to the next.</description>
 
   <properties>
     <!-- Emit an OSGi source bundle (for the p2 source feature). -->
@@ -28,19 +30,6 @@
     <modelforge.version>1.0.5</modelforge.version>
   </properties>
   
-  <pluginRepositories>
-    <pluginRepository>
-        <id>local-cache</id>
-        <url>file://${user.home}/.m2/repository</url>
-        <releases>
-            <enabled>true</enabled>
-        </releases>
-        <snapshots>
-            <enabled>true</enabled>
-        </snapshots>
-    </pluginRepository>
-</pluginRepositories>
-
   <dependencies>
     <dependency>
       <groupId>org.eclipse.emf</groupId>

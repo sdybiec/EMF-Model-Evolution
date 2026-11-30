@@ -33,7 +33,9 @@
     <dependency>
       <groupId>com.humanfactor.emf</groupId>
       <artifactId>emodel-tools-core</artifactId>
-      <version>${revision}</version>
+      <!-- Not ${revision}: flattening leaves a dependency's version as written, and outside the reactor
+           ${revision} resolves through the parent to the -SNAPSHOT, not the released version. -->
+      <version>${project.version}</version>
     </dependency>
   </dependencies>
 
@@ -100,6 +102,20 @@
           <useDefaultDelimiters>false</useDefaultDelimiters>
         </configuration>
       </plugin>
+      <plugin>
+        <!-- A plain -sources.jar (the archetype's templates): this module is not an OSGi bundle, so the parent's
+             source-bundle execution skips it, and Maven Central requires one for every published jar. -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
 
     <pluginManagement>
@@ -118,6 +134,33 @@
   </build>
 
   <profiles>
+    <!-- Maven Central requires a -javadoc.jar beside every published jar, and an archetype has no Java API, so
+         javadoc would produce none. Publish a jar holding a README that says so (src/javadoc), as is usual for
+         archetypes. Only under the parent's `central` profile, where the javadoc jars are made. -->
+    <profile>
+      <id>central</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-jar-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>javadoc-readme</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+                <configuration>
+                  <classifier>javadoc</classifier>
+                  <classesDirectory>${project.basedir}/src/javadoc</classesDirectory>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
     <!-- Opt in to the archetype post-generation integration-test. Run from a real Maven CLI (one with
          a resolvable maven.home), e.g. `mvn -Parchetype-it -pl emodel-archetype verify`. -->
     <profile>
