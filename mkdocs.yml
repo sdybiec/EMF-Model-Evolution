@@ -27,6 +27,8 @@ validation:
 
 theme:
   name: material
+  # No fonts from Google Fonts: the site serves Roboto and Roboto Mono itself (docs/assets/vendor/fonts/).
+  font: false
   logo: branding/cambium-mark.svg
   favicon: branding/cambium-favicon.svg
   palette:
@@ -55,10 +57,11 @@ theme:
     - content.code.copy
     - content.action.edit
 
+# Third-party assets the site serves itself, put in docs/assets/vendor/ by tools/docs/vendor.py: the fonts, and
+# Mermaid (Material for MkDocs loads it from unpkg.com only when a page has no Mermaid of its own).
 extra_css:
+  - assets/vendor/fonts/fonts.css
   - assets/cambium.css
-# Mermaid, served by the site itself (tools/docs/vendor-mermaid.sh puts it there). Material for MkDocs loads it
-# from unpkg.com only when a page has no Mermaid of its own, so with this it loads nothing from there.
 extra_javascript:
   - assets/vendor/mermaid/mermaid.min.js
 
