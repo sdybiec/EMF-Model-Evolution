@@ -46,10 +46,17 @@ public final class TesseraNeighbourReader implements NeighbourReader {
 	@Override
 	public EObject resolve(EObject proxy) {
 		resolves++;
-		EObject object = manager.resolve(((InternalEObject) proxy).eProxyURI());
+		URI uri = ((InternalEObject) proxy).eProxyURI();
+		EObject object;
+		try {
+			object = manager.resolve(uri);
+		} catch (RuntimeException e) {
+			throw new IllegalStateException("Could not read the partition " + uri.trimFragment().lastSegment() + ": "
+					+ e.getMessage(), e);
+		}
 		maxResident = Math.max(maxResident, residentPartitions());
 		if (object == null || object.eIsProxy()) {
-			throw new IllegalStateException("Could not read " + ((InternalEObject) proxy).eProxyURI());
+			throw new IllegalStateException("Could not read " + uri);
 		}
 		return object;
 	}

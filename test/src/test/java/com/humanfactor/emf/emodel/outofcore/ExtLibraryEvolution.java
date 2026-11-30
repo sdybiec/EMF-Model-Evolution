@@ -25,6 +25,7 @@ public final class ExtLibraryEvolution {
 	public static final String V1_0_0 = NS_PREFIX + "1.0.0";
 	public static final String V1_1_0 = NS_PREFIX + "1.1.0";
 	public static final String V2_0_0 = NS_PREFIX + "2.0.0";
+	public static final String V2_1_0 = NS_PREFIX + "2.1.0";
 
 	private static ExtLibraryEvolution instance;
 

@@ -47,6 +47,9 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
  * the version the previous pass left them at. A chain of L0 steps is one pass, and so is an L1 step followed by L0
  * steps. Steps of class L2 and L3, and undeclared steps, are refused.
  * <p>
+ * A run that dies leaves the model as it was, or, if it dies while publishing by {@link #directorySwap}, in a
+ * state {@link #recover} completes or undoes; every run recovers first.
+ * <p>
  * Spike code. Not covered: mixed-version models (refused), dry run, a dead-letter directory, the audit file,
  * cancellation, and a per-partition {@code ResourceBudget}.
  */
@@ -69,6 +72,28 @@ public final class PartitionedMigrationDriver {
 		public boolean resume;
 		/** Test hook: fail the run after this many partitions have been written in it. Negative: never. */
 		public int failAfter = -1;
+		/** Told of each partition staged, after its journal entry is written. May be {@code null}. */
+		public Progress progress;
+	}
+
+	/** Progress, partition by partition. */
+	public interface Progress {
+		/**
+		 * @param pass      the pass, from 0
+		 * @param partition the partition's file name
+		 * @param migrated  partitions migrated so far in this run, over all passes
+		 */
+		void staged(int pass, String partition, int migrated);
+	}
+
+	/** What {@link #recover} found and did. */
+	public enum Recovery {
+		/** No publish was interrupted. */
+		NONE,
+		/** A swap died between its two renames; the original partitions were put back. */
+		ROLLED_BACK,
+		/** A swap died after its second rename; the leftover original partitions were deleted. */
+		COMPLETED
 	}
 
 	/** What a run did. */
@@ -115,16 +140,23 @@ public final class PartitionedMigrationDriver {
 			throws IOException, ModelEvolutionException {
 		long start = System.nanoTime();
 		Report report = new Report();
+		recover(base);
 		List<Path> partitions = listPartitions(base);
 		report.partitions = partitions.size();
 		String sourceNsURI = detectVersion(partitions);
 		List<List<CopierMigrator>> passes = planPasses(extLibrary.chain(sourceNsURI, targetNsURI));
+		if (passes.isEmpty()) {
+			// Already at the target: nothing to publish, and any staged work is stale.
+			deleteRecursively(work);
+			report.millis = (System.nanoTime() - start) / 1_000_000;
+			return report;
+		}
 		Path input = base;
 		for (int p = 0; p < passes.size(); p++) {
 			List<CopierMigrator> pass = passes.get(p);
 			report.passes.add(describe(pass));
 			Path passDir = work.resolve("pass-" + p);
-			runPass(pass, input, passDir, report, options);
+			runPass(p, pass, input, passDir, report, options);
 			input = passDir;
 		}
 		publisher.publish(input.resolve("partitions"));
@@ -163,13 +195,22 @@ public final class PartitionedMigrationDriver {
 		return passes;
 	}
 
-	private void runPass(List<CopierMigrator> pass, Path input, Path passDir, Report report, Options options)
-			throws IOException, ModelEvolutionException {
+	private void runPass(int passIndex, List<CopierMigrator> pass, Path input, Path passDir, Report report,
+			Options options) throws IOException, ModelEvolutionException {
 		Path staged = passDir.resolve("partitions");
 		Path journal = passDir.resolve("journal.txt");
 		Set<String> done = new HashSet<String>();
 		if (options.resume && Files.exists(journal)) {
-			done.addAll(Files.readAllLines(journal, StandardCharsets.UTF_8));
+			// A partition is done if the journal names it and its staged file is there. A run killed while
+			// appending can leave a partial last line; rewriting the journal from the entries that hold drops it.
+			for (String name : Files.readAllLines(journal, StandardCharsets.UTF_8)) {
+				if (Files.isRegularFile(staged.resolve(name))) {
+					done.add(name);
+				}
+			}
+			List<String> entries = new ArrayList<String>(done);
+			Collections.sort(entries);
+			Files.write(journal, entries, StandardCharsets.UTF_8);
 		} else {
 			deleteRecursively(passDir);
 		}
@@ -199,6 +240,9 @@ public final class PartitionedMigrationDriver {
 			Files.write(journal, Collections.singletonList(name), StandardCharsets.UTF_8, StandardOpenOption.CREATE,
 					StandardOpenOption.APPEND);
 			report.partitionsMigrated++;
+			if (options.progress != null) {
+				options.progress.staged(passIndex, name, report.partitionsMigrated);
+			}
 			if (options.failAfter >= 0 && report.partitionsMigrated >= options.failAfter) {
 				throw new IOException("Injected failure after " + report.partitionsMigrated + " partitions");
 			}
@@ -215,7 +259,17 @@ public final class PartitionedMigrationDriver {
 			Report report) throws IOException, ModelEvolutionException {
 		ResourceSet resourceSet = extLibrary.newResourceSet();
 		URI uri = URI.createFileURI(partition.toAbsolutePath().toString());
-		Resource input = resourceSet.getResource(uri, true);
+		Resource input;
+		try {
+			input = resourceSet.getResource(uri, true);
+		} catch (RuntimeException e) {
+			throw new IOException("Could not read the partition " + partition.getFileName() + ": " + e.getMessage(),
+					e);
+		}
+		if (input.getContents().size() != 1) {
+			throw new IOException("The partition " + partition.getFileName() + " holds "
+					+ input.getContents().size() + " roots, not one");
+		}
 		EObject current = input.getContents().get(0);
 		for (CopierMigrator step : pass) {
 			BasicMonitor monitor = new BasicMonitor();
@@ -319,19 +373,58 @@ public final class PartitionedMigrationDriver {
 		return nsURI.substring(nsURI.lastIndexOf('/') + 1);
 	}
 
-	/** Swaps the staged {@code partitions/} directory in for the live one: two renames. */
+	/**
+	 * Swaps the staged {@code partitions/} directory in for the live one: two renames, then the old partitions,
+	 * moved aside to {@code partitions.previous}, are deleted. A process that dies part way leaves a state
+	 * {@link #recover} recognises.
+	 */
 	public static Publisher directorySwap(final Path base) {
+		return directorySwap(base, null, null);
+	}
+
+	/** {@link #directorySwap(Path)} with test hooks run between the two renames and after the second. */
+	static Publisher directorySwap(final Path base, final Runnable betweenRenames, final Runnable afterSwap) {
 		return new Publisher() {
 			@Override
 			public void publish(Path stagedPartitions) throws IOException {
 				Path live = base.resolve("partitions");
-				Path previous = base.resolve("partitions.previous");
+				Path previous = base.resolve(PREVIOUS);
 				deleteRecursively(previous);
 				Files.move(live, previous, StandardCopyOption.ATOMIC_MOVE);
+				if (betweenRenames != null) {
+					betweenRenames.run();
+				}
 				Files.move(stagedPartitions, live, StandardCopyOption.ATOMIC_MOVE);
+				if (afterSwap != null) {
+					afterSwap.run();
+				}
 				deleteRecursively(previous);
 			}
 		};
+	}
+
+	private static final String PREVIOUS = "partitions.previous";
+
+	/**
+	 * Finishes or undoes a {@link #directorySwap} that a dead process interrupted, so the model under {@code base}
+	 * is whole: at its old version if the swap died between its renames (the staged work is kept, so a run with
+	 * {@link Options#resume} publishes it again), at its new one if it died after them. Safe to call at any time;
+	 * {@link #migrate} calls it first.
+	 */
+	public static Recovery recover(Path base) throws IOException {
+		Path live = base.resolve("partitions");
+		Path previous = base.resolve(PREVIOUS);
+		if (!Files.exists(previous)) {
+			return Recovery.NONE;
+		}
+		if (!Files.exists(live)) {
+			// Died between the renames: the live directory was moved aside and nothing replaced it.
+			Files.move(previous, live, StandardCopyOption.ATOMIC_MOVE);
+			return Recovery.ROLLED_BACK;
+		}
+		// Died after the second rename, perhaps while deleting the old partitions: finish deleting them.
+		deleteRecursively(previous);
+		return Recovery.COMPLETED;
 	}
 
 	/** Stages every partition into a Tessera {@link ManifestCommit} and commits once, or aborts. */

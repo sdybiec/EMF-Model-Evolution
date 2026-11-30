@@ -21,7 +21,7 @@ import com.humanfactor.emf.upgrade.VersionException;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 /**
- * The ExtLibrary evolution, 1.0.0 → 1.1.0 → 2.0.0, every version dynamic, from the {@code .ecore} files under
+ * The ExtLibrary evolution, 1.0.0 → 1.1.0 → 2.0.0 → 2.1.0, every version dynamic, from the {@code .ecore} files under
  * {@code outofcore/model/} on the test classpath. Modelled on the dynamic Library example's builder; the migrators
  * are found by scanning {@code com.humanfactor.emf.emodel.outofcore.migrator}.
  */
@@ -82,7 +82,10 @@ public class ExtLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 	@Override
 	public void buildEModels() throws VersionedEPackageException {
 		try {
-			EModel v2_0_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 0, 0), EPackageDescriptorType.DYNAMIC);
+			EModel v2_1_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 1, 0), EPackageDescriptorType.DYNAMIC);
+			eModelEvolution.getModels().add(v2_1_0);
+			EModel v2_0_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 0, 0), EPackageDescriptorType.DYNAMIC,
+					v2_1_0);
 			eModelEvolution.getModels().add(v2_0_0);
 			EModel v1_1_0 = createEModel(PACKAGE_ID, new VersionIdentifier(1, 1, 0), EPackageDescriptorType.DYNAMIC,
 					v2_0_0);

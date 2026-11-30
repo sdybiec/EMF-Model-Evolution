@@ -57,6 +57,48 @@ when its `Options.monitor` is cancelled, and mid-file too (the monitor is thread
 cancellation is not recorded as a per-file failure. This makes an interactive or server-driven run
 **promptly interruptible**.
 
+## Does it fit? Full-DOM or out-of-core
+
+Out-of-core migration is [designed](EModel-Out-of-Core-Migration-Design.md) and measured, but not yet built into
+`emodel` (its phase P1). Until it is, the full-DOM engine is the only one. This guide is for deciding whether you
+will need the other, and what to prepare for it.
+
+1. **Measure the full-DOM peak.** Run `--measure-heap` (above) on a representative instance. As a rough guide,
+   the out-of-core spike's two-step migration of a generated model needed **five to six times the size of its
+   XMI**: 320 to 384 MB of heap for about 60 MB of XMI, 356,000 objects. If that fits, with headroom, in the heap you can give
+   a migration, use the full-DOM engine. It is built, supported and, at that size, faster (16 s against 19 s).
+2. **Out-of-core needs the model partitioned**, by [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/),
+   on a containment reference that splits the model into many similar pieces. Every version of the metamodel must
+   keep stable IDs, containment proxies and Tessera's fragmenting annotation on that reference
+   ([§7 of the design](EModel-Out-of-Core-Migration-Design.md#7-requirements-on-models-and-tooling)). To partition
+   a model that is one large XMI file today, load it with `XMLResource.OPTION_DEFER_IDREF_RESOLUTION`: without
+   it, EMF resolves each reference to an object defined later in the file by scanning the resource, which is
+   quadratic: loading and partitioning an 89,000-object file took 94 s, and 2 s with the option.
+3. **Its memory follows the largest partition, not the model.** The spike migrated the 356,000-object model in
+   28 MB. **Look for hubs:** an object that many partitions refer to through a reference with an `eOpposite` (a
+   shared catalogue entry, a system-wide author) holds a link back to every referrer, so its partition grows with
+   the model. In the spike's models the root partition is such a hub, which is why the heap needed grew from
+   12 MB at 1,000 branches to 28 MB at 4,000.
+4. **Classify each migration step** by what it reads and writes
+   ([§4](EModel-Out-of-Core-Migration-Design.md#4-classifying-migrations-by-locality)). A step that touches only
+   its own partition (L0) costs nothing extra. A step that reads other partitions (L1) costs **time, not memory**:
+   at 4,000 branches, with four partitions resident, the spike's one L1 step loaded a partition 19,601 times,
+   which is most of why out-of-core was slower. A step that moves objects between partitions (L2) or works on the
+   whole model (L3) cannot run out-of-core yet.
+
+| The model… | Use |
+|---|---|
+| fits the heap, with headroom | the full-DOM engine |
+| does not fit, is (or can be) partitioned, and every step is L0 or L1 | out-of-core, once P1 ships; meanwhile a larger heap |
+| does not fit, and a step is L2 or L3 | a larger heap, or rewrite the step to be local |
+| has one partition that alone is too large | a finer partitioning, or one that splits the hub |
+
+**Current figures.** The numbers above are from the design's
+[spike results](EModel-Out-of-Core-Migration-Design.md#101-the-p0-spike). The weekly
+[Large models workflow](https://github.com/sdybiec/EMF-Model-Evolution/actions/workflows/large-models.yml)
+measures them again on Linux, Windows and macOS, at 4,000 and 10,000 branches: the smallest heap for each engine,
+and for the partition-by-partition check of the out-of-core result. Each run's summary has the table.
+
 ## The ceiling — and out-of-core (follow-up)
 
 Because the copier needs the whole graph resident, **bounded-memory migration of an arbitrarily large

@@ -38,7 +38,12 @@ public final class LruNeighbourReader implements NeighbourReader {
 		URI partition = uri.trimFragment();
 		Resource resource = resident.get(partition);
 		if (resource == null) {
-			resource = resourceSet.getResource(partition, true);
+			try {
+				resource = resourceSet.getResource(partition, true);
+			} catch (RuntimeException e) {
+				throw new IllegalStateException("Could not read the partition " + partition.lastSegment() + ": "
+						+ e.getMessage(), e);
+			}
 			loads++;
 			resident.put(partition, resource);
 			for (Iterator<Map.Entry<URI, Resource>> it = resident.entrySet().iterator(); resident.size() > budget;) {

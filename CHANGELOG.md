@@ -49,6 +49,19 @@ The first public release, and the first on Maven Central.
   spike reads neighbouring partitions through it (it had used its own LRU reader); and it names partition files
   case-safely, so ids that differ only in case no longer share a file on Windows or macOS (the spike had
   regenerated models until none did).
+- **Testing the out-of-core path beyond the spike** (the design's §10.2, items 1 to 4; test code only). The
+  ExtLibrary chain gains a 2.1.0, whose step reads the root partition from every other, so 1.0.0 → 2.1.0 runs in
+  two passes, and a reference typed by a superclass. A **partition-by-partition oracle** (`PartitionOracle`)
+  checks a migrated model holding one partition at a time: dangling links, unmirrored opposites, values copied
+  across partitions, and a fingerprint that does not depend on where partition boundaries fall. New tests run the
+  chain over seven model shapes and three partitionings of one model; kill and halt forked migrations, including
+  between the directory swap's two renames, and resume or recover them; corrupt a partition; and publish to
+  Tessera's in-memory S3 store, against a concurrent commit too. The spike's driver gains crash recovery for the
+  swap, and no longer moves a model aside when it is already at its target. A scheduled **Large models**
+  workflow (`.github/workflows/large-models.yml`) runs the tests on Linux, Windows and macOS, measures the
+  smallest heap for each engine at 4,000 and 10,000 branches, and runs the tests against Tessera's newest
+  release. [Large models](docs/EModel-Large-Models.md#does-it-fit-full-dom-or-out-of-core) gains a guide to
+  choosing between full-DOM and out-of-core migration.
 - **A docs site, [sdybiec.github.io/EMF-Model-Evolution](https://sdybiec.github.io/EMF-Model-Evolution/), built
   from `docs/` with MkDocs Material** (`mkdocs.yml`; `pip install -r tools/docs/requirements.txt`, then
   `mkdocs serve`). The pages are the same files that read on GitHub: `tools/docs/hooks.py` adds `README.md` as the

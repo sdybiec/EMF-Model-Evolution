@@ -1,5 +1,9 @@
 package com.humanfactor.emf.emodel.outofcore;
 
+import static com.humanfactor.emf.emodel.outofcore.OutOfCoreAssertions.assertDumpsEqual;
+import static com.humanfactor.emf.emodel.outofcore.OutOfCoreAssertions.assertOracleClean;
+import static com.humanfactor.emf.emodel.outofcore.OutOfCoreAssertions.assertSameAsFullDom;
+import static com.humanfactor.emf.emodel.outofcore.OutOfCoreAssertions.assertSnapshotsEqual;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -18,7 +22,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
@@ -231,6 +234,40 @@ public class OutOfCoreMigrationTest {
 	}
 
 	@Test
+	public void aReferenceTypedByASuperclassKeepsItsXsiTypeAndLosesItsOldVersion() throws Exception {
+		Path base = temp.getRoot().toPath().resolve("model");
+		ExtLibraryModels.generate(base, SEED, 6);
+		Path work = temp.getRoot().toPath().resolve("work");
+		driver.migrate(base, ExtLibraryEvolution.V2_0_0, work, PartitionedMigrationDriver.directorySwap(base),
+				new Options());
+		// Book.recommendedBy is typed by the abstract Person and holds Borrowers in other partitions, so each href
+		// carries an xsi:type naming Borrower's class, and with it, through the prefix, its package and version.
+		int recommended = ExtLibraryModels.recommendAcrossPartitions(base, SEED, 0.3);
+		assertTrue(recommended > 10);
+		Map<String, byte[]> before = ExtLibraryModels.snapshot(base);
+		Map<String, List<String>> hrefsBefore = ExtLibraryModels.hrefs(before);
+		long typed = hrefsBefore.values().stream().flatMap(List::stream)
+				.filter(href -> href.startsWith("<recommendedBy xsi:type=\"extlib:Borrower\" href=")).count();
+		assertEquals(recommended, typed);
+		Path reference = copyOf(base, "reference");
+
+		driver.migrate(base, ExtLibraryEvolution.V2_1_0, work, PartitionedMigrationDriver.directorySwap(base),
+				new Options());
+
+		// The translated proxy is a 2.1.0 Borrower: the href and its xsi:type are written as before, and the
+		// prefix now names 2.1.0. An untranslated one would declare a second prefix for 2.0.0.
+		Map<String, byte[]> after = ExtLibraryModels.snapshot(base);
+		assertEquals(hrefsBefore, ExtLibraryModels.hrefs(after));
+		for (Map.Entry<String, byte[]> file : after.entrySet()) {
+			String xml = new String(file.getValue(), StandardCharsets.UTF_8);
+			assertTrue(file.getKey(), xml.contains(ExtLibraryEvolution.V2_1_0));
+			assertFalse(file.getKey(), xml.contains(ExtLibraryEvolution.V2_0_0));
+		}
+		assertOracleClean(base, temp.getRoot().toPath().resolve("spill"));
+		assertSameAsFullDom(reference, ExtLibraryEvolution.V2_1_0, base);
+	}
+
+	@Test
 	public void aManifestCommitPublishesEveryPartitionAtOnce() throws Exception {
 		Path base = temp.getRoot().toPath().resolve("model");
 		ExtLibraryModels.generate(base, SEED, 4);
@@ -262,38 +299,8 @@ public class OutOfCoreMigrationTest {
 		return object.eGet(object.eClass().getEStructuralFeature(feature));
 	}
 
-	private static void assertDumpsEqual(List<String> expected, List<String> actual) {
-		if (!expected.equals(actual)) {
-			List<String> missing = new ArrayList<String>(expected);
-			missing.removeAll(actual);
-			List<String> extra = new ArrayList<String>(actual);
-			extra.removeAll(expected);
-			fail("The models differ. Only in the full-DOM result (first 5): "
-					+ missing.subList(0, Math.min(5, missing.size())) + "\nOnly in the out-of-core result (first 5): "
-					+ extra.subList(0, Math.min(5, extra.size())));
-		}
-	}
-
-	private static void assertSnapshotsEqual(Map<String, byte[]> expected, Map<String, byte[]> actual) {
-		assertEquals(expected.keySet(), actual.keySet());
-		for (String name : expected.keySet()) {
-			assertArrayEquals(name, expected.get(name), actual.get(name));
-		}
-	}
-
 	private Path copyOf(Path base, String name) throws IOException {
-		Path copy = temp.getRoot().toPath().resolve(name);
-		try (Stream<Path> files = Files.walk(base)) {
-			for (Path file : (Iterable<Path>) files::iterator) {
-				Path target = copy.resolve(base.relativize(file).toString());
-				if (Files.isDirectory(file)) {
-					Files.createDirectories(target);
-				} else {
-					Files.copy(file, target);
-				}
-			}
-		}
-		return copy;
+		return OutOfCoreAssertions.copy(base, temp.getRoot().toPath().resolve(name));
 	}
 
 	/** A step with no locality declaration. */
