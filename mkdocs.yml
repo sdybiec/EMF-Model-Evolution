@@ -29,6 +29,8 @@ theme:
   name: material
   # No fonts from Google Fonts: the site serves Roboto and Roboto Mono itself (docs/assets/vendor/fonts/).
   font: false
+  # Template overrides: the header's repository link without the facts Material fetches from api.github.com.
+  custom_dir: tools/docs/overrides
   logo: branding/cambium-mark.svg
   favicon: branding/cambium-favicon.svg
   palette:

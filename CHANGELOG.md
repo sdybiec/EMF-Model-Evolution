@@ -21,7 +21,9 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   site to GitHub Pages from `main`. The site serves its third-party assets itself, so a
   page loads nothing from unpkg.com or Google Fonts: Mermaid 11.17.2, and Roboto and Roboto Mono (Fontsource
   5.3.0, latin and latin-ext). `tools/docs/vendor.py` puts them in `docs/assets/vendor/` from the npm packages
-  pinned in `tools/docs/vendor.json`, checking each download against its integrity hash.
+  pinned in `tools/docs/vendor.json`, checking each download against its integrity hash. The header's link to the
+  repository does not fetch the repository's facts from api.github.com either (`tools/docs/overrides/`), so a page
+  makes no request to another host.
 
 ### Removed
 - **`emf-codegen-maven-plugin` moved out of Cambium, to [ModelForge](https://github.com/sdybiec/ModelForge).**
