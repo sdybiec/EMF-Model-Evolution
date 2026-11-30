@@ -21,3 +21,9 @@
 [data-md-color-scheme="default"] .md-header__button.md-logo img {
   filter: brightness(0) invert(1);
 }
+
+/* The site's fonts, served from assets/vendor/fonts/ (mkdocs.yml sets theme.font: false, so Material names none). */
+:root {
+  --md-text-font: "Roboto";
+  --md-code-font: "Roboto Mono";
+}
