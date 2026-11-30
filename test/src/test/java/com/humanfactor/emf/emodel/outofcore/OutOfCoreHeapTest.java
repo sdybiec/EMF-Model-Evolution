@@ -4,16 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import org.junit.Rule;
@@ -22,7 +15,8 @@ import org.junit.rules.TemporaryFolder;
 
 /**
  * The bounded-memory check: the same Tessera-partitioned model, migrated 1.0.0 → 2.0.0 in forked JVMs with the
- * same fixed heap, completes out-of-core and runs out of memory full-DOM.
+ * same fixed heap, completes out-of-core and runs out of memory full-DOM; and the partition-by-partition oracle
+ * ({@link PartitionOracle}) checks the out-of-core result in that same heap.
  * <p>
  * The default build uses a model of {@value #DEFAULT_SCALE} branches (about 44,500 objects; the full-DOM
  * migration needs about 48 MB, the out-of-core one about 12 MB) and a {@value #DEFAULT_HEAP} heap, which takes
@@ -47,50 +41,31 @@ public class OutOfCoreHeapTest {
 		Path model = temp.getRoot().toPath().resolve("model");
 		Path reference = temp.getRoot().toPath().resolve("reference");
 
-		Result generated = fork("1g", "generate", model.toString(), Integer.toString(scale));
+		ForkedProbe.Result generated = fork("1g", "generate", model.toString(), Integer.toString(scale));
 		assertEquals(generated.output, 0, generated.exitCode);
 		copy(model, reference);
 
-		Result outOfCore = fork(heap, "outofcore", model.toString(),
+		ForkedProbe.Result outOfCore = fork(heap, "outofcore", model.toString(),
 				temp.getRoot().toPath().resolve("work").toString());
-		Result fullDom = fork(heap, "fulldom", reference.toString());
+		ForkedProbe.Result fullDom = fork(heap, "fulldom", reference.toString());
+		// The oracle checks the result one partition at a time, in the same heap the full-DOM run fails in.
+		ForkedProbe.Result checked = fork(heap, "check", model.toString(), temp.getRoot().toPath().resolve("spill")
+				.toString(), temp.getRoot().toPath().resolve("fingerprint").toString());
 		System.out.println("[out-of-core spike] -Xmx" + heap + "\n  " + generated.result + "\n  " + outOfCore.result
-				+ "\n  full-DOM: " + (fullDom.exitCode == 0 ? fullDom.result : "OutOfMemoryError"));
+				+ "\n  full-DOM: " + (fullDom.exitCode == 0 ? fullDom.result : "OutOfMemoryError") + "\n  "
+				+ checked.result);
 
 		assertEquals("out-of-core must complete in " + heap + ":\n" + outOfCore.output, 0, outOfCore.exitCode);
 		assertTrue(outOfCore.output, outOfCore.result.contains("migrated=" + (scale + 1) + " "));
 		assertNotEquals("full-DOM must not fit in " + heap + " (else the check proves nothing):\n" + fullDom.output,
 				0, fullDom.exitCode);
 		assertTrue(fullDom.output, fullDom.output.contains("OutOfMemoryError"));
+		assertEquals("the oracle must complete in " + heap + ":\n" + checked.output, 0, checked.exitCode);
+		assertTrue(checked.output, checked.result.contains(" problems=0"));
 	}
 
-	private static final class Result {
-		int exitCode;
-		String output;
-		String result = "";
-	}
-
-	private Result fork(String heap, String... args) throws IOException, InterruptedException {
-		List<String> command = new ArrayList<String>(Arrays.asList(
-				Paths.get(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx" + heap,
-				"-XX:+UseSerialGC", "-XX:+ExitOnOutOfMemoryError", "-Dorg.slf4j.simpleLogger.defaultLogLevel=warn",
-				"-cp", System.getProperty("java.class.path"), OutOfCoreHeapProbe.class.getName()));
-		command.addAll(Arrays.asList(args));
-		File log = temp.newFile();
-		Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log).start();
-		if (!process.waitFor(10, TimeUnit.MINUTES)) {
-			process.destroyForcibly();
-			throw new IllegalStateException("Timed out: " + command);
-		}
-		Result result = new Result();
-		result.exitCode = process.exitValue();
-		result.output = new String(Files.readAllBytes(log.toPath()), StandardCharsets.UTF_8);
-		for (String line : result.output.split("\\R")) {
-			if (line.startsWith("RESULT ")) {
-				result.result = line.substring("RESULT ".length());
-			}
-		}
-		return result;
+	private static ForkedProbe.Result fork(String heap, String... args) throws IOException, InterruptedException {
+		return ForkedProbe.run(heap, java.util.Collections.<String>emptyList(), args);
 	}
 
 	private static void copy(Path from, Path to) throws IOException {

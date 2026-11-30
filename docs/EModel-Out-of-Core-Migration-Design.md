@@ -9,7 +9,8 @@
 > committed atomically.
 
 **Status: proposal, with a measured spike.** The engine is not built; a prototype in the test module (§10.1)
-has migrated Tessera-partitioned models one partition at a time and measured them. It is the design for roadmap
+has migrated Tessera-partitioned models one partition at a time and measured them, and the testing that needs no
+product code is in place around it (§10.2). It is the design for roadmap
 [PR-6](EModel-Production-Readiness-Roadmap.md#pr-6--large-model--streaming--out-of-core-support--p1--done-cut-a-safety--predictability-out-of-core-deferred-cut-bc)
 cut B, the "partitioned / fragmented resources" option that [Large models](EModel-Large-Models.md#the-ceiling--and-out-of-core-follow-up)
 names as the way past the current ceiling. Where it depends on Tessera, it cites
@@ -261,15 +262,21 @@ This mode has costs the offline mode does not:
   though, `ManifestCommit` (`LocalManifestCommit`, `S3ManifestCommit`) is a store of its own, content-addressed
   objects plus a manifest, and the `PartitionManager`'s default layout (`partitions/<id>.xmi`) does not read
   through it. A model in that layout is published by swapping the staged `partitions/` directory in: two renames,
-  with a window between them that a crash-recovery step must close. The spike does both (§10.1).
+  with a window between them that a crash-recovery step must close. The spike does both (§10.1), and its driver
+  closes the window: a run that died between the renames is rolled back, one that died after them is completed,
+  and every run recovers first (§10.2, tested by halting a forked process at each point).
 - **Crash safety**: staged partitions are never visible; a resumed run skips completed partitions; a run that
   cannot finish aborts without touching version *n*.
 - **Live models**: Tessera offers per-partition locking and optimistic compare-and-set (§10). An offline migration
   needs the model frozen, or migrates a snapshot and commits only if the manifest has not moved since (the
-  compare-and-set fails, and the run is redone on the newer manifest). On-load upgrade (§6.2) works on live
-  models by construction.
+  compare-and-set fails, and the run is redone on the newer manifest). §10.2 tests the losing commit: it publishes
+  nothing and keeps its staged work. Publishing that work again on top of the newer manifest is right only if the
+  other writer changed none of the partitions the run migrated; otherwise the run must be redone. On-load upgrade
+  (§6.2) works on live models by construction.
 - **Cross-partition invariants**: references with an `eOpposite` that cross partitions, and model-wide
-  validation constraints, are checked after migration with a budget-aware traversal. Both ends of a
+  validation constraints, are checked after migration with a budget-aware traversal. The spike's
+  partition-by-partition oracle (§10.2) is a first one: it checks opposites, dangling links and values copied
+  across partitions, holding one partition at a time. Both ends of a
   cross-partition opposite are stored, each in its own partition's file (EMF writes both, as `href`s), so each
   partition's migration carries its own end. They stay consistent as long as a step changes each end from that
   end's own data; a step that changes one end from the other's is L1 at least.
@@ -402,6 +409,9 @@ the manager's per-partition bookkeeping.)
 Version detection peeks at each file's namespace declarations, where the real driver would use the evolution's
 content handlers.
 
+§10.2 has since covered the crash between the two renames, a chain of two passes, and a cross-partition
+reference typed by a superclass.
+
 ### 10.2 Testing and documenting beyond the spike
 
 The spike (§10.1) settled what it set out to: memory follows the largest partition, and proxy translation keeps
@@ -424,25 +434,68 @@ the rest of the testing and the documentation, by what it needs.
 - **The oracle needs the whole model.** Equivalence is checked against the full-DOM engine on the same files, so
   only for models that fit the test heap: not for the models out-of-core exists for.
 
-**Tests that need nothing but test code** (now, alongside the spike):
+**Tests that need nothing but test code.** *Done*, alongside the spike. The chain gained a version, 2.1.0, whose
+step is L1 again (a book's new `authorName` is its author's name, and system-wide authors live in the root
+partition), so 1.0.0 → 2.1.0 runs in two passes. And 2.0.0 gained `Book.recommendedBy`, typed by the abstract
+`Person`, which tests set to borrowers in other partitions.
 
-1. **A scheduled large-model workflow** (nightly or weekly, and by hand), on Linux, Windows and macOS: macOS
-   because its default file system is case-insensitive, where Tessera's file-name collision lived. It runs
-   `OutOfCoreHeapProbe` at 4,000 to 10,000 branches with a fixed small heap, and searches for the smallest heap
-   that completes, both readers, uploading the table as an artifact. Not in pull-request CI: a heap threshold is
-   noisy (a single run once read 40 MB where repeated runs settled on 28 MB, §10.1), so pull-request tests keep a
-   margin of about two, as `OutOfCoreHeapTest` does, and precise numbers come from repeated scheduled runs.
-2. **Oracles for models that do not fit.** Checks made partition by partition, never loading the whole model:
-   no dangling `href`, every cross-partition `eOpposite` mirrored, counts per class, and a checksum of attribute
-   values per class, compared before and after (for the values a chain does not change) or against the chain's
-   expected change. And a metamorphic check: the same model partitioned at two granularities must migrate to
-   the same objects, values and links, which needs no full-DOM run either.
-3. **The cases above that need no product code**: an end-to-end two-pass chain (an L0 step, then an L1 step);
-   a reference typed by a superclass holding cross-partition proxies; a partition whose root is a hub (§10.1);
-   generator parameters (cross-partition probability, skew, branch sizes) swept for shape, not only size.
-4. **Real failure.** Kill the forked migration (`destroyForcibly`) at a random partition and resume; fail between
-   the two renames and check that recovery (to be written, §8) finds the model whole; run the publish step over
-   Tessera's in-memory S3 store, and against a concurrent `ManifestCommit` that must lose its compare-and-set.
+1. **A scheduled large-model workflow**: [*Large models*](https://github.com/sdybiec/EMF-Model-Evolution/actions/workflows/large-models.yml)
+   (`.github/workflows/large-models.yml`), weekly and by hand, on Linux, Windows and macOS. It runs the
+   out-of-core tests, then `OutOfCoreHeapSweep` at 4,000 and 10,000 branches: for each of the out-of-core
+   migration with either reader, the full-DOM migration and the oracle (item 2) checking the out-of-core result,
+   a binary search over a ladder of heap sizes, each step repeated, for the smallest that completes. Each run's
+   summary has the table, and the oracle checks the result at a scale where the full-DOM comparison is the thing
+   that does not fit. A second job runs the out-of-core tests against Tessera's newest release on Maven Central
+   (the `tessera.version` property), not the pinned one. A first sweep, run by hand on Linux (4 processors, one run per step,
+   1.0.0 → 2.0.0, 4,000 branches), found the out-of-core migration needed 32 MB with Tessera's reader and 28 MB
+   with the LRU one, the full-DOM migration 320 MB (the ladder now has a step between §10.1's 256 and 384 MB), and
+   the oracle 24 MB to check the 356,021-object result: no problems, and the fingerprint unchanged but for the
+   chain's own changes. The search took about nine minutes.
+2. **Oracles for models that do not fit.** `PartitionOracle` reads each partition alone, twice. The first pass
+   adds each object to a fingerprint (counts per class, and order-independent checksums of every attribute value
+   and every link, keyed by object ID), checks the links inside the partition, and spills each link that leaves it
+   to a file for its target partition. The second pass reads each partition with the links that arrive there and
+   checks them: the target exists, is at the version the `href`'s proxy names, has a conforming class, and points
+   back through the `eOpposite` (or, for a partition root, its container); and a value an L1 step copied across
+   (a loan's `bookTitle`, a book's `authorName`) equals the one at the other end. Its memory is one partition and
+   its links: `OutOfCoreHeapTest` runs it in the 24 MB heap the full-DOM migration fails in. `PartitionOracleTest`
+   breaks a migrated model in five ways, one file edited as text, and the oracle names each. The **metamorphic
+   check**, `OutOfCoreMetamorphicTest`, partitions one model three ways, whole, per branch, and per branch and per
+   loan (157 partitions), migrates each, and gets the same fingerprint every time.
+3. **The cases that need no product code.** `OutOfCoreShapeTest` runs the two-pass chain over seven generated
+   shapes: the default; no cross-partition references; every reference crossing; one writer in the root writing
+   every book (a hub: the oracle finds the root the partition with the most outgoing links); a hot head (skew 4);
+   one branch; and 60 tiny branches. Each is compared with the full-DOM engine and checked by the oracle, and its
+   fingerprint, less what the chain changes, is the same before and after. A cross-partition reference typed by a
+   superclass (`OutOfCoreMigrationTest`) keeps its `href` and `xsi:type` byte for byte, and no file names the
+   old version.
+4. **Real failure** (`OutOfCoreFailureTest`). A forked migration is stopped after a random partition and killed
+   (`destroyForcibly`: no `finally` runs); the model is unchanged, and a resumed run skips exactly the partitions
+   already staged and gives the full-DOM engine's model. Killed with no pause, perhaps mid-write, it resumes to the
+   same model. Halted (`Runtime.halt`) between the swap's renames, the model is not there to read; recovery puts
+   it back byte for byte, and resuming only publishes. Halted after them, recovery finishes the swap. A
+   partition truncated half way fails the run with an error naming the file, and changes nothing. Publishing
+   through Tessera's `S3ManifestCommit` on its `InMemoryS3Api` gives the same bytes as the directory swap; a
+   concurrent commit that wins the manifest's compare-and-set leaves the losing run publishing nothing.
+
+What this found:
+
+- **A driver bug that hid the model.** A run on a model already at its target planned no passes and "published"
+  the live `partitions/` directory as its own staging: the swap moved it aside to `partitions.previous`, then
+  failed, leaving nothing at `partitions/` and nothing to put it back. Writing the test of a second run after a
+  completed swap found it. The driver now does nothing, and clears stale work, when there is nothing to migrate.
+- **A torn journal line**, found by reasoning about the kill tests rather than seen in a run. A run killed while
+  appending to its journal can leave a partial last line, which the next append would run into. On resume the
+  driver now keeps only entries whose staged file exists, and rewrites the journal from them.
+- **A partition root under a containment without an `eOpposite` does not know its container.** Its file names
+  no parent (Tessera's per-loan partitions under `Library.loans`), so there is nothing for the copier to carry
+  (§5.1), and a check can only require the parent's side of the link. The oracle's first version required both.
+- **Loading a large single XMI file is quadratic unless IDREF resolution is deferred.** EMF resolves each
+  reference to an object the file has not yet defined by scanning the resource: generating the test models
+  through one file took 94 s for 1,000 branches, and 2 s with `XMLResource.OPTION_DEFER_IDREF_RESOLUTION`. A
+  model partitioned from one existing file needs the option.
+
+Not done here: a full disk, and a store that fails part way through a commit.
 
 **Tests that come with P1** (the real module, §11):
 
@@ -456,11 +509,12 @@ the rest of the testing and the documentation, by what it needs.
 
 **Documentation.**
 
-- **Now:** this page, as design and measured results, and a decision guide to add to
-  [Large models](EModel-Large-Models.md): whether a model fits the heap (full-DOM needed about six times its XMI
-  size, 384 MB for 66 MB, §10.1), what out-of-core needs instead (the largest partition, watching for hubs), and
-  what L1 steps cost in time (19,601 partition loads at 4,000 branches).
-  Generated numbers rather than hand-copied ones: the scheduled workflow's table, linked, so they cannot go stale.
+- **Now** (*done*): this page, as design and measured results, and a decision guide in [Large
+  models](EModel-Large-Models.md#does-it-fit-full-dom-or-out-of-core): whether a model fits the heap (full-DOM
+  needed about six times its XMI size, 384 MB for 66 MB, §10.1), what out-of-core needs instead (the largest
+  partition, watching for hubs), and what L1 steps cost in time (19,601 partition loads at 4,000 branches).
+  Generated numbers rather than hand-copied ones: the guide links the scheduled workflow, whose runs carry the
+  current table.
 - **With P1:**
   - a worked example module, `examples/library-partitioned-example`, beside the dynamic and generated ones:
     generate, partition with Tessera, migrate, verify, built in CI, with a walkthrough page;
@@ -485,7 +539,7 @@ the rest of the testing and the documentation, by what it needs.
   before a pin bump does, and Tessera's own CI could build the spike as a consumer.
 
 **Order.** First the test-only work above, items 1 to 4: cheap, and the kind that found the three Tessera bugs.
-Then P1 with items 5 to 7, built test-first against the suite. Then the example module, its walkthrough and the
+*Done*, and it found two driver bugs of its own. Then P1 with items 5 to 7, built test-first against the suite. Then the example module, its walkthrough and the
 user guide, written against P1 as it ships.
 
 ## 11. Phased plan
@@ -506,10 +560,10 @@ documentation around these phases: what can be tested now, and what waits for P1
 - **Declaring locality.** A method on `IMigrator` (simple, but it changes an interface migrators implement) or an
   annotation read by the scanner (no interface change). Either way, can the scaffolding infer L0 reliably from a
   purely name-matching copier?
-- **Proxy typing in XMI.** *Answered by P0.* EMF writes `xsi:type` on an `href` when the proxy's class is not the
-  reference's declared type, naming the proxy's *own* class, and so its package. An untranslated proxy would
-  therefore write the old version's nsURI into the new file; a translated one cannot. Translating the class is
-  necessary and sufficient.
+- **Proxy typing in XMI.** *Answered by P0*, and tested across partitions since (§10.2). EMF writes `xsi:type`
+  on an `href` when the proxy's class is not the reference's declared type, naming the proxy's *own* class, and
+  so its package. An untranslated proxy would therefore write the old version's nsURI into the new file; a
+  translated one cannot. Translating the class is necessary and sufficient.
 - **Copying without resolving.** *Answered by P0, for dynamic models.* Overrides of `copyContainment` (reading the
   list's `basicList()`) and `copyReference` (with `resolveProxies = false`, and only the `basic*` list operations
   on the copy) are enough: no separate copier. Generated `.Resolving` lists are `InternalEList`s too, so the same

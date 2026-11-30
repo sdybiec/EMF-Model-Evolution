@@ -15,13 +15,27 @@ import org.eclipse.emf.ecore.EObject;
  * <li>{@code generate <dir> <scale>}: generate and partition a model (run with a large heap);</li>
  * <li>{@code outofcore <dir> <work> [<target nsURI>]}: migrate it (to 2.0.0 by default) one partition at a
  * time;</li>
- * <li>{@code fulldom <dir>}: migrate it with the stock full-DOM engine.</li>
+ * <li>{@code fulldom <dir> [<target nsURI>]}: migrate it with the stock full-DOM engine;</li>
+ * <li>{@code check <dir> <spill> <fingerprint file>}: check it one partition at a time with
+ * {@link ExtLibraryModels#oracle()}, and write its fingerprint.</li>
  * </ul>
- * It prints one {@code RESULT} line; a run that runs out of heap dies with {@link OutOfMemoryError} instead.
- * {@code -Dcambium.outofcore.reader=lru} reads neighbours through a plain LRU resource set
- * ({@link LruNeighbourReader}) instead of the default, Tessera's manager ({@link TesseraNeighbourReader}).
+ * It prints one {@code RESULT} line; a run that runs out of heap dies with {@link OutOfMemoryError} instead. For
+ * {@code outofcore}:
+ * <ul>
+ * <li>{@code -Dcambium.outofcore.reader=lru} reads neighbours through a plain LRU resource set
+ * ({@link LruNeighbourReader}) instead of the default, Tessera's manager ({@link TesseraNeighbourReader});</li>
+ * <li>{@code -Dcambium.outofcore.resume=true} resumes from the work directory;</li>
+ * <li>{@code -Dcambium.outofcore.progress=true} prints {@code PROGRESS <pass> <migrated> <partition>} as each
+ * partition is staged, for a test that kills the process part way, and {@code -Dcambium.outofcore.pauseAfter=<n>}
+ * also stops there, after the {@code n}th, until it is killed;</li>
+ * <li>{@code -Dcambium.outofcore.halt=between-renames} or {@code after-swap} halts the JVM at that point of the
+ * directory swap, as a crash would: no {@code finally} runs.</li>
+ * </ul>
  */
 public final class OutOfCoreHeapProbe {
+
+	/** The exit code of a run halted by {@code -Dcambium.outofcore.halt}. */
+	static final int HALTED = 86;
 
 	private OutOfCoreHeapProbe() {
 	}
@@ -41,15 +55,40 @@ public final class OutOfCoreHeapProbe {
 			Path base = Paths.get(args[1]);
 			PartitionedMigrationDriver.Options options = new PartitionedMigrationDriver.Options();
 			options.lruReader = "lru".equals(System.getProperty("cambium.outofcore.reader"));
+			options.resume = Boolean.getBoolean("cambium.outofcore.resume");
+			int pauseAfter = Integer.getInteger("cambium.outofcore.pauseAfter", -1);
+			if (Boolean.getBoolean("cambium.outofcore.progress") || pauseAfter >= 0) {
+				options.progress = (pass, partition, migrated) -> {
+					System.out.println("PROGRESS " + pass + " " + migrated + " " + partition);
+					System.out.flush();
+					if (migrated == pauseAfter) {
+						pauseUntilKilled();
+					}
+				};
+			}
+			String halt = System.getProperty("cambium.outofcore.halt", "");
+			Runnable crash = () -> Runtime.getRuntime().halt(HALTED);
 			PartitionedMigrationDriver.Report report = new PartitionedMigrationDriver(ExtLibraryEvolution.get())
 					.migrate(base, args.length > 3 ? args[3] : ExtLibraryEvolution.V2_0_0, Paths.get(args[2]),
-							PartitionedMigrationDriver.directorySwap(base), options);
+							PartitionedMigrationDriver.directorySwap(base,
+									"between-renames".equals(halt) ? crash : null,
+									"after-swap".equals(halt) ? crash : null),
+							options);
 			result = report.toString();
 			break;
 		case "fulldom":
-			EObject migrated = ExtLibraryModels.migrateFullDom(Paths.get(args[1]), ExtLibraryEvolution.V2_0_0);
+			EObject migrated = ExtLibraryModels.migrateFullDom(Paths.get(args[1]),
+					args.length > 2 ? args[2] : ExtLibraryEvolution.V2_0_0);
 			List<EObject> objects = ExtLibraryModels.allObjects(java.util.Collections.singletonList(migrated));
 			result = "objects=" + objects.size();
+			break;
+		case "check":
+			PartitionOracle.Result checked = ExtLibraryModels.oracle().check(Paths.get(args[1]), Paths.get(args[2]));
+			checked.fingerprint.write(Paths.get(args[3]));
+			for (String problem : checked.problems) {
+				System.out.println("PROBLEM " + problem);
+			}
+			result = checked.toString();
 			break;
 		default:
 			throw new IllegalArgumentException(args[0]);
@@ -57,6 +96,16 @@ public final class OutOfCoreHeapProbe {
 		System.out.println("RESULT " + args[0] + " " + result + " seconds="
 				+ String.format("%.1f", (System.nanoTime() - start) / 1e9) + " peakHeapMB=" + peakHeapMB()
 				+ " maxHeapMB=" + Runtime.getRuntime().maxMemory() / (1024 * 1024));
+	}
+
+	private static void pauseUntilKilled() {
+		while (true) {
+			try {
+				Thread.sleep(60_000);
+			} catch (InterruptedException e) {
+				// keep waiting for the kill
+			}
+		}
 	}
 
 	private static void resetPeaks() {

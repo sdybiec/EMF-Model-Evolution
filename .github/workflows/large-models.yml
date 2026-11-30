@@ -1,0 +1,134 @@
+name: Large models
+
+# The out-of-core migration's scheduled checks (docs/EModel-Out-of-Core-Migration-Design.md, §10.2): too slow,
+# and their heap thresholds too noisy, for pull-request CI.
+#
+# - On Linux, Windows and macOS (macOS and Windows file systems are case-insensitive by default, where Tessera's
+#   partition-file collision lived): the out-of-core test suite, then OutOfCoreHeapSweep, which generates models
+#   of thousands of branches and searches for the smallest heap each of the out-of-core migration (both
+#   neighbour readers), the full-DOM migration and the partition-by-partition oracle completes in, and checks the
+#   out-of-core result with the oracle. The table goes to the run's summary and an artifact.
+# - Against Tessera's newest release on Maven Central rather than the pinned one: the out-of-core test suite, to
+#   catch a change in Tessera before a pin bump does.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1' # Mondays, 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      scales:
+        description: Model sizes, in branches (about 89 objects each), comma-separated
+        default: '4000,10000'
+      repeats:
+        description: Runs that must complete at a heap size before it counts
+        default: '2'
+      target:
+        description: The version to migrate to (2.0.0 is the design's §10.1 chain; 2.1.0 adds a second pass)
+        default: 'http://www.humanfactor.com/ExtLibrary/2.0.0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: large-models-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: sweep (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 330
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      MVN: mvn -B -ntp -Dstyle.color=never
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build the test module and what it depends on
+        run: $MVN -pl test -am install -DskipTests
+
+      - name: Out-of-core tests
+        run: $MVN -pl test test -Dtest='OutOfCore*Test,PartitionOracleTest' -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: Heap sweep
+        env:
+          SCALES: ${{ inputs.scales || '4000,10000' }}
+          REPEATS: ${{ inputs.repeats || '2' }}
+          TARGET: ${{ inputs.target || 'http://www.humanfactor.com/ExtLibrary/2.0.0' }}
+        run: >
+          $MVN -pl test test -Dtest=OutOfCoreHeapSweep -Dsurefire.failIfNoSpecifiedTests=false
+          -Dcambium.outofcore.sweep.scales="$SCALES" -Dcambium.outofcore.sweep.repeats="$REPEATS"
+          -Dcambium.outofcore.sweep.target="$TARGET"
+
+      - name: Summary
+        if: always()
+        run: |
+          results=test/target/outofcore-sweep/results.md
+          if [ -f "$results" ]; then
+            { echo "### ${{ matrix.os }}"; echo; cat "$results"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: large-models-${{ matrix.os }}
+          path: |
+            test/target/outofcore-sweep/results.*
+            test/target/surefire-reports/*.txt
+          if-no-files-found: ignore
+
+  newest-tessera:
+    name: newest Tessera
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MVN: mvn -B -ntp -Dstyle.color=never
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Find Tessera's newest release
+        id: tessera
+        run: |
+          newest=$(curl -fsSL --retry 5 https://repo1.maven.org/maven2/com/humanfactor/emf/partitioning/maven-metadata.xml \
+            | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
+          pinned=$(sed -n 's:.*<tessera.version>\(.*\)</tessera.version>.*:\1:p' test/pom.xml)
+          test -n "$newest"
+          echo "version=$newest" >> "$GITHUB_OUTPUT"
+          echo "Tessera: newest release $newest, pinned $pinned" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the test module and what it depends on
+        run: $MVN -pl test -am install -DskipTests -Dtessera.version=${{ steps.tessera.outputs.version }}
+
+      - name: Out-of-core tests against it
+        run: >
+          $MVN -pl test test -Dtessera.version=${{ steps.tessera.outputs.version }}
+          -Dtest='OutOfCore*Test,PartitionOracleTest' -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newest-tessera-surefire-reports
+          path: test/target/surefire-reports/*.txt
+          if-no-files-found: ignore

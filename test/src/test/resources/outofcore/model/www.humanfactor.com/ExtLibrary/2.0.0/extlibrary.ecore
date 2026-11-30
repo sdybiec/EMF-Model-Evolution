@@ -2,7 +2,9 @@
 <!-- The out-of-core migration spike's ExtLibrary schema: Tessera's workload metamodel (extlibrary.ecore in
      com.humanfactor.emf:partitioning, after EMF's extended library example), with a Cambium-style nsURI.
      The copy at the test classpath root is 1.0.0 and shadows Tessera's own, so Tessera's generator builds
-     instances of this version. See docs/EModel-Out-of-Core-Migration-Design.md, "Spike results". -->
+     instances of this version. See docs/EModel-Out-of-Core-Migration-Design.md, "Spike results".
+     2.0.0 also adds Book.recommendedBy, typed by the abstract Person, so that a cross-partition reference can
+     name a subclass (EMF then writes xsi:type on the href; see §10.2 of the design page). -->
 <ecore:EPackage xmi:version="2.0"
     xmlns:xmi="http://www.omg.org/XMI"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -56,6 +58,8 @@
         eType="#//BookCategory"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="author" lowerBound="1"
         eType="#//Writer" eOpposite="#//Writer/books"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="recommendedBy"
+        eType="#//Person"/>
   </eClassifiers>
 
   <eClassifiers xsi:type="ecore:EClass" name="Person" abstract="true">
