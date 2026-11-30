@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  *
  * <pre>
  *   java tools/ReleaseGate.java                 # do the surfaces agree? (run on every build)
- *   java tools/ReleaseGate.java --tag v4.2.4    # …and the release-day checks
+ *   java tools/ReleaseGate.java --tag v1.0.0    # …and the release-day checks
  *   java tools/ReleaseGate.java --self-test     # does this gate detect what it claims to?
  * </pre>
  *
@@ -286,11 +286,7 @@ public final class ReleaseGate {
 
     // [Unreleased] compares against the newest released section. Getting this wrong is the ordinary
     // half-done release edit: the section is renamed and the link still points at the one before.
-    String newest = headings.entrySet().stream()
-        .filter(each -> DATED.matcher(each.getValue()).find())
-        .map(Map.Entry::getKey)
-        .findFirst()
-        .orElse(null);
+    String newest = newestReleased(text);
     if (newest != null) {
       Matcher unreleasedLink =
           Pattern.compile("(?m)^\\[Unreleased\\]:\\s*(\\S+)\\s*$").matcher(text);
@@ -305,6 +301,21 @@ public final class ReleaseGate {
           "## [" + version + "] <date>"));
     }
     return found;
+  }
+
+  /**
+   * The newest released version: the first dated {@code ## [x]} heading. Not the stated version, which
+   * runs ahead of it for the whole cycle, and by more than a patch after the 1.0.0 reset (4.2.3, then
+   * 1.0.0).
+   */
+  private static String newestReleased(String changelog) {
+    Matcher section = CHANGELOG_SECTION.matcher(changelog);
+    while (section.find()) {
+      if (DATED.matcher(section.group(2)).find()) {
+        return section.group(1);
+      }
+    }
+    return null;
   }
 
   // ---- reporting ----------------------------------------------------------------------------
@@ -368,6 +379,9 @@ public final class ReleaseGate {
     System.out.println("self-test against the stated version " + stated);
 
     String quoted = Pattern.quote(stated);
+    // The [Unreleased] link compares from the newest RELEASE, which is not the stated version.
+    String newest = newestReleased(tree.read(CHANGELOG));
+    String newestQuoted = Pattern.quote(newest == null ? stated : newest);
     List<Case> cases = List.of(
         new Case("releng's separate reactor", RELENG_POM,
             "<release\\.version>(" + quoted + ")</release\\.version>", null, RELENG_POM),
@@ -391,7 +405,7 @@ public final class ReleaseGate {
         // Renaming [Unreleased] and leaving its compare link pointing at the release before is the
         // single most likely way for step 3 of RELEASING.md to go half-done.
         new Case("an [Unreleased] link left a release behind", CHANGELOG,
-            "(?m)^\\[Unreleased\\]:\\s*\\S*compare/v(" + quoted + ")", null,
+            "(?m)^\\[Unreleased\\]:\\s*\\S*compare/v(" + newestQuoted + ")", null,
             "[Unreleased] link"),
         // Release day with no changelog section for the version being released. Injected in the ROOT
         // POM rather than the changelog, because that is the real sequence: the bump moves
