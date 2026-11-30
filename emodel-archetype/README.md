@@ -30,9 +30,11 @@ From there, grow the lineage with the [Maven goals](../emodel-maven-plugin/READM
 (`add-version`, `new-migrator`, …) — see the
 [Developer On-Ramp](../docs/EModel-Developer-On-Ramp.md). Packaged as a `maven-archetype`; a
 post-generation integration test (`mvn -Parchetype-it -pl emodel-archetype verify`) generates the
-example reactor and runs its consumer round-trip.
+example reactor and runs its consumer round-trip, and generates and validates a split reactor. CI runs it on
+every build. Its fixtures (`src/test/resources/projects/*/archetype.properties`) must state every required
+property, defaults included: the integration test does not fall back to `archetype-metadata.xml`'s defaults.
 
-The IT is **opt-in** and **skipped by default** — it spawns a nested Maven build that needs a real
+Locally, the IT is **opt-in** and **skipped by default** — it spawns a nested Maven build that needs a real
 `maven.home`, which an embedded/daemon Maven (m2e, an IDE-launched build, or `mvnd`) doesn't provide
 (`maven.home` is the sentinel `EMBEDDED`, and the IT fails). So the default reactor stays portable;
 run the IT from a real Maven CLI with `mvn -Parchetype-it -pl emodel-archetype verify` (or
