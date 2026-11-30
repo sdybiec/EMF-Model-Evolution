@@ -6,9 +6,20 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the projec
 [`docs/EModel-Versioning-and-API-Policy.md`](docs/EModel-Versioning-and-API-Policy.md) for what
 "public API" means and the compatibility contract.
 
-This changelog begins at 4.2.0; for earlier history see the git log.
+Cambium's first public release is **1.0.0**, the first on Maven Central. Before it, Cambium was released
+privately, as 4.2.0 to 4.2.3, to this repository's GitHub Packages registry; the 1.x series restarts the
+numbering. Those releases are kept below, under *Before 1.0.0*, as history. For anything earlier, see the git log.
 
 ## [Unreleased]
+
+To be released as 1.0.0.
+
+### Changed
+- **The version is reset to 1.0.0** for the first public release: `main` builds `1.0.0-SNAPSHOT`, and
+  `release.version`, the Eclipse features and the self-hosting target say `1.0.0`. A project upgrading from a
+  private 4.2.x release moves *down* in number to 1.0.0, so a version range or a "newest wins" resolution will
+  prefer 4.2.3: pin `1.0.0` explicitly. The 4.2.x artifacts in GitHub Packages and the `v4.2.x` tags stay as they
+  were.
 
 ### Added
 - **A design for out-of-core migration** (`docs/EModel-Out-of-Core-Migration-Design.md`, roadmap PR-6 cut B):
@@ -72,6 +83,11 @@ This changelog begins at 4.2.0; for earlier history see the git log.
   an unknown state.
 - Two broken docs links, found by the strict docs build: the Library evolution test cases pointed at a gitignored
   test output, and Contributor self-hosting at `Cambium Tooling.launch`, since renamed `Cambium-Tooling.launch`.
+
+## Before 1.0.0: the private 4.2.x releases
+
+These were published only to this repository's GitHub Packages registry, which needs a token to read. 1.0.0
+follows 4.2.3 in the git history; the reset renumbers it, nothing more.
 
 ## [4.2.3] — 2026-10-06
 

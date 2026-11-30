@@ -271,10 +271,19 @@ class LegacySplitExtractEngineTest {
 	void theSpecDefaultsToTheToolingsOwnFrameworkVersionNotAStalePlaceholder() {
 		// A generated project must depend on the framework version that produced it, so the compiled
 		// classes (EModelUpgrades, EModelEvolutionUtil.reemitPortableEModelEvolution, …) actually exist —
-		// not the old hard-coded 1.0.0-SNAPSHOT, which resolved to a framework that predates them.
+		// not a hard-coded placeholder (once 1.0.0-SNAPSHOT, which resolved to a framework that predated
+		// them). So the default must be the version Maven filtered into the tooling's own resource. (Not
+		// "anything but 1.0.0-SNAPSHOT": since the reset to 1.0.0 that is the framework's real version.)
 		String v = new EModelProjectSpec().getEmodelVersion();
-		assertTrue(v != null && !v.trim().isEmpty(), "emodelVersion resolves to a real version");
-		assertFalse("1.0.0-SNAPSHOT".equals(v), "emodelVersion is not the stale placeholder");
+		assertTrue(v != null && !v.trim().isEmpty() && !v.contains("${"), "emodelVersion resolves to a real version");
+		java.util.Properties tooling = new java.util.Properties();
+		try (java.io.InputStream in = EModelProjectSpec.class
+				.getResourceAsStream("/com/humanfactor/emf/tools/emodel-tooling.properties")) {
+			tooling.load(in);
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+		assertEquals(tooling.getProperty("emodelVersion"), v, "emodelVersion is the tooling's own build version");
 		// An explicit version (e.g. from a Maven source project's pom) still wins.
 		assertTrue("9.9.9".equals(new EModelProjectSpec().setEmodelVersion("9.9.9").getEmodelVersion()),
 				"an explicit emodelVersion overrides the default");
