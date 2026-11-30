@@ -148,6 +148,7 @@ nav:
       - Evolution authority & drift: EModel-Evolution-Authority-Design.md
       - Living / legacy split: EModel-Living-Legacy-Split-Design.md
       - Model-driven v2 generation: EModel-V2-Model-Driven-Generation-Design.md
+      - Out-of-core migration with Tessera: EModel-Out-of-Core-Migration-Design.md
   - Internals:
       - "Phase 1: implementation notes": Phase1-Implementation-Notes.md
       - "Phase 2: migrator registry": Phase2-Migrator-Registry.md

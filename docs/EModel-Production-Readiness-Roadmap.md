@@ -94,7 +94,9 @@ DOM upgrades within a bounded heap"* is **not** met by cut A and cannot be witho
 model: the name-matching copier needs the whole graph resident. It requires either **partitioned/fragmented
 resources** (migrate fragment-by-fragment — cut B, L) or a **lazy-loading CDO/DB-backed store** (cut C, L+),
 both larger efforts with new fixtures/dependencies. Cut A makes the current engine safe at its real ceiling;
-B/C raise the ceiling. Documented as the follow-up in `docs/EModel-Large-Models.md`.
+B/C raise the ceiling. Documented as the follow-up in `docs/EModel-Large-Models.md`; cut B is designed in
+[Out-of-core migration with Tessera](EModel-Out-of-Core-Migration-Design.md) (a proposal, starting with a spike
+that measures peak heap on a partitioned Library corpus).
 
 **Problem.** Everything is full-DOM XMI in memory (4 MB ≈ 130 s reflective). No streaming, chunking,
 CDO/DB-backed, or binary-resource path.

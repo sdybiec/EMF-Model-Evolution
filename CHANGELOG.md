@@ -11,6 +11,12 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 ## [Unreleased]
 
 ### Added
+- **A design for out-of-core migration** (`docs/EModel-Out-of-Core-Migration-Design.md`, roadmap PR-6 cut B):
+  migrating models partitioned by [Tessera](https://github.com/sdybiec/EMF-Model-Partitioning) one partition at a
+  time, so peak memory follows the largest partition. It classifies migration steps by locality, designs a
+  partition-scoped copier that never resolves proxies, an offline driver committed atomically through Tessera's
+  manifest, and upgrade on load per partition, with a phased plan starting from a measuring spike. A proposal;
+  nothing is built yet. *Large models* and the roadmap link to it.
 - **A docs site, [sdybiec.github.io/EMF-Model-Evolution](https://sdybiec.github.io/EMF-Model-Evolution/), built
   from `docs/` with MkDocs Material** (`mkdocs.yml`; `pip install -r tools/docs/requirements.txt`, then
   `mkdocs serve`). The pages are the same files that read on GitHub: `tools/docs/hooks.py` adds `README.md` as the
