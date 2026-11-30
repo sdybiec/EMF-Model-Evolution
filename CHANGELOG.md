@@ -12,11 +12,13 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
-To be released as 1.0.0.
+## [1.0.0] — 2026-11-30
+
+The first public release, and the first on Maven Central.
 
 ### Changed
-- **The version is reset to 1.0.0** for the first public release: `main` builds `1.0.0-SNAPSHOT`, and
-  `release.version`, the Eclipse features and the self-hosting target say `1.0.0`. A project upgrading from a
+- **The version is reset to 1.0.0** for the first public release: `release.version`, the Eclipse features and the
+  self-hosting target say `1.0.0`. A project upgrading from a
   private 4.2.x release moves *down* in number to 1.0.0, so a version range or a "newest wins" resolution will
   prefer 4.2.3: pin `1.0.0` explicitly. The 4.2.x artifacts in GitHub Packages and the `v4.2.x` tags stay as they
   were.
@@ -224,6 +226,7 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.3...HEAD
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.3...v1.0.0
 [4.2.3]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.1...v4.2.3
 [4.2.1]: https://github.com/sdybiec/emf-model-evolution/releases/tag/v4.2.1
