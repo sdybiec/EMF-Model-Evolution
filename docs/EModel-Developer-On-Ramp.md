@@ -350,7 +350,7 @@ from the version's `.genmodel` with the [ModelForge](./EMF-Codegen-Maven-Plugin.
    <plugin>
      <groupId>com.humanfactor.modelforge</groupId>
      <artifactId>modelforge-maven-plugin</artifactId>
-     <version>1.0.3</version>
+     <version>1.0.5</version>
      <configuration>
        <genmodel>model/www.humanfactor.com/Library/2.4.0/library.genmodel</genmodel>
        <outputDirectory>${project.basedir}/src/main/java</outputDirectory>
@@ -358,9 +358,8 @@ from the version's `.genmodel` with the [ModelForge](./EMF-Codegen-Maven-Plugin.
    </plugin>
    ```
    `mvn generate-sources` then produces `<basePackage>.library240.*` (`Library`,
-   `LibraryPackage`, `LibraryFactory`, `impl/`, `util/`). ModelForge is on GitHub Packages, so
-   the project also declares its registry as a `<pluginRepository>`, with a read token in
-   `settings.xml`; see [EMF-Codegen-Maven-Plugin.md](./EMF-Codegen-Maven-Plugin.md#getting-modelforge).
+   `LibraryPackage`, `LibraryFactory`, `impl/`, `util/`). ModelForge is on Maven Central, so
+   nothing else is needed; see [EMF-Codegen-Maven-Plugin.md](./EMF-Codegen-Maven-Plugin.md#getting-modelforge).
 
 The leaf package the codegen produces — `<basePackage>.<model><digits>` (e.g.
 `com.acme.model.library240`) — is **exactly** what `new-migrator`'s `generatedBasePackage`

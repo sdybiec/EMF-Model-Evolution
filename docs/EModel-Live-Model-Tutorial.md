@@ -231,7 +231,7 @@ carries the version). The one command that codegens **every** version's genmodel
 living one and all the frozen snapshots — is:
 
 ```bash
-mvn com.humanfactor.modelforge:modelforge-maven-plugin:1.0.3:generate-all \
+mvn com.humanfactor.modelforge:modelforge-maven-plugin:1.0.5:generate-all \
   -Demf.modelDirectory=src/main/resources/model -Demf.outputDirectory=src/main/java
 ```
 

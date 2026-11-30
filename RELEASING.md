@@ -93,8 +93,7 @@ mvn -Prelease,github-packages -DskipTests deploy \
    ```
 2. `pom.xml` — point resolution at the registry. `<repository>` covers the runtime/tooling **jars**;
    `<pluginRepository>` covers the **Maven plugin** (`emodel-maven-plugin`). Add only the one(s) you need.
-   The framework's EMF deps come from Central. (For the code generator, see ModelForge's README: it is
-   published to that repository's registry, `https://maven.pkg.github.com/sdybiec/ModelForge`.)
+   The framework's EMF deps come from Central, and so does the code generator, ModelForge (from 1.0.4).
    ```xml
    <repositories>
      <repository>

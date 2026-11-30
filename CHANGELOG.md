@@ -26,14 +26,14 @@ This changelog begins at 4.2.0; for earlier history see the git log.
 - **`emf-codegen-maven-plugin` moved out of Cambium, to [ModelForge](https://github.com/sdybiec/ModelForge).**
   The headless EMF code generator is now its own project,
   `com.humanfactor.modelforge:modelforge-maven-plugin` (goal prefix `modelforge:`), released from its own
-  repository to `https://maven.pkg.github.com/sdybiec/ModelForge`, so projects that are not Cambium can share
-  and version it on their own. Cambium no longer builds or publishes `com.humanfactor.emf:emf-codegen-maven-plugin`;
+  repository to Maven Central (from 1.0.4), so projects that are not Cambium can share and version it on their
+  own. Cambium no longer builds or publishes `com.humanfactor.emf:emf-codegen-maven-plugin`;
   the 4.2.x releases already published stay available. Migrating is a change of coordinates: goals, parameters
   and the `emf.*` properties are unchanged.
-  - `emodel`'s opt-in `generate-model` profile now generates with ModelForge 1.0.3 (`modelforge.version`), whose
-    generator runtime is pinned in full, Eclipse platform included, and
-    declares ModelForge's registry itself, so only that profile needs a GitHub read token. The default build
-    still resolves from Maven Central alone.
+  - `emodel`'s opt-in `generate-model` profile now generates with ModelForge 1.0.5 (`modelforge.version`), whose
+    generator runtime is pinned in full, Eclipse platform included. It resolves from Maven Central like the rest
+    of the build: no registry to declare and no token. (1.0.5 generates the metamodel code byte for byte as
+    1.0.3 did.)
   - The four code-generation journey tests (`CodegenIsolationJourneyTest`, `CodegenForceOverwriteJourneyTest`,
     `CodegenAdapterFactoryJourneyTest`, `CodegenDynamicTemplatesJourneyTest`) moved with the generator and run in
     ModelForge's CI on Linux and Windows. The `test` module now depends on `org.eclipse.emf.codegen.ecore`
