@@ -26,6 +26,11 @@ five surfaces but cannot know about a sixth. `--self-test` injects each drift it
 Run a single module's tests with `mvn -pl <module> test` (e.g. `mvn -pl test test` for the
 acceptance harness).
 
+`.mvn/maven.config` makes Maven retry a download that Maven Central refuses for the moment: 8 tries instead of 3,
+from 10 s apart, backing off to at most 5 minutes (the resolver retries 429 and 503, and honours `Retry-After`).
+A cold build downloads a lot, and Central rate-limits busy addresses, CI runners among them, with 429 Too Many
+Requests; without the retries one of those fails the build before it compiles anything.
+
 ## Running the Eclipse tooling from source (F5)
 
 To launch a runtime Eclipse with the Cambium tooling loaded from this repo — for setting breakpoints
