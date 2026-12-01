@@ -12,6 +12,13 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Fixed
+- **Publish to Maven Central sent GitHub's credentials instead of the Portal token**, so Central answered 401.
+  `.github/workflows/central.yml` passed `actions/setup-java` inputs that do not exist (`server-username-env-var`
+  and the like), which it ignores with only a warning, falling back to `GITHUB_ACTOR` and `GITHUB_TOKEN`. It now
+  uses `server-username`, `server-password` and `gpg-passphrase`, which take the variables' names. 1.0.0 is
+  published by running the fixed workflow from `main`; its tag keeps the old one.
+
 ## [1.0.0] — 2026-11-30
 
 The first public release, and the first on Maven Central.
