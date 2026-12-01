@@ -83,7 +83,10 @@ The workflow checks all four first and names any that are missing.
    and under *Use workflow from* pick Tags → `vX.Y.Z` (or `gh workflow run central.yml --ref vX.Y.Z`). Leave the
    version blank: the tagged commit's `release.version` is the released version, and on a tag the workflow runs
    the release gate with `--tag`, so the tag, the POM and the changelog must agree. (Do not enter an older
-   version on a newer commit: Central would keep newer code under it, permanently.)
+   version on a newer commit: Central would keep newer code under it, permanently.) **1.0.0 is the exception:** its tag
+   holds a workflow that sends GitHub's credentials instead of the Portal token, so it is published by running the
+   workflow from `main` before the bump to 1.0.1, with the version blank. `main` then differs from the tag only in
+   that workflow.
 3. With *auto_publish* off (the default), the deployment is uploaded and validated, then waits: open
    <https://central.sonatype.com/publishing/deployments>, check *Cambium X.Y.Z*, and click **Publish**. With it
    on, it is published as soon as it validates.

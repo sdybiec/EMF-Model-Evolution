@@ -61,12 +61,16 @@ jobs:
           java-version: '17'
           cache: maven
           # A settings.xml <server id="central"> from the Portal user token, matching the central profile's
-          # publishingServerId, and the signing key imported into the runner's keyring.
+          # publishingServerId, and the signing key imported into the runner's keyring. server-username,
+          # server-password and gpg-passphrase take the NAMES of environment variables, which settings.xml reads
+          # as ${env.NAME} when Maven runs (the Publish step sets them). Left out, they default to GITHUB_ACTOR and
+          # GITHUB_TOKEN, which Central answers with 401. (There are no *-env-var inputs: setup-java ignores them,
+          # with only a warning, which is how 1.0.0's first runs failed.)
           server-id: central
-          server-username-env-var: CENTRAL_TOKEN_USERNAME
-          server-password-env-var: CENTRAL_TOKEN_PASSWORD
+          server-username: CENTRAL_TOKEN_USERNAME
+          server-password: CENTRAL_TOKEN_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
-          gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
 
       # The release-day gate, as in release.yml. Run on a tag, the tag must name this commit's release.version; a
       # run from a branch may override the version, so it checks only that the stated versions agree.
