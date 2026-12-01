@@ -31,6 +31,12 @@ from 10 s apart, backing off to at most 5 minutes (the resolver retries 429 and 
 A cold build downloads a lot, and Central rate-limits busy addresses, CI runners among them, with 429 Too Many
 Requests; without the retries one of those fails the build before it compiles anything.
 
+**CI minutes.** The full build (`ci.yml`: Linux and Windows, JDK 17 and 21) runs only when something it builds or
+tests changed. A change to documentation, or to a workflow other than `ci.yml`, runs only the cheap `docs.yml`
+check, which also runs the release gate. To skip the build for any other push, put `[skip ci]` in its head commit
+message (or in the merge commit's). The *Large models* workflow's weekly schedule stays off while the repository
+is private; run it by hand when you need it.
+
 ## Running the Eclipse tooling from source (F5)
 
 To launch a runtime Eclipse with the Cambium tooling loaded from this repo — for setting breakpoints

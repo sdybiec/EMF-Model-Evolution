@@ -36,6 +36,10 @@ concurrency:
 jobs:
   sweep:
     name: sweep (${{ matrix.os }})
+    # While the repository is private, the schedule does nothing: a sweep bills about 1,800 minutes (macOS at ten
+    # times the Linux rate, Windows at twice), more than half a month's allowance. Run by hand, it runs; public
+    # repositories' standard runners are free, so the schedule starts by itself when the repository goes public.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     defaults:
@@ -93,6 +97,7 @@ jobs:
 
   newest-tessera:
     name: newest Tessera
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
