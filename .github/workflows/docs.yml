@@ -2,7 +2,8 @@
 # nav fails the check, and publishes it to GitHub Pages (https://sdybiec.github.io/EMF-Model-Evolution/) from main.
 # A pull request only builds; its site is kept as the docs-site artifact for review. It runs on every change, not
 # only docs/ ones, because the docs link into the source tree: moving or deleting a linked file breaks a docs link
-# too. Publishing needs Settings > Pages > Source set to "GitHub Actions".
+# too. It also runs the release gate, which reads CHANGELOG.md. Publishing needs Settings > Pages > Source set to
+# "GitHub Actions".
 name: Docs
 
 on:
@@ -24,6 +25,12 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: tools/docs/requirements.txt
+      # The release gate, as in ci.yml: it reads CHANGELOG.md, whose changes ci.yml leaves to this workflow. It
+      # needs only the runner's own JDK, so it costs seconds here rather than a full build there.
+      - name: Check that every stated version agrees
+        run: |
+          java tools/ReleaseGate.java --self-test
+          java tools/ReleaseGate.java
       - run: pip install -r tools/docs/requirements.txt
       - run: mkdocs build --strict
       - if: github.event_name == 'pull_request'

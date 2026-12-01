@@ -1,9 +1,42 @@
 name: CI
 
+# Skip the build when only documentation or another workflow changed: the build costs about 65 billed minutes
+# (Windows bills at twice the Linux rate while the repository is private). docs.yml, which runs on every change,
+# checks the docs and runs the release gate, which reads CHANGELOG.md. Later patterns win, so the docs that tests
+# read are put back in. A push whose head commit message contains [skip ci] is skipped as well. Keep the two path
+# lists the same.
 on:
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - '!mkdocs.yml'
+      - '!tools/docs/**'
+      - '!.github/workflows/central.yml'
+      - '!.github/workflows/docs.yml'
+      - '!.github/workflows/large-models.yml'
+      - '!.github/workflows/release.yml'
+      # Read by tests: LibraryEvolutionLineageDocTest and the golden-path and performance guards.
+      - 'docs/Library-Evolution-Test-Cases.md'
+      - 'docs/GOLDEN-PATHS.md'
+      - 'docs/EModel-Migration-Performance.md'
   pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - '!mkdocs.yml'
+      - '!tools/docs/**'
+      - '!.github/workflows/central.yml'
+      - '!.github/workflows/docs.yml'
+      - '!.github/workflows/large-models.yml'
+      - '!.github/workflows/release.yml'
+      # Read by tests: LibraryEvolutionLineageDocTest and the golden-path and performance guards.
+      - 'docs/Library-Evolution-Test-Cases.md'
+      - 'docs/GOLDEN-PATHS.md'
+      - 'docs/EModel-Migration-Performance.md'
   workflow_dispatch:
 
 concurrency:
