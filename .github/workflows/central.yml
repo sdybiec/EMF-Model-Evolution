@@ -64,8 +64,9 @@ jobs:
           # publishingServerId, and the signing key imported into the runner's keyring. server-username,
           # server-password and gpg-passphrase take the NAMES of environment variables, which settings.xml reads
           # as ${env.NAME} when Maven runs (the Publish step sets them). Left out, they default to GITHUB_ACTOR and
-          # GITHUB_TOKEN, which Central answers with 401. (There are no *-env-var inputs: setup-java ignores them,
-          # with only a warning, which is how 1.0.0's first runs failed.)
+          # GITHUB_TOKEN, which Central answers with 401. setup-java v6 renamed them server-username-env-var and so
+          # on (Tessera's workflow uses v6 and those names); v5 ignores the new names with only a warning, which is
+          # how 1.0.0's first runs failed. Moving to v6 means renaming the three inputs.
           server-id: central
           server-username: CENTRAL_TOKEN_USERNAME
           server-password: CENTRAL_TOKEN_PASSWORD
