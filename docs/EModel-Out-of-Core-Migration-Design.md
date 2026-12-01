@@ -451,6 +451,29 @@ partition), so 1.0.0 → 2.1.0 runs in two passes. And 2.0.0 gained `Book.recomm
    with the LRU one, the full-DOM migration 320 MB (the ladder now has a step between §10.1's 256 and 384 MB), and
    the oracle 24 MB to check the 356,021-object result: no problems, and the fingerprint unchanged but for the
    chain's own changes. The search took about nine minutes.
+
+    The workflow's first run ([46572924310](https://github.com/sdybiec/EMF-Model-Evolution/actions/runs/46572924310),
+    1.0.0 → 2.0.0, Java 21, two runs per step) gave the smallest `-Xmx` (serial GC) at which each completed, and
+    the time of the last run. The oracle found no problems on any of them.
+
+    | Branches | Objects | Files | Largest partition | Runner | Out-of-core, Tessera reader | Out-of-core, LRU reader | Full-DOM | Oracle |
+    |---:|---:|---:|---:|---|---:|---:|---:|---:|
+    | 4,000 | 356,021 | 58–59 MB | 2.7 MB | Linux, 4 CPUs | 28 MB · 18 s | 28 MB · 15 s | 320 MB · 17 s | 24 MB · 9 s |
+    | | | | 2.8 MB | macOS (arm64), 3 CPUs | 28 MB · 26 s | 28 MB · 22 s | 320 MB · 16 s | 20 MB · 12 s |
+    | | | | 2.9 MB | Windows, 4 CPUs | 28 MB · 26 s | 28 MB · 24 s | 320 MB · 19 s | 24 MB · 16 s |
+    | 10,000 | 890,021 | 144–146 MB | 6.6 MB | Linux | 80 MB · 45 s | 56 MB · 32 s | 896 MB · 55 s | 48 MB · 17 s |
+    | | | | 6.9 MB | macOS | 64 MB · 49 s | 56 MB · 43 s | 896 MB · 34 s | 48 MB · 31 s |
+    | | | | 6.9 MB | Windows | 80 MB · 60 s | 56 MB · 50 s | 768 MB · 80 s | 48 MB · 36 s |
+
+    Two and a half times the model took the full-DOM migration's heap up about 2.8 times, and the out-of-core
+    migration's with the LRU reader 2 times: from about 11 times less than full-DOM to 11 to 16 times less. The
+    out-of-core heap still grows, with the largest partition, the root, which holds the system-wide writers (2.7
+    to 6.6 MB); a model that keeps its root small would keep it flatter. Tessera's reader needed more than the LRU
+    one at 10,000 branches, and was slower everywhere. Out-of-core is not always faster: on macOS's disk the
+    full-DOM migration was. The three systems agree to within a step of the ladder (Windows' 768 MB full-DOM,
+    macOS's 64 MB Tessera reader), which is run-to-run noise, and the case-insensitive file systems of macOS and
+    Windows changed nothing. The whole sweep took 35 minutes on Linux, 40 on macOS and 59 on Windows.
+
 2. **Oracles for models that do not fit.** `PartitionOracle` reads each partition alone, twice. The first pass
    adds each object to a fingerprint (counts per class, and order-independent checksums of every attribute value
    and every link, keyed by object ID), checks the links inside the partition, and spills each link that leaves it
