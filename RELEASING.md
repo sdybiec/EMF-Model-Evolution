@@ -53,7 +53,7 @@ Cambium's groupId is `com.humanfactor.emf`, so Central publishes it under the **
 the one ModelForge (`com.humanfactor.modelforge`) and Tessera (`com.humanfactor.emf:partitioning`) already publish
 under. Publishing goes through the Central Portal (<https://central.sonatype.com>) with
 `central-publishing-maven-plugin`, from the root POM's `central` profile, which adds javadoc jars and GPG
-signatures. It publishes the same nine artifacts as GitHub Packages (listed
+signatures. It publishes the same ten artifacts as GitHub Packages (listed
 [below](#publishing-to-github-packages)), each with its sources and javadoc jars. Central versions are
 **permanent**: a published version can never be changed or deleted.
 
@@ -97,7 +97,7 @@ The workflow checks all four first and names any that are missing.
 
 ```sh
 MAVEN_GPG_PASSPHRASE=… mvn -Prelease,central -DskipTests -DskipUpload=true deploy \
-    -pl emodel,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
+    -pl emodel,emodel-partitioning,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
 ```
 
 It writes `target/central-publishing/central-bundle.zip`: for each artifact its POM, jar, sources and javadoc
@@ -115,7 +115,8 @@ above: it uses the `github-packages` profile (which retargets `distributionManag
 `https://maven.pkg.github.com/sdybiec/EMF-Model-Evolution`) and **no GPG** — GitHub Packages does not
 require signed artifacts. The framework's EMF runtime dependencies resolve from Maven Central.
 
-**What is published** (all `com.humanfactor.emf:*`, at `release.version`): `emodel`, `emodel-tools-core`,
+**What is published** (all `com.humanfactor.emf:*`, at `release.version`): `emodel`, `emodel-partitioning`
+(since 1.1.0), `emodel-tools-core`,
 `emodel-maven-plugin`, `com.humanfactor.emf.emodel.evolutionbuilder`,
 `com.humanfactor.emf.emodel.evolutionbuilder.projectmap`, `com.humanfactor.emf.util.projectmap`,
 `com.humanfactor.emf.util.projectmap.standalone`, `emodel-archetype`, and the `emodel-parent` POM. The
@@ -135,7 +136,7 @@ password = a PAT with `write:packages`):
 
 ```sh
 mvn -Prelease,github-packages -DskipTests deploy \
-    -pl emodel,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
+    -pl emodel,emodel-partitioning,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype -am
 ```
 
 **Consume it (retire the vendored copies).** In the downstream project:

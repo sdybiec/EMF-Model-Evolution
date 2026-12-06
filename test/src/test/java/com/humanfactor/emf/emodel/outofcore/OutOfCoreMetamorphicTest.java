@@ -14,9 +14,11 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import com.humanfactor.emf.emodel.outofcore.ExtLibraryModels.Granularity;
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Options;
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Report;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Options;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Report;
 import com.humanfactor.emf.partitioning.workload.LibraryDataGenerator;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /**
  * A metamorphic check, which needs no full-DOM run (the design's §10.2, item 2): one model partitioned three ways
@@ -35,16 +37,16 @@ public class OutOfCoreMetamorphicTest {
 		Path monolith = temp.getRoot().toPath().resolve("source.xmi");
 		LibraryDataGenerator.Stats stats = ExtLibraryModels.writeMonolith(monolith,
 				LibraryDataGenerator.Config.scale(11, 6));
-		Map<Granularity, PartitionOracle.Result> before = new EnumMap<Granularity, PartitionOracle.Result>(
+		Map<Granularity, PartitionVerifier.Result> before = new EnumMap<Granularity, PartitionVerifier.Result>(
 				Granularity.class);
-		Map<Granularity, PartitionOracle.Result> after = new EnumMap<Granularity, PartitionOracle.Result>(
+		Map<Granularity, PartitionVerifier.Result> after = new EnumMap<Granularity, PartitionVerifier.Result>(
 				Granularity.class);
 		for (Granularity granularity : Granularity.values()) {
 			Path base = temp.getRoot().toPath().resolve(granularity.name());
 			Path spill = temp.getRoot().toPath().resolve("spill");
 			ExtLibraryModels.partition(monolith, base, granularity);
 			before.put(granularity, assertOracleClean(base, spill));
-			Report report = new PartitionedMigrationDriver(ExtLibraryEvolution.get()).migrate(base,
+			Report report = ExtLibraryEvolution.get().driver().migrate(base,
 					ExtLibraryEvolution.V2_1_0, temp.getRoot().toPath().resolve("work"),
 					PartitionedMigrationDriver.directorySwap(base), new Options());
 			System.out.println("[out-of-core metamorphic] " + granularity + ": " + report);

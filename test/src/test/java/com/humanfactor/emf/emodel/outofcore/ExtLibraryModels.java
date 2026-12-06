@@ -31,6 +31,8 @@ import com.humanfactor.emf.partitioning.core.DefaultPartitionManager;
 import com.humanfactor.emf.partitioning.strategy.PartitioningStrategy;
 import com.humanfactor.emf.partitioning.workload.ExtendedLibraryMetamodel;
 import com.humanfactor.emf.partitioning.workload.LibraryDataGenerator;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /** Generating ExtLibrary models with Tessera, and reading and checking them whole (test-sized models only). */
 public final class ExtLibraryModels {
@@ -195,11 +197,11 @@ public final class ExtLibraryModels {
 	 * on), a book's {@code authorName} its author's name (2.1.0 on), and a loan's {@code durationDays} follows
 	 * from its own dates (2.0.0 on).
 	 */
-	public static PartitionOracle oracle() {
+	public static PartitionVerifier oracle() {
 		final ExtLibraryEvolution extLibrary = ExtLibraryEvolution.get();
-		return new PartitionOracle(extLibrary::newResourceSet)
-				.join(new PartitionOracle.Join("Loan", "item", "bookTitle", "title"))
-				.join(new PartitionOracle.Join("Book", "author", "authorName", "name"))
+		return new PartitionVerifier(extLibrary::newResourceSet)
+				.join(new PartitionVerifier.Join("Loan", "item", "bookTitle", "title"))
+				.join(new PartitionVerifier.Join("Book", "author", "authorName", "name"))
 				.localCheck(object -> {
 					EStructuralFeature duration = object.eClass().getEStructuralFeature("durationDays");
 					if (!"Loan".equals(object.eClass().getName()) || duration == null) {
@@ -220,7 +222,7 @@ public final class ExtLibraryModels {
 	 * the chain adds ({@code Loan.bookTitle}, {@code Loan.durationDays}, {@code Book.authorName}) are dropped, the
 	 * oracle's joins and local checks having checked them.
 	 */
-	public static PartitionOracle.Fingerprint versionIndependent(PartitionOracle.Fingerprint fingerprint) {
+	public static PartitionVerifier.Fingerprint versionIndependent(PartitionVerifier.Fingerprint fingerprint) {
 		return fingerprint.renamed("Book.pages", "Book.pageCount").without("Loan.bookTitle", "Loan.durationDays",
 				"Book.authorName");
 	}

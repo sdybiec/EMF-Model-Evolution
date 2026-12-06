@@ -3,13 +3,13 @@ package com.humanfactor.emf.emodel.outofcore.migrator;
 import org.eclipse.emf.ecore.EObject;
 
 import com.humanfactor.emf.emodel.EModel;
-import com.humanfactor.emf.emodel.outofcore.PartitionScopedVersionCopier;
+import com.humanfactor.emf.emodel.outofcore.ExtLibraryVersionCopier;
 
 /**
  * ExtLibrary 1.1.0 to 2.0.0: {@code Book.pages} is renamed {@code pageCount}, and {@code Loan.durationDays} is new,
  * computed from the loan's own checkout and due dates. Both are local to the object, so the step is L0.
  */
-public class ExtLibraryCopierV1_1_0 extends PartitionScopedVersionCopier {
+public class ExtLibraryCopierV1_1_0 extends ExtLibraryVersionCopier {
 
 	private static final long serialVersionUID = 1L;
 

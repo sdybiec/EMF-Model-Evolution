@@ -2,8 +2,9 @@
 
 How the migration engine behaves as instances grow, what guard rails it gives you, and where the ceiling
 is. This is the honest picture: the engine is **full-DOM and in-memory by design**, so it is safe and
-predictable at scale but not out-of-core. If you need to migrate a model an order of magnitude larger than
-a heap-full DOM, see *Out-of-core* at the end.
+predictable at scale but not out-of-core. To migrate a model an order of magnitude larger than a heap-full
+DOM, partition it with Tessera and migrate it one partition at a time:
+[Migrating partitioned models](EModel-Partitioned-Migration.md).
 
 ## The memory model
 
@@ -59,9 +60,9 @@ cancellation is not recorded as a per-file failure. This makes an interactive or
 
 ## Does it fit? Full-DOM or out-of-core
 
-Out-of-core migration is [designed](EModel-Out-of-Core-Migration-Design.md) and measured, but not yet built into
-`emodel` (its phase P1). Until it is, the full-DOM engine is the only one. This guide is for deciding whether you
-will need the other, and what to prepare for it.
+Since 1.1.0 there are two engines: the full-DOM engine in `emodel`, and out-of-core migration of a model
+partitioned by Tessera, in `emodel-partitioning` ([Migrating partitioned models](EModel-Partitioned-Migration.md);
+[design](EModel-Out-of-Core-Migration-Design.md)). This guide is for deciding which one a model needs.
 
 1. **Measure the full-DOM peak.** Run `--measure-heap` (above) on a representative instance. As a rough guide,
    the out-of-core spike's two-step migration of a generated model needed **five to six times the size of its
@@ -89,7 +90,7 @@ will need the other, and what to prepare for it.
 | The model… | Use |
 |---|---|
 | fits the heap, with headroom | the full-DOM engine |
-| does not fit, is (or can be) partitioned, and every step is L0 or L1 | out-of-core, once P1 ships; meanwhile a larger heap |
+| does not fit, is (or can be) partitioned, and every step is L0 or L1 | [out-of-core](EModel-Partitioned-Migration.md) |
 | does not fit, and a step is L2 or L3 | a larger heap, or rewrite the step to be local |
 | has one partition that alone is too large | a finer partitioning, or one that splits the hub |
 
@@ -99,24 +100,22 @@ will need the other, and what to prepare for it.
 measures them again on Linux, Windows and macOS, at 4,000 and 10,000 branches: the smallest heap for each engine,
 and for the partition-by-partition check of the out-of-core result. Each run's summary has the table.
 
-## The ceiling — and out-of-core (follow-up)
+## The ceiling — and out-of-core
 
 Because the copier needs the whole graph resident, **bounded-memory migration of an arbitrarily large
-single instance is not achievable with the current engine** — the guard rail and cancellation make it
-*safe and predictable*, not *out-of-core*. Genuinely migrating a model an order of magnitude larger than a
-heap-full DOM requires changing the migration model, which is a separate, larger effort (roadmap PR-6
-cut B/C):
+single instance is not achievable with the full-DOM engine** — the guard rail and cancellation make it
+*safe and predictable*, not *out-of-core*. Migrating a model an order of magnitude larger than a heap-full
+DOM needs a different migration model (roadmap PR-6 cut B/C):
 
 - **Partitioned / fragmented resources** — a model split across many resources (EMF cross-resource
   containment), migrated fragment-by-fragment so only a bounded working set is resident at a time. Requires
-  fragmented input and careful cross-fragment reference handling. **Designed:**
-  [Out-of-core migration with Tessera](EModel-Out-of-Core-Migration-Design.md) proposes doing this on models
-  partitioned by [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/), so that peak memory follows the
-  largest partition rather than the whole model. It is a proposal, not yet built, but a
-  [spike](EModel-Out-of-Core-Migration-Design.md#101-the-p0-spike) has measured it: a 356,000-object model
-  migrated in a 28 MB heap, where the full-DOM migration needs 384 MB.
+  fragmented input and careful cross-fragment reference handling. **Built, since 1.1.0:**
+  [Migrating partitioned models](EModel-Partitioned-Migration.md) does this on models partitioned by
+  [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/), so that peak memory follows the largest
+  partition rather than the whole model: a 356,000-object model migrates in a 28 MB heap, where the full-DOM
+  migration needs 320 MB ([design and measurements](EModel-Out-of-Core-Migration-Design.md)).
 - **A lazy-loading store** (CDO or a binary/DB-backed resource) — migrate object-by-object while the store
   pages the graph in and out.
 
-Until then: keep instances within the measured heap budget, use the size guard to refuse what won't fit,
-and split very large corpora at the source where you can.
+For a model that is not partitioned: keep instances within the measured heap budget, use the size guard to
+refuse what won't fit, and split very large corpora at the source where you can.

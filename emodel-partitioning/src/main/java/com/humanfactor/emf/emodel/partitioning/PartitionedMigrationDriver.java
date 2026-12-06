@@ -1,0 +1,770 @@
+package com.humanfactor.emf.emodel.partitioning;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+
+import org.eclipse.emf.common.util.BasicMonitor;
+import org.eclipse.emf.common.util.Monitor;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
+import org.eclipse.emf.ecore.xmi.XMIResource;
+import org.eclipse.emf.ecore.xmi.XMLResource;
+import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.humanfactor.emf.emodel.EModel;
+import com.humanfactor.emf.emodel.EModelEvolution;
+import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
+import com.humanfactor.emf.emodel.registry.IMigrator;
+import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
+import com.humanfactor.emf.emodel.upgrade.copier.NeighbourReader;
+import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
+import com.humanfactor.emf.partitioning.store.ManifestCommit;
+import com.humanfactor.emf.upgrade.HeapUsage;
+import com.humanfactor.emf.upgrade.MigrationCancelledException;
+import com.humanfactor.emf.upgrade.ModelEvolutionException;
+import com.humanfactor.emf.upgrade.ResourceBudget;
+import com.humanfactor.emf.upgrade.SecureXml;
+import com.humanfactor.emf.upgrade.VersionIdentifier;
+
+/**
+ * Migrates a model that Tessera has partitioned, one partition at a time, so that peak memory follows the largest
+ * partition rather than the whole model. The model is in Tessera's directory layout,
+ * {@code <base>/partitions/<fragmentRootId>.xmi}, with its sidecars ({@code *.properties}) beside it.
+ * <p>
+ * A run:
+ * <ol>
+ * <li>{@linkplain DirectorySwap#recover recovers} from a swap an earlier run died in;</li>
+ * <li>detects the version every partition is at, from its root element's namespace, and refuses a model whose
+ * partitions disagree;</li>
+ * <li>finds the chain of steps from that version to the target in the {@link EModelEvolution}, and groups it into
+ * <em>passes</em> ({@link #planPasses}): each step must be a {@link CopierMigrator} that declares its
+ * {@link MigrationLocality}, L0 or L1;</li>
+ * <li>for each pass, migrates every partition alone, in its own {@link ResourceSet}, with each step's copier in
+ * {@linkplain VersionCopier#enterPartitionScope partition scope}, and stages the result in the work directory with
+ * a journal; an L1 step reads other partitions through a bounded {@link NeighbourReader};</li>
+ * <li>checks the staged model with a {@link PartitionVerifier} ({@link Options#verify});</li>
+ * <li>and publishes every partition at once with a {@link Publisher}: {@link #directorySwap} or
+ * {@link #manifestCommit}.</li>
+ * </ol>
+ * The model at {@code base} is not touched before the publish. A run that fails keeps its staged work, so a run
+ * with {@link Options#resume} continues from it, or {@link #abort} discards it.
+ * <p>
+ * A step that loses an object's ID fails the run, naming the object, because Tessera's links between partitions
+ * name objects by ID. So does a step that reads another partition without being declared L1, and copying a
+ * partition that loads any other.
+ * <p>
+ * Not yet supported: L2 and L3 steps (refused, naming the step), models whose partitions are at different versions
+ * (refused), stores other than a local directory (though {@link #manifestCommit} publishes to any Tessera
+ * {@link ManifestCommit}), and running partitions in parallel.
+ *
+ * @since 1.1.0
+ */
+public final class PartitionedMigrationDriver {
+
+	private static final Logger logger = LoggerFactory.getLogger(PartitionedMigrationDriver.class);
+
+	/** The directory, under a model's base, that holds its partitions. */
+	public static final String PARTITIONS = "partitions";
+
+	/** Options for one run. The defaults suit a first run. */
+	public static final class Options {
+		/** How many other partitions an L1 step may hold resident at once. */
+		public int neighbourBudget = 4;
+		/**
+		 * Read other partitions for an L1 step through a plain LRU resource set ({@link LruNeighbourReader})
+		 * rather than Tessera's {@code PartitionManager} ({@link TesseraNeighbourReader}, the default).
+		 */
+		public boolean lruReader;
+		/** Keep the partitions the work directory's journals record as staged, instead of migrating them again. */
+		public boolean resume;
+		/** Migrate, stage and verify, but publish nothing; the staged work is deleted. */
+		public boolean dryRun;
+		/**
+		 * Check the staged model before publishing it, and fail the run, publishing nothing, if the check finds a
+		 * problem. On by default; the check reads every partition twice, alone.
+		 */
+		public boolean verify = true;
+		/**
+		 * The check {@link #verify} runs; {@code null} for {@link PartitionedMigrationDriver#newVerifier()}, which
+		 * checks links, opposites and versions. Supply one with {@link PartitionVerifier#join joins} to check
+		 * values an L1 step copied across partitions.
+		 */
+		public PartitionVerifier verifier;
+		/** A size guard on each partition's file, checked before it is loaded. */
+		public ResourceBudget budget = ResourceBudget.unlimited();
+		/** If not {@code null}, the run stops when it is cancelled, between partitions; the staged work is kept. */
+		public Monitor monitor;
+		/** Told of each partition staged, after its journal entry is written. May be {@code null}. */
+		public Progress progress;
+		/**
+		 * Record the run's peak heap in the {@link Report}. It resets the JVM-wide peak counters, so leave it off
+		 * when something else measures them.
+		 */
+		public boolean measurePeakHeap;
+	}
+
+	/** Progress, partition by partition. */
+	public interface Progress {
+		/**
+		 * @param pass      the pass, from 0
+		 * @param partition the partition's file name
+		 * @param migrated  partitions migrated so far in this run, over all passes
+		 */
+		void staged(int pass, String partition, int migrated);
+	}
+
+	/** What a run did. */
+	public static final class Report {
+		/** The version the model was at, and the version it was migrated to. */
+		public String sourceVersion;
+		public String targetVersion;
+		/** How many partitions the model has. */
+		public int partitions;
+		/** Each pass, as its steps: {@code 1.0.0 -> 1.1.0 (L1) -> 2.0.0 (L0)}. */
+		public final List<String> passes = new ArrayList<String>();
+		/** Partitions migrated in this run, over all passes. */
+		public int partitionsMigrated;
+		/** Partitions a resumed run found already staged. */
+		public int partitionsSkippedOnResume;
+		public long objectsCopied;
+		/** References into other partitions, translated into the next version. */
+		public long proxiesTranslated;
+		/** The most resources one partition's migration held: 1, since it never loads another partition. */
+		public int maxResourcesPerPartition;
+		/** Reads by L1 steps into other partitions, and the partition loads they needed. */
+		public long neighbourReads;
+		public long neighbourLoads;
+		public int maxNeighboursResident;
+		/** The largest partition file, in bytes, and its name. */
+		public long largestPartitionBytes;
+		public String largestPartition;
+		/** The check of the staged model, or {@code null} if none ran. */
+		public PartitionVerifier.Result verification;
+		/** Whether this was a dry run, which published nothing. */
+		public boolean dryRun;
+		/** Whether the model was published. */
+		public boolean published;
+		/** Warnings, such as partitions over a warning budget. */
+		public final List<String> warnings = new ArrayList<String>();
+		/** The peak heap, in bytes, with {@link Options#measurePeakHeap}; otherwise -1. */
+		public long peakHeapBytes = -1;
+		public long millis;
+
+		@Override
+		public String toString() {
+			return "from=" + sourceVersion + " to=" + targetVersion + " partitions=" + partitions + " passes="
+					+ passes + " migrated=" + partitionsMigrated + " skippedOnResume=" + partitionsSkippedOnResume
+					+ " objectsCopied=" + objectsCopied + " proxiesTranslated=" + proxiesTranslated
+					+ " maxResourcesPerPartition=" + maxResourcesPerPartition + " neighbourReads=" + neighbourReads
+					+ " neighbourLoads=" + neighbourLoads + " maxNeighboursResident=" + maxNeighboursResident
+					+ " largestPartition=" + largestPartition + " (" + largestPartitionBytes + " bytes)"
+					+ (verification == null ? "" : " verificationProblems=" + verification.problemCount)
+					+ " published=" + published + (dryRun ? " dryRun" : "")
+					+ (peakHeapBytes < 0 ? "" : " peakHeap=" + HeapUsage.formatBytes(peakHeapBytes)) + " millis="
+					+ millis;
+		}
+	}
+
+	/** Publishes the staged partitions, all or nothing. */
+	public interface Publisher {
+		/** @param stagedPartitions the staged {@code partitions/} directory, every partition migrated */
+		void publish(Path stagedPartitions) throws IOException;
+	}
+
+	private final EModelEvolution evolution;
+
+	/**
+	 * @param evolution the model's evolution, built, with its steps registered in the migrator registry, and a
+	 *                  resource factory for each version's content type, as the full-DOM path needs
+	 */
+	public PartitionedMigrationDriver(EModelEvolution evolution) {
+		if (evolution == null) {
+			throw new IllegalArgumentException("evolution is null");
+		}
+		this.evolution = evolution;
+	}
+
+	/** Migrates the model at {@code base} to the evolution's most recent version. */
+	public Report migrate(Path base, Path work, Publisher publisher, Options options)
+			throws IOException, ModelEvolutionException {
+		return migrate(base, evolution.getMostRecentEModelVersion(), work, publisher, options);
+	}
+
+	/**
+	 * Migrates the model at {@code base} to the version whose root package has the namespace
+	 * {@code targetNsURI}.
+	 */
+	public Report migrate(Path base, String targetNsURI, Path work, Publisher publisher, Options options)
+			throws IOException, ModelEvolutionException {
+		EModel target = findEModel(targetNsURI);
+		if (target == null) {
+			throw new ModelEvolutionException("No version in the evolution has the namespace " + targetNsURI);
+		}
+		return migrate(base, target, work, publisher, options);
+	}
+
+	/**
+	 * Migrates the model at {@code base} to {@code target}, staging in {@code work}, then publishes with
+	 * {@code publisher} and deletes {@code work}. On failure {@code work} is kept, for a run with
+	 * {@link Options#resume} or for {@link #abort}, and the model at {@code base} is unchanged.
+	 *
+	 * @param base      the model's base directory, which holds {@code partitions/}
+	 * @param target    the version to migrate to
+	 * @param work      a directory for staged partitions, created if absent; on the same file system as
+	 *                  {@code base} for {@link #directorySwap}
+	 * @param publisher how to make the migrated model visible
+	 * @param options   the run's options
+	 * @throws MigrationCancelledException if {@link Options#monitor} was cancelled
+	 * @throws ModelEvolutionException     if the chain cannot run out-of-core, a step fails, or the migrated model
+	 *                                     fails verification
+	 * @throws IOException                 if a file cannot be read or written, or a partition cannot be loaded
+	 */
+	public Report migrate(Path base, EModel target, Path work, Publisher publisher, Options options)
+			throws IOException, ModelEvolutionException {
+		long start = System.nanoTime();
+		if (options.measurePeakHeap) {
+			HeapUsage.resetPeak();
+		}
+		Report report = new Report();
+		report.dryRun = options.dryRun;
+		report.targetVersion = String.valueOf(target.getVersionId());
+		DirectorySwap.Recovery recovery = DirectorySwap.recover(base);
+		if (recovery != DirectorySwap.Recovery.NONE) {
+			logger.warn("Recovered an interrupted publish in {}: {}", base, recovery);
+		}
+		List<Path> partitions = listPartitions(base);
+		report.partitions = partitions.size();
+		EModel source = detectVersion(partitions);
+		report.sourceVersion = String.valueOf(source.getVersionId());
+		List<List<CopierMigrator>> passes = planPasses(chain(source, target));
+		if (passes.isEmpty()) {
+			logger.info("{} is already at {}: nothing to migrate", base, report.targetVersion);
+			deleteRecursively(work);
+			return finish(report, start, options);
+		}
+		Path input = base;
+		for (int p = 0; p < passes.size(); p++) {
+			List<CopierMigrator> pass = passes.get(p);
+			report.passes.add(describe(pass));
+			logger.info("Pass {} of {}: {}", p + 1, passes.size(), report.passes.get(p));
+			Path passDir = work.resolve("pass-" + p);
+			runPass(p, pass, input, passDir, report, options);
+			input = passDir;
+		}
+		if (options.verify) {
+			PartitionVerifier verifier = options.verifier != null ? options.verifier : newVerifier();
+			PartitionVerifier.Result result = verifier.check(input, work.resolve("verify-spill"));
+			report.verification = result;
+			if (result.problemCount > 0) {
+				throw new ModelEvolutionException("The migrated model failed verification, so nothing was published: "
+						+ result.problemCount + " problems, among them " + result.problems + ". The staged model is in "
+						+ input);
+			}
+		}
+		checkCancelled(options, report);
+		if (options.dryRun) {
+			deleteRecursively(work);
+			return finish(report, start, options);
+		}
+		publisher.publish(input.resolve(PARTITIONS));
+		report.published = true;
+		logger.info("Published {} partitions of {} at {}", report.partitions, base, report.targetVersion);
+		deleteRecursively(work);
+		return finish(report, start, options);
+	}
+
+	private static Report finish(Report report, long start, Options options) {
+		if (options.measurePeakHeap) {
+			report.peakHeapBytes = HeapUsage.peakUsedBytes();
+		}
+		report.millis = (System.nanoTime() - start) / 1_000_000;
+		return report;
+	}
+
+	/** Discards a failed run's staged work. */
+	public static void abort(Path work) throws IOException {
+		deleteRecursively(work);
+	}
+
+	/**
+	 * Finishes or undoes a {@link #directorySwap} that a dead process interrupted; see {@link DirectorySwap#recover}.
+	 * {@link #migrate} calls it first.
+	 */
+	public static DirectorySwap.Recovery recover(Path base) throws IOException {
+		return DirectorySwap.recover(base);
+	}
+
+	/**
+	 * Groups a chain of steps into passes, refusing L2, L3 and undeclared steps: an L1 step starts a new pass, because
+	 * it reads other partitions at its own source version, which only a finished pass leaves them at; an L0 step
+	 * joins the current pass.
+	 *
+	 * @throws ModelEvolutionException naming the first step the out-of-core path cannot run
+	 */
+	public static List<List<CopierMigrator>> planPasses(List<CopierMigrator> chain) throws ModelEvolutionException {
+		List<List<CopierMigrator>> passes = new ArrayList<List<CopierMigrator>>();
+		List<CopierMigrator> current = null;
+		for (CopierMigrator step : chain) {
+			Locality locality = Locality.of(step);
+			if (locality == Locality.L2 || locality == Locality.L3) {
+				throw new ModelEvolutionException("The step " + step.getSourceEModelPackageURI() + " -> "
+						+ step.getTargetEModelPackageURI() + " (" + step.getClass().getName() + ") is " + locality
+						+ (Locality.isDeclared(step) ? "" : ", since it declares no @MigrationLocality")
+						+ ", and the out-of-core path runs only L0 and L1 steps. Migrate this model full-DOM, or, if"
+						+ " the step only reads and writes the partition it is given, declare it"
+						+ " @MigrationLocality(Locality.L0)");
+			}
+			if (current == null || locality == Locality.L1) {
+				current = new ArrayList<CopierMigrator>();
+				passes.add(current);
+			}
+			current.add(step);
+		}
+		return passes;
+	}
+
+	/**
+	 * The steps from {@code source} to {@code target}, in order, from the migrator registry, each with its next
+	 * version set. Empty if {@code source} is {@code target}.
+	 *
+	 * @throws ModelEvolutionException if a step is missing, is not a {@link CopierMigrator}, or {@code target} is
+	 *                                 older than {@code source}
+	 */
+	public List<CopierMigrator> chain(EModel source, EModel target) throws ModelEvolutionException {
+		VersionIdentifier targetVersion = target.getVersionId();
+		if (source.getVersionId().isGreaterThan(targetVersion)) {
+			throw new ModelEvolutionException("The model is at " + source.getVersionId() + ", newer than "
+					+ targetVersion + "; the out-of-core path does not downgrade");
+		}
+		List<CopierMigrator> steps = new ArrayList<CopierMigrator>();
+		EModel current = source;
+		while (current != target) {
+			String nsURI = current.getRootEPackage().getNsURI();
+			IMigrator migrator = IMigrator.Registry.INSTANCE.getMigrator(nsURI);
+			if (migrator == null) {
+				throw new ModelEvolutionException("No migrator is registered from " + current.getVersionId() + " ("
+						+ nsURI + ") towards " + targetVersion);
+			}
+			if (!(migrator instanceof CopierMigrator)) {
+				throw new ModelEvolutionException("The step from " + current.getVersionId() + " ("
+						+ migrator.getClass().getName() + ") is not a CopierMigrator; the out-of-core path runs"
+						+ " CopierMigrator steps only");
+			}
+			EModel next = findEModel(migrator.getTargetEModelPackageURI());
+			if (next == null) {
+				throw new ModelEvolutionException("The step from " + current.getVersionId() + " ("
+						+ migrator.getClass().getName() + ") migrates to " + migrator.getTargetEModelPackageURI()
+						+ ", which is no version in the evolution");
+			}
+			if (targetVersion.isGreaterThan(next.getVersionId()) || next == target) {
+				migrator.setNextEModel(next);
+				steps.add((CopierMigrator) migrator);
+				current = next;
+			} else {
+				throw new ModelEvolutionException("The chain from " + source.getVersionId() + " passes "
+						+ targetVersion + " without reaching it: the step from " + current.getVersionId()
+						+ " migrates to " + next.getVersionId());
+			}
+		}
+		return steps;
+	}
+
+	/**
+	 * A resource set that loads any version of the evolution as XMI, keeping the files' IDs, with the hardened
+	 * parser options the rest of Cambium loads with.
+	 */
+	public ResourceSet newResourceSet() {
+		ResourceSet resourceSet = new ResourceSetImpl();
+		resourceSet.getResourceFactoryRegistry().getExtensionToFactoryMap()
+				.put(Resource.Factory.Registry.DEFAULT_EXTENSION, new XMIResourceFactoryImpl());
+		for (EModel eModel : evolution.getModels()) {
+			for (EPackage ePackage : packages(eModel)) {
+				resourceSet.getPackageRegistry().put(ePackage.getNsURI(), ePackage);
+			}
+		}
+		resourceSet.getLoadOptions().put(XMLResource.OPTION_PARSER_FEATURES, SecureXml.parserFeatures());
+		return resourceSet;
+	}
+
+	/** A verifier of this evolution's models, without joins or local checks. */
+	public PartitionVerifier newVerifier() {
+		return new PartitionVerifier(this::newResourceSet);
+	}
+
+	/** A version's packages, its root package's subpackages among them. */
+	private static Collection<EPackage> packages(EModel eModel) {
+		Set<EPackage> packages = new LinkedHashSet<EPackage>();
+		for (VersionedEPackageDescriptor descriptor : eModel.getDependentEPackages()) {
+			addWithSubpackages(descriptor.getEPackage(), packages);
+		}
+		if (eModel.getRootEPackage() != null) {
+			addWithSubpackages(eModel.getRootEPackage().getEPackage(), packages);
+		}
+		return packages;
+	}
+
+	private static void addWithSubpackages(EPackage ePackage, Set<EPackage> packages) {
+		if (ePackage != null && packages.add(ePackage)) {
+			for (EPackage sub : ePackage.getESubpackages()) {
+				addWithSubpackages(sub, packages);
+			}
+		}
+	}
+
+	/** The version whose root package has the namespace {@code nsURI}, or whose content type is {@code nsURI}. */
+	private EModel findEModel(String nsURI) throws ModelEvolutionException {
+		for (EModel eModel : evolution.getModels()) {
+			if (eModel.getRootEPackage() != null && nsURI.equals(eModel.getRootEPackage().getNsURI())) {
+				return eModel;
+			}
+		}
+		return evolution.findEModel(nsURI);
+	}
+
+	private void runPass(int passIndex, List<CopierMigrator> pass, Path input, Path passDir, Report report,
+			Options options) throws IOException, ModelEvolutionException {
+		Path staged = passDir.resolve(PARTITIONS);
+		Path journal = passDir.resolve("journal.txt");
+		Set<String> done = new HashSet<String>();
+		if (options.resume && Files.exists(journal)) {
+			// A partition is done if the journal names it and its staged file is there. A run killed while appending
+			// can leave a partial last line; rewriting the journal from the entries that hold drops it.
+			for (String name : Files.readAllLines(journal, StandardCharsets.UTF_8)) {
+				if (Files.isRegularFile(staged.resolve(name))) {
+					done.add(name);
+				}
+			}
+			List<String> entries = new ArrayList<String>(done);
+			Collections.sort(entries);
+			Files.write(journal, entries, StandardCharsets.UTF_8);
+		} else {
+			deleteRecursively(passDir);
+		}
+		Files.createDirectories(staged);
+		copySidecars(input, passDir);
+
+		CopierMigrator first = pass.get(0);
+		NeighbourReader reader = null;
+		if (Locality.of(first) == Locality.L1) {
+			EModel stepSource = findEModel(first.getSourceEModelPackageURI());
+			reader = options.lruReader ? new LruNeighbourReader(newResourceSet(), options.neighbourBudget)
+					: new TesseraNeighbourReader(input, packages(stepSource), options.neighbourBudget);
+		}
+
+		for (Path partition : listPartitions(input)) {
+			String name = partition.getFileName().toString();
+			if (done.contains(name)) {
+				report.partitionsSkippedOnResume++;
+				continue;
+			}
+			checkCancelled(options, report);
+			checkBudget(partition, options, report);
+			Path temp = staged.resolve(name + ".tmp");
+			migratePartition(partition, pass, reader, temp, report);
+			Files.move(temp, staged.resolve(name), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			Files.write(journal, Collections.singletonList(name), StandardCharsets.UTF_8, StandardOpenOption.CREATE,
+					StandardOpenOption.APPEND);
+			report.partitionsMigrated++;
+			if (options.progress != null) {
+				options.progress.staged(passIndex, name, report.partitionsMigrated);
+			}
+		}
+		if (reader != null) {
+			report.neighbourReads += reader.getResolves();
+			report.neighbourLoads += reader.getLoads();
+			report.maxNeighboursResident = Math.max(report.maxNeighboursResident, reader.getMaxResident());
+		}
+	}
+
+	private static void checkCancelled(Options options, Report report) throws MigrationCancelledException {
+		if (options.monitor != null && options.monitor.isCanceled()) {
+			throw new MigrationCancelledException("Migration cancelled after " + report.partitionsMigrated
+					+ " partitions; the staged work is kept for a resumed run");
+		}
+	}
+
+	private static void checkBudget(Path partition, Options options, Report report)
+			throws IOException, ModelEvolutionException {
+		long size = Files.size(partition);
+		if (size > report.largestPartitionBytes) {
+			report.largestPartitionBytes = size;
+			report.largestPartition = partition.getFileName().toString();
+		}
+		ResourceBudget.Decision decision = options.budget.evaluate(size);
+		if (!decision.isAllowed()) {
+			throw new ModelEvolutionException("The partition " + partition.getFileName() + " is over the budget: "
+					+ decision.getMessage());
+		}
+		if (decision.isWarning()) {
+			String warning = "The partition " + partition.getFileName() + ": " + decision.getMessage();
+			logger.warn(warning);
+			report.warnings.add(warning);
+		}
+	}
+
+	/** Migrates one partition through the pass's steps and saves it to {@code target}. */
+	private void migratePartition(Path partition, List<CopierMigrator> pass, NeighbourReader reader, Path target,
+			Report report) throws IOException, ModelEvolutionException {
+		String name = partition.getFileName().toString();
+		ResourceSet resourceSet = newResourceSet();
+		URI uri = URI.createFileURI(partition.toAbsolutePath().toString());
+		Resource input;
+		try {
+			input = resourceSet.getResource(uri, true);
+		} catch (RuntimeException e) {
+			throw new IOException("Could not read the partition " + name + ": " + e.getMessage(), e);
+		}
+		if (input.getContents().size() != 1) {
+			throw new IOException("The partition " + name + " holds " + input.getContents().size()
+					+ " roots, not one");
+		}
+		EObject current = input.getContents().get(0);
+		if (input instanceof XMLResource && ((XMLResource) input).getID(current) == null) {
+			throw new ModelEvolutionException("The root of the partition " + name + ", a " + current.eClass().getName()
+					+ ", has no ID; Tessera names partitions, and the links between them, by ID");
+		}
+		for (CopierMigrator step : pass) {
+			BasicMonitor monitor = new BasicMonitor();
+			VersionCopier copier = step.prepare(current, monitor);
+			copier.enterPartitionScope(step == pass.get(0) ? reader : null);
+			EObject migrated;
+			try {
+				migrated = step.upgrade(current, copier, monitor);
+				step.finalize(current, migrated, copier, monitor);
+			} catch (IllegalStateException e) {
+				throw new ModelEvolutionException("Migrating the partition " + name + " with "
+						+ step.getClass().getName() + ": " + e.getMessage(), e);
+			}
+			if (!copier.getErrors().isEmpty()) {
+				throw new ModelEvolutionException("Migrating the partition " + name + " with "
+						+ step.getClass().getName() + ": " + copier.getErrors());
+			}
+			checkIds(copier, name, step);
+			report.objectsCopied += copier.size();
+			report.proxiesTranslated += copier.getTranslatedProxyCount();
+			if (step == pass.get(0)) {
+				// Copying this partition must load no other (the copier never resolves a proxy).
+				int resources = resourceSet.getResources().size();
+				report.maxResourcesPerPartition = Math.max(report.maxResourcesPerPartition, resources);
+				if (resources != 1) {
+					throw new ModelEvolutionException("Migrating the partition " + name + " with "
+							+ step.getClass().getName() + " loaded " + resources + " resources, not only the partition: "
+							+ resourceSet.getResources());
+				}
+				// The source is no longer needed: later steps read the previous step's copy.
+				input.unload();
+			}
+			current = migrated;
+		}
+		// Under the partition's own URI, so every href is written relative to it, as in the input.
+		Resource output = current.eResource();
+		output.setURI(uri);
+		Map<Object, Object> saveOptions = new HashMap<Object, Object>();
+		saveOptions.put(XMLResource.OPTION_ENCODING, "UTF-8");
+		try (OutputStream out = Files.newOutputStream(target)) {
+			output.save(out, saveOptions);
+		}
+		output.unload();
+	}
+
+	/**
+	 * Every object that had an ID before the step has the same ID after it, if the step kept it. Tessera's links
+	 * between partitions name objects by ID, so a lost ID would leave links into this partition dangling.
+	 */
+	private static void checkIds(VersionCopier copier, String partition, CopierMigrator step)
+			throws ModelEvolutionException {
+		for (Map.Entry<EObject, EObject> entry : copier.entrySet()) {
+			EObject source = entry.getKey();
+			EObject copy = entry.getValue();
+			if (copy == null || source.eIsProxy() || !(source.eResource() instanceof XMLResource)) {
+				continue;
+			}
+			String id = ((XMLResource) source.eResource()).getID(source);
+			Resource copyResource = copy.eResource();
+			if (id == null || copyResource == null) {
+				continue; // no ID to keep, or the step dropped the object
+			}
+			String copyId = copyResource instanceof XMLResource ? ((XMLResource) copyResource).getID(copy) : null;
+			if (!id.equals(copyId)) {
+				throw new ModelEvolutionException("Migrating the partition " + partition + " with "
+						+ step.getClass().getName() + ": the " + source.eClass().getName() + " with ID " + id
+						+ (copyId == null ? " lost its ID" : " has the ID " + copyId + " after it")
+						+ ", and links from other partitions name it by that ID");
+			}
+		}
+	}
+
+	/** The single version every partition is at, from its root element's namespace. */
+	EModel detectVersion(List<Path> partitions) throws IOException, ModelEvolutionException {
+		Map<String, Integer> versions = new TreeMap<String, Integer>();
+		for (Path partition : partitions) {
+			versions.merge(rootNamespace(partition), 1, Integer::sum);
+		}
+		if (versions.isEmpty()) {
+			throw new ModelEvolutionException("The model has no partitions");
+		}
+		if (versions.size() != 1) {
+			throw new ModelEvolutionException("The partitions are at " + versions.size()
+					+ " versions (namespace=partitions: " + versions
+					+ "); the out-of-core path migrates a model whose partitions are all at one version");
+		}
+		String nsURI = versions.keySet().iterator().next();
+		EModel eModel = findEModel(nsURI);
+		if (eModel == null) {
+			throw new ModelEvolutionException("The partitions are at " + nsURI + ", which is no version in the evolution");
+		}
+		return eModel;
+	}
+
+	/** The namespace of a partition's root element: of its first element, or the first inside an XMI wrapper. */
+	static String rootNamespace(Path partition) throws IOException {
+		XMLInputFactory factory = XMLInputFactory.newFactory();
+		factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, Boolean.TRUE);
+		factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+		factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+		try (InputStream in = Files.newInputStream(partition)) {
+			XMLStreamReader reader = factory.createXMLStreamReader(in);
+			try {
+				while (reader.hasNext()) {
+					if (reader.next() == XMLStreamConstants.START_ELEMENT) {
+						String namespace = reader.getNamespaceURI();
+						if (XMIResource.XMI_URI.equals(namespace) && XMIResource.XMI_TAG_NAME.equals(reader.getLocalName())) {
+							continue;
+						}
+						if (namespace == null || namespace.isEmpty()) {
+							throw new IOException("The root element of the partition " + partition.getFileName()
+									+ " has no namespace");
+						}
+						return namespace;
+					}
+				}
+			} finally {
+				reader.close();
+			}
+		} catch (XMLStreamException e) {
+			throw new IOException("Could not read the partition " + partition.getFileName() + ": " + e.getMessage(), e);
+		}
+		throw new IOException("The partition " + partition.getFileName() + " has no root element");
+	}
+
+	/** The partition files under {@code base}, in name order. */
+	public static List<Path> listPartitions(Path base) throws IOException {
+		List<Path> partitions = new ArrayList<Path>();
+		try (DirectoryStream<Path> files = Files.newDirectoryStream(base.resolve(PARTITIONS), "*.xmi")) {
+			for (Path file : files) {
+				partitions.add(file);
+			}
+		}
+		Collections.sort(partitions);
+		return partitions;
+	}
+
+	/** Tessera's catalog and reference-index sidecars hold only IDs, so they carry over unchanged. */
+	private static void copySidecars(Path from, Path to) throws IOException {
+		if (from.equals(to)) {
+			return;
+		}
+		try (DirectoryStream<Path> files = Files.newDirectoryStream(from, "*.properties")) {
+			for (Path file : files) {
+				Files.copy(file, to.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+			}
+		}
+	}
+
+	private String describe(List<CopierMigrator> pass) throws ModelEvolutionException {
+		StringBuilder s = new StringBuilder();
+		for (CopierMigrator step : pass) {
+			if (s.length() == 0) {
+				s.append(version(step.getSourceEModelPackageURI()));
+			}
+			s.append(" -> ").append(version(step.getTargetEModelPackageURI())).append(" (")
+					.append(Locality.of(step)).append(')');
+		}
+		return s.toString();
+	}
+
+	private String version(String nsURI) throws ModelEvolutionException {
+		EModel eModel = findEModel(nsURI);
+		return eModel == null ? nsURI : String.valueOf(eModel.getVersionId());
+	}
+
+	/** Swaps the staged {@code partitions/} directory in for the live one; see {@link DirectorySwap}. */
+	public static Publisher directorySwap(Path base) {
+		return new DirectorySwap(base);
+	}
+
+	/**
+	 * Stages every partition into a Tessera {@link ManifestCommit} and commits once: the new version becomes visible
+	 * with a single compare-and-set of the manifest, or not at all. A commit that loses the compare-and-set to a
+	 * concurrent writer publishes nothing and fails the run.
+	 */
+	public static Publisher manifestCommit(final ManifestCommit commit) {
+		return new Publisher() {
+			@Override
+			public void publish(Path stagedPartitions) throws IOException {
+				try {
+					for (Path partition : listPartitions(stagedPartitions.getParent())) {
+						commit.stage(URI.createFileURI(partition.toAbsolutePath().toString()),
+								Files.readAllBytes(partition));
+					}
+					commit.commit();
+				} catch (IOException | RuntimeException e) {
+					commit.abort();
+					throw e;
+				}
+			}
+		};
+	}
+
+	static void deleteRecursively(Path path) throws IOException {
+		if (!Files.exists(path)) {
+			return;
+		}
+		Files.walkFileTree(path, new SimpleFileVisitor<Path>() {
+			@Override
+			public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+				Files.delete(file);
+				return FileVisitResult.CONTINUE;
+			}
+
+			@Override
+			public FileVisitResult postVisitDirectory(Path dir, IOException e) throws IOException {
+				Files.delete(dir);
+				return FileVisitResult.CONTINUE;
+			}
+		});
+	}
+}

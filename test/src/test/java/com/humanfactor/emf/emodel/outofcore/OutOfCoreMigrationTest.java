@@ -33,17 +33,21 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import com.humanfactor.emf.emodel.EModel;
-import com.humanfactor.emf.emodel.outofcore.MigrationLocality.Locality;
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Options;
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Report;
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
+import com.humanfactor.emf.upgrade.ModelEvolutionException;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Options;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Report;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
 import com.humanfactor.emf.partitioning.core.DefaultPartitionManager;
 import com.humanfactor.emf.partitioning.store.LocalManifestCommit;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
 
 /**
- * The out-of-core migration spike (docs/EModel-Out-of-Core-Migration-Design.md, §11 P0): a Tessera-partitioned
- * ExtLibrary model migrated 1.0.0 → 1.1.0 (L1) → 2.0.0 (L0) one partition at a time, checked against the stock
+ * Out-of-core migration (the {@code emodel-partitioning} module; docs/EModel-Out-of-Core-Migration-Design.md): a
+ * Tessera-partitioned ExtLibrary model migrated 1.0.0 → 1.1.0 (L1) → 2.0.0 (L0) one partition at a time, checked
+ * against the stock
  * full-DOM engine on the same model. The bounded-memory check, which needs forked JVMs, is in
  * {@link OutOfCoreHeapTest}.
  */
@@ -57,7 +61,7 @@ public class OutOfCoreMigrationTest {
 	public TemporaryFolder temp = new TemporaryFolder();
 
 	private final ExtLibraryEvolution extLibrary = ExtLibraryEvolution.get();
-	private final PartitionedMigrationDriver driver = new PartitionedMigrationDriver(extLibrary);
+	private final PartitionedMigrationDriver driver = extLibrary.driver();
 
 	@Test
 	public void theClasspathTrickGivesTesseraCambiumsSchema() throws IOException {
@@ -76,7 +80,7 @@ public class OutOfCoreMigrationTest {
 	}
 
 	@Test
-	public void theChainIsOnePassAndUndeclaredStepsAreRefused() {
+	public void theChainIsOnePassAndUndeclaredStepsAreRefused() throws Exception {
 		List<CopierMigrator> chain = extLibrary.chain(ExtLibraryEvolution.V1_0_0, ExtLibraryEvolution.V2_0_0);
 		assertEquals(2, chain.size());
 		// L1 then L0: one pass, the L1 step first, so it reads its neighbours at its own source version.
@@ -86,13 +90,13 @@ public class OutOfCoreMigrationTest {
 		try {
 			PartitionedMigrationDriver.planPasses(Collections.<CopierMigrator>singletonList(new UndeclaredMigrator()));
 			fail("An undeclared step must be refused");
-		} catch (IllegalStateException expected) {
+		} catch (ModelEvolutionException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("declares no @MigrationLocality"));
 		}
 		try {
 			PartitionedMigrationDriver.planPasses(Collections.<CopierMigrator>singletonList(new GlobalMigrator()));
 			fail("An L3 step must be refused");
-		} catch (IllegalStateException expected) {
+		} catch (ModelEvolutionException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("is L3"));
 		}
 	}
@@ -112,7 +116,7 @@ public class OutOfCoreMigrationTest {
 		Options options = new Options();
 		Report report = driver.migrate(base, ExtLibraryEvolution.V2_0_0, temp.getRoot().toPath().resolve("work"),
 				PartitionedMigrationDriver.directorySwap(base), options);
-		System.out.println("[out-of-core spike] scale " + SCALE + ": " + generated.stats + "; " + report);
+		System.out.println("[out-of-core] scale " + SCALE + ": " + generated.stats + "; " + report);
 
 		// One pass, every partition migrated, each in a resource set that loaded only that partition.
 		assertEquals(Collections.singletonList("1.0.0 -> 1.1.0 (L1) -> 2.0.0 (L0)"), report.passes);
@@ -190,13 +194,12 @@ public class OutOfCoreMigrationTest {
 		ExtLibraryModels.generate(base, SEED, 6);
 		Map<String, byte[]> before = ExtLibraryModels.snapshot(base);
 		Path work = temp.getRoot().toPath().resolve("work");
-		Options options = new Options();
-		options.failAfter = 3;
+		Options options = failingAfter(3);
 		try {
 			driver.migrate(base, ExtLibraryEvolution.V2_0_0, work, PartitionedMigrationDriver.directorySwap(base),
 					options);
 			fail("The injected failure must surface");
-		} catch (IOException expected) {
+		} catch (IllegalStateException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().startsWith("Injected failure"));
 		}
 		assertSnapshotsEqual(before, ExtLibraryModels.snapshot(base));
@@ -211,13 +214,12 @@ public class OutOfCoreMigrationTest {
 		Path reference = copyOf(base, "reference");
 		int partitions = PartitionedMigrationDriver.listPartitions(base).size();
 		Path work = temp.getRoot().toPath().resolve("work");
-		Options options = new Options();
-		options.failAfter = 3;
+		Options options = failingAfter(3);
 		try {
 			driver.migrate(base, ExtLibraryEvolution.V2_0_0, work, PartitionedMigrationDriver.directorySwap(base),
 					options);
 			fail("The injected failure must surface");
-		} catch (IOException expected) {
+		} catch (IllegalStateException expected) {
 			// interrupted after three partitions
 		}
 		Options resume = new Options();
@@ -297,6 +299,17 @@ public class OutOfCoreMigrationTest {
 
 	private static Object get(EObject object, String feature) {
 		return object.eGet(object.eClass().getEStructuralFeature(feature));
+	}
+
+	/** Options whose progress callback fails the run once {@code partitions} partitions are staged. */
+	static Options failingAfter(int partitions) {
+		Options options = new Options();
+		options.progress = (pass, partition, migrated) -> {
+			if (migrated >= partitions) {
+				throw new IllegalStateException("Injected failure after " + migrated + " partitions");
+			}
+		};
+		return options;
 	}
 
 	private Path copyOf(Path base, String name) throws IOException {

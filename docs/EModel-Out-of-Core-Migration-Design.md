@@ -8,9 +8,12 @@
 > stays partition-local, what does not, how the engine and the batch runner change, and how the result is
 > committed atomically.
 
-**Status: proposal, with a measured spike.** The engine is not built; a prototype in the test module (§10.1)
-has migrated Tessera-partitioned models one partition at a time and measured them, and the testing that needs no
-product code is in place around it (§10.2). It is the design for roadmap
+**Status: P1 built, in 1.1.0.** The offline path for L0 and L1 steps (§11, P1 and P4) is the `emodel-partitioning`
+module, with its extension points in `emodel`; the user guide is
+[Migrating partitioned models](EModel-Partitioned-Migration.md). It grew out of a prototype in the test module
+(§10.1), which migrated Tessera-partitioned models one partition at a time and measured them, and the testing
+around it (§10.2) now runs against the module. L2 steps and upgrade on load (P2, P3) are still proposals. It is the
+design for roadmap
 [PR-6](EModel-Production-Readiness-Roadmap.md#pr-6--large-model--streaming--out-of-core-support--p1--done-cut-a-safety--predictability-out-of-core-deferred-cut-bc)
 cut B, the "partitioned / fragmented resources" option that [Large models](EModel-Large-Models.md#the-ceiling--and-out-of-core-follow-up)
 names as the way past the current ceiling. Where it depends on Tessera, it cites
@@ -100,10 +103,10 @@ out-of-core path refuses (§5.4), so an undeclared migrator can never silently p
 A chained upgrade's class is the most demanding of its steps. A chain of L0 steps is the common case and the one
 that gives the bounded-memory guarantee outright.
 
-How a migrator declares its class is an API decision (§11): a method on `IMigrator` with a conservative default,
-or an annotation on the `CopierMigrator` subclass that `ClasspathMigratorScanner` reads. The `new-migrator`
-scaffolding should generate the declaration, defaulting to L0 only when the step's generated copier is purely
-name-matching.
+A migrator declares its class with an annotation on its class, `@MigrationLocality` (in
+`com.humanfactor.emf.emodel.upgrade.copier`, since 1.1.0), which the driver reads; `IMigrator` is unchanged (§12).
+The `new-migrator` scaffolding should generate the declaration, defaulting to L0 only when the step's generated
+copier is purely name-matching; it does not yet.
 
 ## 5. Engine design
 
@@ -283,15 +286,16 @@ This mode has costs the offline mode does not:
 
 ## 9. Packaging and dependencies
 
-- **An optional module.** The out-of-core path lives in its own module (tentatively `emodel-partitioning`) that
-  depends on Tessera and on `emodel`. The core engine gains only the extension points it needs (the copier variant
-  and the locality declaration) and no dependency on Tessera.
+- **An optional module.** The out-of-core path lives in its own module, `emodel-partitioning`, that depends on
+  Tessera and on `emodel`. The core engine gained only the extension points it needs, and no dependency on
+  Tessera: the copier's partition-scoped mode (`VersionCopier.enterPartitionScope`), the locality declaration
+  (`@MigrationLocality`) and the `NeighbourReader` an L1 step reads through.
 - **Licensing**: both projects are EPL-2.0.
 - **Where Tessera is published.** Since 1.1.0 Tessera is on Maven Central, as `com.humanfactor.emf:partitioning`,
   so the module resolves it like every other Cambium dependency, with no registry or token. (1.0.0 was only in the
-  repository's GitHub Packages registry, which needs a `read:packages` token even to read.) The spike (§10.1)
-  depends on `partitioning:1.1.2`, at test scope, in the `test` module: 1.1.2 is the first release with the eviction
-  and file-naming fixes the spike led to (§12).
+  repository's GitHub Packages registry, which needs a `read:packages` token even to read.) The module depends on
+  `partitioning:1.1.2` (the root POM's `tessera.version`), the first release with the eviction and file-naming
+  fixes the spike led to (§12).
 - **Store backends**: by loading and saving through Tessera's `ResourceSet` and URI handling, the driver works for
   any store Tessera supports (§13), not only local files.
 
@@ -422,7 +426,8 @@ the rest of the testing and the documentation, by what it needs.
 **What the spike leaves open.**
 
 - **It is test code.** `emodel` has no partition-scoped copier and no driver; there is nothing for a user to call,
-  so nothing yet for user documentation to describe (§11, P1).
+  so nothing yet for user documentation to describe (§11, P1). *Done in 1.1.0*: the `emodel-partitioning`
+  module.
 - **One metamodel, one shape.** ExtLibrary is dynamic, with one fragmenting reference and a two-step chain
   (L1, then L0). Generated models, several packages, FeatureMaps, references typed by a superclass (the
   `xsi:type`-on-`href` case of §12, so far shown only by a one-off EMF experiment), a chain whose L1 step is not
@@ -520,7 +525,8 @@ What this found:
 
 Not done here: a full disk, and a store that fails part way through a commit.
 
-**Tests that come with P1** (the real module, §11):
+**Tests that come with P1** (the real module, §11). The spike's tests moved onto the module in 1.1.0, with the
+spike's copies of the copier, driver, readers and oracle deleted, and `OutOfCoreDriverTest` added:
 
 5. **One suite, two engines.** The corpus fixtures and the generated workloads run through the full-DOM engine
    and the partitioned driver, with the results compared (§10, items 2 and 3); the spike's tests become that
@@ -528,7 +534,15 @@ Not done here: a full disk, and a store that fails part way through a commit.
    versions and the step declared L0, or a new partitioned example (below).
 6. **Generated models**: a `containmentProxies` genmodel generated with ModelForge, so fragmenting lists are the
    generated `.Resolving` kind (§12, *Copying without resolving*).
-7. **The negative tests of §10, item 4**, against the real locality declaration.
+7. **The negative tests of §10, item 4**, against the real locality declaration. *Done* (`OutOfCoreDriverTest`):
+   L2, L3 and undeclared steps are refused, naming the step; a model at two versions is refused; a partition root
+   without an ID, and a step that drops an object's ID, fail naming the partition and the object; and every
+   refusal leaves the model byte for byte as it was. With them, the driver's options: the size budget,
+   cancellation and resume, dry run, and a staged model that fails verification, which is not published. Not
+   done: detecting a step that moves objects between partitions without declaring L2.
+
+Items 5 (the Library corpus, partitioned) and 6 (generated models) are not done: the suite runs on ExtLibrary's
+generated workloads, which are dynamic.
 
 **Documentation.**
 
@@ -539,13 +553,14 @@ Not done here: a full disk, and a store that fails part way through a commit.
   Generated numbers rather than hand-copied ones: the guide links the scheduled workflow, whose runs carry the
   current table.
 - **With P1:**
-  - a worked example module, `examples/library-partitioned-example`, beside the dynamic and generated ones:
-    generate, partition with Tessera, migrate, verify, built in CI, with a walkthrough page;
-  - a user guide, *Migrating partitioned models*: when to use it and how to size it; the requirements of §7
-    (stable IDs, `containmentProxies`, the fragmenting annotation in every version); declaring locality; running
-    the driver, its publish modes and resume; troubleshooting (out of memory, hubs, slow L1 steps, partitions a
-    Windows or macOS disk merged before Tessera 1.1.2);
-  - reference: the locality annotation and the driver's options in the Javadoc, and a Large models link.
+  - *done in 1.1.0*: a user guide, [Migrating partitioned models](EModel-Partitioned-Migration.md): when to use
+    it and how to size it; the requirements of §7 (stable IDs, `containmentProxies`, the fragmenting annotation in
+    every version); declaring locality; running the driver, its publish modes and resume; troubleshooting (out of
+    memory, hubs, slow L1 steps, partitions a Windows or macOS disk merged before Tessera 1.1.2);
+  - *done in 1.1.0*: reference: the locality annotation and the driver's options in the Javadoc, and a Large models
+    link;
+  - not yet: a worked example module, `examples/library-partitioned-example`, beside the dynamic and generated ones:
+    generate, partition with Tessera, migrate, verify, built in CI, with a walkthrough page.
 - **Provenance:** ExtLibrary comes from EMF's example (EPL-2.0), by way of Tessera; it belongs in
   [Example provenance](EModel-Example-Provenance.md) once it ships in an example rather than only in tests.
 
@@ -570,19 +585,20 @@ user guide, written against P1 as it ships.
 | Phase | Delivers | Depends on |
 |---|---|---|
 | **P0 · spike** ✅ | measured peak heap; proxy translation confirmed (§10.1) | Tessera 1.1.2 |
-| **P1 · L0 offline** | partition-scoped copier, partitioned driver, manifest commit, locality declaration, the acceptance test | P0 |
+| **P1 · L0 offline** ✅ 1.1.0 | partition-scoped copier, partitioned driver, manifest commit, locality declaration, the acceptance test | P0 |
 | **P2 · L2** | planning pass, re-homing through the reverse-reference index | P1 |
 | **P3 · on load** | `UpgradingURIConverter` composed with Tessera's loading; drain job and progress report | P1 |
-| **P4 · L1** | read-beyond steps under an eviction budget | P1 |
+| **P4 · L1** ✅ 1.1.0 | read-beyond steps under an eviction budget | P1 |
 
-P1 alone meets PR-6's acceptance for the common case, chains of local steps. §10.2 plans the testing and the
-documentation around these phases: what can be tested now, and what waits for P1.
+P1 alone meets PR-6's acceptance for the common case, chains of local steps. P4 shipped with it: the spike had
+built and tested L1 steps already, and the test chain has two. §10.2 plans the testing and the documentation
+around these phases.
 
 ## 12. Open questions and risks
 
-- **Declaring locality.** A method on `IMigrator` (simple, but it changes an interface migrators implement) or an
-  annotation read by the scanner (no interface change). Either way, can the scaffolding infer L0 reliably from a
-  purely name-matching copier?
+- **Declaring locality.** *Answered by P1*: an annotation, `@MigrationLocality`, read by the driver, so no
+  interface migrators implement changed and 1.1.0 stays a minor release. Open: can the scaffolding infer L0
+  reliably from a purely name-matching copier?
 - **Proxy typing in XMI.** *Answered by P0*, and tested across partitions since (§10.2). EMF writes `xsi:type`
   on an `href` when the proxy's class is not the reference's declared type, naming the proxy's *own* class, and
   so its package. An untranslated proxy would therefore write the old version's nsURI into the new file; a

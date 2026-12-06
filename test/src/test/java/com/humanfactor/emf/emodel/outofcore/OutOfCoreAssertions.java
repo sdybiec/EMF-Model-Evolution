@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import org.eclipse.emf.ecore.EObject;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /** Assertions and file helpers the out-of-core tests share. */
 final class OutOfCoreAssertions {
@@ -49,8 +50,8 @@ final class OutOfCoreAssertions {
 	}
 
 	/** The oracle finds nothing wrong; returns its result. */
-	static PartitionOracle.Result assertOracleClean(Path base, Path spill) throws IOException {
-		PartitionOracle.Result result = ExtLibraryModels.oracle().check(base, spill);
+	static PartitionVerifier.Result assertOracleClean(Path base, Path spill) throws IOException {
+		PartitionVerifier.Result result = ExtLibraryModels.oracle().check(base, spill);
 		assertEquals("oracle: " + result + "\n" + result.problems, 0, result.problemCount);
 		return result;
 	}
@@ -68,5 +69,19 @@ final class OutOfCoreAssertions {
 			}
 		}
 		return to;
+	}
+
+	/** Deletes a directory tree, if it exists. */
+	static void deleteRecursively(Path path) throws IOException {
+		if (!Files.exists(path)) {
+			return;
+		}
+		try (Stream<Path> files = Files.walk(path)) {
+			List<Path> all = files.collect(java.util.stream.Collectors.toList());
+			java.util.Collections.reverse(all);
+			for (Path file : all) {
+				Files.delete(file);
+			}
+		}
 	}
 }

@@ -18,9 +18,11 @@ import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 import org.junit.runners.Parameterized.Parameters;
 
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Options;
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Report;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Options;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Report;
 import com.humanfactor.emf.partitioning.workload.LibraryDataGenerator.Config;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /**
  * The whole chain, 1.0.0 → 2.1.0 in two passes (an L1 step, an L0 step, then an L1 step that reads its
@@ -68,11 +70,11 @@ public class OutOfCoreShapeTest {
 		ExtLibraryModels.Generated generated = ExtLibraryModels.generate(base, config,
 				ExtLibraryModels.Granularity.BRANCHES);
 		Path reference = copy(base, temp.getRoot().toPath().resolve("reference"));
-		PartitionOracle.Result before = assertOracleClean(base, temp.getRoot().toPath().resolve("spill"));
+		PartitionVerifier.Result before = assertOracleClean(base, temp.getRoot().toPath().resolve("spill"));
 		assertEquals(config.branches() + 1, before.partitions);
 		assertEquals(generated.stats.totalObjects(), before.objects);
 
-		Report report = new PartitionedMigrationDriver(ExtLibraryEvolution.get()).migrate(base,
+		Report report = ExtLibraryEvolution.get().driver().migrate(base,
 				ExtLibraryEvolution.V2_1_0, temp.getRoot().toPath().resolve("work"),
 				PartitionedMigrationDriver.directorySwap(base), new Options());
 		System.out.println("[out-of-core shapes] " + shape + ": " + generated.stats + "; " + report);
@@ -82,7 +84,7 @@ public class OutOfCoreShapeTest {
 		assertEquals(2 * (config.branches() + 1), report.partitionsMigrated);
 		assertEquals(1, report.maxResourcesPerPartition);
 
-		PartitionOracle.Result after = assertOracleClean(base, temp.getRoot().toPath().resolve("spill"));
+		PartitionVerifier.Result after = assertOracleClean(base, temp.getRoot().toPath().resolve("spill"));
 		assertEquals(before.objects, after.objects);
 		assertEquals(before.crossPartitionLinks, after.crossPartitionLinks);
 		// The joins checked every loan's bookTitle and every book's authorName, wherever the book or author was.

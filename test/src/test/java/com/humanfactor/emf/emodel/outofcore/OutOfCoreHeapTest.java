@@ -12,11 +12,12 @@ import java.util.stream.Stream;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /**
  * The bounded-memory check: the same Tessera-partitioned model, migrated 1.0.0 → 2.0.0 in forked JVMs with the
  * same fixed heap, completes out-of-core and runs out of memory full-DOM; and the partition-by-partition oracle
- * ({@link PartitionOracle}) checks the out-of-core result in that same heap.
+ * ({@link PartitionVerifier}) checks the out-of-core result in that same heap.
  * <p>
  * The default build uses a model of {@value #DEFAULT_SCALE} branches (about 44,500 objects; the full-DOM
  * migration needs about 48 MB, the out-of-core one about 12 MB) and a {@value #DEFAULT_HEAP} heap, which takes
@@ -51,7 +52,7 @@ public class OutOfCoreHeapTest {
 		// The oracle checks the result one partition at a time, in the same heap the full-DOM run fails in.
 		ForkedProbe.Result checked = fork(heap, "check", model.toString(), temp.getRoot().toPath().resolve("spill")
 				.toString(), temp.getRoot().toPath().resolve("fingerprint").toString());
-		System.out.println("[out-of-core spike] -Xmx" + heap + "\n  " + generated.result + "\n  " + outOfCore.result
+		System.out.println("[out-of-core] -Xmx" + heap + "\n  " + generated.result + "\n  " + outOfCore.result
 				+ "\n  full-DOM: " + (fullDom.exitCode == 0 ? fullDom.result : "OutOfMemoryError") + "\n  "
 				+ checked.result);
 

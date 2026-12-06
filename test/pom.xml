@@ -19,11 +19,6 @@
     LibraryModelManagerTests) that upgrade gutenberg.library across the version
     lineage. Scoped to the migration path (edocument and partition are excluded).</description>
 
-  <properties>
-    <!-- Tessera, for the out-of-core tests. A property so that the scheduled Large models workflow can build
-         against Tessera's newest release (-Dtessera.version=...) and catch a change before a pin bump does. -->
-    <tessera.version>1.1.2</tessera.version>
-  </properties>
 
   <dependencies>
     <dependency>
@@ -81,13 +76,11 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <!-- Tessera (https://github.com/sdybiec/EMF-Model-Partitioning), for the out-of-core migration spike
-           (com.humanfactor.emf.emodel.outofcore): it partitions the generated test models, and its
-           PartitionManager reads neighbouring partitions under an eviction budget. Test scope only: nothing in
-           Cambium's main code depends on it. -->
+      <!-- The out-of-core migration, for its end-to-end tests (com.humanfactor.emf.emodel.outofcore). It brings
+           Tessera (https://github.com/sdybiec/EMF-Model-Partitioning), whose generator builds and partitions the
+           test models; the Large models workflow overrides its version with -Dtessera.version. -->
       <groupId>com.humanfactor.emf</groupId>
-      <artifactId>partitioning</artifactId>
-      <version>${tessera.version}</version>
+      <artifactId>emodel-partitioning</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>

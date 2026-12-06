@@ -107,6 +107,7 @@ nav:
       - Packaging & deployment: Packaging-and-Deployment.md
       - Instance formats: EModel-Instance-Formats.md
       - Large models: EModel-Large-Models.md
+      - Migrating partitioned models: EModel-Partitioned-Migration.md
       - Observability: EModel-Observability.md
       - Migration performance: EModel-Migration-Performance.md
       - Migration memory & leaks: EModel-Migration-Memory.md
@@ -124,6 +125,7 @@ nav:
   - Modules:
       - Core:
           - "emodel: the core": modules/emodel.md
+          - "emodel-partitioning: out-of-core migration": modules/emodel-partitioning.md
           - "emodel-tools-core: authoring engines": modules/emodel-tools-core.md
           - "emodel-tools-compare: model compare": modules/emodel-tools-compare.md
           - "emodel-maven-plugin: Maven goals": modules/emodel-maven-plugin.md

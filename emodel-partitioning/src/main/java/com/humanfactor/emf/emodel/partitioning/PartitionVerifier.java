@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.outofcore;
+package com.humanfactor.emf.emodel.partitioning;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -39,9 +39,10 @@ import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.emf.ecore.xmi.XMLResource;
 
 /**
- * Checks a partitioned model one partition at a time, never loading the whole model: the oracle for models too
- * large for the full-DOM comparison (the design's §10.2, item 2). Its memory is one partition plus that
- * partition's outgoing links, so it runs in about the heap the out-of-core migration itself needs.
+ * Checks a partitioned model one partition at a time, never loading the whole model, so it can check models too
+ * large to load. Its memory is one partition plus that partition's outgoing links, about what the out-of-core
+ * migration itself needs. {@link PartitionedMigrationDriver} runs it on the staged model before publishing
+ * ({@link PartitionedMigrationDriver.Options#verify}); it can also check any model in Tessera's directory layout.
  * <p>
  * It makes two passes over the partitions. The first reads each partition alone, without resolving a proxy, and
  * <ul>
@@ -57,8 +58,10 @@ import org.eclipse.emf.ecore.xmi.XMLResource;
  * target exists, it is at the version the link's proxy names, its class conforms to the proxy's, the
  * {@code eOpposite} (or, for a partition root, the containment in its parent) points back, and any {@link Join}
  * holds. A spill file for a partition that does not exist is a set of dangling links.
+ *
+ * @since 1.1.0
  */
-public final class PartitionOracle {
+public final class PartitionVerifier {
 
 	/** At most this many problems are kept, as text; {@link Result#problemCount} counts them all. */
 	static final int MAX_PROBLEMS = 50;
@@ -313,16 +316,18 @@ public final class PartitionOracle {
 	private final List<LocalCheck> localChecks = new ArrayList<LocalCheck>();
 
 	/** @param resourceSets a fresh resource set for each partition, able to load every version of the model */
-	public PartitionOracle(Supplier<ResourceSet> resourceSets) {
+	public PartitionVerifier(Supplier<ResourceSet> resourceSets) {
 		this.resourceSets = resourceSets;
 	}
 
-	public PartitionOracle join(Join join) {
+	/** Adds a value check across a reference, such as one an L1 step copied; returns this verifier. */
+	public PartitionVerifier join(Join join) {
 		joins.add(join);
 		return this;
 	}
 
-	public PartitionOracle localCheck(LocalCheck check) {
+	/** Adds a check of each object on its own; returns this verifier. */
+	public PartitionVerifier localCheck(LocalCheck check) {
 		localChecks.add(check);
 		return this;
 	}

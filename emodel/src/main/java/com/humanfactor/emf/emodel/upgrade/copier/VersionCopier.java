@@ -2,6 +2,8 @@ package com.humanfactor.emf.emodel.upgrade.copier;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -15,8 +17,10 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
+import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.emf.ecore.util.FeatureMap;
 import org.eclipse.emf.ecore.util.FeatureMapUtil;
 import org.eclipse.emf.ecore.xmi.XMIResource;
@@ -46,6 +50,11 @@ import com.humanfactor.emf.emodel.util.EMFModelUtil;
  * {@code Problem}s. A subclass also implements {@link #finalize} for post-copy fix-ups that a
  * structural copy can't express. Instances are single-use and step-specific — one per
  * {@link CopierMigrator} invocation, constructed with the target {@link EModel}.
+ * <p>
+ * A copier can also copy <b>one partition</b> of a partitioned model without loading the others
+ * ({@link #enterPartitionScope}), which is how the out-of-core path in the {@code emodel-partitioning} module
+ * runs a step whose migrator declares its {@link MigrationLocality}. Subclasses need no change for it: the
+ * partition-scoped handling of containment, cross-references and proxies is here.
  */
 public abstract class VersionCopier extends EcoreUtil.Copier {
 
@@ -59,8 +68,122 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 	protected List<Problem> errors;
 	protected List<Problem> warnings;
 
+	/** Whether this copier copies one partition of a partitioned model; see {@link #enterPartitionScope}. */
+	private boolean partitionScoped;
+	private transient NeighbourReader neighbours;
+	/** The first object {@link #copy} was called with: the root of what this copier copies. */
+	private transient EObject copyRoot;
+	/** Proxies translated into the target version, one per URI. */
+	private final transient Map<URI, EObject> translatedProxies = new HashMap<URI, EObject>();
+
 	public VersionCopier(EModel targetEModel) {
 		this.targetEModel = targetEModel;
+	}
+
+	/**
+	 * Switches this copier to copying one partition of a partitioned model, the out-of-core path's mode. Call it
+	 * before {@link #copy}. In this mode the copier never loads another partition:
+	 * <ul>
+	 * <li>it never resolves a proxy: containment is read through each list's basic view, and cross-references with
+	 * {@code resolveProxies} off;</li>
+	 * <li>it <em>translates</em> each proxy it meets into a proxy of the matching class in the target version
+	 * ({@link #getTarget(EClass)}), with the same URI, so a reference into another partition keeps its URI and
+	 * names no class of the old version;</li>
+	 * <li>the root's container, a proxy into the parent partition, is carried across the same way, so the migrated
+	 * partition keeps its link to its parent.</li>
+	 * </ul>
+	 * Out of this mode, the default, the copier is unchanged: that is the full-DOM path.
+	 *
+	 * @param neighbours read access to other partitions, for an {@link MigrationLocality.Locality#L1 L1} step's
+	 *                   {@link #neighbour}; {@code null} for a step that reads nothing beyond its partition
+	 * @since 1.1.0
+	 */
+	public void enterPartitionScope(NeighbourReader neighbours) {
+		this.partitionScoped = true;
+		this.resolveProxies = false;
+		this.neighbours = neighbours;
+	}
+
+	/**
+	 * Whether this copier is copying one partition ({@link #enterPartitionScope}).
+	 *
+	 * @since 1.1.0
+	 */
+	public boolean isPartitionScoped() {
+		return partitionScoped;
+	}
+
+	/**
+	 * How many distinct proxies, references into other partitions, this copier translated into the target version.
+	 *
+	 * @since 1.1.0
+	 */
+	public int getTranslatedProxyCount() {
+		return translatedProxies.size();
+	}
+
+	/**
+	 * The object {@code object} stands for, at the step's source version, for a step that reads values beyond the
+	 * object it is copying. For a real object, the object itself. For a proxy, a reference into another partition
+	 * met while copying one partition, the object read from that partition through the
+	 * {@linkplain NeighbourReader neighbour reader}; only a step declared
+	 * {@link MigrationLocality.Locality#L1 L1} has one. Out of partition scope, a proxy is resolved as EMF would.
+	 * <p>
+	 * Read the returned object's values only: do not keep it, change it, or copy it.
+	 *
+	 * @throws IllegalStateException if {@code object} is a proxy and this step has no neighbour reader
+	 * @since 1.1.0
+	 */
+	public EObject neighbour(EObject object) {
+		if (object == null || !object.eIsProxy()) {
+			return object;
+		}
+		if (!partitionScoped) {
+			return EcoreUtil.resolve(object, copyRoot);
+		}
+		if (neighbours == null) {
+			throw new IllegalStateException("The step reads " + EcoreUtil.getURI(object)
+					+ " in another partition, but has no neighbour reader: declare it @MigrationLocality(L1)");
+		}
+		return neighbours.resolve(object);
+	}
+
+	@Override
+	public EObject copy(EObject eObject) {
+		boolean root = copyRoot == null;
+		if (root) {
+			copyRoot = eObject;
+		}
+		EObject copy = super.copy(eObject);
+		if (root && partitionScoped && copy != null) {
+			carryForeignContainer(eObject, copy);
+		}
+		return copy;
+	}
+
+	@Override
+	protected void copyContainment(EReference eReference, EObject eObject, EObject copyEObject) {
+		if (!partitionScoped) {
+			super.copyContainment(eReference, eObject, copyEObject);
+			return;
+		}
+		if (!eObject.eIsSet(eReference)) {
+			return;
+		}
+		EStructuralFeature.Setting setting = getTarget(eReference, eObject, copyEObject);
+		if (setting == null) {
+			return;
+		}
+		Object value = eObject.eGet(eReference, false);
+		if (eReference.isMany()) {
+			// The basic list holds a child in another partition as the proxy it is; copy() makes it a proxy of the
+			// target version's class with the same URI (Copier.copyProxyURI).
+			@SuppressWarnings("unchecked")
+			List<EObject> children = ((InternalEList<EObject>) value).basicList();
+			setting.set(copyAll(children));
+		} else {
+			setting.set(value == null ? null : copy((EObject) value));
+		}
 	}
 
 	@Override
@@ -227,9 +350,106 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 		/*
 		 * Don't copy uplinks to our parent
 		 */
-		if (eReference != null && !eReference.isContainer()) {
-			super.copyReference(eReference, eObject, copyEObject);
+		if (eReference == null || eReference.isContainer()) {
+			return;
 		}
+		if (!partitionScoped) {
+			super.copyReference(eReference, eObject, copyEObject);
+			return;
+		}
+		if (!eObject.eIsSet(eReference)) {
+			return;
+		}
+		EStructuralFeature.Setting setting = getTarget(eReference, eObject, copyEObject);
+		if (setting == null) {
+			return;
+		}
+		Object value = eObject.eGet(eReference, false);
+		if (eReference.isMany()) {
+			@SuppressWarnings("unchecked")
+			InternalEList<EObject> source = (InternalEList<EObject>) value;
+			@SuppressWarnings("unchecked")
+			InternalEList<EObject> target = (InternalEList<EObject>) setting;
+			boolean bidirectional = eReference.getEOpposite() != null;
+			int index = 0;
+			for (Iterator<EObject> it = source.basicIterator(); it.hasNext();) {
+				EObject counterpart = counterpart(it.next(), eObject, eReference);
+				// Only basic* operations on the target: its resolving indexOf, contains and move(int, Object) would
+				// try to resolve the translated proxies already in it. With an opposite, the inverse add may already
+				// have put the object in the list.
+				int position = bidirectional ? target.basicIndexOf(counterpart) : -1;
+				if (position == -1) {
+					target.addUnique(index, counterpart);
+				} else if (position != index) {
+					target.move(index, position);
+				}
+				++index;
+			}
+		} else {
+			setting.set(value == null ? null : counterpart((EObject) value, eObject, eReference));
+		}
+	}
+
+	/** The counterpart, in the copy, of {@code referenced}: its copy, or a translated proxy. */
+	private EObject counterpart(EObject referenced, EObject owner, EReference reference) {
+		EObject copy = get(referenced);
+		if (copy != null) {
+			return copy;
+		}
+		if (referenced.eIsProxy()) {
+			return translateProxy(referenced);
+		}
+		// Loaded on its own, a partition reaches everything outside it through proxies. A real object here that was
+		// not copied means a reference left the partition some other way.
+		String message = "The reference " + owner.eClass().getName() + "." + reference.getName()
+				+ " leaves the partition to an object that is neither in it nor a proxy: " + referenced;
+		error(new UpgradeProblem(message, targetEModel));
+		throw new IllegalStateException(message);
+	}
+
+	/** A proxy of the target version's matching class, with {@code proxy}'s URI; one per URI. */
+	private EObject translateProxy(EObject proxy) {
+		URI uri = ((InternalEObject) proxy).eProxyURI();
+		EObject result = translatedProxies.get(uri);
+		if (result == null) {
+			EClass targetClass = getTarget(proxy.eClass());
+			if (targetClass == null) {
+				String message = "No class in " + targetEModel.getVersionId() + " for the proxy " + uri
+						+ " of class " + proxy.eClass().getName();
+				error(new UpgradeProblem(message, targetEModel));
+				throw new IllegalStateException(message);
+			}
+			result = EcoreUtil.create(targetClass);
+			((InternalEObject) result).eSetProxyURI(uri);
+			translatedProxies.put(uri, result);
+		}
+		return result;
+	}
+
+	/**
+	 * A partition's root is contained, across the resource boundary, by an object in its parent partition; loaded
+	 * alone, that container is a proxy. Give the copy a translated proxy as its container, without the inverse add,
+	 * so the migrated partition keeps its link to its parent.
+	 */
+	private void carryForeignContainer(EObject source, EObject copy) {
+		InternalEObject container = ((InternalEObject) source).eInternalContainer();
+		if (container == null || !container.eIsProxy()) {
+			return;
+		}
+		EReference containment = source.eContainmentFeature(); // reads the container's class: never resolves
+		EObject targetContainer = translateProxy(container);
+		EReference targetContainment = (EReference) getTarget(containment);
+		if (targetContainment == null) {
+			String message = "No containment in " + targetEModel.getVersionId() + " for "
+					+ containment.getEContainingClass().getName() + "." + containment.getName()
+					+ ", which holds the partition's root";
+			error(new UpgradeProblem(message, targetEModel));
+			throw new IllegalStateException(message);
+		}
+		EReference opposite = targetContainment.getEOpposite();
+		int featureId = opposite != null ? copy.eClass().getFeatureID(opposite)
+				: InternalEObject.EOPPOSITE_FEATURE_BASE - targetContainer.eClass().getFeatureID(targetContainment);
+		((InternalEObject) copy).eBasicSetContainer((InternalEObject) targetContainer, featureId, null);
 	}
 
 	/**

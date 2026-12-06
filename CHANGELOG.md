@@ -12,6 +12,44 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Added
+- **Out-of-core migration of partitioned models**, in a new module, **`emodel-partitioning`**
+  (`com.humanfactor.emf:emodel-partitioning`). It migrates a model partitioned by
+  [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/) one partition at a time, so peak memory follows the
+  largest partition, not the whole model. In the scheduled *Large models* run, 890,000 objects migrate in 56–80 MB,
+  against 768–896 MB full-DOM. This is the design's phase P1, with L1 steps (P4) too; the user guide is
+  [Migrating partitioned models](docs/EModel-Partitioned-Migration.md). The module provides:
+  - `PartitionedMigrationDriver`:
+    - detects the model's version, takes the chain from the `EModelEvolution` and runs it in passes;
+    - stages every partition with a journal;
+    - offers resume, dry run, cancellation and a per-partition `ResourceBudget`;
+    - refuses L2, L3 and undeclared steps and mixed-version models;
+    - fails a partition whose root has no ID, or a step that drops an object's ID, naming the object.
+  - `PartitionVerifier`, which checks the staged model one partition at a time before anything is published:
+    dangling links, versions, opposites, and values copied across partitions.
+  - Publishing all at once, by `DirectorySwap`, which recovers a swap a dead process interrupted, or through a
+    Tessera `ManifestCommit`.
+  - `TesseraNeighbourReader` and `LruNeighbourReader`, through which an L1 step reads other partitions, holding a
+    bounded number of them.
+  
+  The module depends on `com.humanfactor.emf:partitioning:1.1.2` from Maven Central. It is a plain jar, not an OSGi
+  bundle, and is not in the Eclipse features. Maven Central and GitHub Packages publish it with the other nine
+  artifacts.
+- **The extension points for it, in `emodel`.** These are additive; `IMigrator` and existing copiers are unchanged:
+  - `@MigrationLocality` (`com.humanfactor.emf.emodel.upgrade.copier`), a step's declared locality, L0 to L3;
+  - `VersionCopier.enterPartitionScope`, in which a copier copies one partition: it never resolves a proxy, and
+    carries each reference into another partition across to the next version's class with the same URI;
+  - `VersionCopier.neighbour` and the `NeighbourReader` it reads through, for a step that reads other partitions.
+  
+  Outside partition scope the copier behaves as before.
+
+### Changed
+- **The out-of-core tests run against the module.** The spike's prototype copier, driver, readers and oracle are
+  deleted from the `test` module, which now depends on `emodel-partitioning`. Its tests use the module's classes;
+  `PartitionOracleTest` is now `PartitionVerifierTest`. `OutOfCoreDriverTest` adds the refusals (L2, L3,
+  undeclared, mixed versions, missing or lost IDs, downgrade) and the driver's options. Tessera's version is now
+  the root POM's `tessera.version`.
+
 ### Fixed
 - **Publish to Maven Central sent GitHub's credentials instead of the Portal token**, so Central answered 401.
   `.github/workflows/central.yml` passed `actions/setup-java@v5` the input names of its v6

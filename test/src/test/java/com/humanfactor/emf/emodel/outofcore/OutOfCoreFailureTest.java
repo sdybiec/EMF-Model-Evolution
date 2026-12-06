@@ -29,13 +29,16 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Options;
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Recovery;
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Report;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Options;
+import com.humanfactor.emf.emodel.partitioning.DirectorySwap.Recovery;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Report;
 import com.humanfactor.emf.partitioning.concurrency.ConflictException;
 import com.humanfactor.emf.partitioning.store.InMemoryS3Api;
 import com.humanfactor.emf.partitioning.store.S3Api;
 import com.humanfactor.emf.partitioning.store.S3ManifestCommit;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
+import com.humanfactor.emf.emodel.partitioning.DirectorySwap;
 
 /**
  * Real failures, not injected exceptions (the design's §10.2, item 4): a migration process killed at a partition
@@ -63,7 +66,7 @@ public class OutOfCoreFailureTest {
 	@Rule
 	public TemporaryFolder temp = new TemporaryFolder();
 
-	private final PartitionedMigrationDriver driver = new PartitionedMigrationDriver(ExtLibraryEvolution.get());
+	private final PartitionedMigrationDriver driver = ExtLibraryEvolution.get().driver();
 
 	@BeforeClass
 	public static void generate() throws Exception {
@@ -193,7 +196,7 @@ public class OutOfCoreFailureTest {
 		}
 		assertSnapshotsEqual(before, ExtLibraryModels.snapshot(base));
 
-		PartitionOracle.Result checked = ExtLibraryModels.oracle().check(base, temp.getRoot().toPath().resolve("spill"));
+		PartitionVerifier.Result checked = ExtLibraryModels.oracle().check(base, temp.getRoot().toPath().resolve("spill"));
 		assertTrue(checked.problems.toString(),
 				checked.problems.stream().anyMatch(p -> p.startsWith("cannot read partition " + name)));
 	}

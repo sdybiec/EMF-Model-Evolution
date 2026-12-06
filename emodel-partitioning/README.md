@@ -1,0 +1,32 @@
+# emodel-partitioning — out-of-core migration
+
+Migrates a model partitioned by [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/) one partition at a
+time, so peak memory follows the largest partition, not the whole model. New in 1.1.0. It is in
+`com.humanfactor.emf.emodel.partitioning` and depends on [emodel](../emodel) and on Tessera
+(`com.humanfactor.emf:partitioning`). It is a plain jar for Java SE, and is not in the Eclipse features.
+
+- **`PartitionedMigrationDriver`** runs the version chain over a model in Tessera's directory layout:
+  - detects the model's version and plans the chain in passes;
+  - migrates each partition alone, with each step's copier in partition scope, and stages the result with a
+    journal (resume, dry run, cancellation, a per-partition size budget);
+  - verifies the staged model, then publishes it all at once.
+- **`DirectorySwap`** publishes by swapping the staged `partitions/` directory in, and recovers a swap a dead
+  process interrupted. `PartitionedMigrationDriver.manifestCommit` publishes through a Tessera `ManifestCommit`
+  instead.
+- **`PartitionVerifier`** checks a partitioned model one partition at a time: dangling links, versions, class
+  conformance, opposites, and values copied across partitions (joins). It also computes a fingerprint that doesn't
+  depend on where the partition boundaries fall.
+- **`TesseraNeighbourReader`** and **`LruNeighbourReader`** give an L1 step read access to other partitions,
+  holding a bounded number of them.
+
+The extension points it uses are in the core, `com.humanfactor.emf.emodel.upgrade.copier`, so the core has no
+dependency on Tessera:
+
+- `@MigrationLocality`, a step's declared locality, L0 to L3;
+- `VersionCopier.enterPartitionScope`, the copier's partition-scoped mode;
+- `NeighbourReader`.
+
+The end-to-end tests are in the [test harness](../test), package `com.humanfactor.emf.emodel.outofcore`.
+
+See the user guide, [Migrating partitioned models](../docs/EModel-Partitioned-Migration.md), and the
+[design](../docs/EModel-Out-of-Core-Migration-Design.md).

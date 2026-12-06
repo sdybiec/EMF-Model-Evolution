@@ -1,6 +1,7 @@
-package com.humanfactor.emf.emodel.outofcore;
+package com.humanfactor.emf.emodel.partitioning;
 
 import java.nio.file.Path;
+import java.util.Collection;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
@@ -8,18 +9,20 @@ import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.resource.Resource;
 
+import com.humanfactor.emf.emodel.upgrade.copier.NeighbourReader;
 import com.humanfactor.emf.partitioning.core.DefaultPartitionManager;
 import com.humanfactor.emf.partitioning.eviction.DefaultEvictionManager;
 import com.humanfactor.emf.partitioning.eviction.DirtyPolicy;
 
 /**
  * Reads neighbouring partitions through a Tessera {@link DefaultPartitionManager} opened on the step's input,
- * with an LRU eviction manager holding at most {@code budget} partitions resident: the design's §5.4. Reads only:
- * the eviction manager refuses to evict a dirty partition rather than save it. The driver's default reader.
+ * with an LRU eviction manager holding at most {@code budget} partitions resident. Reads only: the eviction
+ * manager refuses to evict a dirty partition rather than save it. The driver's default reader.
  * <p>
- * Its memory is bounded over a whole pass since Tessera 1.1.2. In 1.1.0 it was not: an evicted partition stayed
- * reachable through the manager's registry, so a pass that read into every partition held about the whole model,
- * as proxies (the spike found it; Tessera 1.1.1 fixed it).
+ * Its memory is bounded over a whole pass since Tessera 1.1.1; before that, an evicted partition stayed reachable
+ * through the manager's registry. With an older Tessera, use {@link LruNeighbourReader}.
+ *
+ * @since 1.1.0
  */
 public final class TesseraNeighbourReader implements NeighbourReader {
 
@@ -29,12 +32,17 @@ public final class TesseraNeighbourReader implements NeighbourReader {
 
 	/**
 	 * @param base     the model's base directory, holding {@code partitions/}, at the step's source version
-	 * @param ePackage the step's source package
-	 * @param budget   how many partitions may be resident at once
+	 * @param packages the packages of the step's source version
+	 * @param budget   how many partitions may be resident at once, at least 1
 	 */
-	public TesseraNeighbourReader(Path base, EPackage ePackage, int budget) {
+	public TesseraNeighbourReader(Path base, Collection<EPackage> packages, int budget) {
+		if (budget < 1) {
+			throw new IllegalArgumentException("budget must be at least 1: " + budget);
+		}
 		manager = new DefaultPartitionManager(URI.createFileURI(base.toAbsolutePath().toString()));
-		manager.resourceSet().getPackageRegistry().put(ePackage.getNsURI(), ePackage);
+		for (EPackage ePackage : packages) {
+			manager.resourceSet().getPackageRegistry().put(ePackage.getNsURI(), ePackage);
+		}
 		DefaultEvictionManager eviction = new DefaultEvictionManager();
 		eviction.setResidentBudget(budget);
 		eviction.setDirtyPolicy(DirtyPolicy.REFUSE_DIRTY);
