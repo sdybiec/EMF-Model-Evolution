@@ -37,6 +37,7 @@ import com.humanfactor.emf.partitioning.store.InMemoryS3Api;
 import com.humanfactor.emf.partitioning.store.S3Api;
 import com.humanfactor.emf.partitioning.store.S3ManifestCommit;
 import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.upgrade.ModelEvolutionException;
 import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 import com.humanfactor.emf.emodel.partitioning.DirectorySwap;
 
@@ -191,7 +192,9 @@ public class OutOfCoreFailureTest {
 			driver.migrate(base, TARGET, temp.getRoot().toPath().resolve("work"),
 					PartitionedMigrationDriver.directorySwap(base), new Options());
 			fail("A corrupt partition must fail the run");
-		} catch (IOException | RuntimeException expected) {
+		} catch (IOException | ModelEvolutionException | RuntimeException expected) {
+			// IOException if the driver reaches the corrupt partition first; ModelEvolutionException if an L1 step
+			// reads it first, from another partition (the order depends on the generated IDs).
 			assertTrue(expected.toString(), expected.getMessage().contains(name));
 		}
 		assertSnapshotsEqual(before, ExtLibraryModels.snapshot(base));
