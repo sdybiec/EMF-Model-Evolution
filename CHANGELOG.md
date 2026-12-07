@@ -12,6 +12,8 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-07
+
 ### Fixed
 - **Inside Eclipse, a directory-scanning evolution builder read `platform:/plugin` folders only.** With Eclipse
   running, `DynamicEPackageEvolutionBuilder` and `GeneratedEPackageEvolutionBuilder` logged "Only support
@@ -419,7 +421,8 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.3...v1.0.0
