@@ -32,7 +32,8 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     - gives a new UUID to each object a step creates without an ID.
   - `PartitionVerifier`, which checks the staged model one partition at a time before anything is published:
     dangling links, versions, opposites, values copied across partitions, and IDs in two partitions (an object
-    copied or moved across).
+    copied or moved across). It compares classes by namespace and name, so a package a metamodel loads twice, once
+    through a reference to its `.ecore` and once registered, is one package.
   - Publishing all at once, by `DirectorySwap`, which recovers a swap a dead process interrupted, or through a
     Tessera `ManifestCommit`.
   - `TesseraNeighbourReader` and `LruNeighbourReader`, through which an L1 step reads other partitions, holding a
@@ -69,6 +70,14 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   - It declares nothing for scenarios that can reach further, and the migrator's Javadoc says what to declare.
   - `-Demf.locality=L0..L3` (`MigratorSpec.setLocality`) sets it explicitly. `MigrationScenario.isLocal()` gives
     each scenario's default.
+
+- **The Library corpus, partitioned** (`LibraryPartitionedUpgradeTest`, in `library-dynamic-example`):
+  - Gutenberg, split into one partition per writer, migrates out-of-core and matches full-DOM object for object,
+    over 0.5.0 → 1.0.0 and, in one pass, 1.1.0 → 2.4.0.
+  - The global writer de-duplication of 1.0.0 → 1.1.0 is refused.
+  - The example's migrators declare their locality.
+  - Its 2.3.0 → 2.4.0 copier now sets a book's author through `counterpart()` and carries the IDs of the books it
+    copies in `finalize`. The full-DOM result is unchanged.
 
 ### Changed
 - **The out-of-core tests run against the module.** The spike's prototype copier, driver, readers and oracle are

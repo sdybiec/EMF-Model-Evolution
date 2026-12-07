@@ -543,8 +543,15 @@ spike's copies of the copier, driver, readers and oracle deleted, and `OutOfCore
    child would be orphaned), a child partition under a reference the metamodel does not mark as fragmenting or a
    real object under one it does, and, in the verifier, an ID in two partitions.
 
-Items 5 (the Library corpus, partitioned) and 6 (generated models) are not done: the suite runs on ExtLibrary's
-generated workloads, which are dynamic.
+Item 5, partly: *the Library corpus, partitioned* (`LibraryPartitionedUpgradeTest`, in the dynamic example).
+Partitioned on `Library.writers`, every corpus step is L0 except 1.0.0 → 1.1.0, whose writer de-duplication is
+global (L3) and is refused, so the corpus runs out-of-core over 0.5.0 → 1.0.0 and, from a full-DOM 1.1.0, over the
+seven steps to 2.4.0 in one pass, each equal, object by object, to the full-DOM result. Classifying the corpus's
+`finalize` hooks (§12) found one that needed changing: 2.3.0 → 2.4.0 resolved each book's author, a writer in
+another partition, and copied books after the IDs were carried; it now uses `counterpart()` and carries theirs.
+It also found a verifier bug: classes were compared by identity, which fails when a metamodel's referenced
+package is loaded twice. The corpus's generated versions cannot be partitioned: their genmodels lack
+`containmentProxies`. Item 6 (generated models) is the ExtLibrary example.
 
 **Documentation.**
 

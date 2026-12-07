@@ -517,13 +517,39 @@ public final class PartitionVerifier {
 		}
 	}
 
+	/**
+	 * Whether {@code actual} is {@code expected} or a subclass of it. Classes are compared by namespace and name, not
+	 * by identity: a metamodel that refers to another package's {@code .ecore} can load that package twice, once
+	 * through the reference and once registered on its own, and the two copies are the same classes.
+	 */
+	static boolean conforms(EClass actual, EClass expected) {
+		if (expected.isSuperTypeOf(actual) || sameClass(actual, expected)) {
+			return true;
+		}
+		for (EClass superType : actual.getEAllSuperTypes()) {
+			if (sameClass(superType, expected)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean sameClass(EClass a, EClass b) {
+		return a.getName().equals(b.getName()) && a.getEPackage() != null && b.getEPackage() != null
+				&& Objects.equals(a.getEPackage().getNsURI(), b.getEPackage().getNsURI());
+	}
+
+	private static String qualified(EClass eClass) {
+		return eClass.getName() + (eClass.getEPackage() == null ? "" : " (" + eClass.getEPackage().getNsURI() + ")");
+	}
+
 	/** A link that stays in its partition: the target's class, the opposite and any join. */
 	private void checkLocal(String file, EObject object, String id, EReference reference, EObject target,
 			Result result) {
 		String where = object.eClass().getName() + "." + reference.getName() + " of " + file + "#" + id;
-		if (!reference.getEReferenceType().isSuperTypeOf(target.eClass())) {
-			result.problem(where + " holds a " + target.eClass().getName() + ", not a "
-					+ reference.getEReferenceType().getName());
+		if (!conforms(target.eClass(), reference.getEReferenceType())) {
+			result.problem(where + " holds a " + qualified(target.eClass()) + ", not a "
+					+ qualified(reference.getEReferenceType()));
 		}
 		EReference opposite = reference.getEOpposite();
 		if (opposite != null && !reference.isContainment() && !targets(target, opposite).contains(object)) {
@@ -567,7 +593,7 @@ public final class PartitionVerifier {
 			return;
 		}
 		EClassifier proxyClass = eClass.getEPackage().getEClassifier(link.proxyClass);
-		if (!(proxyClass instanceof EClass) || !((EClass) proxyClass).isSuperTypeOf(eClass)) {
+		if (!(proxyClass instanceof EClass) || !conforms(eClass, (EClass) proxyClass)) {
 			result.problem(link.describe() + " names a " + link.proxyClass + ", but " + file + "#" + link.targetId
 					+ " is a " + eClass.getName());
 			return;
