@@ -351,25 +351,55 @@ PartitionVerifier.Result result = driver.newVerifier().check(base, Paths.get("/t
   ID in a case-sensitive way, and IDs that differ only in case collided on a case-insensitive disk. Tessera 1.1.2
   names files case-safely. Re-partition any model written by an older version on such a disk.
 
-## Upgrading one partition, outside the driver
+## Upgrade on load
 
-An application that loads partitions itself can upgrade each as it reads it, through `UpgradingURIConverter`
-or `IModelUpgrader.upgradeModel(InputStream, URI, …)`. Since 1.1 the engine keeps a partition's references to
-other partitions: it writes each back as it read it, translated to the new version, instead of removing it.
-An L1 step's `neighbour` then reads the other partitions as they are on disk, so they must still be at the
-step's source version. Keeping a model's partitions at one version is the application's job here, not the
-engine's; the driver is what does that for a whole model.
+An application that works on the model through Tessera's `DefaultPartitionManager` can upgrade it as it uses it,
+instead of migrating it first. `OnLoadUpgrade` (since 1.3.0) upgrades each partition as the manager loads it, so
+the application only ever sees the target version, whatever versions the files on disk are at:
 
-`IModelUpgrader.classify` tells such an application whether a partition is current, older, newer than it knows
-or not its model at all, and a step that fails is named in the `ModelEvolutionException`.
+```java
+DefaultPartitionManager manager = new DefaultPartitionManager(URI.createFileURI(base.toString()));
+manager.resourceSet().getPackageRegistry().put(targetNsURI, targetPackage); // the version the app works with
+OnLoadUpgrade upgrade = OnLoadUpgrade.install(manager, base, evolution);       // or install(..., targetEModel)
+
+Partition root = manager.attachModel(rootId); // every partition it reaches loads at the target version
+```
+
+- **Reading does not rewrite a file.** A partition is written at the target version when the application next
+  saves it (Tessera saves the partitions it changed), or by the drain.
+- **The drain** upgrades and saves every partition still at an older version, one at a time, each in its own
+  operation of the manager, and unloads the ones it loaded only for that. A partition the application has loaded
+  and changed is left to the application's own save, and listed in the report:
+
+  ```java
+  OnLoadUpgrade.DrainReport report = upgrade.drain((partition, drained) -> log(partition), monitor);
+  ```
+
+- **`status()`** says how far the model on disk has converged: how many partitions are at each version, and how
+  many are not at the target yet. It reads each file's root element only.
+- **Only L0 steps run on load.** A step that reads other partitions (L1) needs them at its own source version, and
+  an application that has already saved one past it has lost that version. `install` checks the chain from the
+  model's oldest partition to the target, and refuses one with a step that is not L0, naming it. Migrate the
+  model past that step with the driver first, and on load takes it from there. While the model is at mixed
+  versions, the driver refuses it; drain it, or migrate it before the application uses it at all.
+- **In a store**, call `manager.installStore(...)` before `OnLoadUpgrade.install`: the upgrade reads each
+  partition through the handler in front of it.
+- `uninstall()` takes the upgrade out again.
+
+Each partition is upgraded with the engine's stream upgrade, which an application that loads partitions some
+other way can also call itself: `IModelUpgrader.upgradeModel(InputStream, URI, …)`. It keeps each reference to
+another partition as it was written, translated to the new version, and each object's ID, and copies no child
+partition into its parent: what it writes for a partition is what the driver writes. Before 1.3.0 it dropped the
+IDs and, for a partition holding others, copied them in (see the changelog). `IModelUpgrader.classify` tells such
+an application whether a partition is current, older, newer than it knows, or not its model at all.
 
 ## Not supported yet
 
 - **L2 steps**, which move objects between partitions. The driver refuses a declared one and catches the
   undeclared moves listed above, but cannot run them.
-- **Upgrade on load coordinated across a model**, so that partitions read as an application touches them stay
-  at one version. Each one can be upgraded alone (above).
-- **Models whose partitions are at different versions.**
+- **L1 steps on load.** On load runs L0 steps; migrate past an L1 step with the driver first (above).
+- **The driver on a model whose partitions are at different versions.** Upgrade on load leaves one until
+  drained; drain it first.
 - **Migrating partitions in parallel.**
 
 The design's [§11](EModel-Out-of-Core-Migration-Design.md#11-phased-plan) lists what comes next.

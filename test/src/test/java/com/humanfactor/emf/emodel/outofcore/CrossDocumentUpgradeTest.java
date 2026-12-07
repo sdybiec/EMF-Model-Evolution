@@ -88,6 +88,26 @@ public class CrossDocumentUpgradeTest {
 	}
 
 	@Test
+	public void eachPartitionStreamUpgradedIsWhatTheOfflineDriverWrites() throws Exception {
+		// Every partition, the root (which holds the others as containment proxies) included: the stream upgrade
+		// keeps each object's ID and copies no child partition into its parent.
+		Path base = temp.getRoot().toPath().resolve("model");
+		ExtLibraryModels.generate(base, 19, 5);
+		extLibrary.driver().migrate(base, ExtLibraryEvolution.V1_1_0, temp.getRoot().toPath().resolve("work"),
+				PartitionedMigrationDriver.directorySwap(base), new PartitionedMigrationDriver.Options());
+		Path offline = OutOfCoreAssertions.copy(base, temp.getRoot().toPath().resolve("offline"));
+		extLibrary.driver().migrate(offline, ExtLibraryEvolution.V2_0_0, temp.getRoot().toPath().resolve("work2"),
+				PartitionedMigrationDriver.directorySwap(offline), new PartitionedMigrationDriver.Options());
+		for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
+			String upgraded = streamUpgrade(new EModelEvolutionModelUpgrader(extLibrary.getEvolution()), partition,
+					ExtLibraryEvolution.V1_1_0, ExtLibraryEvolution.V2_0_0);
+			assertEquals(partition.getFileName().toString(),
+					read(offline.resolve(PartitionedMigrationDriver.PARTITIONS).resolve(partition.getFileName())),
+					upgraded);
+		}
+	}
+
+	@Test
 	public void removeIsCambium10sBehaviour() throws Exception {
 		Path branch = branchAt(ExtLibraryEvolution.V1_1_0);
 		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(extLibrary.getEvolution());

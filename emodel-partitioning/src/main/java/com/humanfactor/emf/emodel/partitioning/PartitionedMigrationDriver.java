@@ -509,7 +509,7 @@ public final class PartitionedMigrationDriver {
 	}
 
 	/** The version whose root package has the namespace {@code nsURI}, or whose content type is {@code nsURI}. */
-	private EModel findEModel(String nsURI) throws ModelEvolutionException {
+	EModel findEModel(String nsURI) throws ModelEvolutionException {
 		for (EModel eModel : evolution.getModels()) {
 			if (eModel.getRootEPackage() != null && nsURI.equals(eModel.getRootEPackage().getNsURI())) {
 				return eModel;
@@ -922,11 +922,18 @@ public final class PartitionedMigrationDriver {
 
 	/** The namespace of a partition's root element: of its first element, or the first inside an XMI wrapper. */
 	static String rootNamespace(Path partition) throws IOException {
+		try (InputStream in = Files.newInputStream(partition)) {
+			return rootNamespace(in, partition.getFileName().toString());
+		}
+	}
+
+	/** The namespace of the root element in {@code in}, the partition {@code name}, read without loading it. */
+	static String rootNamespace(InputStream in, String name) throws IOException {
 		XMLInputFactory factory = XMLInputFactory.newFactory();
 		factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, Boolean.TRUE);
 		factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
 		factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
-		try (InputStream in = Files.newInputStream(partition)) {
+		try {
 			XMLStreamReader reader = factory.createXMLStreamReader(in);
 			try {
 				while (reader.hasNext()) {
@@ -936,8 +943,7 @@ public final class PartitionedMigrationDriver {
 							continue;
 						}
 						if (namespace == null || namespace.isEmpty()) {
-							throw new IOException("The root element of the partition " + partition.getFileName()
-									+ " has no namespace");
+							throw new IOException("The root element of the partition " + name + " has no namespace");
 						}
 						return namespace;
 					}
@@ -946,9 +952,9 @@ public final class PartitionedMigrationDriver {
 				reader.close();
 			}
 		} catch (XMLStreamException e) {
-			throw new IOException("Could not read the partition " + partition.getFileName() + ": " + e.getMessage(), e);
+			throw new IOException("Could not read the partition " + name + ": " + e.getMessage(), e);
 		}
-		throw new IOException("The partition " + partition.getFileName() + " has no root element");
+		throw new IOException("The partition " + name + " has no root element");
 	}
 
 	/** The partition files under {@code base}, in name order. */
