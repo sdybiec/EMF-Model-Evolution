@@ -333,11 +333,24 @@ PartitionVerifier.Result result = driver.newVerifier().check(base, Paths.get("/t
   ID in a case-sensitive way, and IDs that differ only in case collided on a case-insensitive disk. Tessera 1.1.2
   names files case-safely. Re-partition any model written by an older version on such a disk.
 
+## Upgrading one partition, outside the driver
+
+An application that loads partitions itself can upgrade each as it reads it, through `UpgradingURIConverter`
+or `IModelUpgrader.upgradeModel(InputStream, URI, …)`. Since 1.1 the engine keeps a partition's references to
+other partitions: it writes each back as it read it, translated to the new version, instead of removing it.
+An L1 step's `neighbour` then reads the other partitions as they are on disk, so they must still be at the
+step's source version. Keeping a model's partitions at one version is the application's job here, not the
+engine's; the driver is what does that for a whole model.
+
+`IModelUpgrader.classify` tells such an application whether a partition is current, older, newer than it knows
+or not its model at all, and a step that fails is named in the `ModelEvolutionException`.
+
 ## Not supported yet
 
 - **L2 steps**, which move objects between partitions. The driver refuses a declared one and catches the
   undeclared moves listed above, but cannot run them.
-- **Upgrade on load**, one partition at a time as an application touches it.
+- **Upgrade on load coordinated across a model**, so that partitions read as an application touches them stay
+  at one version. Each one can be upgraded alone (above).
 - **Models whose partitions are at different versions.**
 - **Migrating partitions in parallel.**
 

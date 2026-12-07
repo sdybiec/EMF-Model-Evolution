@@ -156,7 +156,8 @@ public class UpgradingURIConverter extends ExtensibleURIConverterImpl {
 				try {
 					SubMonitor upgradeSubMonitor = new SubMonitor(monitor, upgradeWork);
 					
-					InputStream upgradedInputStream = modelUpgrader.upgradeModel(inputStream,
+					// With the document's URI, so its references to other documents are kept as they are.
+					InputStream upgradedInputStream = modelUpgrader.upgradeModel(inputStream, uri,
 							sourceContentType, targetContentType, upgradeSubMonitor);
 					inputStream = upgradedInputStream;
 					modelLoadMessage = "Upgrade successful. Loading upgraded model...";

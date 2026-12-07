@@ -10,6 +10,8 @@ import org.eclipse.core.runtime.Platform;
 import org.eclipse.emf.common.util.URI;
 import org.osgi.framework.Bundle;
 
+import com.humanfactor.emf.emodel.impl.OptionalDependencies;
+
 /**
  * Locates model files inside an installed Eclipse bundle. Only used on the
  * Eclipse code path of the directory-scanning builders (the standalone path
@@ -33,6 +35,10 @@ public class URIUtil {
 	 */
 	public static List<URI> findURIs(String symbolicBundleName, String directory, String[] modelFileNames)
 			throws IOException {
+		if (!OptionalDependencies.isOsgiFrameworkAvailable()) {
+			throw new IOException(OptionalDependencies.osgiFrameworkMissing("Finding models in bundle '"
+					+ symbolicBundleName + "'"));
+		}
 		List<URI> uris = new ArrayList<URI>();
 		Bundle bundle = Platform.getBundle(symbolicBundleName);
 		if (bundle == null) {

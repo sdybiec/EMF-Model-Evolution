@@ -70,6 +70,8 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 
 	/** Whether this copier copies one partition of a partitioned model; see {@link #enterPartitionScope}. */
 	private boolean partitionScoped;
+	/** In partition scope: whether a reference to an uncopied object in the same resource is an error. */
+	private boolean strict;
 	private transient NeighbourReader neighbours;
 	/** The first object {@link #copy} was called with: the root of what this copier copies. */
 	private transient EObject copyRoot;
@@ -88,7 +90,8 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 	 * {@code resolveProxies} off;</li>
 	 * <li>it <em>translates</em> each proxy it meets into a proxy of the matching class in the target version
 	 * ({@link #getTarget(EClass)}), with the same URI, so a reference into another partition keeps its URI and
-	 * names no class of the old version;</li>
+	 * names no class of the old version; a reference to a real object in another resource, which the caller's
+	 * resource set had already resolved, is carried across the same way, with the object's URI;</li>
 	 * <li>the root's container, a proxy into the parent partition, is carried across the same way, so the migrated
 	 * partition keeps its link to its parent.</li>
 	 * </ul>
@@ -100,8 +103,26 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 	 */
 	public void enterPartitionScope(NeighbourReader neighbours) {
 		this.partitionScoped = true;
+		this.strict = true;
 		this.resolveProxies = false;
 		this.neighbours = neighbours;
+	}
+
+	/**
+	 * Keeps the references the copied resource makes to other resources, without loading any: the lenient form of
+	 * {@link #enterPartitionScope}, for upgrading one document of several. As there, the copier never resolves a
+	 * proxy, and carries each reference to another resource across as a proxy of the target version's class with the
+	 * same URI, so that it is written back as it was. Everything else is as out of scope: in particular a reference to
+	 * an object in the same resource that was not copied is handled as the stock copier handles it, not refused.
+	 * {@code EModelEvolutionModelUpgrader} copies this way unless told to remove unresolved references.
+	 *
+	 * @since 1.1.0
+	 */
+	public void keepReferencesToOtherResources() {
+		this.partitionScoped = true;
+		this.strict = false;
+		this.resolveProxies = false;
+		this.neighbours = null;
 	}
 
 	/**
@@ -127,7 +148,9 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 	 * object it is copying. For a real object, the object itself. For a proxy, a reference into another partition
 	 * met while copying one partition, the object read from that partition through the
 	 * {@linkplain NeighbourReader neighbour reader}; only a step declared
-	 * {@link MigrationLocality.Locality#L1 L1} has one. Out of partition scope, a proxy is resolved as EMF would.
+	 * {@link MigrationLocality.Locality#L1 L1} has one. Out of partition scope, or when
+	 * {@linkplain #keepReferencesToOtherResources() keeping references to other resources}, a proxy is resolved as
+	 * EMF would.
 	 * <p>
 	 * Read the returned object's values only: do not keep it, change it, or copy it.
 	 *
@@ -138,7 +161,8 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 		if (object == null || !object.eIsProxy()) {
 			return object;
 		}
-		if (!partitionScoped) {
+		if (!partitionScoped || (!strict && neighbours == null)) {
+			// Full-DOM, or one document of several with no bounded reader: resolve as EMF would.
 			return EcoreUtil.resolve(object, copyRoot);
 		}
 		if (neighbours == null) {
@@ -164,7 +188,13 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 		if (copy != null) {
 			return copy;
 		}
-		return partitionScoped && object.eIsProxy() ? translateProxy(object) : null;
+		if (!partitionScoped) {
+			return null;
+		}
+		if (object.eIsProxy()) {
+			return translateProxy(object);
+		}
+		return inAnotherResource(object) ? translate(object.eClass(), EcoreUtil.getURI(object)) : null;
 	}
 
 	@Override
@@ -393,6 +423,9 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 			int index = 0;
 			for (Iterator<EObject> it = source.basicIterator(); it.hasNext();) {
 				EObject counterpart = counterpart(it.next(), eObject, eReference);
+				if (counterpart == null) {
+					continue; // lenient scope, as the stock copier: an uncopied object it does not keep
+				}
 				// Only basic* operations on the target: its resolving indexOf, contains and move(int, Object) would
 				// try to resolve the translated proxies already in it. With an opposite, the inverse add may already
 				// have put the object in the list.
@@ -405,7 +438,10 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 				++index;
 			}
 		} else {
-			setting.set(value == null ? null : counterpart((EObject) value, eObject, eReference));
+			EObject counterpart = value == null ? null : counterpart((EObject) value, eObject, eReference);
+			if (value == null || counterpart != null) {
+				setting.set(counterpart);
+			}
 		}
 	}
 
@@ -418,6 +454,14 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 		if (referenced.eIsProxy()) {
 			return translateProxy(referenced);
 		}
+		if (inAnotherResource(referenced)) {
+			// A reference the caller's resource set had already resolved into another document: keep it as one.
+			return translate(referenced.eClass(), EcoreUtil.getURI(referenced));
+		}
+		if (!strict) {
+			// As the stock copier: keep the original object for a one-way reference, drop it for a two-way one.
+			return useOriginalReferences && reference.getEOpposite() == null ? referenced : null;
+		}
 		// Loaded on its own, a partition reaches everything outside it through proxies. A real object here that was
 		// not copied means a reference left the partition some other way.
 		String message = "The reference " + owner.eClass().getName() + "." + reference.getName()
@@ -426,15 +470,25 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 		throw new IllegalStateException(message);
 	}
 
+	/** Whether {@code object} is a real object in a resource other than the one being copied. */
+	private boolean inAnotherResource(EObject object) {
+		Resource resource = object.eResource();
+		return resource != null && copyRoot != null && resource != copyRoot.eResource();
+	}
+
 	/** A proxy of the target version's matching class, with {@code proxy}'s URI; one per URI. */
 	private EObject translateProxy(EObject proxy) {
-		URI uri = ((InternalEObject) proxy).eProxyURI();
+		return translate(proxy.eClass(), ((InternalEObject) proxy).eProxyURI());
+	}
+
+	/** A proxy of the target version's class matching {@code sourceClass}, with {@code uri}; one per URI. */
+	private EObject translate(EClass sourceClass, URI uri) {
 		EObject result = translatedProxies.get(uri);
 		if (result == null) {
-			EClass targetClass = getTarget(proxy.eClass());
+			EClass targetClass = getTarget(sourceClass);
 			if (targetClass == null) {
 				String message = "No class in " + targetEModel.getVersionId() + " for the proxy " + uri
-						+ " of class " + proxy.eClass().getName();
+						+ " of class " + sourceClass.getName();
 				error(new UpgradeProblem(message, targetEModel));
 				throw new IllegalStateException(message);
 			}
@@ -452,11 +506,13 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 	 */
 	private void carryForeignContainer(EObject source, EObject copy) {
 		InternalEObject container = ((InternalEObject) source).eInternalContainer();
-		if (container == null || !container.eIsProxy()) {
+		if (container == null || !(container.eIsProxy() || inAnotherResource(container))) {
 			return;
 		}
 		EReference containment = source.eContainmentFeature(); // reads the container's class: never resolves
-		EObject targetContainer = translateProxy(container);
+		// A proxy, or a container the caller's resource set had already resolved: either way, by its URI.
+		EObject targetContainer = container.eIsProxy() ? translateProxy(container)
+				: translate(container.eClass(), EcoreUtil.getURI(container));
 		EReference targetContainment = (EReference) getTarget(containment);
 		if (targetContainment == null) {
 			String message = "No containment in " + targetEModel.getVersionId() + " for "
