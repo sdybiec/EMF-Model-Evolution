@@ -35,7 +35,12 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
  * {@code testStaticCopier}/{@code testDynamicCopier} exercise this path to keep
  * both wiring styles honest. Prefer {@code CopierMigrator} for new work.
  * </p>
+ *
+ * @deprecated since 1.3.0, for removal in 2.0: it extends {@code MigratorImpl}, of the internal {@code impl}
+ *             package, the one type of Cambium's API that does. Use {@link CopierMigrator}, registered in
+ *             {@code IMigrator.Registry}, which the upgrader runs through the {@code EModel}'s migrator.
  */
+@Deprecated(since = "1.3.0", forRemoval = true)
 public abstract class CopierMigratorOrig extends MigratorImpl {
 
 	@Override

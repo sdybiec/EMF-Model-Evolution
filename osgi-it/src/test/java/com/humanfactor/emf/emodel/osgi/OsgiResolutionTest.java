@@ -53,6 +53,25 @@ class OsgiResolutionTest {
 	}
 
 	/**
+	 * emodel exports its implementation package {@code x-internal}: no other Cambium bundle imports it, so it can
+	 * change in a minor release.
+	 */
+	@Test
+	void noOtherBundleImportsEmodelsInternalPackage(@TempDir Path storage) throws Exception {
+		try (Equinox equinox = new Equinox(storage, name -> false)) {
+			List<String> importers = new ArrayList<>();
+			for (String name : CAMBIUM) {
+				String imports = equinox.bundles.get(name).getHeaders().get("Import-Package");
+				if (!name.equals("com.humanfactor.emf.emodel") && imports != null
+						&& imports.matches("(?s).*com\\.humanfactor\\.emf\\.emodel\\.impl($|[;,\\s].*)")) {
+					importers.add(name);
+				}
+			}
+			assertEquals(List.of(), importers, "import com.humanfactor.emf.emodel.impl");
+		}
+	}
+
+	/**
 	 * Installs the test classpath's bundles but those {@code leaveOut} names in a fresh Equinox, resolves them, and
 	 * checks each of {@code expected}: resolved, started, and, with {@code loadClasses}, every class it holds
 	 * loadable.

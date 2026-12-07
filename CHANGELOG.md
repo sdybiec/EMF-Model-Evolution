@@ -46,6 +46,13 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     `com.humanfactor.emf.emodel.upgrade` packages are now 1.2.0.
   - 2.0 is to make `PER_LINEAGE` the default.
 
+### Deprecated
+- **`CopierMigratorOrig`, for removal in 2.0.** It extends `MigratorImpl`, of the internal `impl` package: the one
+  public type of Cambium's API that names a class in it, so a client using it depended on the internals. Use
+  `CopierMigrator`, registered in `IMigrator.Registry`. A new test, `ApiImplBoundaryTest`, fails the build if any
+  other public or protected signature outside `impl` names a class in it, and the OSGi check fails if another
+  Cambium bundle imports it.
+
 ### Fixed
 - **The stream upgrade dropped every object's ID.** `EModelEvolutionModelUpgrader.upgradeModel(InputStream, …)`,
   which `UpgradingURIConverter` and the batch upgrade use, moved the migrated model into a new resource to save it,
