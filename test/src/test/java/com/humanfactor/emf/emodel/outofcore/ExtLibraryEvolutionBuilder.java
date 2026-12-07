@@ -82,7 +82,10 @@ public class ExtLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 	@Override
 	public void buildEModels() throws VersionedEPackageException {
 		try {
-			EModel v2_1_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 1, 0), EPackageDescriptorType.DYNAMIC);
+			EModel v2_2_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 2, 0), EPackageDescriptorType.DYNAMIC);
+			eModelEvolution.getModels().add(v2_2_0);
+			EModel v2_1_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 1, 0), EPackageDescriptorType.DYNAMIC,
+					v2_2_0);
 			eModelEvolution.getModels().add(v2_1_0);
 			EModel v2_0_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 0, 0), EPackageDescriptorType.DYNAMIC,
 					v2_1_0);

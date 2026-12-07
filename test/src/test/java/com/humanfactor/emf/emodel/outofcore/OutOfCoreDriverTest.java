@@ -108,15 +108,16 @@ public class OutOfCoreDriverTest {
 	public void withoutATargetTheModelGoesToTheMostRecentVersion() throws Exception {
 		Report report = driver.migrate(base, work, PartitionedMigrationDriver.directorySwap(base), new Options());
 		assertEquals("1.0.0", report.sourceVersion);
-		assertEquals("2.1.0", report.targetVersion);
-		assertEquals(2, report.passes.size());
+		assertEquals("2.2.0", report.targetVersion);
+		assertEquals(3, report.passes.size()); // the last an L2 pass, which moves loans between branches
+		assertTrue(report.objectsMoved > 0);
 		assertTrue(report.published);
 		assertNotNull(report.verification);
 		assertEquals(0, report.verification.problemCount);
 		assertNotNull(report.largestPartition);
 		assertTrue(report.largestPartitionBytes > 0);
 		for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
-			assertTrue(partition.getFileName().toString(), read(partition).contains(ExtLibraryEvolution.V2_1_0));
+			assertTrue(partition.getFileName().toString(), read(partition).contains(ExtLibraryEvolution.V2_2_0));
 		}
 		assertFalse(Files.exists(work));
 	}
@@ -462,12 +463,12 @@ public class OutOfCoreDriverTest {
 			Report report = driver.migrate(base, work, PartitionedMigrationDriver.directorySwap(base), options);
 			assertTrue(report.published);
 			assertEquals(0, report.verification.problemCount);
-			assertEquals(report.passes.toString(), 2, report.passes.size());
+			assertEquals(report.passes.toString(), 3, report.passes.size());
 			assertTrue(report.passes.get(0), report.passes.get(0).contains("(L1, undeclared)"));
 			assertEquals(report.warnings.toString(), 1, report.warnings.size());
 			assertTrue(report.warnings.get(0), report.warnings.get(0).contains(UndeclaredV1_0_0.class.getName()));
 			for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
-				assertTrue(partition.getFileName().toString(), read(partition).contains(ExtLibraryEvolution.V2_1_0));
+				assertTrue(partition.getFileName().toString(), read(partition).contains(ExtLibraryEvolution.V2_2_0));
 			}
 		} finally {
 			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V1_0_0, registered);

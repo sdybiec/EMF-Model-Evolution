@@ -45,7 +45,8 @@ public class UpgraderInterfaceTest {
 
 	@Test
 	public void itTellsNewerFromUnknown() {
-		assertEquals(ContentTypeStatus.CURRENT, upgrader.classify(ExtLibraryEvolution.V2_1_0));
+		assertEquals(ContentTypeStatus.CURRENT, upgrader.classify(ExtLibraryEvolution.V2_2_0));
+		assertEquals(ContentTypeStatus.OLDER, upgrader.classify(ExtLibraryEvolution.V2_1_0));
 		assertEquals(ContentTypeStatus.OLDER, upgrader.classify(ExtLibraryEvolution.V1_0_0));
 		assertEquals(ContentTypeStatus.NEWER, upgrader.classify(NEWER));
 		assertEquals("an older version it never had", ContentTypeStatus.UNKNOWN,
@@ -61,7 +62,7 @@ public class UpgraderInterfaceTest {
 			fail("a newer version must not pass for one it can upgrade");
 		} catch (NewerVersionException expected) {
 			assertEquals(NEWER, expected.getContentType());
-			assertEquals(ExtLibraryEvolution.V2_1_0, expected.getNewestKnownContentType());
+			assertEquals(ExtLibraryEvolution.V2_2_0, expected.getNewestKnownContentType());
 		}
 		try (InputStream in = new ByteArrayInputStream(new byte[0])) {
 			upgrader.upgradeModel(in, NEWER, ExtLibraryEvolution.V2_1_0, new BasicMonitor());
