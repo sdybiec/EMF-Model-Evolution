@@ -24,8 +24,6 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     step, naming it, so that the driver migrates the model past it first. A step that reads other partitions
     needs them at its own source version, which an application that has saved them since no longer has.
   - See [Migrating partitioned models](docs/EModel-Partitioned-Migration.md#upgrade-on-load).
-
-### Build
 - **Cambium's bundles are resolved in Equinox in every build.** A new, unpublished module, `osgi-it`, starts
   Equinox with the runtime bundles and fails the build if one does not resolve, does not start, or holds a class
   its imports cannot load. It checks two setups: with Eclipse's runtime and EMF's code generator, where every class
