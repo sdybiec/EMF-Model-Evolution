@@ -87,12 +87,21 @@ public final class ExtLibraryModels {
 	 */
 	public static LibraryDataGenerator.Stats writeMonolith(Path file, LibraryDataGenerator.Config config)
 			throws IOException {
+		return writeMonolith(file, config, true);
+	}
+
+	/**
+	 * As {@link #writeMonolith(Path, LibraryDataGenerator.Config)}, but without IDs when {@code ids} is false: the
+	 * file then links objects by path ({@code //@branches.0/@books.3}), as a model never partitioned does.
+	 */
+	public static LibraryDataGenerator.Stats writeMonolith(Path file, LibraryDataGenerator.Config config, boolean ids)
+			throws IOException {
 		ExtendedLibraryMetamodel mm = metamodel();
 		LibraryDataGenerator.GeneratedModel model = new LibraryDataGenerator(mm).generate(config);
 		Resource monolith = new XMIResourceImpl(URI.createFileURI(file.toAbsolutePath().toString())) {
 			@Override
 			protected boolean useUUIDs() {
-				return true; // every object gets an ID as it is added, as in Tessera's own partitions
+				return ids; // every object gets an ID as it is added, as in Tessera's own partitions
 			}
 		};
 		new ResourceSetImpl().getResources().add(monolith);

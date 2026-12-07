@@ -16,6 +16,10 @@ time, so peak memory follows the largest partition, not the whole model. New in 
 - **`PartitionVerifier`** checks a partitioned model one partition at a time: dangling links, versions, class
   conformance, opposites, and values copied across partitions (joins). It also computes a fingerprint that doesn't
   depend on where the partition boundaries fall.
+- **`ModelPartitioner`** partitions a model that is one XMI file into Tessera's layout. It gives every object an ID
+  and partitions on the containments you name, or on those the metamodel marks.
+- **`PartitionedUpgradeCli`** runs the driver from the command line, taking the evolution from the application's
+  `BatchUpgradeConfigurer`. The `emodel:partitioned-upgrade` goal runs it from Maven.
 - **`TesseraNeighbourReader`** and **`LruNeighbourReader`** give an L1 step read access to other partitions,
   holding a bounded number of them.
 

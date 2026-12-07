@@ -1,11 +1,6 @@
 package com.humanfactor.emf.tools.maven;
 
 import java.io.File;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.net.MalformedURLException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -99,55 +94,8 @@ public class BatchUpgradeMojo extends AbstractMojo {
 		}
 	}
 
-	/**
-	 * Loads {@code BatchUpgradeCli} from a child classloader over the project's runtime classpath
-	 * and invokes its {@code execute(String[], PrintStream)} (which never calls {@link System#exit}),
-	 * returning the exit code. The thread context classloader is switched to the child for the call
-	 * so the framework's classpath scan discovers the project's model contributions.
-	 */
 	private int runCli(String[] argv) throws MojoExecutionException {
-		ClassLoader child = buildProjectClassLoader();
-		Thread current = Thread.currentThread();
-		ClassLoader saved = current.getContextClassLoader();
-		current.setContextClassLoader(child);
-		try {
-			Class<?> cli = child.loadClass(CLI_CLASS);
-			Method execute = cli.getMethod("execute", String[].class, java.io.PrintStream.class);
-			Object result = execute.invoke(null, argv, System.out);
-			return ((Integer) result).intValue();
-		} catch (ClassNotFoundException e) {
-			throw new MojoExecutionException("Could not find " + CLI_CLASS + " on the project's runtime "
-					+ "classpath. Add a dependency on the emodel runtime to the project running this goal.", e);
-		} catch (NoSuchMethodException e) {
-			throw new MojoExecutionException("Incompatible " + CLI_CLASS + " (no execute(String[],PrintStream)); "
-					+ "the project's emodel version is older than this plugin expects.", e);
-		} catch (InvocationTargetException e) {
-			Throwable cause = (e.getCause() != null) ? e.getCause() : e;
-			throw new MojoExecutionException("batch-upgrade failed: " + cause, cause);
-		} catch (IllegalAccessException e) {
-			throw new MojoExecutionException("Could not invoke " + CLI_CLASS + ".execute", e);
-		} finally {
-			current.setContextClassLoader(saved);
-		}
-	}
-
-	private ClassLoader buildProjectClassLoader() throws MojoExecutionException {
-		List<String> elements;
-		try {
-			elements = project.getRuntimeClasspathElements();
-		} catch (org.apache.maven.artifact.DependencyResolutionRequiredException e) {
-			throw new MojoExecutionException("Could not resolve the project's runtime classpath", e);
-		}
-		List<URL> urls = new ArrayList<URL>();
-		for (String element : elements) {
-			try {
-				urls.add(new File(element).toURI().toURL());
-			} catch (MalformedURLException e) {
-				throw new MojoExecutionException("Bad classpath element: " + element, e);
-			}
-		}
-		// Isolate from the plugin realm (parent = platform classloader) so the project's emodel/EMF
-		// and SLF4J are the ones used, not any the plugin happens to carry.
-		return new URLClassLoader(urls.toArray(new URL[0]), ClassLoader.getSystemClassLoader().getParent());
+		return ProjectClasspathCli.run(project, CLI_CLASS, argv,
+				"Add a dependency on the emodel runtime to the project running this goal.");
 	}
 }

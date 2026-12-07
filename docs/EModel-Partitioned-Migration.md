@@ -66,6 +66,27 @@ requirements:
   migrated resource by content type. Standalone, that means registering an XMI factory, for example with
   `Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("xmi", new XMIResourceFactoryImpl())`.
 
+## Partition a model that is one file
+
+`ModelPartitioner` turns a model that is one XMI file into Tessera's layout:
+
+```java
+ModelPartitioner.Result result = ModelPartitioner.partition(
+        Paths.get("library.xmi"), Paths.get("/data/library"), driver.newResourceSet(),
+        libraryPackage.getLibrary_Writers());   // the containments each of whose children starts a partition
+```
+
+- **It defers IDREF resolution while it loads.** Without that, EMF resolves each reference to an object defined
+  later in the file by scanning the resource, which is quadratic in the model's size.
+- **It gives every object without an ID a new UUID.** Objects that already have an ID keep it.
+- **Without references, it partitions on the marked ones.** If you name no containment references, it uses those
+  the metamodel marks with `http://humanfactor.com/emf/partitioning`.
+- **It holds the whole model while it works,** so it needs the heap a full-DOM load does, once.
+
+Choose a reference that splits the model into many pieces of similar size, and that nothing many partitions refer
+to through an `eOpposite` lives beside, because that object's partition becomes a hub
+([Sizing](#sizing-and-troubleshooting)).
+
 ## Declare each step's locality
 
 The driver runs only steps that declare how far they reach. Put `@MigrationLocality` on the migrator class:
@@ -171,6 +192,44 @@ A run goes like this:
 6. It publishes.
 
 The model under `base` is not touched before the publish.
+
+### From the command line, or Maven
+
+`PartitionedUpgradeCli` runs the same migration from a shell. It takes the evolution from the
+`BatchUpgradeConfigurer` your application already provides for `BatchUpgradeCli`. The converter that configurer
+builds holds the `EModelEvolutionModelUpgrader` whose evolution is run.
+
+```
+java com.humanfactor.emf.emodel.partitioning.PartitionedUpgradeCli \
+    --configurer com.acme.AcmeBatchUpgradeConfigurer \
+    --model /data/library [--work /data/library.work] [--target <nsURI>] \
+    [--resume] [--dry-run] [--no-verify] [--lru-reader] [--neighbour-budget 4] \
+    [--max-bytes 50m --on-oversize refuse|warn] [--measure-heap] \
+    [--partition library.xmi [--fragment-on Library.writers] [--partition-only]]
+```
+
+- `--target` defaults to the configurer's target content type.
+- `--work` defaults to `<model>.work`, beside the model.
+- `--partition` first partitions a one-file model into `--model` with `ModelPartitioner`. `--fragment-on` names
+  the containments as `Class.feature`.
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | The migration finished. |
+| 1 | The migration failed. The model is unchanged; run again with `--resume` to continue. |
+| 2 | A usage or configuration error. |
+
+The `partitioned-upgrade` goal runs it from Maven. The project running the goal must depend on
+`emodel-partitioning`, as `batch-upgrade` needs `emodel`:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:partitioned-upgrade \
+    -Demf.configurer=com.acme.AcmeBatchUpgradeConfigurer -Demf.model=/data/library \
+    [-Demf.resume=true] [-Demf.dryRun=true] [-Demf.verify=false] [-Demf.maxBytes=50m] \
+    [-Demf.partition=library.xmi -Demf.fragmentOn=Library.writers]
+```
 
 ### Options
 

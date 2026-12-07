@@ -37,6 +37,17 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     Tessera `ManifestCommit`.
   - `TesseraNeighbourReader` and `LruNeighbourReader`, through which an L1 step reads other partitions, holding a
     bounded number of them.
+  - `ModelPartitioner`, which partitions a model that is one XMI file into Tessera's layout:
+    - it loads with IDREF resolution deferred;
+    - it gives objects without an ID a UUID;
+    - it partitions on the containments you name, or on those the metamodel marks.
+  - `PartitionedUpgradeCli`, the driver from the command line:
+    - it takes the evolution from the application's existing `BatchUpgradeConfigurer`;
+    - it offers resume, dry run, verification, the budget and the reader;
+    - it can partition a one-file model first;
+    - its exit codes are 0, 1 and 2.
+- **`emodel:partitioned-upgrade`,** a Maven goal that runs `PartitionedUpgradeCli` from the project's runtime
+  classpath, as `batch-upgrade` runs `BatchUpgradeCli`. The two goals now share that class-loading code.
   
   The module depends on `com.humanfactor.emf:partitioning:1.1.2` from Maven Central. It is a plain jar, not an OSGi
   bundle, and is not in the Eclipse features. Maven Central and GitHub Packages publish it with the other nine
