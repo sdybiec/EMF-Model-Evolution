@@ -146,6 +146,7 @@ nav:
           - "test.model.library: Library model bundle": modules/test.model.library.md
           - "test.model: versioned Library corpus": modules/test.model.md
           - "test: acceptance harness": modules/test.md
+          - "osgi-it: OSGi resolution check": modules/osgi-it.md
       - Build infrastructure:
           - "emf-p2-mirror: EMF Maven mirror": modules/emf-p2-mirror.md
   - Design:
