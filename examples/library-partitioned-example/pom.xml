@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-parent</artifactId>
+    <version>${revision}</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>com.humanfactor.emf.emodel.example.library.partitioned</artifactId>
+  <packaging>jar</packaging>
+
+  <name>EModel Example — Library (partitioned / out-of-core)</name>
+  <description>Out-of-core migration, end to end: an Extended Library model whose code is generated at build time
+    (ModelForge, from genmodels with containmentProxies="true"), with Library.branches marked as fragmenting, is
+    generated, partitioned by Tessera one partition per branch, migrated 1.0.0 → 1.1.0 → 2.0.0 one partition at a
+    time by type-safe copiers, verified, and compared with the full-DOM migration.</description>
+
+  <properties>
+    <!-- The ModelForge release that generates the model code. -->
+    <modelforge.version>1.0.5</modelforge.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel-partitioning</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+    </dependency>
+    <!-- The evolution builder: the lineage over the versioned genmodels, and the migrator scan. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.ecore.xmi</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+
+    <!-- test -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.runtime</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- Generates each version's model code from its genmodel (containmentProxies="true", so the generated
+           Library.branches list can hold a branch stored in another partition) into a source root of its own. -->
+      <plugin>
+        <groupId>com.humanfactor.modelforge</groupId>
+        <artifactId>modelforge-maven-plugin</artifactId>
+        <version>${modelforge.version}</version>
+        <executions>
+          <execution>
+            <id>generate-model</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>generate-all</goal>
+            </goals>
+            <configuration>
+              <modelDirectory>${project.basedir}/src/main/resources/model</modelDirectory>
+              <outputDirectory>${project.build.directory}/generated-sources/model</outputDirectory>
+              <addCompileSourceRoot>true</addCompileSourceRoot>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

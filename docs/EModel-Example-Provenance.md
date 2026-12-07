@@ -10,6 +10,7 @@ surprises.
 | --- | --- | --- |
 | **Library** model + Gutenberg instance corpus (`http://www.humanfactor.com/Library`, `/Person`) | Authored in-house for this project | This project's license (no third-party terms) |
 | **Extended Library** brown-field on-ramp (`ExtLibraryExampleScaffold` / the ExtLibrary example wizard) | Derived from Eclipse EMF's `org.eclipse.emf.examples.library` sample | Eclipse Public License 2.0 (see below) |
+| **ExtLibrary** out-of-core model (`http://www.humanfactor.com/ExtLibrary`): `examples/library-partitioned-example` and the `test` module's out-of-core tests | [Tessera](https://github.com/sdybiec/EMF-Model-Partitioning)'s workload metamodel, itself after EMF's Extended Library sample | Eclipse Public License 2.0 (see below) |
 
 ## Primary corpus — the Library model (in-house, clean)
 
@@ -52,3 +53,14 @@ or the in-house Library examples.
 The framework depends on Eclipse EMF/Ecore, EMF Compare, and standard Java/Maven libraries at build/runtime
 under their own licenses (declared in the POMs), but ships **no other third-party model or instance content**
 as example data beyond the Extended Library on-ramp described above.
+
+## Out-of-core model — ExtLibrary (EPL-2.0 origin)
+
+The out-of-core migration example (`examples/library-partitioned-example`) and the `test` module's out-of-core
+tests (`com.humanfactor.emf.emodel.outofcore`) use **ExtLibrary**, the workload metamodel of
+[Tessera](https://github.com/sdybiec/EMF-Model-Partitioning) (`extlibrary.ecore` in
+`com.humanfactor.emf:partitioning`), which follows the Eclipse EMF Extended Library sample. Both projects are
+distributed under the **Eclipse Public License 2.0**, as is this content. Cambium's copies carry their own
+namespaces, `http://www.humanfactor.com/ExtLibrary/<version>`, and their own versions (1.0.0 to 2.1.0), and the
+example's mark `Library.branches` as fragmenting. The instances are generated at test time; the example's code is
+generated at build time from its genmodels.

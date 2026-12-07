@@ -6,7 +6,8 @@
 > nothing to the model until every partition has migrated and the result has been checked, then publishes it all
 > at once. New in 1.1.0.
 
-This page is the user guide. The [design](EModel-Out-of-Core-Migration-Design.md) explains why it works and records
+This page is the user guide. To see it end to end first, read the
+[partitioned example walkthrough](EModel-Partitioned-Example-Walkthrough.md). The [design](EModel-Out-of-Core-Migration-Design.md) explains why it works and records
 what was measured. [Large models](EModel-Large-Models.md#does-it-fit-full-dom-or-out-of-core) helps you decide
 whether you need it.
 
@@ -60,8 +61,8 @@ requirements:
 - **The fragmenting annotation in every version.** Each version's `.ecore` must mark the same containment
   references with `http://humanfactor.com/emf/partitioning`, or their renamed successors.
 - **For generated models, `containmentProxies="true"`** in every version's genmodel, so that a generated
-  containment list can hold a child stored in another partition. So far the out-of-core path has been tested on
-  dynamic models only.
+  containment list can hold a child stored in another partition. The
+  [partitioned example](EModel-Partitioned-Example-Walkthrough.md) is generated code throughout.
 - **A resource factory for each version's content type**, as the full-DOM path needs. `CopierMigrator` creates each
   migrated resource by content type. Standalone, that means registering an XMI factory, for example with
   `Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("xmi", new XMIResourceFactoryImpl())`.
@@ -339,7 +340,5 @@ PartitionVerifier.Result result = driver.newVerifier().check(base, Paths.get("/t
 - **Upgrade on load**, one partition at a time as an application touches it.
 - **Models whose partitions are at different versions.**
 - **Migrating partitions in parallel.**
-- **Generated models.** The copier uses the same list operations generated code supports, but no test runs on
-  generated models yet.
 
 The design's [§11](EModel-Out-of-Core-Migration-Design.md#11-phased-plan) lists what comes next.

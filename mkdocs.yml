@@ -97,6 +97,7 @@ nav:
       - "Tutorial: evolve a model from scratch": EModel-Tutorial.md
       - "Tutorial: evolve a live model": EModel-Live-Model-Tutorial.md
       - Example walkthrough: EModel-Example-Walkthrough-Tutorial.md
+      - Partitioned example walkthrough: EModel-Partitioned-Example-Walkthrough.md
       - Brown-field adoption tutorial: EModel-Brownfield-Adoption-Tutorial.md
   - Guides:
       - Runtime integration — Java SE: EModel-Runtime-Integration-SE-Tutorial.md
@@ -140,6 +141,7 @@ nav:
       - Examples:
           - "Library: dynamic / reflective": modules/examples/library-dynamic-example.md
           - "Library: generated / type-safe": modules/examples/library-generated-example.md
+          - "Library: partitioned / out-of-core": modules/examples/library-partitioned-example.md
       - Test:
           - "test.model.library: Library model bundle": modules/test.model.library.md
           - "test.model: versioned Library corpus": modules/test.model.md
