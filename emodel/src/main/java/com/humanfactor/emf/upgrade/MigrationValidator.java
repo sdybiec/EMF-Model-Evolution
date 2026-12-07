@@ -142,18 +142,42 @@ public class MigrationValidator {
 		return kept;
 	}
 
+	/**
+	 * Whether the finding is about a reference into another document, which this validation cannot check without
+	 * loading it: a proxy that does not resolve, or an opposite that is not paired because its other end is in
+	 * another document (as a proxy, or as an object the caller loaded).
+	 */
 	private static boolean isProxyIntoAnotherDocument(Diagnostic diagnostic, Resource home) {
-		if (!EObjectValidator.DIAGNOSTIC_SOURCE.equals(diagnostic.getSource())
-				|| diagnostic.getCode() != EObjectValidator.EOBJECT__EVERY_PROXY_RESOLVES) {
+		if (!EObjectValidator.DIAGNOSTIC_SOURCE.equals(diagnostic.getSource())) {
 			return false;
 		}
-		for (Object data : diagnostic.getData()) {
-			if (data instanceof InternalEObject && ((InternalEObject) data).eIsProxy()) {
-				URI target = ((InternalEObject) data).eProxyURI().trimFragment();
-				return home == null || home.getURI() == null || !target.equals(home.getURI());
-			}
+		List<?> data = diagnostic.getData();
+		switch (diagnostic.getCode()) {
+			case EObjectValidator.EOBJECT__EVERY_PROXY_RESOLVES:
+				for (Object datum : data) {
+					if (datum instanceof InternalEObject && ((InternalEObject) datum).eIsProxy()) {
+						return isInAnotherDocument((InternalEObject) datum, home);
+					}
+				}
+				return false;
+			case EObjectValidator.EOBJECT__EVERY_BIDIRECTIONAL_REFERENCE_IS_PAIRED:
+				// data: the object, its reference, the object at the other end, the opposite reference
+				return data.size() > 2 && data.get(2) instanceof InternalEObject
+						&& isInAnotherDocument((InternalEObject) data.get(2), home);
+			default:
+				return false;
 		}
-		return false;
+	}
+
+	private static boolean isInAnotherDocument(InternalEObject object, Resource home) {
+		if (home == null || home.getURI() == null) {
+			return object.eIsProxy();
+		}
+		if (object.eIsProxy()) {
+			return !object.eProxyURI().trimFragment().equals(home.getURI());
+		}
+		Resource resource = object.eResource();
+		return resource != null && resource != home;
 	}
 
 	/** Counts the leaf issues across the merged diagnostic tree (children of children). */

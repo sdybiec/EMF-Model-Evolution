@@ -24,6 +24,7 @@ import com.humanfactor.emf.emodel.DynamicEPackageDescriptor;
 import com.humanfactor.emf.emodel.EModelFactory;
 import com.humanfactor.emf.emodel.GeneratedEPackageDescriptor;
 import com.humanfactor.emf.emodel.epackage.util.VersionedEPackageException;
+import com.humanfactor.emf.emodel.impl.OptionalDependencies;
 import com.humanfactor.emf.emodel.packageevolution.factory.EPackageEvolutionFactoryException;
 import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.MetadataExtractor;
 import com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor.URISegmentMetadataExtractor;
@@ -72,6 +73,10 @@ public class GeneratedEPackageEvolutionBuilder extends ModelDirectoryEPackageEvo
 	@Override
 	public List<GeneratedEPackageDescriptor> createGeneratedEPackageDecriptor(URI genModelFileURI)
 			throws EPackageEvolutionFactoryException {
+		if (!OptionalDependencies.isCodegenAvailable()) {
+			throw new EPackageEvolutionFactoryException(
+					OptionalDependencies.codegenMissing("Reading the GenModel " + genModelFileURI));
+		}
 		List<GeneratedEPackageDescriptor> descriptors = new ArrayList<GeneratedEPackageDescriptor>();
 		GeneratedEPackageDescriptor descriptor = EModelFactory.eINSTANCE.createGeneratedEPackageDescriptor();
 		VersionIdentifier versionId = extractor.extractVersion(genModelFileURI);

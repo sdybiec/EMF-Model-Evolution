@@ -47,6 +47,20 @@ build-time authoring engines behind the Maven goals) and `com.humanfactor.emf.em
 tooling). These are developed against their own tests and the Maven-goal / wizard contracts, not
 guaranteed at the Java-signature level.
 
+## OSGi package versions
+
+The `emodel` bundle exports each package at its own version, which follows the package's API, not the
+bundle's: a backwards-compatible addition moves it by a minor, a break by a major, and a release that does
+not touch a package leaves its version alone. An OSGi consumer imports what it uses with a range such as
+`[1.1,2)`. The versions are set in `emodel/pom.xml`, and the build runs a bnd baseline against the last
+release, which fails when a package's API changed and its version did not. `com.humanfactor.emf.emodel.impl`
+is exported for EMF and Eclipse tooling, but marked `x-internal:=true`: its version promises nothing.
+
+`org.eclipse.emf.codegen.ecore.genmodel`, `org.osgi.framework` and `org.eclipse.core.runtime` are optional
+imports. An application that builds its evolution from `.ecore` files, or names its generated classes in the
+descriptors, needs none of them; the code that reads a `.genmodel` or looks into an installed bundle says so
+when its dependency is missing.
+
 ## Deprecation
 
 API is removed only in a MAJOR release, and only after being `@Deprecated` (with a `@deprecated`

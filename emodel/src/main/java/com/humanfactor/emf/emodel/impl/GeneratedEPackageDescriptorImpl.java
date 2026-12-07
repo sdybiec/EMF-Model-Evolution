@@ -199,7 +199,7 @@ public class GeneratedEPackageDescriptorImpl extends VersionedEPackageDescriptor
 		if (resourceFactoryImplClassName == null) {
 			try {
 				GenModel genModel = getGenModel();
-				List<GenPackage> genPackages = genModel.getGenPackages();
+				List<GenPackage> genPackages = genModel == null ? List.of() : genModel.getGenPackages();
 				for (GenPackage genPackage : genPackages) {
 					// EcoreUtil.resolveAll(genPackage);
 					EPackage ePackage = genPackage.getEcorePackage();
@@ -479,6 +479,10 @@ public class GeneratedEPackageDescriptorImpl extends VersionedEPackageDescriptor
 
 	public GenModel getGenModel() throws VersionedEPackageException {
 		if (genModel == null && genModelURI != null) {
+			if (!OptionalDependencies.isCodegenAvailable()) {
+				throw new VersionedEPackageException(
+						OptionalDependencies.codegenMissing("Reading the GenModel " + genModelURI + " of " + nsURI));
+			}
 			Map<String, URI> nsuri2GenModelMap = EcorePlugin.getEPackageNsURIToGenModelLocationMap(false);
 			URI localizedGenModelURI = nsuri2GenModelMap.get(nsURI.toString());
 			if (localizedGenModelURI != null) {

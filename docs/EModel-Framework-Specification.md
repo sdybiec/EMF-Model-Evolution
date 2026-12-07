@@ -429,9 +429,9 @@ sequenceDiagram
     participant UP as ModelUpgrader
     participant RS as per-step ResourceSet
     participant MIG as Migrator
-    UUC->>UP: upgradeModel(stream, srcCT, tgtCT, monitor)
+    UUC->>UP: upgradeModel(stream, uri, srcCT, tgtCT, monitor)
     UP->>RS: new ResourceSet limited to srcCT
-    RS-->>UP: sourceEObject (loaded, dangling refs removed)
+    RS-->>UP: sourceEObject (loaded under uri, other documents not loaded)
     loop while targetVersionId > sourceVersionId
         UP->>MIG: migrate(sourceEObject, subMonitor)
         MIG-->>UP: upgradedEObject (next version)
@@ -446,7 +446,12 @@ sequenceDiagram
 Key points:
 - Each step uses a `ResourceSet` **restricted to the exact content type** in play,
   so package resolution is unambiguous (dynamic vs generated as declared).
-- After loading, dangling references are pruned before migration.
+- The document is loaded and saved under the caller's URI, and a reference to another
+  document is kept as an unresolved proxy, translated to each next version and written
+  back as it was read. `setUnresolvedReferences(REMOVE)` restores the 1.0 behaviour,
+  which pruned dangling references after loading.
+- A step that fails is named: the `ModelEvolutionException` carries its from and to
+  versions and migrator, and `MigrationMetrics` records the failure.
 - The loop is driven purely by `versionId` comparison + `migrator.nextEModel`; a
   missing successor or migrator is a `ModelEvolutionException`.
 - The final `EObject` is re-serialized in the **target** content type and returned as
@@ -578,7 +583,7 @@ code is required.
 
 **Phase 5 — Upgrade pipeline**
 11. Implement `EModelEvolutionModelUpgrader` (chain walk, per-step isolated resource
-    sets, dangling-ref pruning, target re-serialization, progress).
+    sets, references to other documents kept, target re-serialization, progress).
 12. Implement `UpgradingURIConverter` (interception, `needsUpgrade`, target-content-
     type option, progress-monitor streams).
 13. Implement `BaseResourceSet` + `UpgradingResourceSet` (registry install, converter
@@ -612,8 +617,8 @@ sequenceDiagram
     UUC->>UUC: detect sourceContentType (content handlers)
     UUC->>UP: needsUpgrade(sourceContentType)?
     alt needs upgrade
-        UUC->>UP: upgradeModel(stream, srcCT, mostRecentCT, monitor)
-        UP->>UP: load sourceEObject (isolated RS, prune dangling)
+        UUC->>UP: upgradeModel(stream, uri, srcCT, mostRecentCT, monitor)
+        UP->>UP: load sourceEObject (isolated RS, under uri)
         loop each version step
             UP->>MIG: migrate(sourceEObject)
             MIG-->>UP: next-version EObject

@@ -87,8 +87,43 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   - The example's migrators declare their locality.
   - Its 2.3.0 → 2.4.0 copier now sets a book's author through `counterpart()` and carries the IDs of the books it
     copies in `finalize`. The full-DOM result is unchanged.
+- **What applications that upgrade one document of several need from the engine** (`emodel`, all additive):
+  - `IModelUpgrader.upgradeModel(InputStream, URI, String, String, Monitor)`. The stream upgrade loads and saves
+    under the caller's URI, so a reference to another document is read and written relative to the right place.
+    `UpgradingURIConverter` passes the URI it opens.
+  - `IModelUpgrader.classify(contentType)`, which returns a `ContentTypeStatus`: `CURRENT`, `OLDER`, `NEWER` or
+    `UNKNOWN`. A content type with the evolution's prefix and a version above the newest is `NEWER`, and
+    `needsUpgrade`, `upgradeModel` and `getEPackages` throw `NewerVersionException` for it, which names the newest
+    version this application knows. An application can tell "written by a newer release" from "not ours" without
+    reading nsURIs itself.
+  - `IModelUpgrader.getEPackages(contentType)`, the old version's packages, and
+    `IModelUpgrader.upgrade(EObject, String, String, Monitor)`, the in-memory upgrade by content type. With
+    `EModelEvolutionResourceSet`, now stable API, an application loads an old version, then upgrades it, without
+    casting to `EModelEvolutionModelUpgrader`. The interface's default methods keep other implementations compiling.
+  - A failing step is named. `ModelEvolutionException` carries the step's from and to versions and its migrator's
+    class (`getFromVersion`, `getToVersion`, `getMigratorName`, `isStepFailure`), and its message ends with them.
+    `MigrationMetrics` records the failure (`isFailed`, `getFailure`), and `getLastRunMetrics()` returns the failed
+    run's metrics, no longer the previous run's.
 
 ### Changed
+- **The upgrade keeps references to other documents.** The stream upgrade used to remove every reference that
+  did not resolve inside the document (`EMFUtil.removeDanglingReferences`), so a partition, or any document that
+  refers to another, lost its links. It now writes each such reference back as it read it, translated to the next
+  version, and the in-memory upgrade does the same. Post-migration validation no longer reports, or loads, what
+  it cannot check without the other document. For the 1.0 behaviour, call
+  `EModelEvolutionModelUpgrader.setUnresolvedReferences(UnresolvedReferences.REMOVE)`.
+- **A step's exception reaches the caller as the step threw it.** `MigratorImpl.migrate` no longer wraps every
+  exception in a new `ModelEvolutionException`: a `ModelEvolutionException` or one of its subclasses, such as
+  `MigrationCancelledException`, keeps its type, and any other exception is wrapped once, as the cause, with the
+  step named.
+- **OSGi: each package has its own version** (`emodel`). They were all exported at one version. Packages whose
+  API grew in 1.1 are now 1.1.0 (`com.humanfactor.emf.upgrade`, `…emodel.upgrade`, `…upgrade.copier`,
+  `…epackage.util`), the rest stay 1.0.0, and `…emodel.impl` is exported `x-internal:=true`. The build runs a bnd
+  baseline against the last release, and fails if a package's API changed without its version moving.
+- **OSGi: the GenModel and OSGi framework imports are optional** (`emodel`).
+  `org.eclipse.emf.codegen.ecore.genmodel` is needed only to read a `.genmodel`, and `org.osgi.framework` only to
+  find model files in an installed bundle. Each path checks first and says what is missing. A test proves that an
+  evolution, a stream upgrade and an out-of-core migration run with no codegen jar. SLF4J stays required.
 - **The out-of-core tests run against the module.** The spike's prototype copier, driver, readers and oracle are
   deleted from the `test` module, which now depends on `emodel-partitioning`. Its tests use the module's classes;
   `PartitionOracleTest` is now `PartitionVerifierTest`. `OutOfCoreDriverTest` adds the refusals (L2, L3,
