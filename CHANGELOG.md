@@ -12,6 +12,8 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-07
+
 ### Added
 - **Out-of-core migration of partitioned models**, in a new module, **`emodel-partitioning`**
   (`com.humanfactor.emf:emodel-partitioning`). It migrates a model partitioned by
@@ -374,7 +376,8 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.3...v1.0.0
 [4.2.3]: https://github.com/sdybiec/emf-model-evolution/compare/v4.2.1...v4.2.3
 [4.2.1]: https://github.com/sdybiec/emf-model-evolution/releases/tag/v4.2.1
