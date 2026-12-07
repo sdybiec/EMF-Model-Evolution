@@ -4,29 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.io.File;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.ServiceLoader;
 import java.util.TreeSet;
 import java.util.function.Predicate;
-import java.util.jar.JarFile;
-import java.util.jar.Manifest;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleException;
-import org.osgi.framework.Constants;
-import org.osgi.framework.launch.Framework;
-import org.osgi.framework.launch.FrameworkFactory;
 import org.osgi.framework.wiring.BundleWiring;
-import org.osgi.framework.wiring.FrameworkWiring;
 
 /**
  * Cambium's runtime bundles in Equinox, as an Eclipse or OSGi application has them: each must resolve against what it
@@ -36,13 +24,14 @@ import org.osgi.framework.wiring.FrameworkWiring;
  * <p>
  * Two setups: with Eclipse's runtime and EMF's code generator present, so the optional imports are wired and every
  * class can load; and without them, as a plain OSGi application has it, where the optional imports stay unwired and
- * the bundles that need Eclipse are left out. Both have what slf4j 2 needs in OSGi, as an application must: a
- * Service Loader Mediator (SPI Fly) and a provider.
+ * the bundles that need Eclipse are left out ({@link Equinox#ECLIPSE}: the project maps, which use Eclipse's
+ * workspace or, for the standalone map's activator, its runtime). Both have what slf4j 2 needs in OSGi, as an
+ * application must: a Service Loader Mediator (SPI Fly) and a provider.
  */
 class OsgiResolutionTest {
 
 	/** Cambium's runtime bundles, which must all resolve and start in the full setup. */
-	private static final List<String> CAMBIUM = List.of("com.humanfactor.emf.emodel",
+	static final List<String> CAMBIUM = List.of("com.humanfactor.emf.emodel",
 			"com.humanfactor.emf.emodel.partitioning", "com.humanfactor.emf.util.projectmap.standalone",
 			"com.humanfactor.emf.util.projectmap", "com.humanfactor.emf.emodel.evolutionbuilder",
 			"com.humanfactor.emf.emodel.evolutionbuilder.projectmap");
@@ -51,64 +40,38 @@ class OsgiResolutionTest {
 	private static final List<String> OPTIONAL_PROVIDERS = List.of("org.eclipse.core.runtime",
 			"org.eclipse.emf.codegen.ecore");
 
-	/**
-	 * The bundles that need Eclipse, so are not in the plain setup: the project map and its evolution builder use
-	 * Eclipse's workspace ({@code org.eclipse.core.resources}), and the standalone project map's activator is an EMF
-	 * plugin's, an Eclipse {@code Plugin}. The standalone map is for Java SE, where it scans the classpath for what
-	 * Eclipse's registry provides in OSGi.
-	 */
-	private static final List<String> NEEDS_ECLIPSE = List.of("com.humanfactor.emf.util.projectmap.standalone",
-			"com.humanfactor.emf.util.projectmap", "com.humanfactor.emf.emodel.evolutionbuilder.projectmap");
-
 	@Test
 	void everyBundleResolvesStartsAndLoadsItsClassesWithEclipse(@TempDir Path storage) throws Exception {
-		Map<String, File> bundles = classpathBundles();
-		check(bundles, storage, CAMBIUM, true);
+		check(storage, name -> false, CAMBIUM, true);
 	}
 
 	@Test
 	void theBundlesThatDoNotNeedEclipseResolveAndStartWithoutIt(@TempDir Path storage) throws Exception {
-		Map<String, File> bundles = classpathBundles();
-		Predicate<String> eclipse = name -> name.startsWith("org.eclipse.core.") || name.startsWith("org.eclipse.equinox.")
-				|| name.startsWith("org.eclipse.emf.codegen") || name.startsWith("org.eclipse.jdt.")
-				|| name.startsWith("org.eclipse.debug.") || name.startsWith("org.eclipse.text")
-				|| NEEDS_ECLIPSE.contains(name);
-		bundles.keySet().removeIf(eclipse);
 		List<String> plain = new ArrayList<>(CAMBIUM);
-		plain.removeAll(NEEDS_ECLIPSE);
-		check(bundles, storage, plain, false);
+		plain.removeIf(Equinox.ECLIPSE);
+		check(storage, Equinox.ECLIPSE, plain, false);
 	}
 
 	/**
-	 * Installs {@code bundles} in a fresh Equinox, resolves them, and checks each of {@code expected}: resolved,
-	 * started, and, with {@code loadClasses}, every class it holds loadable.
+	 * Installs the test classpath's bundles but those {@code leaveOut} names in a fresh Equinox, resolves them, and
+	 * checks each of {@code expected}: resolved, started, and, with {@code loadClasses}, every class it holds
+	 * loadable.
 	 */
-	private static void check(Map<String, File> bundles, Path storage, List<String> expected, boolean loadClasses)
+	private static void check(Path storage, Predicate<String> leaveOut, List<String> expected, boolean loadClasses)
 			throws Exception {
-		assertTrue(bundles.keySet().containsAll(expected), "on the test classpath: " + bundles.keySet());
-		Map<String, String> config = new HashMap<>();
-		config.put(Constants.FRAMEWORK_STORAGE, storage.toString());
-		config.put(Constants.FRAMEWORK_STORAGE_CLEAN, Constants.FRAMEWORK_STORAGE_CLEAN_ONFIRSTINIT);
-		config.put("osgi.console", null);
-		Framework framework = ServiceLoader.load(FrameworkFactory.class).iterator().next().newFramework(config);
-		framework.start();
-		try {
-			Map<String, Bundle> installed = new LinkedHashMap<>();
-			for (Map.Entry<String, File> entry : bundles.entrySet()) {
-				installed.put(entry.getKey(), framework.getBundleContext()
-						.installBundle("reference:" + entry.getValue().toURI()));
-			}
-			framework.adapt(FrameworkWiring.class).resolveBundles(null);
+		try (Equinox equinox = new Equinox(storage, leaveOut)) {
+			assertTrue(equinox.bundles.keySet().containsAll(expected), "on the test classpath: "
+					+ equinox.bundles.keySet());
 			List<String> problems = new ArrayList<>();
 			for (String provider : loadClasses ? OPTIONAL_PROVIDERS : List.<String>of()) {
-				Bundle bundle = installed.get(provider);
+				Bundle bundle = equinox.bundles.get(provider);
 				if (bundle == null || (bundle.getState() & (Bundle.RESOLVED | Bundle.ACTIVE | Bundle.STARTING)) == 0) {
 					problems.add("the optional provider " + provider + " does not resolve: " + whyNot(bundle));
 				}
 			}
 			int classes = 0;
 			for (String name : expected) {
-				Bundle bundle = installed.get(name);
+				Bundle bundle = equinox.bundles.get(name);
 				try {
 					bundle.start(); // reports why it does not resolve, or an activator that fails
 				} catch (BundleException e) {
@@ -123,14 +86,11 @@ class OsgiResolutionTest {
 				fail(problems.size() + " problems:\n  " + String.join("\n  ", problems));
 			}
 			for (String name : expected) {
-				assertEquals(Bundle.ACTIVE, installed.get(name).getState(), name);
+				assertEquals(Bundle.ACTIVE, equinox.bundles.get(name).getState(), name);
 			}
 			if (loadClasses) {
 				assertTrue(classes > 100, "loaded " + classes + " classes");
 			}
-		} finally {
-			framework.stop();
-			framework.waitForStop(10_000);
 		}
 	}
 
@@ -170,42 +130,5 @@ class OsgiResolutionTest {
 			}
 		}
 		return loaded;
-	}
-
-	/** Every OSGi bundle on the test classpath, jar or directory, by symbolic name, but the framework itself. */
-	private static Map<String, File> classpathBundles() throws IOException {
-		String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-		Map<String, File> bundles = new LinkedHashMap<>();
-		for (String entry : classpath.split(File.pathSeparator)) {
-			File file = new File(entry);
-			Manifest manifest = manifest(file);
-			String name = manifest == null ? null : manifest.getMainAttributes().getValue(Constants.BUNDLE_SYMBOLICNAME);
-			if (name == null) {
-				continue;
-			}
-			name = name.split(";")[0].trim();
-			if (!name.equals("org.eclipse.osgi") && !bundles.containsKey(name)) {
-				bundles.put(name, file);
-			}
-		}
-		return bundles;
-	}
-
-	private static Manifest manifest(File file) throws IOException {
-		if (file.isDirectory()) {
-			File manifest = new File(file, "META-INF/MANIFEST.MF");
-			if (!manifest.isFile()) {
-				return null;
-			}
-			try (java.io.InputStream in = new java.io.FileInputStream(manifest)) {
-				return new Manifest(in);
-			}
-		}
-		if (!file.isFile() || !file.getName().endsWith(".jar")) {
-			return null;
-		}
-		try (JarFile jar = new JarFile(file)) {
-			return jar.getManifest();
-		}
 	}
 }

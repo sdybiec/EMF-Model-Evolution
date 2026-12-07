@@ -28,6 +28,11 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   Equinox with the runtime bundles and fails the build if one does not resolve, does not start, or holds a class
   its imports cannot load. It checks two setups: with Eclipse's runtime and EMF's code generator, where every class
   must load, and as a plain OSGi application has it, without them. This was a check run by hand.
+- **A directory-scanning evolution builder reads a folder that only a bundle URL reaches**, in any OSGi framework,
+  with or without Eclipse: `bundleentry:` (what `Bundle.getEntry` returns), `bundleresource:` (a bundle class
+  loader's), and Felix's `bundle:`. It finds the model files through the bundle and its fragments. Before, such a
+  folder was reported as not on the file system and gave no files. `URIUtil.isBundleURL` and
+  `URIUtil.findURIs(URI, String[])` are new; the `com.humanfactor.emf.emodel.util` package is now 1.1.0.
 
 ### Fixed
 - **The stream upgrade dropped every object's ID.** `EModelEvolutionModelUpgrader.upgradeModel(InputStream, …)`,
