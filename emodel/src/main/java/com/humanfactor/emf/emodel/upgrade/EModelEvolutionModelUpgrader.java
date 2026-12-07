@@ -24,7 +24,14 @@ import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.Migrator;
 import com.humanfactor.emf.emodel.SerializationOption;
 import com.humanfactor.emf.emodel.epackage.util.EModelEvolutionResourceSet;
+import com.humanfactor.emf.emodel.impl.MigratorImpl;
+import com.humanfactor.emf.emodel.registry.IMigrator;
+import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
+import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
+import com.humanfactor.emf.upgrade.VersionException;
+import com.humanfactor.emf.upgrade.NewerVersionException;
+import com.humanfactor.emf.upgrade.ContentTypeStatus;
 import com.humanfactor.emf.upgrade.MigrationCancelledException;
 import com.humanfactor.emf.upgrade.MigrationMetrics;
 import com.humanfactor.emf.upgrade.MigrationValidator;
@@ -67,6 +74,46 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	/** Post-migration validation stage; defaults to {@link ValidationPolicy#WARN}. */
 	private final MigrationValidator migrationValidator = new MigrationValidator();
 
+	/**
+	 * What an upgrade does with a reference to an object in another document that it does not load.
+	 *
+	 * @since 1.1.0
+	 */
+	public enum UnresolvedReferences {
+		/**
+		 * Keep it, the default: the steps load no other document, and carry each such reference across as a proxy of
+		 * the next version's class with the same URI, so that the upgraded document refers where it did. A relative
+		 * reference stays relative to the document's own URI, which {@code UpgradingURIConverter} passes in.
+		 */
+		KEEP,
+		/**
+		 * Remove it, as Cambium 1.0 did: the document is loaded under a fixed URI, the steps resolve references, and
+		 * every reference that is still a proxy after the load is removed before the steps run.
+		 */
+		REMOVE
+	}
+
+	private UnresolvedReferences unresolvedReferences = UnresolvedReferences.KEEP;
+
+	/**
+	 * What upgrades by this upgrader do with references to other documents; {@link UnresolvedReferences#KEEP} unless
+	 * set.
+	 *
+	 * @since 1.1.0
+	 */
+	public UnresolvedReferences getUnresolvedReferences() {
+		return unresolvedReferences;
+	}
+
+	/**
+	 * Sets what upgrades do with references to other documents; {@code null} for {@link UnresolvedReferences#KEEP}.
+	 *
+	 * @since 1.1.0
+	 */
+	public void setUnresolvedReferences(UnresolvedReferences unresolvedReferences) {
+		this.unresolvedReferences = unresolvedReferences == null ? UnresolvedReferences.KEEP : unresolvedReferences;
+	}
+
 	public EModelEvolutionModelUpgrader(EModelEvolution eModelEvolution) {
 		super();
 		resourceSet = new ResourceSetImpl();
@@ -108,10 +155,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
 	public InputStream upgradeModel(InputStream inputStream, String sourceContentType, Monitor monitor)
 			throws IOException, ModelEvolutionException, ResourceLoadException {
-		EModel eModel = eModelEvolution.findEModel(sourceContentType);
-		if (eModel == null) {
-			throw new ModelEvolutionException("EModel not found with content type '" + sourceContentType + "'");
-		}
+		EModel eModel = findEModelForContentType(sourceContentType, "source");
 		return upgradeModel(inputStream, eModel, eModelEvolution.getMostRecentEModelVersion(), monitor);
 	}
 
@@ -124,19 +168,42 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	 */
 	public InputStream upgradeModel(InputStream inputStream, String sourceContentType, String targetContentType,
 			Monitor monitor) throws IOException, ModelEvolutionException, ResourceLoadException {
-		EModel sourceEModel = eModelEvolution.findEModel(sourceContentType);
-		if (sourceEModel == null) {
-			throw new ModelEvolutionException("EModel not found with source content type '" + sourceContentType + "'");
-		}
-		EModel targetEModel = eModelEvolution.findEModel(targetContentType);
-		if (targetEModel == null) {
-			throw new ModelEvolutionException("EModel not found with target content type '" + targetContentType + "'");
-		}
+		EModel sourceEModel = findEModelForContentType(sourceContentType, "source");
+		EModel targetEModel = findEModelForContentType(targetContentType, "target");
 		return upgradeModel(inputStream, sourceEModel, targetEModel, monitor);
+	}
+
+	/**
+	 * As {@link #upgradeModel(InputStream, String, String, Monitor)}, for the document at {@code uri}: it is loaded and
+	 * saved under that URI, so its relative references to other documents resolve, and are written back, as in the
+	 * original. {@code uri} may be {@code null}.
+	 *
+	 * @since 1.1.0
+	 */
+	@Override
+	public InputStream upgradeModel(InputStream inputStream, URI uri, String sourceContentType,
+			String targetContentType, Monitor monitor) throws IOException, ModelEvolutionException, ResourceLoadException {
+		EModel sourceEModel = findEModelForContentType(sourceContentType, "source");
+		EModel targetEModel = findEModelForContentType(targetContentType, "target");
+		return upgradeModel(inputStream, uri, sourceEModel, targetEModel, monitor);
 	}
 
 	public InputStream upgradeModel(InputStream inputStream, EModel sourceEModel, EModel targetEModel, Monitor monitor)
 			throws IOException, ModelEvolutionException, ResourceLoadException {
+		return upgradeModel(inputStream, null, sourceEModel, targetEModel, monitor);
+	}
+
+	/**
+	 * Upgrades the document in {@code inputStream}, at {@code uri} (or {@code null} if it has none), from
+	 * {@code sourceEModel}'s version to {@code targetEModel}'s, and returns the upgraded document.
+	 *
+	 * @since 1.1.0
+	 */
+	public InputStream upgradeModel(InputStream inputStream, URI uri, EModel sourceEModel, EModel targetEModel,
+			Monitor monitor) throws IOException, ModelEvolutionException, ResourceLoadException {
+		// The load and the save use one URI, so relative references round-trip unchanged.
+		URI documentURI = uri != null && unresolvedReferences == UnresolvedReferences.KEEP ? uri
+				: URI.createURI("modelInstance.xml");
 
 		VersionIdentifier originalVersionId = sourceEModel.getVersionId();
 		VersionIdentifier targetVersionId = targetEModel.getVersionId();
@@ -162,10 +229,11 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 				try {
 					Map<String, Object> options = com.humanfactor.emf.upgrade.SecureXml
 							.emfLoadOptions(getLoadOptions(sourceEModel));
-					Resource resource = resourceSet.createResource(URI.createURI("modelInstance.xml"),
-							sourceContentType);
+					Resource resource = resourceSet.createResource(documentURI, sourceContentType);
 					resource.load(inputStream, options);
-					EMFUtil.removeDanglingReferences(resource);
+					if (unresolvedReferences == UnresolvedReferences.REMOVE) {
+						EMFUtil.removeDanglingReferences(resource);
+					}
 					sourceEObject = resource.getContents().get(0);
 				} finally {
 					// resourceSet.getPackageRegistry().remove(nsURI);
@@ -178,12 +246,13 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 				// scale a chained upgrade runs against. See MigrationMetrics / EModel-Migration-Performance.
 				MigrationMetrics metrics = new MigrationMetrics(originalVersionId.toString(),
 						targetVersionId.toString(), countObjects(sourceEObject));
+				// Published before the chain runs, so that after a failure they describe this run, failure and all.
+				lastRunMetrics = metrics;
 
 				// Walk the migrator chain one step at a time — the format-agnostic core, shared with the
 				// EObject-in/EObject-out upgrade(EObject, ...) entry point.
 				upgradedEObject = runUpgradeChain(sourceEObject, sourceEModel, targetVersionId, monitor, metrics);
 
-				lastRunMetrics = metrics;
 				if (logger.isDebugEnabled() && !metrics.getSteps().isEmpty()) {
 					logger.debug(metrics.render().trim());
 				}
@@ -203,14 +272,14 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 						new String[] { targetContentType });
 				resourceSet.getPackageRegistry().put(nsURI, targetEPackage);
 
-				// TODO preserve the original URI?
-				Resource resource = resourceSet.createResource(URI.createURI("modelInstance.xml"), targetContentType);
+				// Under the URI it was loaded under, so references to other documents are written as they were read.
+				Resource resource = resourceSet.createResource(documentURI, targetContentType);
 				resource.getContents().add(upgradedEObject);
 
 				// Post-migration validation: the migration produced a structurally valid model
 				// (required features set, bounds/enums legal, generated constraints). STRICT
 				// throws here; WARN logs; OFF skips.
-				migrationValidator.validate(upgradedEObject);
+				migrationValidator.validate(upgradedEObject, unresolvedReferences == UnresolvedReferences.KEEP);
 
 				checkCancelled(monitor); // stop before re-serialization if cancelled during the chain
 				Map<String, Object> options = getSaveOptions(eModel);
@@ -265,14 +334,15 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		try {
 			MigrationMetrics metrics = new MigrationMetrics(originalVersionId.toString(),
 					targetVersionId.toString(), countObjects(sourceEObject));
-			EObject upgraded = runUpgradeChain(sourceEObject, sourceEModel, targetVersionId, monitor, metrics);
+			// Published before the chain runs, so that after a failure they describe this run, failure and all.
 			lastRunMetrics = metrics;
+			EObject upgraded = runUpgradeChain(sourceEObject, sourceEModel, targetVersionId, monitor, metrics);
 			if (logger.isDebugEnabled() && !metrics.getSteps().isEmpty()) {
 				logger.debug(metrics.render().trim());
 			}
 			EObject result = (upgraded != null) ? upgraded : sourceEObject;
 			// Post-migration validation (STRICT throws, WARN logs, OFF skips) — same stage as the stream path.
-			migrationValidator.validate(result);
+			migrationValidator.validate(result, unresolvedReferences == UnresolvedReferences.KEEP);
 			return result;
 		} finally {
 			monitor.done();
@@ -318,6 +388,9 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 			// honour monitor.setCanceled(true) between single-version steps and stop promptly.
 			checkCancelled(monitor);
 			Migrator migrator = sourceEModel.getMigrator();
+			if (migrator == null) {
+				throw new ModelEvolutionException("No migrator found for version '" + sourceVersionId + "'");
+			}
 			EModel upgradedEModel = migrator.getNextEModel();
 			if (upgradedEModel == null) {
 				throw new ModelEvolutionException(
@@ -328,7 +401,8 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 			monitor.subTask("Upgrading from version '" + sourceVersionId + "' to '" + upgradedVersionId + "'");
 			SubMonitor migrationSubMonitor = new SubMonitor(monitor, ONE_UPGRADE_WORK);
 			long stepStartNanos = System.nanoTime();
-			upgradedEObject = migrator.migrate(sourceEObject, migrationSubMonitor);
+			upgradedEObject = runStep(migrator, sourceEObject, sourceVersionId.toString(),
+					upgradedVersionId.toString(), migrationSubMonitor, metrics);
 			metrics.addStep(sourceVersionId.toString(), upgradedVersionId.toString(),
 					System.nanoTime() - stepStartNanos);
 			// The previous target becomes the source for the next upgrade iteration.
@@ -337,6 +411,162 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 			sourceEModel = upgradedEModel;
 		}
 		return upgradedEObject;
+	}
+
+	/**
+	 * Runs one step, naming it in any failure: a {@link ModelEvolutionException} keeps its type and gains the step
+	 * ({@link ModelEvolutionException#inStep}); anything else becomes the cause of one. The failure is recorded in
+	 * {@code metrics} too. A {@link CopierMigrator} step keeps references to other documents unless this upgrader is
+	 * set to remove them.
+	 */
+	private EObject runStep(Migrator migrator, EObject sourceEObject, String from, String to, Monitor monitor,
+			MigrationMetrics metrics) throws ModelEvolutionException {
+		String migratorName = migrator.getMigratorClassName();
+		try {
+			IMigrator step = migrator instanceof MigratorImpl ? ((MigratorImpl) migrator).getStepMigrator() : null;
+			if (step != null) {
+				migratorName = step.getClass().getName();
+			}
+			if (step instanceof CopierMigrator && unresolvedReferences == UnresolvedReferences.KEEP) {
+				return ((CopierMigrator) step).migrateKeepingReferences(sourceEObject, monitor);
+			}
+			return step != null ? step.migrate(sourceEObject, monitor) : migrator.migrate(sourceEObject, monitor);
+		} catch (ModelEvolutionException e) {
+			metrics.recordFailure(from, to, migratorName, e);
+			throw e.inStep(from, to, migratorName);
+		} catch (RuntimeException | LinkageError e) {
+			metrics.recordFailure(from, to, migratorName, e);
+			throw new ModelEvolutionException("The migration step failed: " + e, e).inStep(from, to, migratorName);
+		}
+	}
+
+	/** The version whose content type is {@code contentType}; {@code role} names it in the error. */
+	private EModel findEModelForContentType(String contentType, String role) throws ModelEvolutionException {
+		EModel eModel = findEModelByContentTypeOrNsURI(contentType);
+		if (eModel == null) {
+			throwIfNewer(contentType);
+			throw new ModelEvolutionException("EModel not found with " + role + " content type '" + contentType + "'");
+		}
+		return eModel;
+	}
+
+	/** The version whose content type, or else whose root package namespace, is {@code contentType}; or null. */
+	private EModel findEModelByContentTypeOrNsURI(String contentType) throws ModelEvolutionException {
+		if (contentType == null) {
+			return null;
+		}
+		EModel eModel = eModelEvolution.findEModel(contentType);
+		if (eModel != null) {
+			return eModel;
+		}
+		for (EModel model : eModelEvolution.getModels()) {
+			if (model.getRootEPackage() != null && contentType.equals(model.getRootEPackage().getNsURI())) {
+				return model;
+			}
+		}
+		return null;
+	}
+
+	private void throwIfNewer(String contentType) throws NewerVersionException {
+		if (isNewer(contentType)) {
+			throw new NewerVersionException(contentType, getMostRecentContentType());
+		}
+	}
+
+	/** A content type, or namespace, ending in a version: {@code http://acme.com/Library/2.5.0}. */
+	private static final java.util.regex.Pattern VERSIONED = java.util.regex.Pattern
+			.compile("^(.*?)(\\d+\\.\\d+\\.\\d+)$");
+
+	/**
+	 * Whether {@code contentType}, which is no version this evolution has, is a newer version of its model: the same
+	 * as a known version's content type or namespace but for a version, at its end, above the most recent one's.
+	 */
+	private boolean isNewer(String contentType) {
+		java.util.regex.Matcher unknown = contentType == null ? null : VERSIONED.matcher(contentType);
+		if (unknown == null || !unknown.matches()) {
+			return false;
+		}
+		VersionIdentifier version;
+		try {
+			version = new VersionIdentifier(unknown.group(2));
+		} catch (VersionException e) {
+			return false;
+		}
+		EModel newest = eModelEvolution.getMostRecentEModelVersion();
+		if (newest == null || !version.isGreaterThan(newest.getVersionId())) {
+			return false;
+		}
+		for (EModel model : eModelEvolution.getModels()) {
+			for (String known : new String[] {
+					model.getResourceDescriptor() == null ? null : model.getResourceDescriptor().getContentType(),
+					model.getRootEPackage() == null ? null : model.getRootEPackage().getNsURI() }) {
+				java.util.regex.Matcher m = known == null ? null : VERSIONED.matcher(known);
+				if (m != null && m.matches() && m.group(1).equals(unknown.group(1))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * {@inheritDoc} Content types are matched as {@link #getEPackages} matches them; an unknown one that is the same
+	 * as a known version's but for a higher version at its end is {@link ContentTypeStatus#NEWER}.
+	 *
+	 * @since 1.1.0
+	 */
+	@Override
+	public ContentTypeStatus classify(String contentType) {
+		try {
+			EModel eModel = findEModelByContentTypeOrNsURI(contentType);
+			if (eModel == null) {
+				return isNewer(contentType) ? ContentTypeStatus.NEWER : ContentTypeStatus.UNKNOWN;
+			}
+			EModel newest = eModelEvolution.getMostRecentEModelVersion();
+			return newest.getVersionId().isGreaterThan(eModel.getVersionId()) ? ContentTypeStatus.OLDER
+					: ContentTypeStatus.CURRENT;
+		} catch (ModelEvolutionException e) {
+			return ContentTypeStatus.UNKNOWN;
+		}
+	}
+
+	/**
+	 * {@inheritDoc} {@code contentType} may be the version's content type or its root package's namespace.
+	 *
+	 * @since 1.1.0
+	 */
+	@Override
+	public List<EPackage> getEPackages(String contentType) throws ModelEvolutionException {
+		EModel eModel = findEModelForContentType(contentType, "the");
+		java.util.Set<EPackage> packages = new java.util.LinkedHashSet<EPackage>();
+		if (eModel.getRootEPackage() != null) {
+			addWithSubpackages(eModel.getRootEPackage().getEPackage(), packages);
+		}
+		for (VersionedEPackageDescriptor descriptor : eModel.getDependentEPackages()) {
+			addWithSubpackages(descriptor.getEPackage(), packages);
+		}
+		return new java.util.ArrayList<EPackage>(packages);
+	}
+
+	private static void addWithSubpackages(EPackage ePackage, java.util.Set<EPackage> packages) {
+		if (ePackage != null && packages.add(ePackage)) {
+			for (EPackage sub : ePackage.getESubpackages()) {
+				addWithSubpackages(sub, packages);
+			}
+		}
+	}
+
+	/**
+	 * {@inheritDoc} As {@link #upgrade(EObject, EModel, EModel, Monitor)}, the versions named by content type or
+	 * root package namespace.
+	 *
+	 * @since 1.1.0
+	 */
+	@Override
+	public EObject upgrade(EObject root, String sourceContentType, String targetContentType, Monitor monitor)
+			throws ModelEvolutionException {
+		return upgrade(root, findEModelForContentType(sourceContentType, "source"),
+				findEModelForContentType(targetContentType, "target"), monitor);
 	}
 
 	/** Throws {@link MigrationCancelledException} if the monitor has been cancelled. */
@@ -438,6 +668,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		EModel targetEModel = eModelEvolution.getMostRecentEModelVersion();
 
 		if (sourceEModel == null) {
+			throwIfNewer(sourceContentType);
 			throw new ModelEvolutionException("Unable to find an EModel for content type: " + sourceContentType);
 		}
 

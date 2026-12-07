@@ -29,12 +29,14 @@ internals — is **internal** and may change in any release.
 
 | Package | What it is |
 |---|---|
-| `com.humanfactor.emf.upgrade` | Runtime entry points: `VersionIdentifier`, `UpgradingURIConverter`, `IModelUpgrader`, `ValidationPolicy`, `BatchUpgrader`, `BatchUpgradeConfigurer`, `BatchUpgradeReport`, `BatchUpgradeCli`, `SingleUpgradeCli`, `MigrationMetrics`, `MigrationValidator`, `SecureXml` |
+| `com.humanfactor.emf.upgrade` | Runtime entry points: `VersionIdentifier`, `UpgradingURIConverter`, `IModelUpgrader`, `ContentTypeStatus`, `NewerVersionException`, `ModelEvolutionException`, `ValidationPolicy`, `BatchUpgrader`, `BatchUpgradeConfigurer`, `BatchUpgradeReport`, `BatchUpgradeCli`, `SingleUpgradeCli`, `MigrationMetrics`, `MigrationValidator`, `SecureXml` |
 | `com.humanfactor.emf.emodel` | The EMF model and core interfaces: `EModel`, `EModelEvolution`, `Migrator`, `VersionedEPackageDescriptor`, `EModelFactory`, the `*.Registry` interfaces (the `*.impl` subpackage is internal) |
 | `com.humanfactor.emf.emodel.upgrade`, `.copier`, `.contenthandler` | Migration-authoring API: `EModelEvolutionModelUpgrader`, `NameMatchingVersionCopier`, `CopierMigrator`, `VersionExtractorContentHandler` and its subclasses |
 | `com.humanfactor.emf.emodel.evolutionbuilder` | Evolution-builder base: `BaseEvolutionBuilder`, `AbstractEvolutionBuilder`, `IEvolutionBuilder`, `EModelEvolutionBuilderFactory`, `ModelDirectoryEPackageEvolutionBuilderFactory` |
 | `com.humanfactor.emf.emodel.packageevolution.factory`, `.metadataextractor`, `.directory` | Package-evolution factory API used when authoring builders: `MetadataExtractor`, `BaseMetadataExtractor`, `URISegmentMetadataExtractor`, `EPackageEvolutionBuilderFactory`, the factory exceptions |
 | `com.humanfactor.emf.util.projectmap.standalone` | The standalone bootstrap entry point `EModelRegistrySetup` (the scanner internals in this package are not API) |
+| `com.humanfactor.emf.emodel.epackage.util.EModelEvolutionResourceSet` | The resource set that loads given versions of an evolution as they are (stable since 1.1.0; the rest of its package is provisional) |
+| `com.humanfactor.emf.emodel.partitioning` | Out-of-core migration (`emodel-partitioning`, since 1.1.0): `PartitionedMigrationDriver`, `PartitionVerifier`, `ModelPartitioner`, `DirectorySwap`, the neighbour readers, `PartitionedUpgradeCli` |
 
 **Provisional API** (public but may evolve in a minor; changes will be noted in the changelog):
 `com.humanfactor.emf.emodel.util` (`EMFModelUtil`), `com.humanfactor.emf.emodel.epackage.util`

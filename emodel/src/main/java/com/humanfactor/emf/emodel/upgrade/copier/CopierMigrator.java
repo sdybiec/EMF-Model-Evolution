@@ -113,6 +113,29 @@ public abstract class CopierMigrator extends AbstractMigrator<VersionCopier> imp
 		monitor.worked(1);
 	}
 
+	/**
+	 * As {@link #migrate(EObject, Monitor)}, but keeping the references the resource {@code sourceEObject} is in
+	 * makes to other resources ({@link VersionCopier#keepReferencesToOtherResources()}): the copier loads no other
+	 * resource, and carries each such reference across as a proxy of the next version's class with the same URI, so
+	 * that it is written back as it was.
+	 *
+	 * @since 1.1.0
+	 */
+	public EObject migrateKeepingReferences(EObject sourceEObject, Monitor monitor) throws ModelEvolutionException {
+		EObject migratedEObject;
+		VersionCopier context = null;
+		try {
+			context = prepare(sourceEObject, monitor);
+			context.keepReferencesToOtherResources();
+			migratedEObject = upgrade(sourceEObject, context, monitor);
+			finalize(sourceEObject, migratedEObject, context, monitor);
+		} finally {
+			monitor.done();
+			cleanup(context);
+		}
+		return migratedEObject;
+	}
+
 	@Override
 	protected void cleanup(VersionCopier versionCopier) {
 

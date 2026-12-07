@@ -26,6 +26,18 @@ import com.humanfactor.emf.emodel.util.EModelEvolutionUtil;
 import com.humanfactor.emf.emodel.util.ExceptionUtil;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 
+/**
+ * A resource set that loads models at given versions of an {@link EModelEvolution} as they are, without upgrading
+ * them: its package registry holds those versions' packages (delegating to the global registry for the rest), its
+ * resource-factory registry maps each version's content type to its resource factory, and its URI converter has the
+ * evolution's content handlers. The upgrade engine loads each source document, and saves each upgraded one,
+ * through one of these.
+ * <p>
+ * Stable API since 1.1.0: construct it with the versions to register, by content type, or with the whole
+ * evolution. Its registries are built on first use from the versions registered then.
+ *
+ * @since 1.1.0 stable (public before as provisional API)
+ */
 public class EModelEvolutionResourceSet extends ResourceSetImpl {
 
 	private static Logger logger = LoggerFactory.getLogger(EModelEvolutionResourceSet.class);
@@ -33,11 +45,17 @@ public class EModelEvolutionResourceSet extends ResourceSetImpl {
 	EModelEvolution eModelEvolution;
 	List<EModel> registeredEModels;
 
+	/** Chooses versions of an evolution. Not used by the resource set itself. */
 	public interface EModelRegistryFilter {
 		public boolean includeEModel(EModel eModel);
 	}
 
-	private EModelEvolutionResourceSet(EModelEvolution modelEvolution) {
+	/**
+	 * A resource set for every version of {@code modelEvolution}.
+	 *
+	 * @since 1.1.0
+	 */
+	public EModelEvolutionResourceSet(EModelEvolution modelEvolution) {
 		this(modelEvolution, modelEvolution.getModels());
 	}
 
@@ -47,6 +65,10 @@ public class EModelEvolutionResourceSet extends ResourceSetImpl {
 		this.registeredEModels = registeredEModels;
 	}
 
+	/**
+	 * A resource set for the versions of {@code modelEvolution} whose content types are {@code contentTypes}; a
+	 * content type that is no version of it is skipped, and logged.
+	 */
 	public EModelEvolutionResourceSet(EModelEvolution modelEvolution, String[] contentTypes) {
 		this.eModelEvolution = modelEvolution;
 		List<EModel> registeredEModels = new ArrayList<EModel>();
@@ -128,6 +150,7 @@ public class EModelEvolutionResourceSet extends ResourceSetImpl {
 		return resourceFactoryRegistry;
 	}
 
+	/** The evolution whose versions this resource set loads. */
 	public EModelEvolution getEModelEvolution() {
 		return eModelEvolution;
 	}
@@ -136,6 +159,7 @@ public class EModelEvolutionResourceSet extends ResourceSetImpl {
 		eModelEvolution = modelEvolution;
 	}
 
+	/** The versions this resource set loads. */
 	public List<EModel> getRegisteredEModels() {
 		return registeredEModels;
 	}

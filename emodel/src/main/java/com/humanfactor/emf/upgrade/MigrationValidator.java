@@ -8,6 +8,11 @@ import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.util.EObjectValidator;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.InternalEObject;
+import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.util.Diagnostician;
 
 /**
@@ -65,6 +70,17 @@ public class MigrationValidator {
 	 * has an error-level diagnostic.
 	 */
 	public Diagnostic validate(EObject eObject) throws ModelValidationException {
+		return validate(eObject, false);
+	}
+
+	/**
+	 * As {@link #validate(EObject)}, for one document of several when {@code referencesToOtherDocuments} is true:
+	 * references from it into other documents are not resolved, so validating loads no other document, and are not
+	 * reported as unresolved. A reference that dangles within the document is still reported.
+	 *
+	 * @since 1.1.0
+	 */
+	public Diagnostic validate(EObject eObject, boolean referencesToOtherDocuments) throws ModelValidationException {
 		if (policy == ValidationPolicy.OFF || eObject == null) {
 			lastDiagnostic = null;
 			return null;
@@ -73,7 +89,7 @@ public class MigrationValidator {
 		// diagnostic so the policy applies to both.
 		BasicDiagnostic diagnostic = new BasicDiagnostic(SOURCE, 0,
 				"Post-migration checks for " + eObject.eClass().getName(), new Object[] { eObject });
-		diagnostic.merge(Diagnostician.INSTANCE.validate(eObject));
+		diagnostic.merge(referencesToOtherDocuments ? validateWithoutLoading(eObject) : Diagnostician.INSTANCE.validate(eObject));
 		for (MigrationInvariant invariant : invariants) {
 			Diagnostic invariantResult = invariant.check(eObject);
 			if (invariantResult != null && invariantResult.getSeverity() != Diagnostic.OK) {
@@ -92,6 +108,52 @@ public class MigrationValidator {
 			logger.warn(summary);
 		}
 		return diagnostic;
+	}
+
+	/**
+	 * EMF's validation of {@code eObject} with its resource out of its resource set, so that no proxy can be
+	 * resolved by loading another document, and without the findings that a proxy into another document is
+	 * unresolved.
+	 */
+	private static Diagnostic validateWithoutLoading(EObject eObject) {
+		Resource resource = eObject.eResource();
+		ResourceSet resourceSet = resource == null ? null : resource.getResourceSet();
+		int index = resourceSet == null ? -1 : resourceSet.getResources().indexOf(resource);
+		if (index >= 0) {
+			resourceSet.getResources().remove(index);
+		}
+		try {
+			return withoutProxiesIntoOtherDocuments(Diagnostician.INSTANCE.validate(eObject), resource);
+		} finally {
+			if (index >= 0) {
+				resourceSet.getResources().add(index, resource);
+			}
+		}
+	}
+
+	private static Diagnostic withoutProxiesIntoOtherDocuments(Diagnostic diagnostic, Resource home) {
+		BasicDiagnostic kept = new BasicDiagnostic(diagnostic.getSource(), diagnostic.getCode(),
+				diagnostic.getMessage(), diagnostic.getData().toArray());
+		for (Diagnostic child : diagnostic.getChildren()) {
+			if (!isProxyIntoAnotherDocument(child, home)) {
+				kept.add(child.getChildren().isEmpty() ? child : withoutProxiesIntoOtherDocuments(child, home));
+			}
+		}
+		return kept;
+	}
+
+	private static boolean isProxyIntoAnotherDocument(Diagnostic diagnostic, Resource home) {
+		if (!EObjectValidator.DIAGNOSTIC_SOURCE.equals(diagnostic.getSource())
+				|| diagnostic.getCode() != EObjectValidator.EOBJECT__EVERY_PROXY_RESOLVES) {
+			return false;
+		}
+		for (Object data : diagnostic.getData()) {
+			if (data instanceof InternalEObject && ((InternalEObject) data).eIsProxy()) {
+				URI target = ((InternalEObject) data).eProxyURI().trimFragment();
+				return home == null || home.getURI() == null || !target.equals(home.getURI());
+			}
+		}
+		return false;
 	}
 
 	/** Counts the leaf issues across the merged diagnostic tree (children of children). */

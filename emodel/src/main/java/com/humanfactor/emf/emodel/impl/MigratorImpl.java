@@ -262,15 +262,15 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 	 * @generated NOT
 	 */
 	public EObject migrate(EObject sourceEObject, Monitor monitor) throws ModelEvolutionException {
-		IMigrator migrator = getMigrator();
-		try {
-			return migrator.migrate(sourceEObject, monitor);
-		} catch (ModelEvolutionException e) {
-			throw new ModelEvolutionException(e);
-		}
+		// Not re-wrapped: the step's own exception, of its own type, reaches the caller, which names the step.
+		return getStepMigrator().migrate(sourceEObject, monitor);
 	}
 
-	private IMigrator getMigrator() throws ModelEvolutionException {
+	/**
+	 * The registered migrator that runs this step, its next version set. Internal: the upgrade engine runs the step
+	 * through it, to name it when it fails and to run a copier step in resource scope.
+	 */
+	public IMigrator getStepMigrator() throws ModelEvolutionException {
 		EModel eModel = (EModel) eContainer();
 		String nsURI = eModel.getRootEPackage().getNsURI();
 		IMigrator migrator = findMigrator(nsURI);

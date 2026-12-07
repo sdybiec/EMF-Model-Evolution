@@ -53,10 +53,54 @@ public final class MigrationMetrics {
 		}
 	}
 
+	/**
+	 * The step a run failed in: its versions, its migrator, and what went wrong.
+	 *
+	 * @since 1.1.0
+	 */
+	public static final class Failure {
+		private final String fromVersion;
+		private final String toVersion;
+		private final String migratorName;
+		private final Throwable cause;
+
+		Failure(String fromVersion, String toVersion, String migratorName, Throwable cause) {
+			this.fromVersion = fromVersion;
+			this.toVersion = toVersion;
+			this.migratorName = migratorName;
+			this.cause = cause;
+		}
+
+		public String getFromVersion() {
+			return fromVersion;
+		}
+
+		public String getToVersion() {
+			return toVersion;
+		}
+
+		/** The step's migrator class, fully qualified; null if the step had none. */
+		public String getMigratorName() {
+			return migratorName;
+		}
+
+		/** What the step threw. */
+		public Throwable getCause() {
+			return cause;
+		}
+
+		@Override
+		public String toString() {
+			return fromVersion + " -> " + toVersion + (migratorName == null ? "" : " (" + migratorName + ")")
+					+ " failed: " + cause;
+		}
+	}
+
 	private final String sourceVersion;
 	private final String targetVersion;
 	private final int sourceObjectCount;
 	private final List<Step> steps = new ArrayList<Step>();
+	private Failure failure;
 
 	public MigrationMetrics(String sourceVersion, String targetVersion, int sourceObjectCount) {
 		this.sourceVersion = sourceVersion;
@@ -67,6 +111,34 @@ public final class MigrationMetrics {
 	/** Appends one step's timing. Called by the migration engine as it walks the chain. */
 	public void addStep(String fromVersion, String toVersion, long elapsedNanos) {
 		steps.add(new Step(fromVersion, toVersion, elapsedNanos));
+	}
+
+	/**
+	 * Records that the run failed in the step {@code fromVersion} → {@code toVersion}. Called by the migration engine;
+	 * the steps before it stay recorded.
+	 *
+	 * @since 1.1.0
+	 */
+	public void recordFailure(String fromVersion, String toVersion, String migratorName, Throwable cause) {
+		failure = new Failure(fromVersion, toVersion, migratorName, cause);
+	}
+
+	/**
+	 * Whether the run failed.
+	 *
+	 * @since 1.1.0
+	 */
+	public boolean isFailed() {
+		return failure != null;
+	}
+
+	/**
+	 * The step the run failed in, or null if it did not fail.
+	 *
+	 * @since 1.1.0
+	 */
+	public Failure getFailure() {
+		return failure;
 	}
 
 	public String getSourceVersion() {
@@ -118,12 +190,16 @@ public final class MigrationMetrics {
 		for (Step step : steps) {
 			sb.append("  ").append(step).append('\n');
 		}
+		if (failure != null) {
+			sb.append("  ").append(failure).append('\n');
+		}
 		return sb.toString();
 	}
 
 	@Override
 	public String toString() {
-		return String.format("MigrationMetrics[%s->%s, %.1f ms, %d steps, %d objects]", sourceVersion, targetVersion,
-				getTotalElapsedMillis(), steps.size(), sourceObjectCount);
+		return String.format("MigrationMetrics[%s->%s, %.1f ms, %d steps, %d objects%s]", sourceVersion, targetVersion,
+				getTotalElapsedMillis(), steps.size(), sourceObjectCount,
+				failure == null ? "" : ", failed in " + failure.getFromVersion() + " -> " + failure.getToVersion());
 	}
 }
