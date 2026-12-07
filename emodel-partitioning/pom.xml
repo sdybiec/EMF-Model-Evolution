@@ -11,9 +11,17 @@
   </parent>
 
   <artifactId>emodel-partitioning</artifactId>
-  <!-- A plain jar, not an OSGi bundle: Tessera is not one, so this module is for standalone Java SE use. It is not
-       in the Eclipse features. -->
-  <packaging>jar</packaging>
+  <!-- An OSGi bundle (com.humanfactor.emf.emodel.partitioning) and a plain jar for Java SE. It imports Tessera's
+       packages at the versions Tessera 2.0 exports, [2.0,3). It is not in the Eclipse features or the p2 site. -->
+  <packaging>bundle</packaging>
+
+  <properties>
+    <!-- Released: check its API against the last release (see the root POM). -->
+    <baseline.skip>false</baseline.skip>
+    <!-- The parent's source execution stamps the sources jar as this bundle's source bundle. -->
+    <skip.osgi.source>false</skip.osgi.source>
+    <osgi.symbolic.name>com.humanfactor.emf.emodel.partitioning</osgi.symbolic.name>
+  </properties>
 
   <name>EModel Partitioned Migration</name>
   <description>Out-of-core migration for Cambium: migrates a model partitioned by Tessera one partition at a time,
@@ -60,29 +68,24 @@
   <build>
     <plugins>
       <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-jar-plugin</artifactId>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <extensions>true</extensions>
         <configuration>
-          <archive>
-            <manifestEntries>
-              <Automatic-Module-Name>com.humanfactor.emf.emodel.partitioning</Automatic-Module-Name>
-            </manifestEntries>
-          </archive>
+          <instructions>
+            <Bundle-SymbolicName>com.humanfactor.emf.emodel.partitioning</Bundle-SymbolicName>
+            <Automatic-Module-Name>com.humanfactor.emf.emodel.partitioning</Automatic-Module-Name>
+            <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
+            <_noee>true</_noee>
+            <!-- The package carries its own version, which moves only when its API does; the baseline check
+                 (root POM) enforces it against the last release. -->
+            <Export-Package>com.humanfactor.emf.emodel.partitioning;version=1.2.0</Export-Package>
+            <!-- Tessera's packages are imported at the range bnd derives from the versions Tessera exports:
+                 [2.0,3) for Tessera 2.0. -->
+            <Import-Package>*</Import-Package>
+            <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
+          </instructions>
         </configuration>
-      </plugin>
-      <plugin>
-        <!-- A plain -sources.jar: this module is not an OSGi bundle, so the parent's source-bundle execution
-             skips it, and Maven Central requires one for every published jar. -->
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-source-plugin</artifactId>
-        <executions>
-          <execution>
-            <id>attach-sources</id>
-            <goals>
-              <goal>jar-no-fork</goal>
-            </goals>
-          </execution>
-        </executions>
       </plugin>
     </plugins>
   </build>

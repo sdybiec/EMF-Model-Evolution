@@ -83,6 +83,28 @@ public class OutOfCoreCliTest {
 		assertTrue(output(), output().contains("could not load the configurer no.such.Configurer"));
 		assertEquals(PartitionedUpgradeCli.EXIT_USAGE,
 				run("--configurer", ExtLibraryUpgradeConfigurer.class.getName(), "--model", "x", "--partition-only"));
+		assertEquals(PartitionedUpgradeCli.EXIT_USAGE, run("--configurer", ExtLibraryUpgradeConfigurer.class.getName(),
+				"--model", "x", "--undeclared-steps", "L2"));
+		assertTrue(output(), output().contains("--undeclared-steps must be L0 or L1, not L2"));
+	}
+
+	@Test
+	public void undeclaredStepsRunAtTheLocalityGiven() throws Exception {
+		Path base = temp.getRoot().toPath().resolve("undeclared");
+		ExtLibraryModels.generate(base, 7, 3);
+		Object registered = com.humanfactor.emf.emodel.registry.IMigrator.Registry.INSTANCE.get(ExtLibraryEvolution.V1_0_0);
+		com.humanfactor.emf.emodel.registry.IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V1_0_0,
+				new OutOfCoreDriverTest.UndeclaredV1_0_0());
+		try {
+			assertEquals(output(), PartitionedUpgradeCli.EXIT_FAILED, run("--configurer",
+					ExtLibraryUpgradeConfigurer.class.getName(), "--model", base.toString()));
+			assertTrue(output(), output().contains("--undeclared-steps"));
+			assertEquals(output(), PartitionedUpgradeCli.EXIT_OK, run("--configurer",
+					ExtLibraryUpgradeConfigurer.class.getName(), "--model", base.toString(), "--undeclared-steps", "l1"));
+			assertTrue(output(), output().contains("declares no @MigrationLocality and runs as L1"));
+		} finally {
+			com.humanfactor.emf.emodel.registry.IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V1_0_0, registered);
+		}
 	}
 
 	private int run(String... argv) {

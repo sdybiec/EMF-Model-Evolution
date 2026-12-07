@@ -70,7 +70,8 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
 /**
  * Migrates a model that Tessera has partitioned, one partition at a time, so that peak memory follows the largest
  * partition rather than the whole model. The model is in Tessera's directory layout,
- * {@code <base>/partitions/<fragmentRootId>.xmi}, with its sidecars ({@code *.properties}) beside it.
+ * {@code <base>/partitions/<fragmentRootId>.xmi}, with its sidecars ({@code *.properties} in Tessera 1.x, {@code *.sxmi}
+ * in 2.0) beside it.
  * <p>
  * A run:
  * <ol>
@@ -142,6 +143,17 @@ public final class PartitionedMigrationDriver {
 		 * when something else measures them.
 		 */
 		public boolean measurePeakHeap;
+		/**
+		 * The locality to run a step at that declares no {@link MigrationLocality}: {@link Locality#L0} or
+		 * {@link Locality#L1}, or {@code null}, the default, to refuse such a step. A step that in fact moves objects
+		 * between partitions is still caught: a child partition it drops or moves fails its partition, and an object
+		 * it copies from another partition fails verification, as an ID in two partitions. L1 is the safer choice
+		 * when unsure, since it lets the step read other partitions. Each step run this way is listed in the
+		 * report's warnings.
+		 *
+		 * @since 1.2.0
+		 */
+		public Locality undeclaredSteps;
 	}
 
 	/** Progress, partition by partition. */
@@ -280,7 +292,18 @@ public final class PartitionedMigrationDriver {
 		report.partitions = partitions.size();
 		EModel source = detectVersion(partitions);
 		report.sourceVersion = String.valueOf(source.getVersionId());
-		List<List<CopierMigrator>> passes = planPasses(chain(source, target));
+		List<CopierMigrator> chain = chain(source, target);
+		List<List<CopierMigrator>> passes = planPasses(chain, options.undeclaredSteps);
+		for (CopierMigrator step : chain) {
+			if (!Locality.isDeclared(step)) {
+				String warning = "The step " + version(step.getSourceEModelPackageURI()) + " -> "
+						+ version(step.getTargetEModelPackageURI()) + " (" + step.getClass().getName()
+						+ ") declares no @MigrationLocality and runs as " + options.undeclaredSteps
+						+ ", as Options.undeclaredSteps says";
+				logger.warn(warning);
+				report.warnings.add(warning);
+			}
+		}
 		if (passes.isEmpty()) {
 			logger.info("{} is already at {}: nothing to migrate", base, report.targetVersion);
 			deleteRecursively(work);
@@ -289,7 +312,7 @@ public final class PartitionedMigrationDriver {
 		Path input = base;
 		for (int p = 0; p < passes.size(); p++) {
 			List<CopierMigrator> pass = passes.get(p);
-			report.passes.add(describe(pass));
+			report.passes.add(describe(pass, options.undeclaredSteps));
 			logger.info("Pass {} of {}: {}", p + 1, passes.size(), report.passes.get(p));
 			Path passDir = work.resolve("pass-" + p);
 			runPass(p, pass, input, passDir, report, options);
@@ -346,17 +369,33 @@ public final class PartitionedMigrationDriver {
 	 * @throws ModelEvolutionException naming the first step the out-of-core path cannot run
 	 */
 	public static List<List<CopierMigrator>> planPasses(List<CopierMigrator> chain) throws ModelEvolutionException {
+		return planPasses(chain, null);
+	}
+
+	/**
+	 * As {@link #planPasses(List)}, running each step that declares no {@link MigrationLocality} at
+	 * {@code undeclaredSteps} (L0 or L1), or refusing it if that is {@code null}.
+	 *
+	 * @throws IllegalArgumentException if {@code undeclaredSteps} is L2 or L3, which the out-of-core path cannot run
+	 * @since 1.2.0
+	 */
+	public static List<List<CopierMigrator>> planPasses(List<CopierMigrator> chain, Locality undeclaredSteps)
+			throws ModelEvolutionException {
+		checkUndeclaredSteps(undeclaredSteps);
 		List<List<CopierMigrator>> passes = new ArrayList<List<CopierMigrator>>();
 		List<CopierMigrator> current = null;
 		for (CopierMigrator step : chain) {
-			Locality locality = Locality.of(step);
+			Locality locality = locality(step, undeclaredSteps);
 			if (locality == Locality.L2 || locality == Locality.L3) {
 				throw inStep(new ModelEvolutionException("The step " + step.getSourceEModelPackageURI() + " -> "
 						+ step.getTargetEModelPackageURI() + " (" + step.getClass().getName() + ") is " + locality
 						+ (Locality.isDeclared(step) ? "" : ", since it declares no @MigrationLocality")
 						+ ", and the out-of-core path runs only L0 and L1 steps. Migrate this model full-DOM, or, if"
 						+ " the step only reads and writes the partition it is given, declare it"
-						+ " @MigrationLocality(Locality.L0)"), step);
+						+ " @MigrationLocality(Locality.L0)"
+						+ (Locality.isDeclared(step) ? ""
+								: " (or run steps that declare nothing as L0 or L1: Options.undeclaredSteps,"
+										+ " --undeclared-steps)")), step);
 			}
 			if (current == null || locality == Locality.L1) {
 				current = new ArrayList<CopierMigrator>();
@@ -365,6 +404,18 @@ public final class PartitionedMigrationDriver {
 			current.add(step);
 		}
 		return passes;
+	}
+
+	/** The locality {@code step} runs at: its declared one, or else {@code undeclaredSteps}, or else L3. */
+	static Locality locality(CopierMigrator step, Locality undeclaredSteps) {
+		return Locality.isDeclared(step) || undeclaredSteps == null ? Locality.of(step) : undeclaredSteps;
+	}
+
+	private static void checkUndeclaredSteps(Locality undeclaredSteps) {
+		if (undeclaredSteps == Locality.L2 || undeclaredSteps == Locality.L3) {
+			throw new IllegalArgumentException("Steps that declare no locality can run as L0 or L1, not "
+					+ undeclaredSteps + ": the out-of-core path runs only L0 and L1 steps");
+		}
 	}
 
 	/**
@@ -491,7 +542,7 @@ public final class PartitionedMigrationDriver {
 
 		CopierMigrator first = pass.get(0);
 		NeighbourReader reader = null;
-		if (Locality.of(first) == Locality.L1) {
+		if (locality(first, options.undeclaredSteps) == Locality.L1) {
 			EModel stepSource = findEModel(first.getSourceEModelPackageURI());
 			reader = options.lruReader ? new LruNeighbourReader(newResourceSet(), options.neighbourBudget)
 					: new TesseraNeighbourReader(input, packages(stepSource), options.neighbourBudget);
@@ -912,26 +963,34 @@ public final class PartitionedMigrationDriver {
 		return partitions;
 	}
 
-	/** Tessera's catalog and reference-index sidecars hold only IDs, so they carry over unchanged. */
+	/**
+	 * Tessera's sidecars, the files beside {@code partitions/}: the shards of its catalog and indexes, which name
+	 * objects by ID only, so they carry over unchanged. Tessera 1.x stores them as {@code .properties} files; 2.0 as
+	 * {@code .sxmi} files with a {@code sidecar-format.properties} marker, and reads a store whose marker it finds but
+	 * whose shards are missing as empty.
+	 */
+	static final String SIDECARS = "*.{properties,sxmi}";
+
 	private static void copySidecars(Path from, Path to) throws IOException {
 		if (from.equals(to)) {
 			return;
 		}
-		try (DirectoryStream<Path> files = Files.newDirectoryStream(from, "*.properties")) {
+		try (DirectoryStream<Path> files = Files.newDirectoryStream(from, SIDECARS)) {
 			for (Path file : files) {
 				Files.copy(file, to.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
 			}
 		}
 	}
 
-	private String describe(List<CopierMigrator> pass) throws ModelEvolutionException {
+	private String describe(List<CopierMigrator> pass, Locality undeclaredSteps) throws ModelEvolutionException {
 		StringBuilder s = new StringBuilder();
 		for (CopierMigrator step : pass) {
 			if (s.length() == 0) {
 				s.append(version(step.getSourceEModelPackageURI()));
 			}
 			s.append(" -> ").append(version(step.getTargetEModelPackageURI())).append(" (")
-					.append(Locality.of(step)).append(')');
+					.append(locality(step, undeclaredSteps)).append(Locality.isDeclared(step) ? "" : ", undeclared")
+					.append(')');
 		}
 		return s.toString();
 	}

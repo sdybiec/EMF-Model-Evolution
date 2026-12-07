@@ -37,12 +37,21 @@ table.
 <dependency>
   <groupId>com.humanfactor.emf</groupId>
   <artifactId>emodel-partitioning</artifactId>
-  <version>1.1.0</version>
+  <version>1.2.0</version>
 </dependency>
 ```
 
-The module brings Tessera, `com.humanfactor.emf:partitioning`, from Maven Central. It is a plain jar for Java SE,
-and is not in the Eclipse features. The core, `emodel`, does not depend on Tessera.
+The module brings Tessera 2.0, `com.humanfactor.emf:partitioning`, from Maven Central. The core, `emodel`, does not
+depend on Tessera.
+
+Since 1.2.0 the module is also an OSGi bundle, `com.humanfactor.emf.emodel.partitioning`, for Eclipse and Equinox
+applications. It exports `com.humanfactor.emf.emodel.partitioning` and imports Tessera's packages at `[2.0,3)`, from
+Tessera's own bundle, `com.humanfactor.emf.partitioning`. Its other imports are `emodel`'s packages, EMF's and
+SLF4J's. It is not in Cambium's Eclipse features or p2 site: install it, and Tessera, from Maven Central.
+
+Cambium 1.1 was built on Tessera 1.1.2. A store that Tessera 2.0 has saved to, for example after `ModelPartitioner`
+wrote it, can be read by Tessera 2.0 only: 2.0 stores its catalog and indexes as `.sxmi` files and converts a 1.x
+store one way. The driver carries either format through a migration unchanged.
 
 ## What the model needs
 
@@ -107,7 +116,13 @@ public class LibraryMigratorV1_0_0 extends CopierMigrator { … }
 | **L2** | moves objects between partitions | not yet: refused |
 | **L3** | creates, merges or splits objects across partitions, or aggregates over the model | never: refused; migrate full-DOM |
 
-A step without the annotation counts as L3, so it is refused rather than allowed to produce a wrong model. Declare
+A step without the annotation counts as L3, so it is refused rather than allowed to produce a wrong model. Where you
+cannot annotate the steps, for example migrators another team or an older release wrote, set `undeclaredSteps` to
+L0 or L1 (`--undeclared-steps`, `-Demf.undeclaredSteps`) to run them at that locality. L1 is the safer choice when
+unsure, since it lets a step read other partitions. A step that in fact moves objects between partitions is still
+caught: a child partition it drops or moves fails its partition, and an object it copies from another fails
+verification. A step run as L0 that reads another partition stops at that read, naming it. The report lists each
+step run this way in its warnings. Declare
 the least demanding class that is true of **everything** the step does, including its copier's overrides and its
 `finalize` hook. Out-of-core, `finalize` runs once per partition, with that partition's root. A copier that only
 matches names and declared renames is L0.
@@ -204,7 +219,7 @@ builds holds the `EModelEvolutionModelUpgrader` whose evolution is run.
 java com.humanfactor.emf.emodel.partitioning.PartitionedUpgradeCli \
     --configurer com.acme.AcmeBatchUpgradeConfigurer \
     --model /data/library [--work /data/library.work] [--target <nsURI>] \
-    [--resume] [--dry-run] [--no-verify] [--lru-reader] [--neighbour-budget 4] \
+    [--resume] [--dry-run] [--no-verify] [--lru-reader] [--neighbour-budget 4] [--undeclared-steps L0|L1] \
     [--max-bytes 50m --on-oversize refuse|warn] [--measure-heap] \
     [--partition library.xmi [--fragment-on Library.writers] [--partition-only]]
 ```
@@ -246,6 +261,7 @@ mvn com.humanfactor.emf:emodel-maven-plugin:partitioned-upgrade \
 | `lruReader` | `false` | Read other partitions through a plain LRU resource set (`LruNeighbourReader`), not Tessera's `PartitionManager` (`TesseraNeighbourReader`). |
 | `progress` | `null` | Called after each partition is staged. |
 | `measurePeakHeap` | `false` | Record the run's peak heap in the report. It resets the JVM-wide peak counters. |
+| `undeclaredSteps` | `null` | `L0` or `L1`: run steps that declare no `@MigrationLocality` at that locality. `null` refuses them. Since 1.2.0. |
 
 The `Report` gives:
 
