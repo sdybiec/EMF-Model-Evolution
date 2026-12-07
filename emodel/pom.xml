@@ -21,6 +21,8 @@
     engine that migrates EMF model instances from one Ecore version to the next.</description>
 
   <properties>
+    <!-- Released: check its API against the last release (see the root POM). -->
+    <baseline.skip>false</baseline.skip>
     <!-- Emit an OSGi source bundle (for the p2 source feature). -->
     <skip.osgi.source>false</skip.osgi.source>
     <osgi.symbolic.name>com.humanfactor.emf.emodel</osgi.symbolic.name>
@@ -140,19 +142,6 @@
             <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
           </instructions>
         </configuration>
-        <executions>
-          <execution>
-            <id>baseline</id>
-            <goals>
-              <goal>baseline</goal>
-            </goals>
-            <configuration>
-              <!-- The last release before this version: (,${project.version}). -->
-              <failOnError>true</failOnError>
-              <failOnWarning>false</failOnWarning>
-            </configuration>
-          </execution>
-        </executions>
       </plugin>
     </plugins>
   </build>

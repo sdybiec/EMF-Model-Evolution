@@ -75,6 +75,7 @@ public class OutOfCoreDriverTest {
 		} catch (ModelEvolutionException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("is L2"));
 			assertTrue(expected.getMessage(), expected.getMessage().contains(MovingMigrator.class.getName()));
+			assertEquals(MovingMigrator.class.getName(), expected.getMigratorName());
 		}
 	}
 
@@ -174,6 +175,7 @@ public class OutOfCoreDriverTest {
 		} catch (ModelEvolutionException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("lost its ID"));
 			assertTrue(expected.getMessage(), expected.getMessage().contains("the Book with ID "));
+			assertStep(expected, IdLosingMigrator.class);
 		} finally {
 			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, registered);
 		}
@@ -296,6 +298,7 @@ public class OutOfCoreDriverTest {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("changed which partitions it contains: lost "
 					+ SCALE));
 			assertTrue(expected.getMessage(), expected.getMessage().contains("is L2"));
+			assertStep(expected, BranchDroppingMigrator.class);
 		} finally {
 			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, registered);
 		}
@@ -353,6 +356,47 @@ public class OutOfCoreDriverTest {
 
 	private static String read(Path file) throws java.io.IOException {
 		return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+	}
+
+	@Test
+	public void aStepThatThrowsIsNamedWithThePartition() throws Exception {
+		driver.migrate(base, ExtLibraryEvolution.V2_0_0, work, PartitionedMigrationDriver.directorySwap(base),
+				new Options());
+		Map<String, byte[]> at200 = ExtLibraryModels.snapshot(base);
+		Object registered = IMigrator.Registry.INSTANCE.get(ExtLibraryEvolution.V2_0_0);
+		IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, new ThrowingMigrator());
+		try {
+			driver.migrate(base, ExtLibraryEvolution.V2_1_0, work, PartitionedMigrationDriver.directorySwap(base),
+					new Options());
+			fail("A step's failure must surface");
+		} catch (ModelEvolutionException expected) {
+			assertStep(expected, ThrowingMigrator.class);
+			assertTrue(expected.getCause() instanceof NullPointerException);
+			assertTrue(expected.getMessage(), expected.getMessage().contains("Migrating the partition "));
+			assertTrue(expected.getMessage(), expected.getMessage().endsWith(
+					"(step 2.0.0 -> 2.1.0, " + ThrowingMigrator.class.getName() + ")"));
+		} finally {
+			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, registered);
+		}
+		assertSnapshotsEqual(at200, ExtLibraryModels.snapshot(base));
+	}
+
+	private static void assertStep(ModelEvolutionException e, Class<?> migrator) {
+		assertTrue(e.getMessage(), e.isStepFailure());
+		assertEquals("2.0.0", e.getFromVersion());
+		assertEquals("2.1.0", e.getToVersion());
+		assertEquals(migrator.getName(), e.getMigratorName());
+	}
+
+	/** The 2.0.0 step, failing as a bug in a migrator would. */
+	@MigrationLocality(Locality.L1)
+	static final class ThrowingMigrator extends ExtLibraryMigratorV2_0_0 {
+		@Override
+		public EObject upgrade(EObject source, VersionCopier copier, Monitor monitor)
+				throws ModelEvolutionException {
+			super.upgrade(source, copier, monitor);
+			throw new NullPointerException("a bug in the step");
+		}
 	}
 
 	/** A step that moves objects between partitions. */

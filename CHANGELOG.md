@@ -103,7 +103,10 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   - A failing step is named. `ModelEvolutionException` carries the step's from and to versions and its migrator's
     class (`getFromVersion`, `getToVersion`, `getMigratorName`, `isStepFailure`), and its message ends with them.
     `MigrationMetrics` records the failure (`isFailed`, `getFailure`), and `getLastRunMetrics()` returns the failed
-    run's metrics, no longer the previous run's.
+    run's metrics, no longer the previous run's. `PartitionedMigrationDriver` names the step the same way in every
+    failure within one: an exception the step throws, the copier's errors, a lost ID, a change to the partitions it
+    contains, a step that loads other partitions, and the refusal of an L2, L3 or undeclared step. A failure that
+    is not a `ModelEvolutionException` becomes the cause of one. The partition is named in the message, as before.
 
 ### Changed
 - **The upgrade keeps references to other documents.** The stream upgrade used to remove every reference that
@@ -116,10 +119,16 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   exception in a new `ModelEvolutionException`: a `ModelEvolutionException` or one of its subclasses, such as
   `MigrationCancelledException`, keeps its type, and any other exception is wrapped once, as the cause, with the
   step named.
-- **OSGi: each package has its own version** (`emodel`). They were all exported at one version. Packages whose
-  API grew in 1.1 are now 1.1.0 (`com.humanfactor.emf.upgrade`, `…emodel.upgrade`, `…upgrade.copier`,
-  `…epackage.util`), the rest stay 1.0.0, and `…emodel.impl` is exported `x-internal:=true`. The build runs a bnd
-  baseline against the last release, and fails if a package's API changed without its version moving.
+- **OSGi: each package has its own version**, in every released bundle: `emodel`, `emodel-tools-core`,
+  `…evolutionbuilder`, `…evolutionbuilder.projectmap`, `…util.projectmap` and `…util.projectmap.standalone`.
+  - Before, every package was exported at one version.
+  - Packages whose API grew in 1.1 are now 1.1.0: in `emodel`, `com.humanfactor.emf.upgrade`, `…emodel.upgrade`,
+    `…upgrade.copier` and `…epackage.util`; in `emodel-tools-core`, `com.humanfactor.emf.tools.spec`. The rest stay
+    1.0.0.
+  - `…emodel.impl` is exported `x-internal:=true`.
+  - Each released bundle's build runs a bnd baseline against the last release, and fails if a package's API
+    changed without its version moving. The root POM holds the check; a module turns it on with
+    `<baseline.skip>false</baseline.skip>`, and `-Dbaseline.skip=true` skips it.
 - **OSGi: the GenModel and OSGi framework imports are optional** (`emodel`).
   `org.eclipse.emf.codegen.ecore.genmodel` is needed only to read a `.genmodel`, and `org.osgi.framework` only to
   find model files in an installed bundle. Each path checks first and says what is missing. A test proves that an

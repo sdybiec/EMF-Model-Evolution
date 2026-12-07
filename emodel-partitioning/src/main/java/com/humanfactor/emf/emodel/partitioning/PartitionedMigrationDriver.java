@@ -351,12 +351,12 @@ public final class PartitionedMigrationDriver {
 		for (CopierMigrator step : chain) {
 			Locality locality = Locality.of(step);
 			if (locality == Locality.L2 || locality == Locality.L3) {
-				throw new ModelEvolutionException("The step " + step.getSourceEModelPackageURI() + " -> "
+				throw inStep(new ModelEvolutionException("The step " + step.getSourceEModelPackageURI() + " -> "
 						+ step.getTargetEModelPackageURI() + " (" + step.getClass().getName() + ") is " + locality
 						+ (Locality.isDeclared(step) ? "" : ", since it declares no @MigrationLocality")
 						+ ", and the out-of-core path runs only L0 and L1 steps. Migrate this model full-DOM, or, if"
 						+ " the step only reads and writes the partition it is given, declare it"
-						+ " @MigrationLocality(Locality.L0)");
+						+ " @MigrationLocality(Locality.L0)"), step);
 			}
 			if (current == null || locality == Locality.L1) {
 				current = new ArrayList<CopierMigrator>();
@@ -392,13 +392,15 @@ public final class PartitionedMigrationDriver {
 			if (!(migrator instanceof CopierMigrator)) {
 				throw new ModelEvolutionException("The step from " + current.getVersionId() + " ("
 						+ migrator.getClass().getName() + ") is not a CopierMigrator; the out-of-core path runs"
-						+ " CopierMigrator steps only");
+						+ " CopierMigrator steps only").inStep(String.valueOf(current.getVersionId()),
+								migrator.getTargetEModelPackageURI(), migrator.getClass().getName());
 			}
 			EModel next = findEModel(migrator.getTargetEModelPackageURI());
 			if (next == null) {
 				throw new ModelEvolutionException("The step from " + current.getVersionId() + " ("
 						+ migrator.getClass().getName() + ") migrates to " + migrator.getTargetEModelPackageURI()
-						+ ", which is no version in the evolution");
+						+ ", which is no version in the evolution").inStep(String.valueOf(current.getVersionId()),
+								migrator.getTargetEModelPackageURI(), migrator.getClass().getName());
 			}
 			if (targetVersion.isGreaterThan(next.getVersionId()) || next == target) {
 				migrator.setNextEModel(next);
@@ -563,45 +565,22 @@ public final class PartitionedMigrationDriver {
 					+ " roots, not one");
 		}
 		EObject current = input.getContents().get(0);
-		List<String> childPartitionsBefore = childPartitions(current);
 		if (input instanceof XMLResource && ((XMLResource) input).getID(current) == null) {
 			throw new ModelEvolutionException("The root of the partition " + name + ", a " + current.eClass().getName()
 					+ ", has no ID; Tessera names partitions, and the links between them, by ID");
 		}
 		for (CopierMigrator step : pass) {
-			BasicMonitor monitor = new BasicMonitor();
-			VersionCopier copier = step.prepare(current, monitor);
-			copier.enterPartitionScope(step == pass.get(0) ? reader : null);
-			EObject migrated;
+			boolean first = step == pass.get(0);
 			try {
-				migrated = step.upgrade(current, copier, monitor);
-				step.finalize(current, migrated, copier, monitor);
-			} catch (IllegalStateException e) {
-				throw new ModelEvolutionException("Migrating the partition " + name + " with "
-						+ step.getClass().getName() + ": " + e.getMessage(), e);
+				current = migrateStep(name, step, first, first ? reader : null, current, input, report);
+			} catch (ModelEvolutionException e) {
+				throw inStep(e, step);
+			} catch (RuntimeException | LinkageError e) {
+				throw inStep(new ModelEvolutionException("Migrating the partition " + name + " with "
+						+ step.getClass().getName() + ": "
+						+ (e instanceof IllegalStateException ? e.getMessage() : e.toString()), e), step);
 			}
-			if (!copier.getErrors().isEmpty()) {
-				throw new ModelEvolutionException("Migrating the partition " + name + " with "
-						+ step.getClass().getName() + ": " + copier.getErrors());
-			}
-			checkIds(copier, name, step);
-			report.objectsCopied += copier.size();
-			report.proxiesTranslated += copier.getTranslatedProxyCount();
-			if (step == pass.get(0)) {
-				// Copying this partition must load no other (the copier never resolves a proxy).
-				int resources = resourceSet.getResources().size();
-				report.maxResourcesPerPartition = Math.max(report.maxResourcesPerPartition, resources);
-				if (resources != 1) {
-					throw new ModelEvolutionException("Migrating the partition " + name + " with "
-							+ step.getClass().getName() + " loaded " + resources + " resources, not only the partition: "
-							+ resourceSet.getResources());
-				}
-				// The source is no longer needed: later steps read the previous step's copy.
-				input.unload();
-			}
-			current = migrated;
 		}
-		checkPartitionStructure(name, pass, childPartitionsBefore, current);
 		// Under the partition's own URI, so every href is written relative to it, as in the input.
 		Resource output = current.eResource();
 		report.idsAssigned += assignMissingIds(output);
@@ -612,6 +591,63 @@ public final class PartitionedMigrationDriver {
 			output.save(out, saveOptions);
 		}
 		output.unload();
+	}
+
+	/**
+	 * Runs one step on one partition: copies it to the next version and checks what an L0 or L1 step must leave as
+	 * it was. {@code first} is the pass's first step, which reads the partition as loaded and may read other
+	 * partitions through {@code reader}; the steps after it read the previous step's copy.
+	 */
+	private EObject migrateStep(String name, CopierMigrator step, boolean first, NeighbourReader reader,
+			EObject current, Resource input, Report report) throws ModelEvolutionException {
+		List<String> childPartitionsBefore = childPartitions(current);
+		BasicMonitor monitor = new BasicMonitor();
+		VersionCopier copier = step.prepare(current, monitor);
+		copier.enterPartitionScope(reader);
+		EObject migrated = step.upgrade(current, copier, monitor);
+		step.finalize(current, migrated, copier, monitor);
+		if (!copier.getErrors().isEmpty()) {
+			throw new ModelEvolutionException("Migrating the partition " + name + " with "
+					+ step.getClass().getName() + ": " + copier.getErrors());
+		}
+		checkIds(copier, name, step);
+		report.objectsCopied += copier.size();
+		report.proxiesTranslated += copier.getTranslatedProxyCount();
+		if (first) {
+			// Copying this partition must load no other (the copier never resolves a proxy).
+			ResourceSet resourceSet = input.getResourceSet();
+			int resources = resourceSet.getResources().size();
+			report.maxResourcesPerPartition = Math.max(report.maxResourcesPerPartition, resources);
+			if (resources != 1) {
+				throw new ModelEvolutionException("Migrating the partition " + name + " with "
+						+ step.getClass().getName() + " loaded " + resources + " resources, not only the partition: "
+						+ resourceSet.getResources());
+			}
+			// The source is no longer needed: later steps read the previous step's copy.
+			input.unload();
+		}
+		checkPartitionStructure(name, step, childPartitionsBefore, migrated);
+		return migrated;
+	}
+
+	/**
+	 * Names {@code step} in {@code e} ({@link ModelEvolutionException#inStep}): the versions it migrates from and to,
+	 * and its class. The versions are the evolution's, or, for a step whose next version is not set, its namespaces.
+	 */
+	static ModelEvolutionException inStep(ModelEvolutionException e, CopierMigrator step) {
+		EModel next = step.getNextEModel();
+		String to = next != null ? String.valueOf(next.getVersionId()) : step.getTargetEModelPackageURI();
+		String from = step.getSourceEModelPackageURI();
+		if (next != null && next.eContainer() instanceof EModelEvolution) {
+			for (EModel eModel : ((EModelEvolution) next.eContainer()).getModels()) {
+				if (eModel.getRootEPackage() != null && from != null
+						&& from.equals(eModel.getRootEPackage().getNsURI())) {
+					from = String.valueOf(eModel.getVersionId());
+					break;
+				}
+			}
+		}
+		return e.inStep(from, to, step.getClass().getName());
 	}
 
 	/** The annotation, and its key, with which a metamodel marks a containment reference that starts partitions. */
@@ -661,7 +697,7 @@ public final class PartitionedMigrationDriver {
 	 * A step that changes which partition an object belongs to is L2, which the out-of-core path does not run; this
 	 * catches the ways a step declared L0 or L1 can do so within the one partition it sees:
 	 * <ul>
-	 * <li>the partition must hold the same child partitions after the pass as before: a child partition the step
+	 * <li>the partition must hold the same child partitions after each step as before: a child partition the step
 	 * dropped, or turned into something other than a contained proxy, would be orphaned;</li>
 	 * <li>if the target metamodel marks containment references as fragmenting ({@link #PARTITIONING_ANNOTATION}),
 	 * every child partition must be held by a marked reference, and no real object by one, since it would need a
@@ -670,8 +706,9 @@ public final class PartitionedMigrationDriver {
 	 * An object a step copies into its partition from another is caught by the {@link PartitionVerifier}, as an ID
 	 * in two partitions.
 	 */
-	private static void checkPartitionStructure(String partition, List<CopierMigrator> pass, List<String> before,
+	private static void checkPartitionStructure(String partition, CopierMigrator step, List<String> before,
 			EObject migrated) throws ModelEvolutionException {
+		String stepName = step.getClass().getName();
 		List<String> after = childPartitions(migrated);
 		if (!before.equals(after)) {
 			List<String> lost = new ArrayList<String>(before);
@@ -682,7 +719,7 @@ public final class PartitionedMigrationDriver {
 			for (String uri : before) {
 				gained.remove(uri);
 			}
-			throw new ModelEvolutionException("Migrating the partition " + partition + " with " + describeSteps(pass)
+			throw new ModelEvolutionException("Migrating the partition " + partition + " with " + stepName
 					+ " changed which partitions it contains: " + (lost.isEmpty() ? "" : "lost " + shown(lost))
 					+ (lost.isEmpty() || gained.isEmpty() ? "" : ", ") + (gained.isEmpty() ? "" : "gained " + shown(gained))
 					+ ". A step that moves objects between partitions is L2, which the out-of-core path does not run;"
@@ -706,14 +743,14 @@ public final class PartitionedMigrationDriver {
 				for (EObject child : children) {
 					if (child.eIsProxy() && !fragmenting) {
 						throw new ModelEvolutionException("Migrating the partition " + partition + " with "
-								+ describeSteps(pass) + ": " + object.eClass().getName() + "." + reference.getName()
+								+ stepName + ": " + object.eClass().getName() + "." + reference.getName()
 								+ " holds the child partition " + EcoreUtil.getURI(child) + ", but the target version"
 								+ " does not mark it as fragmenting (" + PARTITIONING_ANNOTATION + "). Mark it, or, if"
 								+ " the step merges partitions, it is L2");
 					}
 					if (!child.eIsProxy() && fragmenting) {
 						throw new ModelEvolutionException("Migrating the partition " + partition + " with "
-								+ describeSteps(pass) + ": a " + child.eClass().getName() + " is now held by "
+								+ stepName + ": a " + child.eClass().getName() + " is now held by "
 								+ object.eClass().getName() + "." + reference.getName() + ", which the target version"
 								+ " marks as fragmenting, so it needs a partition of its own: the step is L2");
 					}
@@ -753,14 +790,6 @@ public final class PartitionedMigrationDriver {
 			}
 		}
 		return false;
-	}
-
-	private static String describeSteps(List<CopierMigrator> pass) {
-		StringBuilder s = new StringBuilder();
-		for (CopierMigrator step : pass) {
-			s.append(s.length() == 0 ? "" : ", ").append(step.getClass().getName());
-		}
-		return s.toString();
 	}
 
 	private static String shown(List<String> uris) {
