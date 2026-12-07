@@ -70,7 +70,6 @@ import com.humanfactor.emf.emodel.upgrade.contenthandler.NamespaceVersionExtract
 import com.humanfactor.emf.emodel.upgrade.contenthandler.SingleAttributeVersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.contenthandler.VersionExtractorContentHandler;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
-import com.humanfactor.emf.emodel.upgrade.copier.CopierMigratorOrig;
 import com.humanfactor.emf.emodel.upgrade.UpgradingResourceSet;
 import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
 import com.humanfactor.emf.emodel.util.EModelResourceFactoryImpl;
@@ -1322,7 +1321,7 @@ public class ModelVersionUpgradeTest extends TestCase {
 
 		if (nextEModel != null) {
 
-			Migrator migrator = new CopierMigratorOrig() {
+			Migrator migrator = new DirectCopierMigrator() {
 				@Override
 				public VersionCopier createCopier(EModel targetEModel) {
 					return versionCopier;

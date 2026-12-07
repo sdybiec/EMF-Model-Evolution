@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>com.humanfactor.emf.emodel.osgi-it</artifactId>
+  <packaging>jar</packaging>
+  <name>EModel OSGi resolution check</name>
+  <description>Starts Equinox with Cambium's runtime bundles and what they import, and fails if one does not
+    resolve, does not start, or holds a class its imports cannot load: a wrong or missing Import-Package caught in
+    the build, not in an application. Not published.</description>
+
+  <properties>
+    <maven.deploy.skip>true</maven.deploy.skip>
+    <maven.install.skip>true</maven.install.skip>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- EMF's code generator, the provider of emodel's optional genmodel import, requires JDT, and the JDT that
+           Maven picks for it needs Java 25: on the JDKs the build runs on it would not resolve, and the import
+           would stay unwired. The last JDT for Java 17, so the check wires it on every JDK. -->
+      <dependency>
+        <groupId>org.eclipse.jdt</groupId>
+        <artifactId>org.eclipse.jdt.core</artifactId>
+        <version>3.39.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.jdt</groupId>
+        <artifactId>org.eclipse.jdt.launching</artifactId>
+        <version>3.23.0</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <!-- The bundles under test, in the reactor order the root POM builds them. -->
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>emodel-partitioning</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap.standalone</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.util.projectmap</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.humanfactor.emf</groupId>
+      <artifactId>com.humanfactor.emf.emodel.evolutionbuilder.projectmap</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- What they import that nothing above brings: the optional providers, so the check sees them wired. -->
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.core.runtime</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.emf</groupId>
+      <artifactId>org.eclipse.emf.codegen.ecore</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- slf4j-api 2 finds its provider through the OSGi Service Loader Mediator, and so requires one to resolve:
+         an application on it deploys one too, as Eclipse does. Apache Aries SPI Fly is the usual one. It also
+         requires a provider: slf4j-simple stands in for the application's logger. -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.aries.spifly</groupId>
+      <artifactId>org.apache.aries.spifly.dynamic.bundle</artifactId>
+      <version>1.3.7</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

@@ -100,11 +100,17 @@ public abstract class ModelDirectoryEPackageEvolutionBuilder extends BatchEPacka
 	}
 
 	/**
-	 * Finds the files named {@code modelFileNames} under the model directory, recursively. The directory may be a
-	 * {@code platform:/plugin} folder of an installed bundle, read through the bundle when Eclipse is running, or
-	 * any directory on the file system: a {@code file:} URI, a relative path, or a {@code platform:} URI that
-	 * {@link CommonPlugin#resolve(URI)} maps to one, such as a {@code platform:/resource} folder in the workspace.
-	 * A directory that is neither is reported and gives no files.
+	 * Finds the files named {@code modelFileNames} under the model directory, recursively. The directory may be:
+	 * <ul>
+	 * <li>a folder in an installed bundle, named by a URL into it, as {@code Bundle.getEntry} gives
+	 * ({@code bundleentry:}, {@code bundleresource:}, or Felix's {@code bundle:}), in any OSGi framework (since
+	 * 1.3.0);</li>
+	 * <li>a {@code platform:/plugin} folder of an installed bundle, read through the bundle when Eclipse is
+	 * running;</li>
+	 * <li>any directory on the file system: a {@code file:} URI, a relative path, or a {@code platform:} URI that
+	 * {@link CommonPlugin#resolve(URI)} maps to one, such as a {@code platform:/resource} folder in the workspace.</li>
+	 * </ul>
+	 * A directory that is none of these is reported and gives no files.
 	 */
 	protected List<URI> scanForFiles(String[] modelFileNames) {
 		return scanForFiles(modelFileNames, IS_ECLIPSE_RUNNING);
@@ -113,6 +119,14 @@ public abstract class ModelDirectoryEPackageEvolutionBuilder extends BatchEPacka
 	/** As {@link #scanForFiles(String[])}, with whether Eclipse is running given rather than detected. */
 	List<URI> scanForFiles(String[] modelFileNames, boolean eclipseRunning) {
 		logger.debug("Model directory = " + modelDirectoryURI);
+		if (URIUtil.isBundleURL(modelDirectoryURI)) {
+			try {
+				return URIUtil.findURIs(modelDirectoryURI, modelFileNames);
+			} catch (IOException e) {
+				logger.error("Cannot scan the model directory '" + modelDirectoryURI + "': " + e.getMessage());
+				return new ArrayList<URI>();
+			}
+		}
 		if (eclipseRunning && modelDirectoryURI.isPlatformPlugin()) {
 			return scanBundle(modelFileNames);
 		}
@@ -121,7 +135,8 @@ public abstract class ModelDirectoryEPackageEvolutionBuilder extends BatchEPacka
 			logger.error("Cannot scan the model directory '" + modelDirectoryURI + "': it is "
 					+ (modelDirectory == null ? "not a directory on the file system" : "missing (" + modelDirectory + ")")
 					+ (eclipseRunning ? ", nor a platform:/plugin folder of an installed bundle" : "")
-					+ ". Give a file: URI, a platform:/resource or platform:/plugin URI, or list the model files.");
+					+ ". Give a file: URI, a platform:/resource or platform:/plugin URI, a URL into a bundle"
+					+ " (bundleentry:), or list the model files.");
 			return new ArrayList<URI>();
 		}
 		logger.debug("Scanning for files in '" + modelDirectory.getAbsolutePath() + "'");

@@ -150,6 +150,18 @@ inside Eclipse: a `file:` URI, a relative path, or a `platform:/resource` folder
 inside Eclipse it read `platform:/plugin` folders only, and logged "Only support platform:/plugin at this time"
 for anything else.
 
+Since 1.3.0 it also reads a folder that only a bundle URL reaches, in any OSGi framework, with or without Eclipse:
+what `bundle.getEntry("models/")` returns (`bundleentry:`), a bundle class loader's resource URL
+(`bundleresource:`), or Felix's `bundle:`. It finds the files through the bundle, in the bundle and its fragments,
+and gives them as URLs into it. Cambium's bundle must be started (it activates lazily, on its first class load), as
+it looks the bundle up by the ID in the URL.
+
+```java
+URL models = FrameworkUtil.getBundle(MyApp.class).getEntry("models/");
+VersionedEPackageEvolutionBuilder builder = new DynamicEPackageEvolutionBuilder(URI.createURI(models.toString()),
+        new String[] { "library.ecore" });
+```
+
 ## 6. Checklist
 
 1. `MANIFEST.MF`: `Require-Bundle` the framework runtime bundles (drop `projectmap.standalone` for

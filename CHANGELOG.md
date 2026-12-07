@@ -46,6 +46,34 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     branch; the result is checked against the full-DOM engine, read back through Tessera, and its publish crashed
     at both points of the swap.
   - See [An L2 step says what it moves](docs/EModel-Partitioned-Migration.md#an-l2-step-says-what-it-moves-moveplanner).
+- **Cambium's bundles are resolved in Equinox in every build.** A new, unpublished module, `osgi-it`, starts
+  Equinox with the runtime bundles and fails the build if one does not resolve, does not start, or holds a class
+  its imports cannot load. It checks two setups: with Eclipse's runtime and EMF's code generator, where every class
+  must load, and as a plain OSGi application has it, without them. This was a check run by hand.
+- **A directory-scanning evolution builder reads a folder that only a bundle URL reaches**, in any OSGi framework,
+  with or without Eclipse: `bundleentry:` (what `Bundle.getEntry` returns), `bundleresource:` (a bundle class
+  loader's), and Felix's `bundle:`. It finds the model files through the bundle and its fragments. Before, such a
+  folder was reported as not on the file system and gave no files. `URIUtil.isBundleURL` and
+  `URIUtil.findURIs(URI, String[])` are new; the `com.humanfactor.emf.emodel.util` package is now 1.1.0.
+- **A stricter one-lineage rule for an upgrader, as an option.** `EModelEvolutionModelUpgrader` takes a
+  `Lineages` policy for an evolution that holds the versions of more than one root package:
+  - `WARN`, the default and the behaviour until now, logs a warning;
+  - `REFUSE` throws from the constructor, naming the lineages;
+  - `PER_LINEAGE` answers within the lineage of the model a question is about: `needsUpgrade`, `classify`, the
+    number of upgrades and the default target of an upgrade, or of `UpgradingURIConverter`, are the newest version
+    of the document's own lineage. An upgrade across lineages is refused, and `getMostRecentContentType()`, about no
+    model, throws.
+  - `IModelUpgrader.getMostRecentContentType(String)`, a default method, is the newest version for a given
+    document; `UpgradingURIConverter` uses it. The `com.humanfactor.emf.upgrade` and
+    `com.humanfactor.emf.emodel.upgrade` packages are now 1.2.0.
+  - 2.0 is to make `PER_LINEAGE` the default.
+
+### Deprecated
+- **`CopierMigratorOrig`, for removal in 2.0.** It extends `MigratorImpl`, of the internal `impl` package: the one
+  public type of Cambium's API that names a class in it, so a client using it depended on the internals. Use
+  `CopierMigrator`, registered in `IMigrator.Registry`. A new test, `ApiImplBoundaryTest`, fails the build if any
+  other public or protected signature outside `impl` names a class in it, and the OSGi check fails if another
+  Cambium bundle imports it.
 
 ### Fixed
 - **The stream upgrade dropped every object's ID.** `EModelEvolutionModelUpgrader.upgradeModel(InputStream, …)`,

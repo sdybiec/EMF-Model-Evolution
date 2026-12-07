@@ -61,6 +61,8 @@
     <module>projectmap</module>
     <module>evolutionbuilder</module>
     <module>evolutionbuilder.projectmap</module>
+    <!-- After the runtime bundles: resolves them in Equinox (an import mistake fails the build). -->
+    <module>osgi-it</module>
     <module>test.model.library</module>
     <module>test.model</module>
     <module>test</module>

@@ -68,7 +68,9 @@ import com.humanfactor.emf.util.progress.SubMonitor;
  * {@link EModel} carrying the packages that version depends on. Two independent packages in one evolution make
  * "the newest version" the newest of either, so {@link #getMostRecentContentType()}, {@link #needsUpgrade},
  * {@link #classify} and an {@code UpgradingURIConverter}'s default target answer for the wrong package. Build one
- * evolution, and one upgrader, per root package. The constructor logs a warning when it is given more than one.
+ * evolution, and one upgrader, per root package. What the upgrader does when it is given more than one is its
+ * {@link Lineages} policy: by default it logs a warning; {@link Lineages#REFUSE} refuses such an evolution, and
+ * {@link Lineages#PER_LINEAGE} answers each question within the lineage of the model it is about.
  */
 public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
@@ -108,6 +110,34 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	private UnresolvedReferences unresolvedReferences = UnresolvedReferences.KEEP;
 
 	/**
+	 * What an upgrader does with an evolution that holds more than one lineage: the versions of more than one root
+	 * package. An evolution with one lineage is the same under every policy.
+	 *
+	 * @since 1.3.0
+	 */
+	public enum Lineages {
+		/**
+		 * Log a warning, and answer as for one lineage: the newest version is the newest of any of them. The default in
+		 * 1.x, for compatibility; 2.0 is to make {@link #PER_LINEAGE} the default.
+		 */
+		WARN,
+		/** Refuse the evolution: the constructor throws {@link IllegalArgumentException}, naming the lineages. */
+		REFUSE,
+		/**
+		 * Answer within the lineage of the model a question is about: {@link #needsUpgrade}, {@link #classify}, the
+		 * number of upgrades and an upgrade's default target use the newest version of the source's own lineage, and
+		 * an upgrade to a version of another lineage is refused. The questions about no model,
+		 * {@link #getMostRecentContentType()} and the like, have no one answer, and throw
+		 * {@link IllegalStateException}; {@link #getMostRecentContentType(String)} answers for a given model.
+		 */
+		PER_LINEAGE
+	}
+
+	private final Lineages lineagePolicy;
+	/** The lineages the evolution holds, by key, each with its versions. */
+	private final java.util.Map<String, List<EModel>> lineageModels = new java.util.TreeMap<String, List<EModel>>();
+
+	/**
 	 * What upgrades by this upgrader do with references to other documents; {@link UnresolvedReferences#KEEP} unless
 	 * set.
 	 *
@@ -126,19 +156,52 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		this.unresolvedReferences = unresolvedReferences == null ? UnresolvedReferences.KEEP : unresolvedReferences;
 	}
 
+	/** An upgrader with the {@link Lineages#WARN} policy, the 1.x default. */
 	public EModelEvolutionModelUpgrader(EModelEvolution eModelEvolution) {
+		this(eModelEvolution, Lineages.WARN);
+	}
+
+	/**
+	 * An upgrader that treats an evolution holding more than one lineage as {@code lineagePolicy} says.
+	 *
+	 * @param lineagePolicy {@code null} for {@link Lineages#WARN}
+	 * @throws IllegalArgumentException with {@link Lineages#REFUSE}, if the evolution holds more than one lineage
+	 * @since 1.3.0
+	 */
+	public EModelEvolutionModelUpgrader(EModelEvolution eModelEvolution, Lineages lineagePolicy) {
 		super();
 		resourceSet = new ResourceSetImpl();
-		// resourceSet = new EModelEvolutionResourceSet();
-		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
 		this.eModelEvolution = eModelEvolution;
-		Set<String> lineages = lineages(eModelEvolution);
-		if (lineages.size() > 1) {
-			logger.warn("The evolution" + (eModelEvolution.getName() == null ? "" : " " + eModelEvolution.getName())
-					+ " holds " + lineages.size()
-					+ " lineages, the versions of " + lineages + ", but an upgrader handles one: its newest version is"
-					+ " the newest of any of them. Build one evolution, and one upgrader, per root package.");
+		this.lineagePolicy = lineagePolicy == null ? Lineages.WARN : lineagePolicy;
+		if (eModelEvolution != null) {
+			for (EModel eModel : eModelEvolution.getModels()) {
+				String lineage = lineageOf(eModel);
+				if (lineage != null) {
+					lineageModels.computeIfAbsent(lineage, key -> new java.util.ArrayList<EModel>()).add(eModel);
+				}
+			}
 		}
+		if (lineageModels.size() > 1) {
+			String evolution = "The evolution" + (eModelEvolution.getName() == null ? "" : " " + eModelEvolution.getName())
+					+ " holds " + lineageModels.size() + " lineages, the versions of " + lineageModels.keySet();
+			switch (this.lineagePolicy) {
+			case REFUSE:
+				throw new IllegalArgumentException(evolution + ", but an upgrader handles one. Build one evolution, and"
+						+ " one upgrader, per root package, or answer per lineage (Lineages.PER_LINEAGE).");
+			case PER_LINEAGE:
+				logger.debug(evolution + "; each question is answered within the lineage of its model");
+				break;
+			default:
+				logger.warn(evolution + ", but an upgrader handles one: its newest version is the newest of any of"
+						+ " them. Build one evolution, and one upgrader, per root package, or answer per lineage"
+						+ " (Lineages.PER_LINEAGE).");
+			}
+		}
+	}
+
+	/** This upgrader's policy for an evolution that holds more than one lineage. @since 1.3.0 */
+	public Lineages getLineagePolicy() {
+		return lineagePolicy;
 	}
 
 	/**
@@ -152,19 +215,71 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 			return lineages;
 		}
 		for (EModel eModel : evolution.getModels()) {
-			VersionedEPackageDescriptor root = eModel.getRootEPackage();
-			if (root == null) {
-				continue;
-			}
-			if (root.eContainer() instanceof EPackageEvolution
-					&& ((EPackageEvolution) root.eContainer()).getPackageId() != null) {
-				lineages.add(((EPackageEvolution) root.eContainer()).getPackageId());
-			} else if (root.getNsURI() != null) {
-				Matcher versioned = VERSIONED.matcher(root.getNsURI());
-				lineages.add(versioned.matches() ? versioned.group(1) : root.getNsURI());
+			String lineage = lineageOf(eModel);
+			if (lineage != null) {
+				lineages.add(lineage);
 			}
 		}
 		return lineages;
+	}
+
+	/** The lineage {@code eModel} is a version of, as {@link #lineages} names it; {@code null} if it has no root. */
+	static String lineageOf(EModel eModel) {
+		VersionedEPackageDescriptor root = eModel == null ? null : eModel.getRootEPackage();
+		if (root == null) {
+			return null;
+		}
+		if (root.eContainer() instanceof EPackageEvolution
+				&& ((EPackageEvolution) root.eContainer()).getPackageId() != null) {
+			return ((EPackageEvolution) root.eContainer()).getPackageId();
+		}
+		if (root.getNsURI() != null) {
+			Matcher versioned = VERSIONED.matcher(root.getNsURI());
+			return versioned.matches() ? versioned.group(1) : root.getNsURI();
+		}
+		return null;
+	}
+
+	/**
+	 * The newest version an upgrade of {@code source} goes to: the newest of its own lineage under
+	 * {@link Lineages#PER_LINEAGE}, of the whole evolution otherwise.
+	 */
+	private EModel newestFor(EModel source) {
+		if (lineagePolicy == Lineages.PER_LINEAGE && source != null) {
+			List<EModel> lineage = lineageModels.get(lineageOf(source));
+			if (lineage != null) {
+				EModel newest = null;
+				for (EModel eModel : lineage) {
+					if (newest == null || eModel.getVersionId().isGreaterThan(newest.getVersionId())) {
+						newest = eModel;
+					}
+				}
+				return newest;
+			}
+		}
+		return eModelEvolution.getMostRecentEModelVersion();
+	}
+
+	/** Under {@link Lineages#PER_LINEAGE}, refuses an upgrade from one lineage to another. */
+	private void checkSameLineage(EModel source, EModel target) throws ModelEvolutionException {
+		if (lineagePolicy == Lineages.PER_LINEAGE && source != null && target != null) {
+			String from = lineageOf(source);
+			String to = lineageOf(target);
+			if (from != null && to != null && !from.equals(to)) {
+				throw new ModelEvolutionException("Cannot upgrade a version of " + from + " (" + source.getVersionId()
+						+ ") to a version of " + to + " (" + target.getVersionId() + "): they are different lineages");
+			}
+		}
+	}
+
+	/** The newest version, when the evolution holds one lineage or the policy is not {@link Lineages#PER_LINEAGE}. */
+	private EModel newest() {
+		if (lineagePolicy == Lineages.PER_LINEAGE && lineageModels.size() > 1) {
+			throw new IllegalStateException("The evolution holds " + lineageModels.size() + " lineages, the versions of "
+					+ lineageModels.keySet() + ", each with its own newest version: ask for a model's"
+					+ " (getMostRecentContentType(String))");
+		}
+		return eModelEvolution.getMostRecentEModelVersion();
 	}
 
 	/**
@@ -192,8 +307,13 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		return count;
 	}
 
+	/**
+	 * The evolution's newest version.
+	 *
+	 * @throws IllegalStateException under {@link Lineages#PER_LINEAGE}, if the evolution holds more than one lineage
+	 */
 	public EModel getMostRecentEModel() {
-		return eModelEvolution.getMostRecentEModelVersion();
+		return newest();
 	}
 
 	public VersionIdentifier getMostRecentVersionId() {
@@ -204,10 +324,29 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		return getMostRecentEModel().getResourceDescriptor().getContentType();
 	}
 
+	/**
+	 * {@inheritDoc} Under {@link Lineages#PER_LINEAGE}, the newest version of {@code contentType}'s own lineage;
+	 * otherwise {@link #getMostRecentContentType()}.
+	 *
+	 * @since 1.3.0
+	 */
+	@Override
+	public String getMostRecentContentType(String contentType) throws ModelEvolutionException {
+		if (lineagePolicy != Lineages.PER_LINEAGE) {
+			return getMostRecentContentType();
+		}
+		EModel source = findEModelByContentTypeOrNsURI(contentType);
+		if (source == null) {
+			throwIfNewer(contentType);
+			throw new ModelEvolutionException("No version in the evolution has the content type " + contentType);
+		}
+		return newestFor(source).getResourceDescriptor().getContentType();
+	}
+
 	public InputStream upgradeModel(InputStream inputStream, String sourceContentType, Monitor monitor)
 			throws IOException, ModelEvolutionException, ResourceLoadException {
 		EModel eModel = findEModelForContentType(sourceContentType, "source");
-		return upgradeModel(inputStream, eModel, eModelEvolution.getMostRecentEModelVersion(), monitor);
+		return upgradeModel(inputStream, eModel, newestFor(eModel), monitor);
 	}
 
 	/*
@@ -252,6 +391,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	 */
 	public InputStream upgradeModel(InputStream inputStream, URI uri, EModel sourceEModel, EModel targetEModel,
 			Monitor monitor) throws IOException, ModelEvolutionException, ResourceLoadException {
+		checkSameLineage(sourceEModel, targetEModel);
 		// The load and the save use one URI, so relative references round-trip unchanged.
 		URI documentURI = uri != null && unresolvedReferences == UnresolvedReferences.KEEP ? uri
 				: URI.createURI("modelInstance.xml");
@@ -375,6 +515,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	 */
 	public EObject upgrade(EObject sourceEObject, EModel sourceEModel, EModel targetEModel, Monitor monitor)
 			throws ModelEvolutionException {
+		checkSameLineage(sourceEModel, targetEModel);
 		// The copier carries XMI ids across by reading the source's resource URI, so a detached root (one the
 		// caller built or copied in memory, not loaded) needs a holder resource. A loaded instance already has
 		// one; only wrap when absent, so we never move an object out of the caller's resource.
@@ -554,13 +695,35 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
 	private void throwIfNewer(String contentType) throws NewerVersionException {
 		if (isNewer(contentType)) {
-			throw new NewerVersionException(contentType, getMostRecentContentType());
+			throw new NewerVersionException(contentType, newestOfPrefix(contentType).getResourceDescriptor()
+					.getContentType());
 		}
 	}
 
 	/** A content type, or namespace, ending in a version: {@code http://acme.com/Library/2.5.0}. */
 	private static final java.util.regex.Pattern VERSIONED = java.util.regex.Pattern
 			.compile("^(.*?)(\\d+\\.\\d+\\.\\d+)$");
+
+	/**
+	 * The newest version whose content type or namespace is {@code contentType} but for the version at its end: under
+	 * {@link Lineages#PER_LINEAGE}, of that lineage; otherwise, or if none matches, the evolution's newest.
+	 */
+	private EModel newestOfPrefix(String contentType) {
+		java.util.regex.Matcher unknown = contentType == null ? null : VERSIONED.matcher(contentType);
+		if (lineagePolicy == Lineages.PER_LINEAGE && unknown != null && unknown.matches()) {
+			for (EModel model : eModelEvolution.getModels()) {
+				for (String known : new String[] {
+						model.getResourceDescriptor() == null ? null : model.getResourceDescriptor().getContentType(),
+						model.getRootEPackage() == null ? null : model.getRootEPackage().getNsURI() }) {
+					java.util.regex.Matcher m = known == null ? null : VERSIONED.matcher(known);
+					if (m != null && m.matches() && m.group(1).equals(unknown.group(1))) {
+						return newestFor(model);
+					}
+				}
+			}
+		}
+		return eModelEvolution.getMostRecentEModelVersion();
+	}
 
 	/**
 	 * Whether {@code contentType}, which is no version this evolution has, is a newer version of its model: the same
@@ -577,7 +740,8 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		} catch (VersionException e) {
 			return false;
 		}
-		EModel newest = eModelEvolution.getMostRecentEModelVersion();
+		EModel newest = lineagePolicy == Lineages.PER_LINEAGE ? newestOfPrefix(contentType)
+				: eModelEvolution.getMostRecentEModelVersion();
 		if (newest == null || !version.isGreaterThan(newest.getVersionId())) {
 			return false;
 		}
@@ -607,7 +771,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 			if (eModel == null) {
 				return isNewer(contentType) ? ContentTypeStatus.NEWER : ContentTypeStatus.UNKNOWN;
 			}
-			EModel newest = eModelEvolution.getMostRecentEModelVersion();
+			EModel newest = newestFor(eModel);
 			return newest.getVersionId().isGreaterThan(eModel.getVersionId()) ? ContentTypeStatus.OLDER
 					: ContentTypeStatus.CURRENT;
 		} catch (ModelEvolutionException e) {
@@ -750,12 +914,12 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	public boolean needsUpgrade(String sourceContentType) throws ModelEvolutionException {
 		boolean needsUpgrade;
 		EModel sourceEModel = eModelEvolution.findEModel(sourceContentType);
-		EModel targetEModel = eModelEvolution.getMostRecentEModelVersion();
 
 		if (sourceEModel == null) {
 			throwIfNewer(sourceContentType);
 			throw new ModelEvolutionException("Unable to find an EModel for content type: " + sourceContentType);
 		}
+		EModel targetEModel = newestFor(sourceEModel);
 
 		if (targetEModel.getVersionId().isGreaterThan(sourceEModel.getVersionId())) {
 			needsUpgrade = true;
@@ -766,7 +930,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	}
 
 	public int getNumberOfUpgradesNeeded(String sourceContentType) throws ModelEvolutionException {
-		return getNumberOfUpgradesNeeded(sourceContentType, getMostRecentContentType());
+		return getNumberOfUpgradesNeeded(sourceContentType, getMostRecentContentType(sourceContentType));
 	}
 
 	/*
