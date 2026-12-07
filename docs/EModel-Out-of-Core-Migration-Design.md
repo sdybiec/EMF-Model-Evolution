@@ -14,8 +14,8 @@ module, with its extension points in `emodel`; the user guide is
 (§10.1), which migrated Tessera-partitioned models one partition at a time and measured them, and the testing
 around it (§10.2) now runs against the module. L2 steps and upgrade on load (P2, P3) are still proposals. It is the
 design for roadmap
-[PR-6](EModel-Production-Readiness-Roadmap.md#pr-6--large-model--streaming--out-of-core-support--p1--done-cut-a-safety--predictability-out-of-core-deferred-cut-bc)
-cut B, the "partitioned / fragmented resources" option that [Large models](EModel-Large-Models.md#the-ceiling--and-out-of-core-follow-up)
+[PR-6](EModel-Production-Readiness-Roadmap.md#pr-6--large-model--streaming--out-of-core-support--p1--done-cut-a-safety--predictability-cut-b-out-of-core-for-partitioned-models-110)
+cut B, the "partitioned / fragmented resources" option that [Large models](EModel-Large-Models.md#the-ceiling--and-out-of-core)
 names as the way past the current ceiling. Where it depends on Tessera, it cites
 [Tessera's specification](https://sdybiec.github.io/EMF-Model-Partitioning/emf-model-partitioning-spec/) by
 section (§n). §10.1 reports what the spike measured, and the sections it changed say so.
