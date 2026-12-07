@@ -116,7 +116,7 @@
               com.humanfactor.emf.emodel.registry;version=1.0.0,
               com.humanfactor.emf.emodel.upgrade;version=1.2.0,
               com.humanfactor.emf.emodel.upgrade.contenthandler;version=1.0.0,
-              com.humanfactor.emf.emodel.upgrade.copier;version=1.1.0,
+              com.humanfactor.emf.emodel.upgrade.copier;version=1.2.0,
               com.humanfactor.emf.emodel.epackage.util;version=1.1.0,
               com.humanfactor.emf.emodel.packageevolution.factory;version=1.0.0,
               com.humanfactor.emf.emodel.packageevolution.factory.directory;version=1.0.0,

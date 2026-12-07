@@ -84,14 +84,14 @@ partitioned by Tessera, in `emodel-partitioning` ([Migrating partitioned models]
    ([§4](EModel-Out-of-Core-Migration-Design.md#4-classifying-migrations-by-locality)). A step that touches only
    its own partition (L0) costs nothing extra. A step that reads other partitions (L1) costs **time, not memory**:
    at 4,000 branches, with four partitions resident, the spike's one L1 step loaded a partition 19,601 times,
-   which is most of why out-of-core was slower. A step that moves objects between partitions (L2) or works on the
-   whole model (L3) cannot run out-of-core yet.
+   which is most of why out-of-core was slower. A step that moves objects between partitions (L2) runs
+   out-of-core since 1.3.0, in a pass of its own; one that works on the whole model (L3) cannot.
 
 | The model… | Use |
 |---|---|
 | fits the heap, with headroom | the full-DOM engine |
-| does not fit, is (or can be) partitioned, and every step is L0 or L1 | [out-of-core](EModel-Partitioned-Migration.md) |
-| does not fit, and a step is L2 or L3 | a larger heap, or rewrite the step to be local |
+| does not fit, is (or can be) partitioned, and every step is L0, L1 or L2 | [out-of-core](EModel-Partitioned-Migration.md) |
+| does not fit, and a step is L3 | a larger heap, or rewrite the step to be local |
 | has one partition that alone is too large | a finer partitioning, or one that splits the hub |
 
 **Current figures.** The numbers above are from the design's

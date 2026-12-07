@@ -113,7 +113,7 @@ public class LibraryMigratorV1_0_0 extends CopierMigrator { … }
 |---|---|---|
 | **L0** | reads and writes only the partition it is given: renames, type changes, added or removed features, enum mappings, defaults | yes, one partition at a time |
 | **L1** | writes only its own partition, but reads objects in others | yes, reading other partitions through a bounded reader; it starts a new pass |
-| **L2** | moves objects between partitions | not yet: refused |
+| **L2** | moves objects to new parents, between partitions or within one | yes, since 1.3.0: it says which objects move where (`MovePlanner`), and the driver moves them through Tessera; it is a pass of its own |
 | **L3** | creates, merges or splits objects across partitions, or aggregates over the model | never: refused; migrate full-DOM |
 
 A step without the annotation counts as L3, so it is refused rather than allowed to produce a wrong model. Where you
@@ -164,6 +164,67 @@ A hook that sets a reference itself, as a `finalize` may, should read the source
 (`eGet(feature, false)`) and set the target to `counterpart(value)`. That gives the copy of an object in this
 partition or, for a proxy into another, a proxy of the next version's class with the same URI. On the full-DOM path
 it is simply the copy.
+
+### An L2 step says what it moves: `MovePlanner`
+
+A step that moves objects to new parents implements `MovePlanner` as well as being declared L2 (since 1.3.0). It
+says, before anything is copied, which objects move where. Its copier copies every object where it is, and the
+engine moves them afterwards:
+
+```java
+@MigrationLocality(Locality.L2)
+public class LibraryMigratorV2_1_0 extends CopierMigrator implements MovePlanner {
+    …
+    @Override
+    public void planMoves(EObject root, MovePlan plan) {
+        for (Iterator<EObject> it = EcoreUtil.getAllProperContents(Collections.singleton(root), false); it.hasNext();) {
+            EObject loan = it.next();
+            if (!"Loan".equals(loan.eClass().getName())) continue;
+            EObject book = (EObject) loan.eGet(loan.eClass().getEStructuralFeature("item"), false);
+            if (book.eIsProxy()) {
+                plan.moveToContainerOf(loan, book, "loans"); // in another partition: its branch is there
+            } else if (book.eContainer() != loan.eContainer()) {
+                plan.move(loan, book.eContainer(), "loans");
+            }
+        }
+    }
+}
+```
+
+- **`planMoves` runs at the step's source version**, once with the whole model's root on the full-DOM path, or
+  once per partition with the partition's root. Objects in other partitions are proxies there: read references
+  with `eGet(feature, false)`, never resolve them, and name a new parent you can reach only through a proxy with
+  `moveToContainerOf(object, anchor, feature)`, "the container of `anchor`". Both paths must plan the same moves,
+  as the example does: a proxy and a different container mean the same thing.
+- **A move names the containment in the target version** that holds the object afterwards. The object keeps its ID
+  and its contents' IDs.
+- **Moves are applied in the order of the moved objects' IDs**, whatever order they were planned in, so both paths
+  append them to their new lists in the same order.
+- **On the full-DOM path**, `CopierMigrator.migrate` applies the moves to the copy in memory. The stream upgrade of
+  one partition (`upgradeModel(InputStream, URI, …)`) cannot apply a move into another document, and fails,
+  saying to use the driver.
+
+Out-of-core, an L2 step is a pass of its own, in three phases:
+
+1. **Plan.** Each partition is loaded alone and given to `planMoves`. The plan, a line per move naming the object
+   and its new parent (or anchor) by partition file and ID, is kept in the pass's work directory. It also records
+   the model's root partitions and, for a moved object that roots a partition of its own, what holds it.
+2. **Copy.** Each partition is copied in place, as for an L1 step: it may read other partitions through
+   `neighbour`.
+3. **Move.** A Tessera `DefaultPartitionManager` is opened on the staged model, and each object is moved under its
+   new parent in memory. Tessera's save writes the partitions that changed, finds the partitions that refer to a
+   moved object through its reverse-reference index and rewrites their links, and updates its catalog and
+   indexes. Moves are saved in batches, so that the partitions they change, with a move's own two, stay within
+   `neighbourBudget` (at least 4).
+
+The changed catalog and indexes are published with the partitions (see Publishing). The report counts the moves
+planned and the objects moved: a move whose object is under its new parent already moves nothing.
+
+An object moved into a containment that holds partitions elsewhere in the model, or that the target version marks
+as fragmenting, becomes a partition of its own, as Tessera would make it for an application.
+
+A run that dies before the move phase resumes from the plan and the staged copies. One that dies during it runs
+the L2 pass again from its input, since some partitions may have been saved with their moves and some not.
 
 ### What the driver catches
 
@@ -270,7 +331,8 @@ The `Report` gives:
 - proxies translated;
 - reads into other partitions, and the loads they needed;
 - the largest partition;
-- the verification result, and whether the model was published.
+- the verification result, and whether the model was published;
+- for an L2 step, the moves planned and the objects moved (since 1.3.0).
 
 ### Publishing
 
@@ -284,6 +346,13 @@ The `Report` gives:
   store. A run that loses the compare-and-set to a concurrent writer publishes nothing and fails. Publishing its
   staged work again is right only if the other writer changed none of the same partitions; otherwise run the
   migration again on the newer model.
+
+After a run with an L2 step, Tessera's sidecars (its catalog and indexes, beside `partitions/`) changed too, and
+are published with the partitions (since 1.3.0). The staged `partitions/` then holds them in `.sidecars/`
+(`PartitionedMigrationDriver.STAGED_SIDECARS`). `directorySwap` moves the live sidecars aside with the old
+partitions and the new ones up beside `partitions/`, and repairs a swap that died part way through, sidecars
+included. `manifestCommit` stages each sidecar under its file name, with the partitions, in the same commit. A
+publisher of your own must do the same.
 
 ### When a run fails
 
@@ -340,13 +409,17 @@ PartitionVerifier.Result result = driver.newVerifier().check(base, Paths.get("/t
   only.
 - **"changed which partitions it contains".** A step dropped a child partition from its parent, or moved it
   somewhere it is no longer a contained proxy. The child would be orphaned. A step that changes which partition
-  an object belongs to is L2.
+  an object belongs to is L2: declare it, and say what it moves with `MovePlanner`.
 - **"does not mark it as fragmenting" / "needs a partition of its own".** The target metamodel marks some
   containment references as fragmenting (`http://humanfactor.com/emf/partitioning`, `fragments=true`), but a child
   partition is held by an unmarked reference, or a real object by a marked one. Mark the same references, or their
   renamed successors, in every version. Otherwise the step merges or splits partitions, which is L2.
 - **"duplicate ID" (verification).** The same ID is in two partitions. A step copied or moved an object into its
-  own partition from another, perhaps one it read through `neighbour`. That is the work of an L2 or L3 step.
+  own partition from another, perhaps one it read through `neighbour`. To move it, make the step L2 and plan the
+  move; to copy it, the step is L3.
+- **"is L2, but does not say which objects it moves".** Implement `MovePlanner`.
+- **"loaded N resources" while planning.** `planMoves` resolved a proxy. Read references with
+  `eGet(feature, false)`, and use `moveToContainerOf` for a parent in another partition.
 - **Partitions missing after copying a model from Windows or macOS.** Tessera before 1.1.2 named partition files by
   ID in a case-sensitive way, and IDs that differ only in case collided on a case-insensitive disk. Tessera 1.1.2
   names files case-safely. Re-partition any model written by an older version on such a disk.
@@ -395,9 +468,11 @@ an application whether a partition is current, older, newer than it knows, or no
 
 ## Not supported yet
 
-- **L2 steps**, which move objects between partitions. The driver refuses a declared one and catches the
-  undeclared moves listed above, but cannot run them.
-- **L1 steps on load.** On load runs L0 steps; migrate past an L1 step with the driver first (above).
+- **L1 and L2 steps on load.** On load runs L0 steps; migrate past the others with the driver first (above).
+- **Moving an object an earlier step in the same run linked to from another partition.** Tessera's
+  reverse-reference index names the links that were on disk when Tessera last saved the model, so the move phase
+  rewrites a link a step added since only if its partition happens to be loaded. Verification catches one left
+  dangling, and the run publishes nothing.
 - **The driver on a model whose partitions are at different versions.** Upgrade on load leaves one until
   drained; drain it first.
 - **Migrating partitions in parallel.**

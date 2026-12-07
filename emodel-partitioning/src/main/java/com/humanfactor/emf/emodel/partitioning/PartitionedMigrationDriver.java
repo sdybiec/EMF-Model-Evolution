@@ -57,6 +57,8 @@ import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;
 import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
+import com.humanfactor.emf.emodel.upgrade.copier.MovePlan;
+import com.humanfactor.emf.emodel.upgrade.copier.MovePlanner;
 import com.humanfactor.emf.emodel.upgrade.copier.NeighbourReader;
 import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
 import com.humanfactor.emf.partitioning.store.ManifestCommit;
@@ -80,10 +82,14 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
  * partitions disagree;</li>
  * <li>finds the chain of steps from that version to the target in the {@link EModelEvolution}, and groups it into
  * <em>passes</em> ({@link #planPasses}): each step must be a {@link CopierMigrator} that declares its
- * {@link MigrationLocality}, L0 or L1;</li>
+ * {@link MigrationLocality}, L0, L1 or L2;</li>
  * <li>for each pass, migrates every partition alone, in its own {@link ResourceSet}, with each step's copier in
  * {@linkplain VersionCopier#enterPartitionScope partition scope}, and stages the result in the work directory with
- * a journal; an L1 step reads other partitions through a bounded {@link NeighbourReader};</li>
+ * a journal; an L1 or L2 step reads other partitions through a bounded {@link NeighbourReader};</li>
+ * <li>for an L2 pass, one step that moves objects between partitions, first asks the step's {@link MovePlanner}
+ * which objects move where, partition by partition; copies every partition in place; then moves each object
+ * through a Tessera {@code DefaultPartitionManager} on the staged model, whose save rewrites the partitions that
+ * refer to it, found through Tessera's reverse-reference index, and its catalog and indexes;</li>
  * <li>checks the staged model with a {@link PartitionVerifier} ({@link Options#verify});</li>
  * <li>and publishes every partition at once with a {@link Publisher}: {@link #directorySwap} or
  * {@link #manifestCommit}.</li>
@@ -95,7 +101,7 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
  * name objects by ID. So does a step that reads another partition without being declared L1, and copying a
  * partition that loads any other.
  * <p>
- * Not yet supported: L2 and L3 steps (refused, naming the step), models whose partitions are at different versions
+ * Not yet supported: L3 steps (refused, naming the step), models whose partitions are at different versions
  * (refused), stores other than a local directory (though {@link #manifestCommit} publishes to any Tessera
  * {@link ManifestCommit}), and running partitions in parallel.
  *
@@ -184,6 +190,14 @@ public final class PartitionedMigrationDriver {
 		public long proxiesTranslated;
 		/** Objects the steps created without an ID, which the driver gave a new one. */
 		public long idsAssigned;
+		/**
+		 * Moves the L2 steps planned, and objects they moved: a move whose object is under its new parent already
+		 * moves nothing.
+		 *
+		 * @since 1.3.0
+		 */
+		public long movesPlanned;
+		public long objectsMoved;
 		/** The most resources one partition's migration held: 1, since it never loads another partition. */
 		public int maxResourcesPerPartition;
 		/** Reads by L1 steps into other partitions, and the partition loads they needed. */
@@ -210,7 +224,8 @@ public final class PartitionedMigrationDriver {
 			return "from=" + sourceVersion + " to=" + targetVersion + " partitions=" + partitions + " passes="
 					+ passes + " migrated=" + partitionsMigrated + " skippedOnResume=" + partitionsSkippedOnResume
 					+ " objectsCopied=" + objectsCopied + " proxiesTranslated=" + proxiesTranslated + " idsAssigned="
-					+ idsAssigned
+					+ idsAssigned + (movesPlanned == 0 ? "" : " movesPlanned=" + movesPlanned + " objectsMoved="
+							+ objectsMoved)
 					+ " maxResourcesPerPartition=" + maxResourcesPerPartition + " neighbourReads=" + neighbourReads
 					+ " neighbourLoads=" + neighbourLoads + " maxNeighboursResident=" + maxNeighboursResident
 					+ " largestPartition=" + largestPartition + " (" + largestPartitionBytes + " bytes)"
@@ -221,7 +236,11 @@ public final class PartitionedMigrationDriver {
 		}
 	}
 
-	/** Publishes the staged partitions, all or nothing. */
+	/**
+	 * Publishes the staged partitions, all or nothing. After a run that moved objects between partitions (an L2
+	 * step), the staged directory also holds {@link #STAGED_SIDECARS}: Tessera's sidecars, which belong beside
+	 * {@code partitions/} and must be published with it.
+	 */
 	public interface Publisher {
 		/** @param stagedPartitions the staged {@code partitions/} directory, every partition migrated */
 		void publish(Path stagedPartitions) throws IOException;
@@ -333,6 +352,9 @@ public final class PartitionedMigrationDriver {
 			deleteRecursively(work);
 			return finish(report, start, options);
 		}
+		if (movesObjects(passes, options)) {
+			stageSidecars(input);
+		}
 		publisher.publish(input.resolve(PARTITIONS));
 		report.published = true;
 		logger.info("Published {} partitions of {} at {}", report.partitions, base, report.targetVersion);
@@ -362,9 +384,10 @@ public final class PartitionedMigrationDriver {
 	}
 
 	/**
-	 * Groups a chain of steps into passes, refusing L2, L3 and undeclared steps: an L1 step starts a new pass, because
+	 * Groups a chain of steps into passes, refusing L3 and undeclared steps: an L1 step starts a new pass, because
 	 * it reads other partitions at its own source version, which only a finished pass leaves them at; an L0 step
-	 * joins the current pass.
+	 * joins the current pass; an L2 step, which moves objects between partitions, is a pass of its own, as its moves
+	 * are applied once every partition is copied, and must be a {@link MovePlanner}.
 	 *
 	 * @throws ModelEvolutionException naming the first step the out-of-core path cannot run
 	 */
@@ -376,7 +399,7 @@ public final class PartitionedMigrationDriver {
 	 * As {@link #planPasses(List)}, running each step that declares no {@link MigrationLocality} at
 	 * {@code undeclaredSteps} (L0 or L1), or refusing it if that is {@code null}.
 	 *
-	 * @throws IllegalArgumentException if {@code undeclaredSteps} is L2 or L3, which the out-of-core path cannot run
+	 * @throws IllegalArgumentException if {@code undeclaredSteps} is L2 or L3: a step that moves objects must say so
 	 * @since 1.2.0
 	 */
 	public static List<List<CopierMigrator>> planPasses(List<CopierMigrator> chain, Locality undeclaredSteps)
@@ -386,16 +409,27 @@ public final class PartitionedMigrationDriver {
 		List<CopierMigrator> current = null;
 		for (CopierMigrator step : chain) {
 			Locality locality = locality(step, undeclaredSteps);
-			if (locality == Locality.L2 || locality == Locality.L3) {
+			if (locality == Locality.L3) {
 				throw inStep(new ModelEvolutionException("The step " + step.getSourceEModelPackageURI() + " -> "
 						+ step.getTargetEModelPackageURI() + " (" + step.getClass().getName() + ") is " + locality
 						+ (Locality.isDeclared(step) ? "" : ", since it declares no @MigrationLocality")
-						+ ", and the out-of-core path runs only L0 and L1 steps. Migrate this model full-DOM, or, if"
-						+ " the step only reads and writes the partition it is given, declare it"
+						+ ", and the out-of-core path runs only L0, L1 and L2 steps. Migrate this model full-DOM, or,"
+						+ " if the step only reads and writes the partition it is given, declare it"
 						+ " @MigrationLocality(Locality.L0)"
 						+ (Locality.isDeclared(step) ? ""
 								: " (or run steps that declare nothing as L0 or L1: Options.undeclaredSteps,"
 										+ " --undeclared-steps)")), step);
+			}
+			if (locality == Locality.L2) {
+				if (!(step instanceof MovePlanner)) {
+					throw inStep(new ModelEvolutionException("The step " + step.getSourceEModelPackageURI() + " -> "
+							+ step.getTargetEModelPackageURI() + " (" + step.getClass().getName() + ") is L2, but"
+							+ " does not say which objects it moves: implement MovePlanner, so the out-of-core path"
+							+ " can move them between partitions, or migrate this model full-DOM"), step);
+				}
+				passes.add(new ArrayList<CopierMigrator>(Collections.singletonList(step)));
+				current = null; // the next step starts a pass of its own
+				continue;
 			}
 			if (current == null || locality == Locality.L1) {
 				current = new ArrayList<CopierMigrator>();
@@ -414,7 +448,8 @@ public final class PartitionedMigrationDriver {
 	private static void checkUndeclaredSteps(Locality undeclaredSteps) {
 		if (undeclaredSteps == Locality.L2 || undeclaredSteps == Locality.L3) {
 			throw new IllegalArgumentException("Steps that declare no locality can run as L0 or L1, not "
-					+ undeclaredSteps + ": the out-of-core path runs only L0 and L1 steps");
+					+ undeclaredSteps + ": a step that moves objects between partitions must declare it, and say"
+					+ " which it moves (MovePlanner)");
 		}
 	}
 
@@ -522,8 +557,22 @@ public final class PartitionedMigrationDriver {
 			Options options) throws IOException, ModelEvolutionException {
 		Path staged = passDir.resolve(PARTITIONS);
 		Path journal = passDir.resolve("journal.txt");
+		CopierMigrator first = pass.get(0);
+		boolean moves = locality(first, options.undeclaredSteps) == Locality.L2;
+		Path movesStarted = passDir.resolve(MOVES_STARTED);
+		Path movesDone = passDir.resolve(MOVES_DONE);
+		boolean resume = options.resume;
+		if (moves && resume && Files.exists(movesDone)) {
+			report.partitionsSkippedOnResume += listPartitions(input).size();
+			return; // the pass finished, moves and all
+		}
+		if (moves && resume && Files.exists(movesStarted)) {
+			// Its moves were being saved partition by partition: start the pass again from its input.
+			logger.warn("Pass {} died while moving objects between partitions; running it again", passIndex + 1);
+			resume = false;
+		}
 		Set<String> done = new HashSet<String>();
-		if (options.resume && Files.exists(journal)) {
+		if (resume && Files.exists(journal)) {
 			// A partition is done if the journal names it and its staged file is there. A run killed while appending
 			// can leave a partial last line; rewriting the journal from the entries that hold drops it.
 			for (String name : Files.readAllLines(journal, StandardCharsets.UTF_8)) {
@@ -540,9 +589,12 @@ public final class PartitionedMigrationDriver {
 		Files.createDirectories(staged);
 		copySidecars(input, passDir);
 
-		CopierMigrator first = pass.get(0);
+		TesseraMoves.Schedule schedule = null;
+		if (moves) {
+			schedule = planMoves(first, input, passDir.resolve(TesseraMoves.PLAN), resume, report, options);
+		}
 		NeighbourReader reader = null;
-		if (locality(first, options.undeclaredSteps) == Locality.L1) {
+		if (locality(first, options.undeclaredSteps) != Locality.L0) { // L1, or L2, which may read as L1 does
 			EModel stepSource = findEModel(first.getSourceEModelPackageURI());
 			reader = options.lruReader ? new LruNeighbourReader(newResourceSet(), options.neighbourBudget)
 					: new TesseraNeighbourReader(input, packages(stepSource), options.neighbourBudget);
@@ -570,6 +622,146 @@ public final class PartitionedMigrationDriver {
 			report.neighbourReads += reader.getResolves();
 			report.neighbourLoads += reader.getLoads();
 			report.maxNeighboursResident = Math.max(report.maxNeighboursResident, reader.getMaxResident());
+		}
+		if (moves) {
+			checkCancelled(options, report);
+			Files.write(movesStarted, new byte[0]);
+			EModel stepTarget = findEModel(first.getTargetEModelPackageURI());
+			try {
+				report.objectsMoved += TesseraMoves.apply(passDir, packages(stepTarget), schedule,
+						options.neighbourBudget);
+			} catch (ModelEvolutionException e) {
+				throw inStep(e, first);
+			}
+			Files.write(movesDone, new byte[0]);
+		}
+	}
+
+	/** Marks, in an L2 pass's directory, that its moves began, and that they were all saved. */
+	private static final String MOVES_STARTED = "moves.started";
+	private static final String MOVES_DONE = "moves.done";
+
+	/**
+	 * An L2 pass's plan: each partition of {@code input} loaded alone, at the step's source version, and given to the
+	 * step's {@link MovePlanner}, which must not load any other; with the model's roots, and the containments that
+	 * hold partitions, which the moves through Tessera need. Kept in {@code planFile}, which a resumed run reads.
+	 */
+	private TesseraMoves.Schedule planMoves(CopierMigrator step, Path input, Path planFile, boolean resume,
+			Report report, Options options) throws IOException, ModelEvolutionException {
+		if (resume && Files.exists(planFile)) {
+			TesseraMoves.Schedule schedule = TesseraMoves.Schedule.read(planFile);
+			report.movesPlanned += schedule.moves.size();
+			return schedule;
+		}
+		TesseraMoves.Schedule schedule = new TesseraMoves.Schedule();
+		Map<String, String[]> holders = new HashMap<String, String[]>();
+		Map<String, String> rootIds = new TreeMap<String, String>();
+		for (Path partition : listPartitions(input)) {
+			checkCancelled(options, report);
+			String name = partition.getFileName().toString();
+			ResourceSet resourceSet = newResourceSet();
+			Resource resource;
+			try {
+				resource = resourceSet.getResource(URI.createFileURI(partition.toAbsolutePath().toString()), true);
+			} catch (RuntimeException e) {
+				throw new IOException("Could not read the partition " + name + ": " + e.getMessage(), e);
+			}
+			EObject root = resource.getContents().get(0);
+			rootIds.put(name, MovePlan.idOf(root));
+			childPartitions(root, name, holders, schedule.fragmenting);
+			MovePlan plan;
+			try {
+				plan = step.planMoves(root);
+			} catch (ModelEvolutionException e) {
+				throw inStep(e, step);
+			} catch (RuntimeException e) {
+				throw inStep(new ModelEvolutionException("Planning the moves of the partition " + name + " with "
+						+ step.getClass().getName() + ": " + e, e), step);
+			}
+			if (resourceSet.getResources().size() != 1) {
+				throw inStep(new ModelEvolutionException("Planning the moves of the partition " + name + " with "
+						+ step.getClass().getName() + " loaded " + resourceSet.getResources().size()
+						+ " resources, not only the partition: a MovePlanner reads other partitions' objects as"
+						+ " proxies, and must not resolve them"), step);
+			}
+			if (plan != null) {
+				for (MovePlan.Move move : plan.getMoves()) {
+					schedule.moves.add(scheduled(move, resource, name, step));
+				}
+			}
+			resource.unload();
+		}
+		for (Map.Entry<String, String> entry : rootIds.entrySet()) {
+			if (!holders.containsKey(entry.getKey())) {
+				schedule.rootIds.add(entry.getValue());
+			}
+		}
+		for (TesseraMoves.Move move : schedule.moves) {
+			String[] holder = holders.get(move.objectFile);
+			if (holder != null && move.objectId.equals(rootIds.get(move.objectFile))) {
+				schedule.holders.put(move.objectId, holder); // it roots its partition: what holds it
+			}
+		}
+		schedule.sort();
+		schedule.write(planFile);
+		report.movesPlanned += schedule.moves.size();
+		return schedule;
+	}
+
+	/** A move the step planned for the partition {@code name}, as file names and IDs. */
+	private static TesseraMoves.Move scheduled(MovePlan.Move move, Resource partition, String name,
+			CopierMigrator step) throws ModelEvolutionException {
+		EObject object = move.getObject();
+		String id = MovePlan.idOf(object);
+		if (object.eIsProxy() || object.eResource() != partition || id == null) {
+			throw inStep(new ModelEvolutionException("Planning the moves of the partition " + name + " with "
+					+ step.getClass().getName() + ": it moves the " + object.eClass().getName() + " " + id
+					+ (id == null ? ", which has no ID" : ", which is not in the partition")
+					+ "; a step plans the moves of the objects in the partition it is given"), step);
+		}
+		boolean containerOf = move.getNewParent() == null;
+		EObject target = containerOf ? move.getAnchor() : move.getNewParent();
+		String targetId = MovePlan.idOf(target);
+		String targetFile = target.eIsProxy()
+				? ((org.eclipse.emf.ecore.InternalEObject) target).eProxyURI().trimFragment().lastSegment()
+				: target.eResource() == partition ? name : null;
+		if (targetId == null || targetFile == null) {
+			throw inStep(new ModelEvolutionException("Planning the moves of the partition " + name + " with "
+					+ step.getClass().getName() + ": it moves the " + object.eClass().getName() + " " + id
+					+ " under " + (containerOf ? "the container of " : "") + "a " + target.eClass().getName()
+					+ " that is neither in the partition nor a link to another, with an ID"), step);
+		}
+		return new TesseraMoves.Move(name, id, containerOf, targetFile, targetId, move.getTargetFeature());
+	}
+
+	/**
+	 * Finds the child partitions under {@code root}, of the partition {@code name}, without resolving anything: puts
+	 * what holds each in {@code holders}, by the child's file (this partition's file, the holder's ID and the
+	 * containment), and adds the containments that hold one to {@code features}, as {@code Class.feature}.
+	 */
+	private static void childPartitions(EObject root, String name, Map<String, String[]> holders,
+			Set<String> features) {
+		Deque<EObject> todo = new ArrayDeque<EObject>();
+		todo.push(root);
+		while (!todo.isEmpty()) {
+			EObject object = todo.pop();
+			for (EReference reference : object.eClass().getEAllContainments()) {
+				if (!object.eIsSet(reference)) {
+					continue;
+				}
+				Object value = object.eGet(reference, false);
+				List<EObject> children = value instanceof InternalEList ? ((InternalEList<EObject>) value).basicList()
+						: Collections.singletonList((EObject) value);
+				for (EObject child : children) {
+					if (child.eIsProxy()) {
+						features.add(reference.getEContainingClass().getName() + "." + reference.getName());
+						holders.put(((org.eclipse.emf.ecore.InternalEObject) child).eProxyURI().trimFragment()
+								.lastSegment(), new String[] { name, MovePlan.idOf(object), reference.getName() });
+					} else {
+						todo.push(child);
+					}
+				}
+			}
 		}
 	}
 
@@ -988,6 +1180,32 @@ public final class PartitionedMigrationDriver {
 		}
 	}
 
+	/**
+	 * The directory, in the staged {@code partitions/} a {@link Publisher} is given, that holds Tessera's sidecars
+	 * when the run moved objects between partitions: the moves changed its catalog and indexes, so they are published
+	 * with the partitions, beside {@code partitions/}. Absent when the run moved nothing.
+	 *
+	 * @since 1.3.0
+	 */
+	public static final String STAGED_SIDECARS = ".sidecars";
+
+	private static boolean movesObjects(List<List<CopierMigrator>> passes, Options options) {
+		for (List<CopierMigrator> pass : passes) {
+			if (locality(pass.get(0), options.undeclaredSteps) == Locality.L2) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Copies the staged model's sidecars into {@code partitions/.sidecars}, for the publisher. */
+	private static void stageSidecars(Path staged) throws IOException {
+		Path sidecars = staged.resolve(PARTITIONS).resolve(STAGED_SIDECARS);
+		deleteRecursively(sidecars);
+		Files.createDirectories(sidecars);
+		copySidecars(staged, sidecars);
+	}
+
 	private String describe(List<CopierMigrator> pass, Locality undeclaredSteps) throws ModelEvolutionException {
 		StringBuilder s = new StringBuilder();
 		for (CopierMigrator step : pass) {
@@ -1024,6 +1242,17 @@ public final class PartitionedMigrationDriver {
 					for (Path partition : listPartitions(stagedPartitions.getParent())) {
 						commit.stage(URI.createFileURI(partition.toAbsolutePath().toString()),
 								Files.readAllBytes(partition));
+					}
+					Path sidecars = stagedPartitions.resolve(STAGED_SIDECARS);
+					if (Files.isDirectory(sidecars)) {
+						// Named as they are stored, beside partitions/.
+						try (DirectoryStream<Path> files = Files.newDirectoryStream(sidecars, SIDECARS)) {
+							for (Path file : files) {
+								commit.stage(URI.createFileURI(stagedPartitions.getParent()
+										.resolve(file.getFileName()).toAbsolutePath().toString()),
+										Files.readAllBytes(file));
+							}
+						}
 					}
 					commit.commit();
 				} catch (IOException | RuntimeException e) {

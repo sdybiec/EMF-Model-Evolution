@@ -10,9 +10,11 @@ as well as a jar for Java SE. It is not in the Eclipse features or the p2 site.
   - detects the model's version and plans the chain in passes;
   - migrates each partition alone, with each step's copier in partition scope, and stages the result with a
     journal (resume, dry run, cancellation, a per-partition size budget);
+  - for an L2 step (1.3.0), plans its moves partition by partition, then moves the objects through a Tessera
+    `DefaultPartitionManager` on the staged model, which rewrites what refers to them;
   - verifies the staged model, then publishes it all at once.
-- **`DirectorySwap`** publishes by swapping the staged `partitions/` directory in, and recovers a swap a dead
-  process interrupted. `PartitionedMigrationDriver.manifestCommit` publishes through a Tessera `ManifestCommit`
+- **`DirectorySwap`** publishes by swapping the staged `partitions/` directory in, with Tessera's sidecars when an
+  L2 step changed them, and recovers a swap a dead process interrupted. `PartitionedMigrationDriver.manifestCommit` publishes through a Tessera `ManifestCommit`
   instead.
 - **`PartitionVerifier`** checks a partitioned model one partition at a time: dangling links, versions, class
   conformance, opposites, and values copied across partitions (joins). It also computes a fingerprint that doesn't
@@ -32,7 +34,8 @@ dependency on Tessera:
 
 - `@MigrationLocality`, a step's declared locality, L0 to L3;
 - `VersionCopier.enterPartitionScope`, the copier's partition-scoped mode;
-- `NeighbourReader`.
+- `NeighbourReader`;
+- `MovePlanner` and `MovePlan` (1.3.0), with which an L2 step says which objects move where.
 
 The end-to-end tests are in the [test harness](../test), package `com.humanfactor.emf.emodel.outofcore`.
 
