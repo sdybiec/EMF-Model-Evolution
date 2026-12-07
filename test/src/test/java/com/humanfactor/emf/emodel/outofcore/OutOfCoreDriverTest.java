@@ -481,14 +481,27 @@ public class OutOfCoreDriverTest {
 		Map<String, byte[]> at200 = ExtLibraryModels.snapshot(base);
 		Object registered = IMigrator.Registry.INSTANCE.get(ExtLibraryEvolution.V2_0_0);
 		IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, new UndeclaredBranchDroppingMigrator());
-		Options options = new Options();
-		options.undeclaredSteps = Locality.L0;
 		try {
-			driver.migrate(base, ExtLibraryEvolution.V2_1_0, work, PartitionedMigrationDriver.directorySwap(base),
-					options);
-			fail("a step that drops child partitions is caught, declared or not");
-		} catch (ModelEvolutionException expected) {
-			assertTrue(expected.getMessage(), expected.getMessage().contains("changed which partitions it contains"));
+			Options options = new Options();
+			options.undeclaredSteps = Locality.L1;
+			try {
+				driver.migrate(base, ExtLibraryEvolution.V2_1_0, work,
+						PartitionedMigrationDriver.directorySwap(base), options);
+				fail("a step that drops child partitions is caught, declared or not");
+			} catch (ModelEvolutionException expected) {
+				assertTrue(expected.getMessage(),
+						expected.getMessage().contains("changed which partitions it contains"));
+			}
+			assertSnapshotsEqual(at200, ExtLibraryModels.snapshot(base));
+			// Run as L0, the step (which reads books in other partitions) is stopped at its first such read.
+			options.undeclaredSteps = Locality.L0;
+			try {
+				driver.migrate(base, ExtLibraryEvolution.V2_1_0, work,
+						PartitionedMigrationDriver.directorySwap(base), options);
+				fail("an L0 step that reads another partition is caught");
+			} catch (ModelEvolutionException expected) {
+				assertTrue(expected.getMessage(), expected.getMessage().contains("has no neighbour reader"));
+			}
 		} finally {
 			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, registered);
 		}

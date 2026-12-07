@@ -121,7 +121,8 @@ cannot annotate the steps, for example migrators another team or an older releas
 L0 or L1 (`--undeclared-steps`, `-Demf.undeclaredSteps`) to run them at that locality. L1 is the safer choice when
 unsure, since it lets a step read other partitions. A step that in fact moves objects between partitions is still
 caught: a child partition it drops or moves fails its partition, and an object it copies from another fails
-verification. The report lists each step run this way in its warnings. Declare
+verification. A step run as L0 that reads another partition stops at that read, naming it. The report lists each
+step run this way in its warnings. Declare
 the least demanding class that is true of **everything** the step does, including its copier's overrides and its
 `finalize` hook. Out-of-core, `finalize` runs once per partition, with that partition's root. A copier that only
 matches names and declared renames is L0.
