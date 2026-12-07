@@ -25,6 +25,12 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     needs them at its own source version, which an application that has saved them since no longer has.
   - See [Migrating partitioned models](docs/EModel-Partitioned-Migration.md#upgrade-on-load).
 
+### Build
+- **Cambium's bundles are resolved in Equinox in every build.** A new, unpublished module, `osgi-it`, starts
+  Equinox with the runtime bundles and fails the build if one does not resolve, does not start, or holds a class
+  its imports cannot load. It checks two setups: with Eclipse's runtime and EMF's code generator, where every class
+  must load, and as a plain OSGi application has it, without them. This was a check run by hand.
+
 ### Fixed
 - **The stream upgrade dropped every object's ID.** `EModelEvolutionModelUpgrader.upgradeModel(InputStream, …)`,
   which `UpgradingURIConverter` and the batch upgrade use, moved the migrated model into a new resource to save it,
