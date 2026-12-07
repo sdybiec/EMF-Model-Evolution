@@ -245,6 +245,21 @@ That step generates a `copyContainment` override already casting `object`/`copyE
 `library110.Library`/`library200.Library` — the exact idiom the hand-written corpus
 `…CopierV1_1_0` uses — so you fill in the routing, not the boilerplate.
 
+### Declare the step's locality (`-Demf.locality`)
+
+For [out-of-core migration](EModel-Partitioned-Migration.md) of a partitioned model, each migrator declares how far
+its step reaches, with `@MigrationLocality`. The scaffold writes the declaration for you when it can tell:
+
+- **L0** when every scenario's copier, as generated, reads and writes only the objects it copies. That covers the
+  plain skeleton, `attribute-transform`, `enum-literal-remap`, `multiplicity-change`, `type-relocation`,
+  `superclass-extraction` and `feature-deletion`.
+- **Nothing** for the scenarios that can reach further: `containment-restructure`, `split-one-to-many`,
+  `post-copy-fixup`, `feature-move` and `cross-model-reference-rewrite`. The migrator's Javadoc says what to
+  declare, and out-of-core migration refuses the step until you do.
+
+Set it yourself with `-Demf.locality=L0|L1|L2|L3`. Revisit it when you fill in the copier: code that reads
+objects in other partitions makes a step L1. The full-DOM upgrade ignores the annotation.
+
 ### Declare renames instead of hand-coding them (`-Demf.classRenames` / `-Demf.featureRenames`)
 
 Renaming a feature or class is one of the most common evolution edits, and pure name-matching

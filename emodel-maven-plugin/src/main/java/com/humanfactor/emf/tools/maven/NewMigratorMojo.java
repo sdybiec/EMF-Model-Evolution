@@ -137,6 +137,16 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 	private String scenario;
 
 	/**
+	 * The step's locality for out-of-core migration, written on the migrator as {@code @MigrationLocality}:
+	 * {@code L0} (reads and writes only the partition it is given), {@code L1} (also reads others), {@code L2} or
+	 * {@code L3}. Omit it and the scaffold declares {@code L0} when the scenario's copier is local as generated
+	 * (the plain skeleton, attribute and enum changes, type relocation, deletions), and nothing otherwise, leaving
+	 * the declaration to you.
+	 */
+	@Parameter(property = "emf.locality")
+	private String locality;
+
+	/**
 	 * Class renames, comma-separated {@code Old:New} pairs (e.g. {@code Patron:Member,Book:Publication}).
 	 * Each is baked into the copier as a {@code declareClassRename} call, so a renamed class maps to
 	 * its new name instead of being dropped — no hand-written override.
@@ -254,6 +264,11 @@ public class NewMigratorMojo extends AbstractScaffoldMojo {
 				.setSourceGeneratedPackage(sourceGeneratedPackage)
 				.setTargetGeneratedPackage(targetGeneratedPackage)
 				.setScenario(migrationScenario);
+		try {
+			spec.setLocality(locality);
+		} catch (IllegalArgumentException e) {
+			throw new MojoFailureException(e.getMessage(), e);
+		}
 
 		applyRenames(spec);
 		if (autoRenames) {

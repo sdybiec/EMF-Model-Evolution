@@ -51,6 +51,14 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   
   Outside partition scope the copier behaves as before.
 
+- **`new-migrator` writes `@MigrationLocality`.**
+  - It declares L0 when every scenario's copier, as generated, is local to the objects it copies. That covers the
+    plain skeleton, attribute and enum changes, multiplicity changes, type relocation, superclass extraction and
+    deletions.
+  - It declares nothing for scenarios that can reach further, and the migrator's Javadoc says what to declare.
+  - `-Demf.locality=L0..L3` (`MigratorSpec.setLocality`) sets it explicitly. `MigrationScenario.isLocal()` gives
+    each scenario's default.
+
 ### Changed
 - **The out-of-core tests run against the module.** The spike's prototype copier, driver, readers and oracle are
   deleted from the `test` module, which now depends on `emodel-partitioning`. Its tests use the module's classes;

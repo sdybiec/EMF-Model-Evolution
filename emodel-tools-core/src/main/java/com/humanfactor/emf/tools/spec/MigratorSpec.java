@@ -42,6 +42,9 @@ public final class MigratorSpec {
 	private String targetGeneratedPackage;
 	private String generatedClassName;
 
+	// The step's declared locality (L0..L3) for out-of-core migration; null means derive it from the scenarios.
+	private String locality;
+
 	// Which copier hook to pre-stub for the step's schema change; default UNSPECIFIED.
 	private MigrationScenario scenario = MigrationScenario.UNSPECIFIED;
 
@@ -213,6 +216,47 @@ public final class MigratorSpec {
 	/** True when the copier should be rendered type-safe (either side is generated). */
 	public boolean isTypeSafe() {
 		return generatedSource || generatedTarget;
+	}
+
+	/**
+	 * The locality the migrator declares with {@code @MigrationLocality}, for out-of-core migration: the one set,
+	 * or else {@code L0} when every scenario's pre-stubbed copier is {@linkplain MigrationScenario#isLocal local}
+	 * (the plain skeleton is), or else {@code null}, when the scaffold cannot tell and leaves the declaration to
+	 * the developer.
+	 */
+	public String getLocality() {
+		if (locality != null) {
+			return locality;
+		}
+		for (MigrationScenario s : getScenarios()) {
+			if (!s.isLocal()) {
+				return null;
+			}
+		}
+		return "L0";
+	}
+
+	/** Whether {@link #getLocality()} was set rather than derived. */
+	public boolean isLocalityDeclared() {
+		return locality != null;
+	}
+
+	/**
+	 * Sets the locality to declare, {@code L0} to {@code L3} (case-insensitive); null or blank to derive it.
+	 *
+	 * @throws IllegalArgumentException for any other value
+	 */
+	public MigratorSpec setLocality(String locality) {
+		if (locality == null || locality.trim().isEmpty()) {
+			this.locality = null;
+			return this;
+		}
+		String normalized = locality.trim().toUpperCase();
+		if (!normalized.matches("L[0-3]")) {
+			throw new IllegalArgumentException("locality must be L0, L1, L2 or L3, not '" + locality + "'");
+		}
+		this.locality = normalized;
+		return this;
 	}
 
 	/** The migration scenario that selects which copier hook is pre-stubbed; never null. */
