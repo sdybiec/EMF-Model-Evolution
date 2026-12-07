@@ -24,6 +24,28 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     step, naming it, so that the driver migrates the model past it first. A step that reads other partitions
     needs them at its own source version, which an application that has saved them since no longer has.
   - See [Migrating partitioned models](docs/EModel-Partitioned-Migration.md#upgrade-on-load).
+- **Steps that move objects between partitions (L2) run out-of-core**: the design's phase P2. Before, the driver
+  refused them.
+  - A step declared `@MigrationLocality(Locality.L2)` also implements the new `MovePlanner` (in `emodel`'s
+    copier package): before anything is copied, it records in a `MovePlan` which objects move under which new
+    parent, at its source version. Its copier copies every object where it is, and the engine moves them
+    afterwards, in the order of their IDs, keeping every ID.
+  - Full-DOM, `CopierMigrator.migrate` applies the moves to the copy in memory.
+  - Out-of-core, an L2 step is a pass of its own: it plans the moves partition by partition, copies each
+    partition in place, then moves each object through a Tessera `DefaultPartitionManager` opened on the staged
+    model, whose save rewrites the partitions that refer to a moved object, found through its reverse-reference
+    index, and updates its catalog and indexes. Moves are saved in batches that keep the partitions they change
+    within `neighbourBudget`.
+  - Tessera's changed sidecars are published with the partitions: the staged `partitions/` holds them in
+    `.sidecars/` (`STAGED_SIDECARS`). `directorySwap` swaps them with the partitions and recovers a swap that died
+    part way, sidecars included; `manifestCommit` stages them in the same commit.
+  - A resumed run reuses the plan and the staged copies; one that died while moving runs the L2 pass again.
+  - The report counts the moves planned and the objects moved.
+  - An L2 step that does not implement `MovePlanner` is refused, naming it. On load still runs L0 steps only.
+  - The test evolution gains ExtLibrary 2.2.0, whose step moves each loan of a book in another branch to that
+    branch; the result is checked against the full-DOM engine, read back through Tessera, and its publish crashed
+    at both points of the swap.
+  - See [An L2 step says what it moves](docs/EModel-Partitioned-Migration.md#an-l2-step-says-what-it-moves-moveplanner).
 
 ### Fixed
 - **The stream upgrade dropped every object's ID.** `EModelEvolutionModelUpgrader.upgradeModel(InputStream, …)`,

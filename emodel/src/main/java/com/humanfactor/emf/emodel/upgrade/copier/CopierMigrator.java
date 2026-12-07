@@ -122,18 +122,53 @@ public abstract class CopierMigrator extends AbstractMigrator<VersionCopier> imp
 	 * @since 1.1.0
 	 */
 	public EObject migrateKeepingReferences(EObject sourceEObject, Monitor monitor) throws ModelEvolutionException {
+		return migrate(sourceEObject, monitor, true);
+	}
+
+	/**
+	 * Migrates {@code sourceEObject} and everything it contains. A step that {@linkplain MovePlanner moves objects}
+	 * plans its moves on the source, then they are applied to the copy.
+	 */
+	@Override
+	public EObject migrate(EObject sourceEObject, Monitor monitor) throws ModelEvolutionException {
+		return migrate(sourceEObject, monitor, false);
+	}
+
+	private EObject migrate(EObject sourceEObject, Monitor monitor, boolean keepReferencesToOtherDocuments)
+			throws ModelEvolutionException {
+		MovePlan moves = planMoves(sourceEObject);
 		EObject migratedEObject;
 		VersionCopier context = null;
 		try {
 			context = prepare(sourceEObject, monitor);
-			context.keepReferencesToOtherResources();
+			if (keepReferencesToOtherDocuments) {
+				context.keepReferencesToOtherResources();
+			}
 			migratedEObject = upgrade(sourceEObject, context, monitor);
 			finalize(sourceEObject, migratedEObject, context, monitor);
+			if (moves != null) {
+				moves.apply(context::get);
+			}
 		} finally {
 			monitor.done();
 			cleanup(context);
 		}
 		return migratedEObject;
+	}
+
+	/**
+	 * The moves this step plans for {@code root}, if it is a {@link MovePlanner} and plans any; {@code null}
+	 * otherwise.
+	 *
+	 * @since 1.3.0
+	 */
+	public MovePlan planMoves(EObject root) throws ModelEvolutionException {
+		if (!(this instanceof MovePlanner)) {
+			return null;
+		}
+		MovePlan plan = new MovePlan();
+		((MovePlanner) this).planMoves(root, plan);
+		return plan.isEmpty() ? null : plan;
 	}
 
 	@Override

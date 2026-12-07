@@ -15,13 +15,16 @@ Notable tests (JUnit, run under Surefire — `mvn -pl test test`):
   [emodel-partitioning](../emodel-partitioning) module
   ([design](../docs/EModel-Out-of-Core-Migration-Design.md#102-testing-and-documenting-beyond-the-spike)). An
   ExtLibrary model partitioned by [Tessera](https://github.com/sdybiec/EMF-Model-Partitioning) is migrated
-  1.0.0 → 1.1.0 → 2.0.0 (→ 2.1.0, a second pass) one partition at a time. The test classpath's `extlibrary.ecore`
+  1.0.0 → 1.1.0 → 2.0.0 (→ 2.1.0, a second pass; → 2.2.0, an L2 pass that moves loans between branches) one
+  partition at a time. The test classpath's `extlibrary.ecore`
   is ExtLibrary 1.0.0 and shadows the copy in Tessera's jar, so Tessera's workload generator builds instances of
   Cambium's schema.
   - `OutOfCoreMigrationTest` checks the result against the full-DOM engine on the same files.
   - `OutOfCoreHeapTest` checks, in forked JVMs, that the migration completes in a heap the full-DOM migration
     does not fit.
-  - `OutOfCoreDriverTest` covers what the driver refuses (L2, L3 and undeclared steps, mixed versions, missing
+  - `OutOfCoreMovesTest` runs the L2 step: moves between partitions, within one, and of partitions' roots, each
+    against the full-DOM engine and read back through Tessera; resume, and crashes in the swap.
+  - `OutOfCoreDriverTest` covers what the driver refuses (L3 and undeclared steps, mixed versions, missing
     or lost IDs, downgrades) and its options (budget, cancellation and resume, dry run, verification).
   - `PartitionVerifierTest` shows the module's `PartitionVerifier` fails on each kind of damage.
   - `OutOfCoreShapeTest` runs the two-pass chain to 2.1.0 over seven generated shapes (no cross-partition

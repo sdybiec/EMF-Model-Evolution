@@ -12,7 +12,8 @@
 module, with its extension points in `emodel`; the user guide is
 [Migrating partitioned models](EModel-Partitioned-Migration.md). It grew out of a prototype in the test module
 (§10.1), which migrated Tessera-partitioned models one partition at a time and measured them, and the testing
-around it (§10.2) now runs against the module. L2 steps and upgrade on load (P2, P3) are still proposals. It is the
+around it (§10.2) now runs against the module. Upgrade on load for L0 steps (P3) and L2 steps (P2) followed in
+1.3.0. It is the
 design for roadmap
 [PR-6](EModel-Production-Readiness-Roadmap.md#pr-6--large-model--streaming--out-of-core-support--p1--done-cut-a-safety--predictability-cut-b-out-of-core-for-partitioned-models-110)
 cut B, the "partitioned / fragmented resources" option that [Large models](EModel-Large-Models.md#the-ceiling--and-out-of-core)
@@ -179,6 +180,19 @@ be rewritten. Two designs:
   with Tessera and let its maintenance and move semantics (§6, §9.4) re-home objects and rewrite proxies. This
   reuses Tessera's code, but its maintenance is driven by change notifications on a loaded model, and a
   restructure that touches many partitions loads many of them.
+
+**Built (1.3.0): the second design, bounded.** A step says which objects move where (`MovePlanner`) at its source
+version, partition by partition; the pass copies every partition in place; then the driver opens the staged model
+with a Tessera `DefaultPartitionManager` and moves each object under its new parent, in operations that close, and
+saves, before the partitions they changed fill the resident budget. Tessera's save does the rest: it writes the
+changed partitions, finds the referrers of every moved object through the reverse-reference index and rewrites
+their links, and keeps its catalog and indexes in step, which are then published with the partitions. This takes
+the second design's reuse of Tessera's move semantics without its cost: only the partitions a move touches, and
+their referrers, are loaded, a few at a time. The first design would have meant reimplementing what Tessera's
+save already does. What the planning pass needs from the plan phase, beyond the moves, is small: the model's root
+partitions, to attach, and, for a moved object that roots a partition, what holds it, since a partition loaded
+before its parent does not know its container. Guide:
+[An L2 step says what it moves](EModel-Partitioned-Migration.md#an-l2-step-says-what-it-moves-moveplanner).
 
 A renamed fragmenting reference is the simplest L2 case: membership is unchanged, only the annotation moves to the
 new feature, and the step is effectively L0 provided the new version's `.ecore` carries the annotation (§7).
@@ -606,7 +620,7 @@ user guide, written against P1 as it ships.
 |---|---|---|
 | **P0 · spike** ✅ | measured peak heap; proxy translation confirmed (§10.1) | Tessera 1.1.2 |
 | **P1 · L0 offline** ✅ 1.1.0 | partition-scoped copier, partitioned driver, manifest commit, locality declaration, the acceptance test | P0 |
-| **P2 · L2** | planning pass, re-homing through the reverse-reference index | P1 |
+| **P2 · L2** ✅ 1.3.0 | planning pass (`MovePlanner`), re-homing through Tessera and its reverse-reference index; sidecars published with the partitions (§5.3) | P1 |
 | **P3 · on load** ✅ 1.3.0, L0 | `OnLoadUpgrade`: the stream upgrade in front of Tessera's loading; drain and status report. L0 steps only (§6.2) | P1 |
 | **P4 · L1** ✅ 1.1.0 | read-beyond steps under an eviction budget | P1 |
 

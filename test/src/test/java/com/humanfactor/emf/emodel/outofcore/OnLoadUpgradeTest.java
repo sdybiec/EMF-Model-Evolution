@@ -153,6 +153,21 @@ public class OnLoadUpgradeTest {
 	}
 
 	@Test
+	public void aChainWithAnL2StepIsRefused() throws Exception {
+		extLibrary.driver().migrate(base, ExtLibraryEvolution.V2_1_0, temp.getRoot().toPath().resolve("work3"),
+				PartitionedMigrationDriver.directorySwap(base), new Options());
+		try {
+			OnLoadUpgrade.install(newManager(ExtLibraryEvolution.V2_1_0), base, extLibrary.getEvolution(),
+					extLibrary.getEModel(ExtLibraryEvolution.V2_2_0));
+			fail("2.1.0 -> 2.2.0 moves loans between partitions, which on load cannot");
+		} catch (ModelEvolutionException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("is L2"));
+			assertEquals("2.1.0", expected.getFromVersion());
+			assertEquals("2.2.0", expected.getToVersion());
+		}
+	}
+
+	@Test
 	public void uninstallingLoadsPartitionsAsTheyAre() throws Exception {
 		DefaultPartitionManager manager = newManager();
 		OnLoadUpgrade upgrade = OnLoadUpgrade.install(manager, base, extLibrary.getEvolution(),
