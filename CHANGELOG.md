@@ -12,6 +12,21 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Fixed
+- **Inside Eclipse, a directory-scanning evolution builder read `platform:/plugin` folders only.** With Eclipse
+  running, `DynamicEPackageEvolutionBuilder` and `GeneratedEPackageEvolutionBuilder` logged "Only support
+  platform:/plugin at this time" for a `file:`, relative or `platform:/resource` directory and found no models,
+  so an OSGi application had to list its `.ecore` files itself. Any directory on the file system is now scanned
+  with or without Eclipse; a `platform:/plugin` folder is still read through its bundle. A directory that is
+  missing, or that a `platform:` URI does not resolve to, is reported instead of failing with a
+  `NullPointerException`.
+
+### Added
+- **A warning when an upgrader is given more than one lineage.** `EModelEvolutionModelUpgrader` handles the
+  versions of one root package. Given an evolution with two independent packages, its newest version was the
+  newest of either, with no sign why. It now logs a warning naming the packages. The SE and Eclipse integration
+  tutorials and the glossary now say to build one evolution, and one upgrader, per root package.
+
 ## [1.2.0] — 2026-12-07
 
 ### Changed

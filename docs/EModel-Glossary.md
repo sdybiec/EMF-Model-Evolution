@@ -8,7 +8,7 @@ Javadoc (`package-info.java`) covers each package.
 
 | Term | What it means |
 |---|---|
-| **EModelEvolution** | The root object: a model's entire version **lineage**. Contains every `EModel`, the `EPackageEvolution`s, resource descriptors, content handlers, and serialization option keys. This is what an `IEvolutionBuilder` produces and the runtime drives. |
+| **EModelEvolution** | The root object: a model's entire version **lineage**. Contains every `EModel`, the `EPackageEvolution`s, resource descriptors, content handlers, and serialization option keys. This is what an `IEvolutionBuilder` produces and the runtime drives. It holds **one** lineage, that of one root package: two independent models need two evolutions, and two upgraders. |
 | **EModel** | One **version node** in the lineage: its `versionId`, the package descriptors it depends on, its `ResourceDescriptor`, and its `Migrator` (the edge to the next version). "The 2.1.0 EModel" = the model as it was at 2.1.0. |
 | **Migrator** (metamodel) | The **edge** from one `EModel` to the next. Carries `sourceEModelPackageURI`, `targetEModelPackageURI`, a `nextEModel` reference, and `migratorClassName` (the implementation to wire, scan-free). Its `migrate()` delegates to the registered runtime migrator. |
 | **IMigrator** (runtime) | The runtime **step implementation** looked up in `IMigrator.Registry` by source nsURI. `CopierMigrator` is the base a hand-written step extends; it drives a `VersionCopier`. (`CopierMigratorOrig` is the earlier directly-set variant kept for the test harness.) |

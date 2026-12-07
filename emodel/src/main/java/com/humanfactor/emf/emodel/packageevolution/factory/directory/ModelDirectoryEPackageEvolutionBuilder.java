@@ -99,81 +99,74 @@ public abstract class ModelDirectoryEPackageEvolutionBuilder extends BatchEPacka
 		IS_ECLIPSE_RUNNING = result;
 	}
 
+	/**
+	 * Finds the files named {@code modelFileNames} under the model directory, recursively. The directory may be a
+	 * {@code platform:/plugin} folder of an installed bundle, read through the bundle when Eclipse is running, or
+	 * any directory on the file system: a {@code file:} URI, a relative path, or a {@code platform:} URI that
+	 * {@link CommonPlugin#resolve(URI)} maps to one, such as a {@code platform:/resource} folder in the workspace.
+	 * A directory that is neither is reported and gives no files.
+	 */
 	protected List<URI> scanForFiles(String[] modelFileNames) {
+		return scanForFiles(modelFileNames, IS_ECLIPSE_RUNNING);
+	}
 
-		List<URI> ecoreFiles = new ArrayList<URI>();
-		logger.debug("Model directory = " + modelDirectoryURI.toString());
-
-		if (IS_ECLIPSE_RUNNING) {
-
-			logger.debug("Eclipse is running");
-			URI resolvedURI = CommonPlugin.resolve(modelDirectoryURI);
-			if (resolvedURI == null) {
-				logger.debug("Unable to resolve platform model directory URI: '" + modelDirectoryURI + "'");
-			} else {
-				logger.debug("ResolvedURI = " + resolvedURI);
-			}
-
-			String symbolicBundleName;
-			if (modelDirectoryURI.isPlatformPlugin()) {
-				String[] segments = modelDirectoryURI.segments();
-				symbolicBundleName = segments[1];
-
-				StringBuffer directory = new StringBuffer();
-				for (int j = 2, size = modelDirectoryURI.segmentCount(); j < size; ++j) {
-					directory.append(modelDirectoryURI.segment(j));
-					if (j + 1 < size) { // only append another slash if there are more segments
-						directory.append('/');
-					}
-				}
-
-				try {
-					ecoreFiles = URIUtil.findURIs(symbolicBundleName, directory.toString(), modelFileNames);
-				} catch (IOException e) {
-					logger.error(ExceptionUtil.getExceptionSummary(e), e);
-				}
-			} else {
-				logger.error("Only support platform:/plugin at this time.");
-			}
-
-		} else {
-			logger.debug("Eclispe is not running");
-			File modelDirectory;
-			if (modelDirectoryURI.isPlatform()) {
-				logger.debug("Resolving model directory URI: '" + modelDirectoryURI + "'");
-				URI resolvedURI = CommonPlugin.resolve(modelDirectoryURI);
-				if (resolvedURI == null) {
-					logger.debug("Unable to resolve platform model directory URI: '" + modelDirectoryURI + "'");
-					modelDirectory = null;
-				} else {
-					logger.debug("ResolvedURI = " + resolvedURI);
-					modelDirectory = new File(resolvedURI.toFileString());
-
-				}
-			} else {
-				logger.debug("Non-platform URI '" + modelDirectoryURI.toFileString() + "' found.");
-				modelDirectory = new File(modelDirectoryURI.toFileString());
-			}
-
-			logger.debug("Scanning for files in '" + modelDirectory.getAbsolutePath() + "'");
-
-			if (modelDirectory != null) {
-				if (modelDirectory.exists() && modelDirectory.isDirectory()) {
-					Iterator<File> files = EModelUtils.filesInTree(modelDirectory);
-					for (Iterator<File> iterator = files; iterator.hasNext();) {
-						File file = iterator.next();
-						for (int i = 0; i < modelFileNames.length; i++) {
-							if (file.getName().equals(modelFileNames[i])) {
-								logger.debug("Model file path " + file.getAbsolutePath());
-								URI ecoreFileURI = URI.createFileURI(file.getAbsolutePath());
-								ecoreFiles.add(ecoreFileURI);
-							}
-						}
-					}
+	/** As {@link #scanForFiles(String[])}, with whether Eclipse is running given rather than detected. */
+	List<URI> scanForFiles(String[] modelFileNames, boolean eclipseRunning) {
+		logger.debug("Model directory = " + modelDirectoryURI);
+		if (eclipseRunning && modelDirectoryURI.isPlatformPlugin()) {
+			return scanBundle(modelFileNames);
+		}
+		File modelDirectory = toDirectory(modelDirectoryURI);
+		if (modelDirectory == null || !modelDirectory.isDirectory()) {
+			logger.error("Cannot scan the model directory '" + modelDirectoryURI + "': it is "
+					+ (modelDirectory == null ? "not a directory on the file system" : "missing (" + modelDirectory + ")")
+					+ (eclipseRunning ? ", nor a platform:/plugin folder of an installed bundle" : "")
+					+ ". Give a file: URI, a platform:/resource or platform:/plugin URI, or list the model files.");
+			return new ArrayList<URI>();
+		}
+		logger.debug("Scanning for files in '" + modelDirectory.getAbsolutePath() + "'");
+		List<URI> files = new ArrayList<URI>();
+		for (Iterator<File> iterator = EModelUtils.filesInTree(modelDirectory); iterator.hasNext();) {
+			File file = iterator.next();
+			for (String modelFileName : modelFileNames) {
+				if (file.getName().equals(modelFileName)) {
+					logger.debug("Model file path " + file.getAbsolutePath());
+					files.add(URI.createFileURI(file.getAbsolutePath()));
 				}
 			}
 		}
-		return ecoreFiles;
+		return files;
+	}
+
+	/**
+	 * The directory on the file system that {@code uri} names: itself for a {@code file:} URI or a relative path,
+	 * or what {@link CommonPlugin#resolve(URI)} maps any other URI to, if that is a file. {@code null} if neither.
+	 */
+	static File toDirectory(URI uri) {
+		URI resolved = uri.isFile() ? uri : CommonPlugin.resolve(uri);
+		if (resolved == null || !resolved.isFile()) {
+			return null;
+		}
+		String path = resolved.toFileString();
+		return path == null ? null : new File(path);
+	}
+
+	/** The files in a {@code platform:/plugin} folder, read through its bundle in a running Eclipse. */
+	private List<URI> scanBundle(String[] modelFileNames) {
+		String symbolicBundleName = modelDirectoryURI.segment(1);
+		StringBuilder directory = new StringBuilder();
+		for (int j = 2, size = modelDirectoryURI.segmentCount(); j < size; ++j) {
+			directory.append(modelDirectoryURI.segment(j));
+			if (j + 1 < size) {
+				directory.append('/');
+			}
+		}
+		try {
+			return URIUtil.findURIs(symbolicBundleName, directory.toString(), modelFileNames);
+		} catch (IOException e) {
+			logger.error(ExceptionUtil.getExceptionSummary(e), e);
+			return new ArrayList<URI>();
+		}
 	}
 
 	protected URI formatNsURI(URI ecoreURI) throws VersionedEPackageException, EPackageEvolutionFactoryException {

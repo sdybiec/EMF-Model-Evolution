@@ -140,6 +140,16 @@ app can instead resolve the registry-declared evolution (populated by the `emode
 extension) after `EModelRegistrySetup.initialize()`; the facade's `converter(rs, evolution, policy)`
 accepts any `EModelEvolution` you hand it, so either source drops into the same seam.
 
+Either way, an evolution holds one lineage: the versions of one root package, with the packages each version
+depends on. Two independent models need two evolutions, and two upgraders and converters (see the
+[SE tutorial, §4](EModel-Runtime-Integration-SE-Tutorial.md#4-dependencies-and-model-discovery)).
+
+A builder that scans a model directory (`DynamicEPackageEvolutionBuilder`, `GeneratedEPackageEvolutionBuilder`)
+reads a `platform:/plugin` folder through its bundle. Since 1.2.1 it also reads any folder on the file system
+inside Eclipse: a `file:` URI, a relative path, or a `platform:/resource` folder of the workspace. Before 1.2.1,
+inside Eclipse it read `platform:/plugin` folders only, and logged "Only support platform:/plugin at this time"
+for anything else.
+
 ## 6. Checklist
 
 1. `MANIFEST.MF`: `Require-Bundle` the framework runtime bundles (drop `projectmap.standalone` for
