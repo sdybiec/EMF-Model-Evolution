@@ -264,7 +264,7 @@ public final class EModelProjectSpec {
 		}
 		// Only reached when neither resource is present or filtered (e.g. running straight from raw .class
 		// files with no resources); keep it in step with the reactor's release.version.
-		return "1.1.0-SNAPSHOT";
+		return "1.1.1-SNAPSHOT";
 	}
 
 	private static String readVersionResource(String path, String key) {
