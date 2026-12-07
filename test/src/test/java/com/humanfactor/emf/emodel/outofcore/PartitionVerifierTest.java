@@ -84,6 +84,22 @@ public class PartitionVerifierTest {
 	}
 
 	@Test
+	public void anIdInTwoPartitionsIsADuplicate() throws Exception {
+		// Give an object in one branch the ID of an object in another, as a step copying an object across would.
+		List<Path> branches = new java.util.ArrayList<Path>(PartitionedMigrationDriver.listPartitions(base));
+		branches.remove(rootFile);
+		Matcher taken = Pattern.compile("<books [^>]*xmi:id=\"([^\"]*)\"").matcher(read(branches.get(0)));
+		assertTrue(taken.find());
+		// Rename one of its books' IDs throughout its own file, so that the file still loads.
+		String xml = read(branches.get(1));
+		Matcher renamed = Pattern.compile("<books [^>]*xmi:id=\"([^\"]*)\"").matcher(xml);
+		assertTrue(renamed.find());
+		Files.write(branches.get(1), xml.replace(renamed.group(1), taken.group(1)).getBytes(StandardCharsets.UTF_8));
+		assertProblem("duplicate ID: " + taken.group(1), branches.get(0).getFileName().toString(),
+				branches.get(1).getFileName().toString());
+	}
+
+	@Test
 	public void theFingerprintSeesAChangedValue() throws Exception {
 		replaceFirst(aBranch(), "( copies=\")(\\d+)(\")", "$1999$3");
 		PartitionVerifier.Result changed = assertOracleClean(base, spill());

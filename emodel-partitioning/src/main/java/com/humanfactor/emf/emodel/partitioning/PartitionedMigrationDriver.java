@@ -12,9 +12,11 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -31,10 +33,16 @@ import javax.xml.stream.XMLStreamReader;
 import org.eclipse.emf.common.util.BasicMonitor;
 import org.eclipse.emf.common.util.Monitor;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EAnnotation;
+import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EClassifier;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.XMIResource;
 import org.eclipse.emf.ecore.xmi.XMLResource;
@@ -162,6 +170,8 @@ public final class PartitionedMigrationDriver {
 		public long objectsCopied;
 		/** References into other partitions, translated into the next version. */
 		public long proxiesTranslated;
+		/** Objects the steps created without an ID, which the driver gave a new one. */
+		public long idsAssigned;
 		/** The most resources one partition's migration held: 1, since it never loads another partition. */
 		public int maxResourcesPerPartition;
 		/** Reads by L1 steps into other partitions, and the partition loads they needed. */
@@ -187,7 +197,8 @@ public final class PartitionedMigrationDriver {
 		public String toString() {
 			return "from=" + sourceVersion + " to=" + targetVersion + " partitions=" + partitions + " passes="
 					+ passes + " migrated=" + partitionsMigrated + " skippedOnResume=" + partitionsSkippedOnResume
-					+ " objectsCopied=" + objectsCopied + " proxiesTranslated=" + proxiesTranslated
+					+ " objectsCopied=" + objectsCopied + " proxiesTranslated=" + proxiesTranslated + " idsAssigned="
+					+ idsAssigned
 					+ " maxResourcesPerPartition=" + maxResourcesPerPartition + " neighbourReads=" + neighbourReads
 					+ " neighbourLoads=" + neighbourLoads + " maxNeighboursResident=" + maxNeighboursResident
 					+ " largestPartition=" + largestPartition + " (" + largestPartitionBytes + " bytes)"
@@ -552,6 +563,7 @@ public final class PartitionedMigrationDriver {
 					+ " roots, not one");
 		}
 		EObject current = input.getContents().get(0);
+		List<String> childPartitionsBefore = childPartitions(current);
 		if (input instanceof XMLResource && ((XMLResource) input).getID(current) == null) {
 			throw new ModelEvolutionException("The root of the partition " + name + ", a " + current.eClass().getName()
 					+ ", has no ID; Tessera names partitions, and the links between them, by ID");
@@ -589,8 +601,10 @@ public final class PartitionedMigrationDriver {
 			}
 			current = migrated;
 		}
+		checkPartitionStructure(name, pass, childPartitionsBefore, current);
 		// Under the partition's own URI, so every href is written relative to it, as in the input.
 		Resource output = current.eResource();
+		report.idsAssigned += assignMissingIds(output);
 		output.setURI(uri);
 		Map<Object, Object> saveOptions = new HashMap<Object, Object>();
 		saveOptions.put(XMLResource.OPTION_ENCODING, "UTF-8");
@@ -598,6 +612,183 @@ public final class PartitionedMigrationDriver {
 			output.save(out, saveOptions);
 		}
 		output.unload();
+	}
+
+	/** The annotation, and its key, with which a metamodel marks a containment reference that starts partitions. */
+	public static final String PARTITIONING_ANNOTATION = "http://humanfactor.com/emf/partitioning";
+	private static final String FRAGMENTS = "fragments";
+
+	/**
+	 * The child partitions a partition holds, as their URIs, sorted: each proxy in a containment reference, found
+	 * without resolving anything.
+	 */
+	static List<String> childPartitions(EObject root) {
+		List<String> children = new ArrayList<String>();
+		Deque<EObject> todo = new ArrayDeque<EObject>();
+		todo.push(root);
+		while (!todo.isEmpty()) {
+			EObject object = todo.pop();
+			for (EObject child : containedChildren(object)) {
+				if (child.eIsProxy()) {
+					children.add(EcoreUtil.getURI(child).toString());
+				} else {
+					todo.push(child);
+				}
+			}
+		}
+		Collections.sort(children);
+		return children;
+	}
+
+	/** {@code object}'s children in every containment reference, proxies included, without resolving. */
+	private static List<EObject> containedChildren(EObject object) {
+		List<EObject> children = new ArrayList<EObject>();
+		for (EReference reference : object.eClass().getEAllContainments()) {
+			if (!object.eIsSet(reference)) {
+				continue;
+			}
+			Object value = object.eGet(reference, false);
+			if (value instanceof InternalEList) {
+				children.addAll(((InternalEList<EObject>) value).basicList());
+			} else if (value instanceof EObject) {
+				children.add((EObject) value);
+			}
+		}
+		return children;
+	}
+
+	/**
+	 * A step that changes which partition an object belongs to is L2, which the out-of-core path does not run; this
+	 * catches the ways a step declared L0 or L1 can do so within the one partition it sees:
+	 * <ul>
+	 * <li>the partition must hold the same child partitions after the pass as before: a child partition the step
+	 * dropped, or turned into something other than a contained proxy, would be orphaned;</li>
+	 * <li>if the target metamodel marks containment references as fragmenting ({@link #PARTITIONING_ANNOTATION}),
+	 * every child partition must be held by a marked reference, and no real object by one, since it would need a
+	 * partition of its own.</li>
+	 * </ul>
+	 * An object a step copies into its partition from another is caught by the {@link PartitionVerifier}, as an ID
+	 * in two partitions.
+	 */
+	private static void checkPartitionStructure(String partition, List<CopierMigrator> pass, List<String> before,
+			EObject migrated) throws ModelEvolutionException {
+		List<String> after = childPartitions(migrated);
+		if (!before.equals(after)) {
+			List<String> lost = new ArrayList<String>(before);
+			for (String uri : after) {
+				lost.remove(uri);
+			}
+			List<String> gained = new ArrayList<String>(after);
+			for (String uri : before) {
+				gained.remove(uri);
+			}
+			throw new ModelEvolutionException("Migrating the partition " + partition + " with " + describeSteps(pass)
+					+ " changed which partitions it contains: " + (lost.isEmpty() ? "" : "lost " + shown(lost))
+					+ (lost.isEmpty() || gained.isEmpty() ? "" : ", ") + (gained.isEmpty() ? "" : "gained " + shown(gained))
+					+ ". A step that moves objects between partitions is L2, which the out-of-core path does not run;"
+					+ " a child partition dropped from its parent would be orphaned");
+		}
+		if (!usesPartitioningAnnotation(migrated.eClass().getEPackage())) {
+			return;
+		}
+		Deque<EObject> todo = new ArrayDeque<EObject>();
+		todo.push(migrated);
+		while (!todo.isEmpty()) {
+			EObject object = todo.pop();
+			for (EReference reference : object.eClass().getEAllContainments()) {
+				if (!object.eIsSet(reference)) {
+					continue;
+				}
+				boolean fragmenting = isFragmenting(reference);
+				Object value = object.eGet(reference, false);
+				List<EObject> children = value instanceof InternalEList ? ((InternalEList<EObject>) value).basicList()
+						: Collections.singletonList((EObject) value);
+				for (EObject child : children) {
+					if (child.eIsProxy() && !fragmenting) {
+						throw new ModelEvolutionException("Migrating the partition " + partition + " with "
+								+ describeSteps(pass) + ": " + object.eClass().getName() + "." + reference.getName()
+								+ " holds the child partition " + EcoreUtil.getURI(child) + ", but the target version"
+								+ " does not mark it as fragmenting (" + PARTITIONING_ANNOTATION + "). Mark it, or, if"
+								+ " the step merges partitions, it is L2");
+					}
+					if (!child.eIsProxy() && fragmenting) {
+						throw new ModelEvolutionException("Migrating the partition " + partition + " with "
+								+ describeSteps(pass) + ": a " + child.eClass().getName() + " is now held by "
+								+ object.eClass().getName() + "." + reference.getName() + ", which the target version"
+								+ " marks as fragmenting, so it needs a partition of its own: the step is L2");
+					}
+					if (!child.eIsProxy()) {
+						todo.push(child);
+					}
+				}
+			}
+		}
+	}
+
+	/** Whether {@code reference} carries {@link #PARTITIONING_ANNOTATION} with {@code fragments=true}. */
+	static boolean isFragmenting(EReference reference) {
+		EAnnotation annotation = reference.getEAnnotation(PARTITIONING_ANNOTATION);
+		return annotation != null && "true".equalsIgnoreCase(annotation.getDetails().get(FRAGMENTS));
+	}
+
+	/** Whether any containment in {@code ePackage}, or a package it nests, is marked as fragmenting. */
+	private static boolean usesPartitioningAnnotation(EPackage ePackage) {
+		EPackage root = ePackage;
+		while (root.getESuperPackage() != null) {
+			root = root.getESuperPackage();
+		}
+		Deque<EPackage> packages = new ArrayDeque<EPackage>();
+		packages.push(root);
+		while (!packages.isEmpty()) {
+			EPackage p = packages.pop();
+			packages.addAll(p.getESubpackages());
+			for (EClassifier classifier : p.getEClassifiers()) {
+				if (classifier instanceof EClass) {
+					for (EReference reference : ((EClass) classifier).getEReferences()) {
+						if (reference.isContainment() && isFragmenting(reference)) {
+							return true;
+						}
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private static String describeSteps(List<CopierMigrator> pass) {
+		StringBuilder s = new StringBuilder();
+		for (CopierMigrator step : pass) {
+			s.append(s.length() == 0 ? "" : ", ").append(step.getClass().getName());
+		}
+		return s.toString();
+	}
+
+	private static String shown(List<String> uris) {
+		List<String> names = new ArrayList<String>();
+		for (String uri : uris.subList(0, Math.min(3, uris.size()))) {
+			names.add(URI.createURI(uri).trimFragment().lastSegment());
+		}
+		return uris.size() + " (" + String.join(", ", names) + (uris.size() > 3 ? ", …" : "") + ")";
+	}
+
+	/**
+	 * Gives each object without an ID, one a step created, a new UUID, as Tessera gives every object one: links
+	 * between partitions, and the {@link PartitionVerifier}, name objects by ID. Returns how many it gave.
+	 */
+	private static int assignMissingIds(Resource resource) {
+		if (!(resource instanceof XMLResource)) {
+			return 0;
+		}
+		XMLResource xml = (XMLResource) resource;
+		int assigned = 0;
+		for (java.util.Iterator<EObject> it = EcoreUtil.getAllProperContents(resource, false); it.hasNext();) {
+			EObject object = it.next();
+			if (!object.eIsProxy() && xml.getID(object) == null) {
+				xml.setID(object, EcoreUtil.generateUUID());
+				assigned++;
+			}
+		}
+		return assigned;
 	}
 
 	/**

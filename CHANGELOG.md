@@ -24,9 +24,15 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     - stages every partition with a journal;
     - offers resume, dry run, cancellation and a per-partition `ResourceBudget`;
     - refuses L2, L3 and undeclared steps and mixed-version models;
-    - fails a partition whose root has no ID, or a step that drops an object's ID, naming the object.
+    - fails a partition whose root has no ID, or a step that drops an object's ID, naming the object;
+    - catches a step that changes which partition an object belongs to without declaring L2: a child partition
+      dropped or moved, or, where the metamodel marks its fragmenting references
+      (`http://humanfactor.com/emf/partitioning`), a child partition under an unmarked reference or a real object
+      under a marked one;
+    - gives a new UUID to each object a step creates without an ID.
   - `PartitionVerifier`, which checks the staged model one partition at a time before anything is published:
-    dangling links, versions, opposites, and values copied across partitions.
+    dangling links, versions, opposites, values copied across partitions, and IDs in two partitions (an object
+    copied or moved across).
   - Publishing all at once, by `DirectorySwap`, which recovers a swap a dead process interrupted, or through a
     Tessera `ManifestCommit`.
   - `TesseraNeighbourReader` and `LruNeighbourReader`, through which an L1 step reads other partitions, holding a
@@ -39,7 +45,9 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   - `@MigrationLocality` (`com.humanfactor.emf.emodel.upgrade.copier`), a step's declared locality, L0 to L3;
   - `VersionCopier.enterPartitionScope`, in which a copier copies one partition: it never resolves a proxy, and
     carries each reference into another partition across to the next version's class with the same URI;
-  - `VersionCopier.neighbour` and the `NeighbourReader` it reads through, for a step that reads other partitions.
+  - `VersionCopier.neighbour` and the `NeighbourReader` it reads through, for a step that reads other partitions;
+  - `VersionCopier.counterpart`, for a hook that sets a reference itself: the copy, or, for a reference into
+    another partition, the translated proxy.
   
   Outside partition scope the copier behaves as before.
 

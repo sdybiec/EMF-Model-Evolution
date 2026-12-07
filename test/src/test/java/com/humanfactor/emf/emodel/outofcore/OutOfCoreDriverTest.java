@@ -281,6 +281,72 @@ public class OutOfCoreDriverTest {
 		assertEquals(PartitionedMigrationDriver.listPartitions(base).size(), result.partitions);
 	}
 
+	@Test
+	public void aStepThatDropsAChildPartitionIsCaught() throws Exception {
+		driver.migrate(base, ExtLibraryEvolution.V2_0_0, work, PartitionedMigrationDriver.directorySwap(base),
+				new Options());
+		Map<String, byte[]> at200 = ExtLibraryModels.snapshot(base);
+		Object registered = IMigrator.Registry.INSTANCE.get(ExtLibraryEvolution.V2_0_0);
+		IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, new BranchDroppingMigrator());
+		try {
+			driver.migrate(base, ExtLibraryEvolution.V2_1_0, work, PartitionedMigrationDriver.directorySwap(base),
+					new Options());
+			fail("A step that drops child partitions must be caught");
+		} catch (ModelEvolutionException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("changed which partitions it contains: lost "
+					+ SCALE));
+			assertTrue(expected.getMessage(), expected.getMessage().contains("is L2"));
+		} finally {
+			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, registered);
+		}
+		assertSnapshotsEqual(at200, ExtLibraryModels.snapshot(base));
+	}
+
+	@Test
+	public void aChildPartitionUnderAReferenceTheTargetDoesNotMarkAsFragmentingIsCaught() throws Exception {
+		// The target version marks a containment as fragmenting, but not Library.branches, which holds partitions.
+		org.eclipse.emf.ecore.EReference employees = containment(ExtLibraryEvolution.V2_0_0, "Library", "employees");
+		mark(employees);
+		try {
+			driver.migrate(base, ExtLibraryEvolution.V2_0_0, work, PartitionedMigrationDriver.directorySwap(base),
+					new Options());
+			fail("A child partition under an unmarked reference must be caught");
+		} catch (ModelEvolutionException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("Library.branches holds the child partition"));
+		} finally {
+			employees.getEAnnotations().clear();
+		}
+		assertSnapshotsEqual(before, ExtLibraryModels.snapshot(base));
+	}
+
+	@Test
+	public void aModelWhoseFragmentingReferencesAreMarkedMigrates() throws Exception {
+		org.eclipse.emf.ecore.EReference branches = containment(ExtLibraryEvolution.V2_0_0, "Library", "branches");
+		mark(branches);
+		try {
+			Report report = driver.migrate(base, ExtLibraryEvolution.V2_0_0, work,
+					PartitionedMigrationDriver.directorySwap(base), new Options());
+			assertTrue(report.published);
+		} finally {
+			branches.getEAnnotations().clear();
+		}
+	}
+
+	private org.eclipse.emf.ecore.EReference containment(String nsURI, String eClass, String name) {
+		org.eclipse.emf.ecore.EClass c = (org.eclipse.emf.ecore.EClass) extLibrary.getEPackage(nsURI)
+				.getEClassifier(eClass);
+		org.eclipse.emf.ecore.EReference reference = (org.eclipse.emf.ecore.EReference) c.getEStructuralFeature(name);
+		assertTrue(name + " is a containment", reference.isContainment());
+		return reference;
+	}
+
+	private static void mark(org.eclipse.emf.ecore.EReference reference) {
+		org.eclipse.emf.ecore.EAnnotation annotation = org.eclipse.emf.ecore.EcoreFactory.eINSTANCE.createEAnnotation();
+		annotation.setSource(PartitionedMigrationDriver.PARTITIONING_ANNOTATION);
+		annotation.getDetails().put("fragments", "true");
+		reference.getEAnnotations().add(annotation);
+	}
+
 	private EModel eModel(String nsURI) {
 		return extLibrary.getEModel(nsURI);
 	}
@@ -299,6 +365,21 @@ public class OutOfCoreDriverTest {
 		@Override
 		public VersionCopier createCopier(EModel targetEModel) {
 			return null;
+		}
+	}
+
+	/** The 2.0.0 step, but it empties Library.branches, dropping every branch partition from its parent. */
+	@MigrationLocality(Locality.L1)
+	static final class BranchDroppingMigrator extends ExtLibraryMigratorV2_0_0 {
+		@Override
+		public EObject upgrade(EObject source, VersionCopier copier, Monitor monitor)
+				throws ModelEvolutionException {
+			EObject migrated = super.upgrade(source, copier, monitor);
+			org.eclipse.emf.ecore.EStructuralFeature branches = migrated.eClass().getEStructuralFeature("branches");
+			if (branches != null) {
+				((org.eclipse.emf.ecore.util.InternalEList<?>) migrated.eGet(branches, false)).clear();
+			}
+			return migrated;
 		}
 	}
 

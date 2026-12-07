@@ -538,8 +538,10 @@ spike's copies of the copier, driver, readers and oracle deleted, and `OutOfCore
    L2, L3 and undeclared steps are refused, naming the step; a model at two versions is refused; a partition root
    without an ID, and a step that drops an object's ID, fail naming the partition and the object; and every
    refusal leaves the model byte for byte as it was. With them, the driver's options: the size budget,
-   cancellation and resume, dry run, and a staged model that fails verification, which is not published. Not
-   done: detecting a step that moves objects between partitions without declaring L2.
+   cancellation and resume, dry run, and a staged model that fails verification, which is not published. A step
+   that moves objects without declaring L2 is detected: a partition whose child partitions change (a dropped
+   child would be orphaned), a child partition under a reference the metamodel does not mark as fragmenting or a
+   real object under one it does, and, in the verifier, an ID in two partitions.
 
 Items 5 (the Library corpus, partitioned) and 6 (generated models) are not done: the suite runs on ExtLibrary's
 generated workloads, which are dynamic.

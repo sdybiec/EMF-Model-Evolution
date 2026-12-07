@@ -345,6 +345,7 @@ public final class PartitionVerifier {
 		for (Path partition : partitions) {
 			scan(partition, spill, result);
 		}
+		checkUniqueIds(spill, result);
 		Set<String> names = new HashSet<String>();
 		for (Path partition : partitions) {
 			names.add(partition.getFileName().toString());
@@ -367,6 +368,39 @@ public final class PartitionVerifier {
 		return result;
 	}
 
+	/** IDs are spilled to this many files by hash, so that finding duplicates holds a fraction of them at once. */
+	private static final int ID_BUCKETS = 64;
+
+	private static int bucket(String id) {
+		return Math.floorMod(id.hashCode(), ID_BUCKETS);
+	}
+
+	/**
+	 * Every ID is in one partition only. An ID in two is an object a step copied or moved into another partition:
+	 * the work of an L2 or L3 step, which the out-of-core path does not run.
+	 */
+	private static void checkUniqueIds(Path spill, Result result) throws IOException {
+		for (int b = 0; b < ID_BUCKETS; b++) {
+			Path bucket = spill.resolve("ids-" + b + ".txt");
+			if (!Files.exists(bucket)) {
+				continue;
+			}
+			Map<String, String> seen = new HashMap<String, String>();
+			for (String line : Files.readAllLines(bucket, StandardCharsets.UTF_8)) {
+				int tab = line.indexOf('\t');
+				String id = line.substring(0, tab);
+				String file = line.substring(tab + 1);
+				String first = seen.putIfAbsent(id, file);
+				if (first != null) {
+					result.problem("duplicate ID: " + id + " is in " + first
+							+ (first.equals(file) ? " twice" : " and in " + file)
+							+ "; an object copied or moved between partitions needs an L2 or L3 step");
+				}
+			}
+			Files.delete(bucket);
+		}
+	}
+
 	/** The first pass over one partition. */
 	private void scan(Path partition, Path spill, Result result) throws IOException {
 		String file = partition.getFileName().toString();
@@ -375,6 +409,7 @@ public final class PartitionVerifier {
 			return;
 		}
 		Map<String, List<Link>> outgoing = new HashMap<String, List<Link>>();
+		Map<Integer, List<String>> ids = new HashMap<Integer, List<String>>();
 		long objects = 0;
 		long crossLinksBefore = result.crossPartitionLinks;
 		Deque<EObject> pending = new ArrayDeque<EObject>(resource.getContents());
@@ -386,6 +421,7 @@ public final class PartitionVerifier {
 				result.problem("no ID: a " + object.eClass().getName() + " in " + file);
 				continue;
 			}
+			ids.computeIfAbsent(bucket(id), k -> new ArrayList<String>()).add(id);
 			EClass eClass = object.eClass();
 			result.fingerprint.count(eClass.getName());
 			for (EAttribute attribute : eClass.getEAllAttributes()) {
@@ -462,6 +498,14 @@ public final class PartitionVerifier {
 			result.busiestPartition = file;
 		}
 		unload(resource);
+		for (Map.Entry<Integer, List<String>> entry : ids.entrySet()) {
+			Path bucket = spill.resolve("ids-" + entry.getKey() + ".txt");
+			List<String> lines = new ArrayList<String>(entry.getValue().size());
+			for (String id : entry.getValue()) {
+				lines.add(id + "\t" + file);
+			}
+			Files.write(bucket, lines, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+		}
 		for (Map.Entry<String, List<Link>> entry : outgoing.entrySet()) {
 			Path links = spill.resolve(entry.getKey() + ".links");
 			try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(links,

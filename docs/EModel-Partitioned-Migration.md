@@ -53,7 +53,8 @@ requirements:
   over unchanged.
 - **Stable IDs.** Every partition root, and every object referenced from another partition, has an ID, and every
   step keeps it. `VersionCopier.copyXMIIDs` does this already. The driver fails a partition whose root has no ID,
-  and fails a step that drops or changes an ID, naming the object.
+  and fails a step that drops or changes an ID, naming the object. An object a step creates without an ID gets a
+  new UUID, as Tessera gives every object one.
 - **One namespace per version**, as everywhere in Cambium. The driver reads each partition's version from its root
   element's namespace. It refuses a model whose partitions are at different versions.
 - **The fragmenting annotation in every version.** Each version's `.ecore` must mark the same containment
@@ -121,6 +122,24 @@ it, change it or copy it. On the full-DOM path, `neighbour` resolves the proxy t
 runs on both engines.
 
 A step that calls `neighbour` on a proxy without being declared L1 fails, and the error says to declare it.
+
+A hook that sets a reference itself, as a `finalize` may, should read the source reference without resolving
+(`eGet(feature, false)`) and set the target to `counterpart(value)`. That gives the copy of an object in this
+partition or, for a proxy into another, a proxy of the next version's class with the same URI. On the full-DOM path
+it is simply the copy.
+
+### What the driver catches
+
+A step declared L0 or L1 might still change which partition an object belongs to. The driver and the verifier
+catch the ways it can:
+
+- a partition that holds different child partitions after the step than before: a child dropped, or no longer a
+  contained proxy;
+- if the metamodel marks its fragmenting references, a child partition under an unmarked reference, or a real
+  object under a marked one;
+- an ID in two partitions, which the verifier finds;
+- a step that drops or changes an ID;
+- copying a partition that loads another.
 
 ## Run it
 
@@ -241,13 +260,23 @@ PartitionVerifier.Result result = driver.newVerifier().check(base, Paths.get("/t
   links partitions by ID, so the result would have dangling links.
 - **"at 2 versions".** The partitions disagree on their version. The driver migrates models at a single version
   only.
+- **"changed which partitions it contains".** A step dropped a child partition from its parent, or moved it
+  somewhere it is no longer a contained proxy. The child would be orphaned. A step that changes which partition
+  an object belongs to is L2.
+- **"does not mark it as fragmenting" / "needs a partition of its own".** The target metamodel marks some
+  containment references as fragmenting (`http://humanfactor.com/emf/partitioning`, `fragments=true`), but a child
+  partition is held by an unmarked reference, or a real object by a marked one. Mark the same references, or their
+  renamed successors, in every version. Otherwise the step merges or splits partitions, which is L2.
+- **"duplicate ID" (verification).** The same ID is in two partitions. A step copied or moved an object into its
+  own partition from another, perhaps one it read through `neighbour`. That is the work of an L2 or L3 step.
 - **Partitions missing after copying a model from Windows or macOS.** Tessera before 1.1.2 named partition files by
   ID in a case-sensitive way, and IDs that differ only in case collided on a case-insensitive disk. Tessera 1.1.2
   names files case-safely. Re-partition any model written by an older version on such a disk.
 
 ## Not supported yet
 
-- **L2 steps**, which move objects between partitions.
+- **L2 steps**, which move objects between partitions. The driver refuses a declared one and catches the
+  undeclared moves listed above, but cannot run them.
 - **Upgrade on load**, one partition at a time as an application touches it.
 - **Models whose partitions are at different versions.**
 - **Migrating partitions in parallel.**

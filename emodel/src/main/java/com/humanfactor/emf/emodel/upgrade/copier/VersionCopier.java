@@ -148,6 +148,25 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 		return neighbours.resolve(object);
 	}
 
+	/**
+	 * What a reference to {@code object} should point at in the copy: its copy, if this copier has copied it; in
+	 * partition scope, for a proxy into another partition, a proxy of the matching target class with the same URI;
+	 * otherwise {@code null}. For a hook that sets a reference itself, as {@code finalize} may: read the source
+	 * reference without resolving ({@code eGet(feature, false)}) and set the target to this.
+	 *
+	 * @since 1.1.0
+	 */
+	protected EObject counterpart(EObject object) {
+		if (object == null) {
+			return null;
+		}
+		EObject copy = get(object);
+		if (copy != null) {
+			return copy;
+		}
+		return partitionScoped && object.eIsProxy() ? translateProxy(object) : null;
+	}
+
 	@Override
 	public EObject copy(EObject eObject) {
 		boolean root = copyRoot == null;
