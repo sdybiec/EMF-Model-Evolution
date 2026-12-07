@@ -70,6 +70,20 @@
           </archive>
         </configuration>
       </plugin>
+      <plugin>
+        <!-- A plain -sources.jar: this module is not an OSGi bundle, so the parent's source-bundle execution
+             skips it, and Maven Central requires one for every published jar. -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 </project>
