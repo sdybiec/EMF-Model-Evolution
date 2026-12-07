@@ -57,6 +57,37 @@ java com.humanfactor.emf.upgrade.BatchUpgradeCli \
     --input ./instances-old --output ./instances-new
 ```
 
+## Partitioned: the corpus out-of-core
+
+`LibraryPartitionedUpgradeTest` runs the corpus through
+[out-of-core migration](../../docs/EModel-Partitioned-Migration.md):
+
+1. **Partition.** The Gutenberg instance, cut to its first 600 books and their writers, is partitioned by Tessera
+   with `ModelPartitioner`, one partition per writer (on `Library.writers`). The books and patrons stay in the
+   root.
+2. **Migrate.** `PartitionedMigrationDriver` migrates it one partition at a time.
+3. **Compare.** The result is compared, object by object and keyed by ID, with the full-DOM migration of the same
+   file.
+
+Each migrator declares its locality with `@MigrationLocality`. Under this partitioning every step is L0 but one:
+
+| Step | Locality | Out-of-core |
+|---|---|---|
+| 0.5.0 → 0.6.0 → 1.0.0 | L0, L0 | runs, in one pass |
+| 1.0.0 → 1.1.0 | none: de-duplicates writers across the whole model (L3) | **refused**; migrate past it full-DOM |
+| 1.1.0 → … → 2.4.0 | L0 (all seven) | runs, in one pass |
+
+Making 2.3.0 → 2.4.0 partition-safe took two changes, both of which leave the full-DOM result as it was:
+
+- **Setting a book's author.** The book's author is a writer in another partition. The step now reads it without
+  resolving and sets it to `counterpart(author)`.
+- **Carrying the books' IDs.** The step copies books in `finalize`, after the IDs are carried over, so it now
+  carries theirs too.
+
+One difference remains, and it's expected. Full-DOM, that step refills each `Writer.books` through its opposite in
+the order the books are merged. Out-of-core, each writer keeps its list in the source order. The books are the
+same, so the test compares lists kept by an opposite as sets.
+
 ## How it differs from the generated example
 
 |                    | dynamic (this)                          | generated / type-safe                     |

@@ -788,7 +788,12 @@ public final class MigratorScaffold {
 		String base = spec.getMigratorBaseClass();
 		StringBuilder sb = new StringBuilder();
 		sb.append("package ").append(spec.getMigratorPackage()).append(";\n\n");
+		String locality = spec.getLocality();
 		sb.append("import com.humanfactor.emf.emodel.EModel;\n");
+		if (locality != null) {
+			sb.append("import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;\n");
+			sb.append("import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;\n");
+		}
 		sb.append("import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;\n");
 		String baseImport = importFor(base, spec.getMigratorPackage());
 		if (baseImport != null) {
@@ -802,7 +807,11 @@ public final class MigratorScaffold {
 		sb.append(" * Migrator for the ").append(spec.getModelName()).append(" v").append(source).append(" -> v")
 				.append(target).append(" step. Registered by source nsURI; produces a ").append(copierClass)
 				.append(".\n");
+		sb.append(renderLocalityDoc(spec, locality));
 		sb.append(" */\n");
+		if (locality != null) {
+			sb.append("@MigrationLocality(Locality.").append(locality).append(")\n");
+		}
 		sb.append("public class ").append(migratorClass).append(" extends ").append(simpleName(base)).append(" {\n\n");
 		sb.append("\tpublic ").append(migratorClass).append("() {\n");
 		sb.append("\t\tsuper(\"").append(spec.nsUriFor(source.toString())).append("\", \"")
@@ -813,6 +822,32 @@ public final class MigratorScaffold {
 		sb.append("\t\treturn new ").append(copierClass).append("(targetEModel);\n");
 		sb.append("\t}\n");
 		sb.append("}\n");
+		return sb.toString();
+	}
+
+	/**
+	 * The migrator Javadoc's paragraph on its locality: why it is what it is, or, when the scaffold cannot tell,
+	 * what to declare.
+	 */
+	private static String renderLocalityDoc(MigratorSpec spec, String locality) {
+		StringBuilder sb = new StringBuilder();
+		sb.append(" *\n");
+		if (locality == null) {
+			sb.append(" * <p>No {@code @MigrationLocality} yet: the copier is pre-stubbed for ")
+					.append(scenarioNames(spec.getScenarios())).append(", which may reach beyond\n");
+			sb.append(" * one partition of a partitioned model, so out-of-core migration refuses this step until it\n");
+			sb.append(" * declares one: {@code @MigrationLocality(Locality.L0)} if it reads and writes only the part of\n");
+			sb.append(" * the model it is given, {@code L1} if it also reads other partitions (through\n");
+			sb.append(" * {@code neighbour}). The full-DOM upgrade does not need it.\n");
+		} else if (spec.isLocalityDeclared()) {
+			sb.append(" * <p>Locality ").append(locality)
+					.append(" for out-of-core migration, as declared when the step was scaffolded.\n");
+		} else {
+			sb.append(" * <p>Locality L0 for out-of-core migration: the copier as generated reads and writes only the\n");
+			sb.append(" * objects it copies, so the step can migrate a partitioned model one partition at a time. If\n");
+			sb.append(" * you add code that reads objects in other partitions, declare L1; if it moves objects\n");
+			sb.append(" * between partitions or works on the whole model, L2 or L3.\n");
+		}
 		return sb.toString();
 	}
 

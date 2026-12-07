@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.outofcore;
+package com.humanfactor.emf.emodel.partitioning;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -39,9 +39,10 @@ import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.emf.ecore.xmi.XMLResource;
 
 /**
- * Checks a partitioned model one partition at a time, never loading the whole model: the oracle for models too
- * large for the full-DOM comparison (the design's §10.2, item 2). Its memory is one partition plus that
- * partition's outgoing links, so it runs in about the heap the out-of-core migration itself needs.
+ * Checks a partitioned model one partition at a time, never loading the whole model, so it can check models too
+ * large to load. Its memory is one partition plus that partition's outgoing links, about what the out-of-core
+ * migration itself needs. {@link PartitionedMigrationDriver} runs it on the staged model before publishing
+ * ({@link PartitionedMigrationDriver.Options#verify}); it can also check any model in Tessera's directory layout.
  * <p>
  * It makes two passes over the partitions. The first reads each partition alone, without resolving a proxy, and
  * <ul>
@@ -57,8 +58,10 @@ import org.eclipse.emf.ecore.xmi.XMLResource;
  * target exists, it is at the version the link's proxy names, its class conforms to the proxy's, the
  * {@code eOpposite} (or, for a partition root, the containment in its parent) points back, and any {@link Join}
  * holds. A spill file for a partition that does not exist is a set of dangling links.
+ *
+ * @since 1.1.0
  */
-public final class PartitionOracle {
+public final class PartitionVerifier {
 
 	/** At most this many problems are kept, as text; {@link Result#problemCount} counts them all. */
 	static final int MAX_PROBLEMS = 50;
@@ -313,16 +316,18 @@ public final class PartitionOracle {
 	private final List<LocalCheck> localChecks = new ArrayList<LocalCheck>();
 
 	/** @param resourceSets a fresh resource set for each partition, able to load every version of the model */
-	public PartitionOracle(Supplier<ResourceSet> resourceSets) {
+	public PartitionVerifier(Supplier<ResourceSet> resourceSets) {
 		this.resourceSets = resourceSets;
 	}
 
-	public PartitionOracle join(Join join) {
+	/** Adds a value check across a reference, such as one an L1 step copied; returns this verifier. */
+	public PartitionVerifier join(Join join) {
 		joins.add(join);
 		return this;
 	}
 
-	public PartitionOracle localCheck(LocalCheck check) {
+	/** Adds a check of each object on its own; returns this verifier. */
+	public PartitionVerifier localCheck(LocalCheck check) {
 		localChecks.add(check);
 		return this;
 	}
@@ -340,6 +345,7 @@ public final class PartitionOracle {
 		for (Path partition : partitions) {
 			scan(partition, spill, result);
 		}
+		checkUniqueIds(spill, result);
 		Set<String> names = new HashSet<String>();
 		for (Path partition : partitions) {
 			names.add(partition.getFileName().toString());
@@ -362,6 +368,39 @@ public final class PartitionOracle {
 		return result;
 	}
 
+	/** IDs are spilled to this many files by hash, so that finding duplicates holds a fraction of them at once. */
+	private static final int ID_BUCKETS = 64;
+
+	private static int bucket(String id) {
+		return Math.floorMod(id.hashCode(), ID_BUCKETS);
+	}
+
+	/**
+	 * Every ID is in one partition only. An ID in two is an object a step copied or moved into another partition:
+	 * the work of an L2 or L3 step, which the out-of-core path does not run.
+	 */
+	private static void checkUniqueIds(Path spill, Result result) throws IOException {
+		for (int b = 0; b < ID_BUCKETS; b++) {
+			Path bucket = spill.resolve("ids-" + b + ".txt");
+			if (!Files.exists(bucket)) {
+				continue;
+			}
+			Map<String, String> seen = new HashMap<String, String>();
+			for (String line : Files.readAllLines(bucket, StandardCharsets.UTF_8)) {
+				int tab = line.indexOf('\t');
+				String id = line.substring(0, tab);
+				String file = line.substring(tab + 1);
+				String first = seen.putIfAbsent(id, file);
+				if (first != null) {
+					result.problem("duplicate ID: " + id + " is in " + first
+							+ (first.equals(file) ? " twice" : " and in " + file)
+							+ "; an object copied or moved between partitions needs an L2 or L3 step");
+				}
+			}
+			Files.delete(bucket);
+		}
+	}
+
 	/** The first pass over one partition. */
 	private void scan(Path partition, Path spill, Result result) throws IOException {
 		String file = partition.getFileName().toString();
@@ -370,6 +409,7 @@ public final class PartitionOracle {
 			return;
 		}
 		Map<String, List<Link>> outgoing = new HashMap<String, List<Link>>();
+		Map<Integer, List<String>> ids = new HashMap<Integer, List<String>>();
 		long objects = 0;
 		long crossLinksBefore = result.crossPartitionLinks;
 		Deque<EObject> pending = new ArrayDeque<EObject>(resource.getContents());
@@ -381,6 +421,7 @@ public final class PartitionOracle {
 				result.problem("no ID: a " + object.eClass().getName() + " in " + file);
 				continue;
 			}
+			ids.computeIfAbsent(bucket(id), k -> new ArrayList<String>()).add(id);
 			EClass eClass = object.eClass();
 			result.fingerprint.count(eClass.getName());
 			for (EAttribute attribute : eClass.getEAllAttributes()) {
@@ -457,6 +498,14 @@ public final class PartitionOracle {
 			result.busiestPartition = file;
 		}
 		unload(resource);
+		for (Map.Entry<Integer, List<String>> entry : ids.entrySet()) {
+			Path bucket = spill.resolve("ids-" + entry.getKey() + ".txt");
+			List<String> lines = new ArrayList<String>(entry.getValue().size());
+			for (String id : entry.getValue()) {
+				lines.add(id + "\t" + file);
+			}
+			Files.write(bucket, lines, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+		}
 		for (Map.Entry<String, List<Link>> entry : outgoing.entrySet()) {
 			Path links = spill.resolve(entry.getKey() + ".links");
 			try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(links,
@@ -468,13 +517,39 @@ public final class PartitionOracle {
 		}
 	}
 
+	/**
+	 * Whether {@code actual} is {@code expected} or a subclass of it. Classes are compared by namespace and name, not
+	 * by identity: a metamodel that refers to another package's {@code .ecore} can load that package twice, once
+	 * through the reference and once registered on its own, and the two copies are the same classes.
+	 */
+	static boolean conforms(EClass actual, EClass expected) {
+		if (expected.isSuperTypeOf(actual) || sameClass(actual, expected)) {
+			return true;
+		}
+		for (EClass superType : actual.getEAllSuperTypes()) {
+			if (sameClass(superType, expected)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean sameClass(EClass a, EClass b) {
+		return a.getName().equals(b.getName()) && a.getEPackage() != null && b.getEPackage() != null
+				&& Objects.equals(a.getEPackage().getNsURI(), b.getEPackage().getNsURI());
+	}
+
+	private static String qualified(EClass eClass) {
+		return eClass.getName() + (eClass.getEPackage() == null ? "" : " (" + eClass.getEPackage().getNsURI() + ")");
+	}
+
 	/** A link that stays in its partition: the target's class, the opposite and any join. */
 	private void checkLocal(String file, EObject object, String id, EReference reference, EObject target,
 			Result result) {
 		String where = object.eClass().getName() + "." + reference.getName() + " of " + file + "#" + id;
-		if (!reference.getEReferenceType().isSuperTypeOf(target.eClass())) {
-			result.problem(where + " holds a " + target.eClass().getName() + ", not a "
-					+ reference.getEReferenceType().getName());
+		if (!conforms(target.eClass(), reference.getEReferenceType())) {
+			result.problem(where + " holds a " + qualified(target.eClass()) + ", not a "
+					+ qualified(reference.getEReferenceType()));
 		}
 		EReference opposite = reference.getEOpposite();
 		if (opposite != null && !reference.isContainment() && !targets(target, opposite).contains(object)) {
@@ -518,7 +593,7 @@ public final class PartitionOracle {
 			return;
 		}
 		EClassifier proxyClass = eClass.getEPackage().getEClassifier(link.proxyClass);
-		if (!(proxyClass instanceof EClass) || !((EClass) proxyClass).isSuperTypeOf(eClass)) {
+		if (!(proxyClass instanceof EClass) || !conforms(eClass, (EClass) proxyClass)) {
 			result.problem(link.describe() + " names a " + link.proxyClass + ", but " + file + "#" + link.targetId
 					+ " is a " + eClass.getName());
 			return;

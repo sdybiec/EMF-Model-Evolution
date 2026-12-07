@@ -22,5 +22,7 @@
   <modules>
     <module>library-dynamic-example</module>
     <module>library-generated-example</module>
+    <!-- Out-of-core migration end to end, on generated code (ModelForge at build time). -->
+    <module>library-partitioned-example</module>
   </modules>
 </project>

@@ -79,7 +79,7 @@ upgrade concurrently with no cross-talk).
 **Not done (follow-up).** Concurrent *bootstrap* of the classpath-scan `ProjectMap` was not stress-tested
 here; multi-tenant servers should build evolutions once and reuse them.
 
-### PR-6 · Large-model / streaming / out-of-core support — P1 — **DONE (cut A: safety & predictability); out-of-core deferred (cut B/C)**
+### PR-6 · Large-model / streaming / out-of-core support — P1 — **DONE (cut A: safety & predictability; cut B: out-of-core for partitioned models, 1.1.0)**
 **Done (cut A).** The full-DOM engine is now safe and predictable at scale. **Cancellation** via the existing
 `Monitor` is wired into the chain — `setCanceled(true)` stops the upgrade at its next checkpoint (between
 version steps, before load/save) with a `MigrationCancelledException`, and `BatchUpgrader` stops between and
@@ -94,10 +94,14 @@ DOM upgrades within a bounded heap"* is **not** met by cut A and cannot be witho
 model: the name-matching copier needs the whole graph resident. It requires either **partitioned/fragmented
 resources** (migrate fragment-by-fragment — cut B, L) or a **lazy-loading CDO/DB-backed store** (cut C, L+),
 both larger efforts with new fixtures/dependencies. Cut A makes the current engine safe at its real ceiling;
-B/C raise the ceiling. Documented as the follow-up in `docs/EModel-Large-Models.md`; cut B is designed in
-[Out-of-core migration with Tessera](EModel-Out-of-Core-Migration-Design.md) (a proposal, whose
-[P0 spike](EModel-Out-of-Core-Migration-Design.md#101-the-p0-spike) migrated a 356,000-object partitioned model in a
-28 MB heap, against 384 MB full-DOM).
+B/C raise the ceiling.
+**Done (cut B, 1.1.0).** A model partitioned by Tessera migrates one partition at a time in the
+`emodel-partitioning` module ([Migrating partitioned models](EModel-Partitioned-Migration.md);
+[design](EModel-Out-of-Core-Migration-Design.md)), for chains of L0 and L1 steps declared with
+`@MigrationLocality`, so the acceptance is met for partitioned models: the scheduled Large models workflow migrates
+890,000 objects in 56–80 MB, where the full-DOM migration needs 768–896 MB, and checks the result partition by
+partition. Not covered: models that are not partitioned (cut C), steps that move objects between partitions (L2),
+and upgrade on load.
 
 **Problem.** Everything is full-DOM XMI in memory (4 MB ≈ 130 s reflective). No streaming, chunking,
 CDO/DB-backed, or binary-resource path.

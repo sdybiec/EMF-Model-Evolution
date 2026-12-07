@@ -18,6 +18,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.Test;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /**
  * The scheduled large-model sweep (the design's §10.2, item 1), run by {@code .github/workflows/large-models.yml}
@@ -100,7 +102,7 @@ public class OutOfCoreHeapSweep {
 				write(rows, csv);
 			}
 		} finally {
-			PartitionedMigrationDriver.deleteRecursively(scratch);
+			OutOfCoreAssertions.deleteRecursively(scratch);
 		}
 	}
 
@@ -128,19 +130,19 @@ public class OutOfCoreHeapSweep {
 		Path migrated = dir.resolve("migrated");
 		for (String reader : Arrays.asList("tessera", "lru")) {
 			found.put(reader, search(scale, reader, heap -> {
-				PartitionedMigrationDriver.deleteRecursively(run);
+				OutOfCoreAssertions.deleteRecursively(run);
 				copy(model, run);
 				ForkedProbe.Result result = ForkedProbe.run(heap,
 						Collections.singletonList("cambium.outofcore.reader=" + reader), line -> false, timeoutSeconds,
 						"outofcore", run.toString(), dir.resolve("work").toString(), target);
-				PartitionedMigrationDriver.deleteRecursively(dir.resolve("work"));
+				OutOfCoreAssertions.deleteRecursively(dir.resolve("work"));
 				if (result.exitCode == 0 && "tessera".equals(reader) && !Files.exists(migrated)) {
 					copy(run, migrated); // keep one result for the oracle
 				}
 				return result;
 			}));
 		}
-		PartitionedMigrationDriver.deleteRecursively(run);
+		OutOfCoreAssertions.deleteRecursively(run);
 		found.put("fulldom", search(scale, "fulldom", heap -> ForkedProbe.run(heap, Collections.<String>emptyList(),
 				line -> false, timeoutSeconds, "fulldom", model.toString(), target)));
 
@@ -155,11 +157,11 @@ public class OutOfCoreHeapSweep {
 			}
 			return result;
 		}));
-		List<String> changed = ExtLibraryModels.versionIndependent(PartitionOracle.Fingerprint.read(beforeFingerprint))
-				.differences(ExtLibraryModels.versionIndependent(PartitionOracle.Fingerprint.read(afterFingerprint)));
+		List<String> changed = ExtLibraryModels.versionIndependent(PartitionVerifier.Fingerprint.read(beforeFingerprint))
+				.differences(ExtLibraryModels.versionIndependent(PartitionVerifier.Fingerprint.read(afterFingerprint)));
 		assertEquals("at scale " + scale + ", only what the chain changes may change", Collections.emptyList(),
 				changed);
-		PartitionedMigrationDriver.deleteRecursively(dir);
+		OutOfCoreAssertions.deleteRecursively(dir);
 
 		Found tessera = found.get("tessera");
 		Found fullDom = found.get("fulldom");

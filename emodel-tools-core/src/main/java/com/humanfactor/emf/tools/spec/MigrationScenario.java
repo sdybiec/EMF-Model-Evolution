@@ -17,35 +17,35 @@ public enum MigrationScenario {
 	 * No specific hook pre-stubbed: a {@code finalize} skeleton plus a menu of TODOs. The
 	 * default, and byte-for-byte the historical scaffold output.
 	 */
-	UNSPECIFIED("finalize", null),
+	UNSPECIFIED("finalize", null, true),
 
 	/**
 	 * Transform an attribute's value — split one attribute into several, parse a string
 	 * into fields, or retype it. Stubs {@code copyAttribute}. Corpus: V0_5_0 (split),
 	 * V1_0_0 (parse/split).
 	 */
-	ATTRIBUTE_TRANSFORM("copyAttribute", "V0_5_0 / V1_0_0"),
+	ATTRIBUTE_TRANSFORM("copyAttribute", "V0_5_0 / V1_0_0", true),
 
 	/**
 	 * Restructure a containment — split one containment into several, merge several into
 	 * one, or route children by a rule. Stubs {@code copyContainment}. Corpus: V1_1_0
 	 * ({@code books} → {@code borrowedBooks}/{@code returnedBooks}).
 	 */
-	CONTAINMENT_RESTRUCTURE("copyContainment", "V1_1_0"),
+	CONTAINMENT_RESTRUCTURE("copyContainment", "V1_1_0", false),
 
 	/**
 	 * Relocate a type — redirect classes from a moved or nested package to their new
 	 * target package. Stubs {@code getTargetEPackage}. Corpus: V2_1_5 ({@code Person}
 	 * nested → external top-level package).
 	 */
-	TYPE_RELOCATION("getTargetEPackage", "V2_1_5"),
+	TYPE_RELOCATION("getTargetEPackage", "V2_1_5", true),
 
 	/**
 	 * Whole-object post-copy fixups — populate a brand-new reference, assign ids, or
 	 * de-duplicate objects after a field refactor. Stubs {@code finalize}. Corpus:
 	 * V2_0_0 (build {@code patrons}), V2_1_0 (assign {@code memberId}).
 	 */
-	POST_COPY_FIXUP("finalize", "V2_0_0 / V2_1_0"),
+	POST_COPY_FIXUP("finalize", "V2_0_0 / V2_1_0", false),
 
 	/**
 	 * Remap an enumeration's literals — a literal was renamed, removed, or split, so its old
@@ -53,14 +53,14 @@ public enum MigrationScenario {
 	 * via {@code convertToString}/{@code createFromString}, which fails on a renamed literal, so
 	 * this stubs {@code copyAttribute} to translate the value. No corpus exemplar.
 	 */
-	ENUM_LITERAL_REMAP("copyAttribute", null),
+	ENUM_LITERAL_REMAP("copyAttribute", null, true),
 
 	/**
 	 * Change a feature's multiplicity — single-valued to many-valued or back. Stubs
 	 * {@code copyAttribute} to wrap the scalar into the target's list (single → many) or pick a
 	 * representative value (many → single). No corpus exemplar.
 	 */
-	MULTIPLICITY_CHANGE("copyAttribute", null),
+	MULTIPLICITY_CHANGE("copyAttribute", null, true),
 
 	/**
 	 * Extract a superclass — pull common features up into a new (usually abstract) supertype the
@@ -68,7 +68,7 @@ public enum MigrationScenario {
 	 * resolve as inherited members), so this stubs {@code finalize} for any post-extraction fixup
 	 * (e.g. set a discriminator the new supertype introduced). No corpus exemplar.
 	 */
-	SUPERCLASS_EXTRACTION("finalize", null),
+	SUPERCLASS_EXTRACTION("finalize", null, true),
 
 	/**
 	 * Move a feature along the hierarchy — pull it up to a superclass or push it down to
@@ -76,7 +76,7 @@ public enum MigrationScenario {
 	 * automatically (declare a rename if it was also renamed); this stubs {@code finalize} for the
 	 * case where the value must be redistributed across the new owners. No corpus exemplar.
 	 */
-	FEATURE_MOVE("finalize", null),
+	FEATURE_MOVE("finalize", null, false),
 
 	/**
 	 * Delete a feature (or class) that instances still carry. A name-matching copier already
@@ -85,7 +85,7 @@ public enum MigrationScenario {
 	 * about-to-be-dropped value onto another feature, or assert it is empty before it is discarded —
 	 * for the deletions the delta lists. No corpus exemplar.
 	 */
-	FEATURE_DELETION("finalize", null),
+	FEATURE_DELETION("finalize", null, true),
 
 	/**
 	 * Split one source object into several target objects — one {@code Order} with three line-items
@@ -93,7 +93,7 @@ public enum MigrationScenario {
 	 * object to a single target; fanning one into many is done in {@code copyContainment}, where the
 	 * source children are routed into the new target objects the split creates. No corpus exemplar.
 	 */
-	SPLIT_ONE_TO_MANY("copyContainment", null),
+	SPLIT_ONE_TO_MANY("copyContainment", null, false),
 
 	/**
 	 * Rewrite a non-containment reference across models — a cross-document reference whose target
@@ -102,14 +102,27 @@ public enum MigrationScenario {
 	 * reference by identity within the copy; this hook redirects it across the model boundary). No
 	 * corpus exemplar.
 	 */
-	CROSS_MODEL_REFERENCE_REWRITE("copyReference", null);
+	CROSS_MODEL_REFERENCE_REWRITE("copyReference", null, false);
 
 	private final String hook;
 	private final String corpusExemplar;
+	private final boolean local;
 
-	MigrationScenario(String hook, String corpusExemplar) {
+	MigrationScenario(String hook, String corpusExemplar, boolean local) {
 		this.hook = hook;
 		this.corpusExemplar = corpusExemplar;
+		this.local = local;
+	}
+
+	/**
+	 * Whether a copier pre-stubbed for this scenario, as generated, reads and writes only the object it is copying
+	 * and its own contents, so the step is {@code L0} for out-of-core migration ({@code @MigrationLocality}). False
+	 * for the scenarios that can reach further: restructuring or splitting a containment (which may be a
+	 * partition boundary), post-copy fix-ups over the model, values redistributed across owners, and references
+	 * re-pointed across models.
+	 */
+	public boolean isLocal() {
+		return local;
 	}
 
 	/** The copier method this scenario pre-stubs. */

@@ -8,6 +8,9 @@ import java.nio.file.Paths;
 import java.util.List;
 
 import org.eclipse.emf.ecore.EObject;
+import com.humanfactor.emf.emodel.partitioning.DirectorySwap;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /**
  * The bounded-memory check's subject, run by {@link OutOfCoreHeapTest} in a forked JVM with a fixed {@code -Xmx}:
@@ -66,14 +69,26 @@ public final class OutOfCoreHeapProbe {
 					}
 				};
 			}
+			// What is measured is the migration: the sweep measures the verifier on its own.
+			options.verify = false;
 			String halt = System.getProperty("cambium.outofcore.halt", "");
-			Runnable crash = () -> Runtime.getRuntime().halt(HALTED);
-			PartitionedMigrationDriver.Report report = new PartitionedMigrationDriver(ExtLibraryEvolution.get())
-					.migrate(base, args.length > 3 ? args[3] : ExtLibraryEvolution.V2_0_0, Paths.get(args[2]),
-							PartitionedMigrationDriver.directorySwap(base,
-									"between-renames".equals(halt) ? crash : null,
-									"after-swap".equals(halt) ? crash : null),
-							options);
+			DirectorySwap swap = new DirectorySwap(base) {
+				@Override
+				protected void betweenRenames() {
+					if ("between-renames".equals(halt)) {
+						Runtime.getRuntime().halt(HALTED);
+					}
+				}
+
+				@Override
+				protected void afterSwap() {
+					if ("after-swap".equals(halt)) {
+						Runtime.getRuntime().halt(HALTED);
+					}
+				}
+			};
+			PartitionedMigrationDriver.Report report = ExtLibraryEvolution.get().driver().migrate(base,
+					args.length > 3 ? args[3] : ExtLibraryEvolution.V2_0_0, Paths.get(args[2]), swap, options);
 			result = report.toString();
 			break;
 		case "fulldom":
@@ -83,7 +98,7 @@ public final class OutOfCoreHeapProbe {
 			result = "objects=" + objects.size();
 			break;
 		case "check":
-			PartitionOracle.Result checked = ExtLibraryModels.oracle().check(Paths.get(args[1]), Paths.get(args[2]));
+			PartitionVerifier.Result checked = ExtLibraryModels.oracle().check(Paths.get(args[1]), Paths.get(args[2]));
 			checked.fingerprint.write(Paths.get(args[3]));
 			for (String problem : checked.problems) {
 				System.out.println("PROBLEM " + problem);

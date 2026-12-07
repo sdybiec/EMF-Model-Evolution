@@ -1,0 +1,344 @@
+# Migrating partitioned models
+
+> **Migrate a model too large for the heap, one partition at a time.** If a model is partitioned by
+> [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/), the `emodel-partitioning` module migrates it
+> partition by partition. The heap it needs follows the **largest partition**, not the whole model. It writes
+> nothing to the model until every partition has migrated and the result has been checked, then publishes it all
+> at once. New in 1.1.0.
+
+This page is the user guide. To see it end to end first, read the
+[partitioned example walkthrough](EModel-Partitioned-Example-Walkthrough.md). The [design](EModel-Out-of-Core-Migration-Design.md) explains why it works and records
+what was measured. [Large models](EModel-Large-Models.md#does-it-fit-full-dom-or-out-of-core) helps you decide
+whether you need it.
+
+## When to use it
+
+Use the ordinary full-DOM engine while the model fits the heap. It is simpler and, at that size, often as fast.
+Use the out-of-core driver when all of these hold:
+
+- the model does not fit, or will not for long. As a guide, full-DOM needs five to six times the XMI's size in heap;
+- it is, or can be, partitioned by Tessera on a containment reference that splits it into many similar pieces;
+- every step in the chain reads and writes only its own partition (L0), or only reads other partitions (L1).
+
+The scheduled *Large models* workflow measures both engines. In its first run, a model of 890,000 objects (145 MB of
+XMI) needed:
+
+| Engine | Smallest heap |
+|---|---|
+| Out-of-core | 56–80 MB |
+| Full-DOM | 768–896 MB |
+
+The [design doc](EModel-Out-of-Core-Migration-Design.md#102-testing-and-documenting-beyond-the-spike) has the full
+table.
+
+## Add the module
+
+```xml
+<dependency>
+  <groupId>com.humanfactor.emf</groupId>
+  <artifactId>emodel-partitioning</artifactId>
+  <version>1.1.0</version>
+</dependency>
+```
+
+The module brings Tessera, `com.humanfactor.emf:partitioning`, from Maven Central. It is a plain jar for Java SE,
+and is not in the Eclipse features. The core, `emodel`, does not depend on Tessera.
+
+## What the model needs
+
+These are the design's [§7](EModel-Out-of-Core-Migration-Design.md#7-requirements-on-models-and-tooling)
+requirements:
+
+- **Tessera's directory layout.** The model lives under a base directory, with one file per partition:
+  `<base>/partitions/<fragmentRootId>.xmi`. Tessera's sidecars (`*.properties`) sit beside them and are carried
+  over unchanged.
+- **Stable IDs.** Every partition root, and every object referenced from another partition, has an ID, and every
+  step keeps it. `VersionCopier.copyXMIIDs` does this already. The driver fails a partition whose root has no ID,
+  and fails a step that drops or changes an ID, naming the object. An object a step creates without an ID gets a
+  new UUID, as Tessera gives every object one.
+- **One namespace per version**, as everywhere in Cambium. The driver reads each partition's version from its root
+  element's namespace. It refuses a model whose partitions are at different versions.
+- **The fragmenting annotation in every version.** Each version's `.ecore` must mark the same containment
+  references with `http://humanfactor.com/emf/partitioning`, or their renamed successors.
+- **For generated models, `containmentProxies="true"`** in every version's genmodel, so that a generated
+  containment list can hold a child stored in another partition. The
+  [partitioned example](EModel-Partitioned-Example-Walkthrough.md) is generated code throughout.
+- **A resource factory for each version's content type**, as the full-DOM path needs. `CopierMigrator` creates each
+  migrated resource by content type. Standalone, that means registering an XMI factory, for example with
+  `Resource.Factory.Registry.INSTANCE.getExtensionToFactoryMap().put("xmi", new XMIResourceFactoryImpl())`.
+
+## Partition a model that is one file
+
+`ModelPartitioner` turns a model that is one XMI file into Tessera's layout:
+
+```java
+ModelPartitioner.Result result = ModelPartitioner.partition(
+        Paths.get("library.xmi"), Paths.get("/data/library"), driver.newResourceSet(),
+        libraryPackage.getLibrary_Writers());   // the containments each of whose children starts a partition
+```
+
+- **It defers IDREF resolution while it loads.** Without that, EMF resolves each reference to an object defined
+  later in the file by scanning the resource, which is quadratic in the model's size.
+- **It gives every object without an ID a new UUID.** Objects that already have an ID keep it.
+- **Without references, it partitions on the marked ones.** If you name no containment references, it uses those
+  the metamodel marks with `http://humanfactor.com/emf/partitioning`.
+- **It holds the whole model while it works,** so it needs the heap a full-DOM load does, once.
+
+Choose a reference that splits the model into many pieces of similar size, and that nothing many partitions refer
+to through an `eOpposite` lives beside, because that object's partition becomes a hub
+([Sizing](#sizing-and-troubleshooting)).
+
+## Declare each step's locality
+
+The driver runs only steps that declare how far they reach. Put `@MigrationLocality` on the migrator class:
+
+```java
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
+
+@MigrationLocality(Locality.L0)
+public class LibraryMigratorV1_0_0 extends CopierMigrator { … }
+```
+
+| Class | The step… | Out-of-core |
+|---|---|---|
+| **L0** | reads and writes only the partition it is given: renames, type changes, added or removed features, enum mappings, defaults | yes, one partition at a time |
+| **L1** | writes only its own partition, but reads objects in others | yes, reading other partitions through a bounded reader; it starts a new pass |
+| **L2** | moves objects between partitions | not yet: refused |
+| **L3** | creates, merges or splits objects across partitions, or aggregates over the model | never: refused; migrate full-DOM |
+
+A step without the annotation counts as L3, so it is refused rather than allowed to produce a wrong model. Declare
+the least demanding class that is true of **everything** the step does, including its copier's overrides and its
+`finalize` hook. Out-of-core, `finalize` runs once per partition, with that partition's root. A copier that only
+matches names and declared renames is L0.
+
+Your copiers need no other change. A `VersionCopier` copies one partition when the driver puts it in partition
+scope. In that mode it never resolves a reference into another partition. Instead it carries the reference across
+with the same URI, as a proxy of the next version's class.
+
+### An L1 step reads through `neighbour`
+
+A step that needs a value from an object in another partition reads it through `VersionCopier.neighbour`:
+
+```java
+@Override
+public void finalize(EObject sourceRoot, EObject copiedRoot) {
+    for (Map.Entry<EObject, EObject> entry : entrySet()) {
+        EObject loan = entry.getKey();
+        if (!loan.eIsProxy() && "Loan".equals(loan.eClass().getName())) {
+            EObject item = (EObject) loan.eGet(loan.eClass().getEStructuralFeature("item"), false);
+            EObject book = neighbour(item);   // read from its own partition, at this step's source version
+            if (book != null) {
+                EObject copy = entry.getValue();
+                copy.eSet(copy.eClass().getEStructuralFeature("bookTitle"),
+                        book.eGet(book.eClass().getEStructuralFeature("title")));
+            }
+        }
+    }
+}
+```
+
+`neighbour` returns a real object for a proxy, loaded by the driver's reader. The reader holds at most
+`Options.neighbourBudget` partitions and evicts the least recently used. Read the object's values, but don't keep
+it, change it or copy it. On the full-DOM path, `neighbour` resolves the proxy the way EMF does, so the same step
+runs on both engines.
+
+A step that calls `neighbour` on a proxy without being declared L1 fails, and the error says to declare it.
+
+A hook that sets a reference itself, as a `finalize` may, should read the source reference without resolving
+(`eGet(feature, false)`) and set the target to `counterpart(value)`. That gives the copy of an object in this
+partition or, for a proxy into another, a proxy of the next version's class with the same URI. On the full-DOM path
+it is simply the copy.
+
+### What the driver catches
+
+A step declared L0 or L1 might still change which partition an object belongs to. The driver and the verifier
+catch the ways it can:
+
+- a partition that holds different child partitions after the step than before: a child dropped, or no longer a
+  contained proxy;
+- if the metamodel marks its fragmenting references, a child partition under an unmarked reference, or a real
+  object under a marked one;
+- an ID in two partitions, which the verifier finds;
+- a step that drops or changes an ID;
+- copying a partition that loads another.
+
+## Run it
+
+```java
+EModelEvolution evolution = …;   // built and registered, as for the full-DOM engine
+PartitionedMigrationDriver driver = new PartitionedMigrationDriver(evolution);
+
+Path base = Paths.get("/data/library");        // holds partitions/
+Path work = Paths.get("/data/library.work");   // staging; same file system as base
+PartitionedMigrationDriver.Options options = new PartitionedMigrationDriver.Options();
+
+PartitionedMigrationDriver.Report report =
+        driver.migrate(base, work, PartitionedMigrationDriver.directorySwap(base), options);
+System.out.println(report);
+```
+
+`migrate(base, work, publisher, options)` migrates to the evolution's most recent version. To migrate to another
+version, pass its namespace or its `EModel` as the second argument.
+
+A run goes like this:
+
+1. It recovers any publish that an earlier run died in.
+2. It reads the model's version and finds the chain in the evolution.
+3. It groups the chain into **passes**. A pass takes every partition through a run of consecutive steps, and each
+   L1 step starts a new pass. That's because an L1 step reads other partitions at its own source version, which
+   only a finished pass leaves them at.
+4. It migrates each partition alone, in its own `ResourceSet`, and stages the result in `work` with a journal.
+5. It checks the staged model ([Verification](#verification)).
+6. It publishes.
+
+The model under `base` is not touched before the publish.
+
+### From the command line, or Maven
+
+`PartitionedUpgradeCli` runs the same migration from a shell. It takes the evolution from the
+`BatchUpgradeConfigurer` your application already provides for `BatchUpgradeCli`. The converter that configurer
+builds holds the `EModelEvolutionModelUpgrader` whose evolution is run.
+
+```
+java com.humanfactor.emf.emodel.partitioning.PartitionedUpgradeCli \
+    --configurer com.acme.AcmeBatchUpgradeConfigurer \
+    --model /data/library [--work /data/library.work] [--target <nsURI>] \
+    [--resume] [--dry-run] [--no-verify] [--lru-reader] [--neighbour-budget 4] \
+    [--max-bytes 50m --on-oversize refuse|warn] [--measure-heap] \
+    [--partition library.xmi [--fragment-on Library.writers] [--partition-only]]
+```
+
+- `--target` defaults to the configurer's target content type.
+- `--work` defaults to `<model>.work`, beside the model.
+- `--partition` first partitions a one-file model into `--model` with `ModelPartitioner`. `--fragment-on` names
+  the containments as `Class.feature`.
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | The migration finished. |
+| 1 | The migration failed. The model is unchanged; run again with `--resume` to continue. |
+| 2 | A usage or configuration error. |
+
+The `partitioned-upgrade` goal runs it from Maven. The project running the goal must depend on
+`emodel-partitioning`, as `batch-upgrade` needs `emodel`:
+
+```
+mvn com.humanfactor.emf:emodel-maven-plugin:partitioned-upgrade \
+    -Demf.configurer=com.acme.AcmeBatchUpgradeConfigurer -Demf.model=/data/library \
+    [-Demf.resume=true] [-Demf.dryRun=true] [-Demf.verify=false] [-Demf.maxBytes=50m] \
+    [-Demf.partition=library.xmi -Demf.fragmentOn=Library.writers]
+```
+
+### Options
+
+| Option | Default | What it does |
+|---|---|---|
+| `verify` | `true` | Check the staged model before publishing, and publish nothing if the check finds a problem. |
+| `verifier` | `null` | The check to run. `null` uses `driver.newVerifier()`, which checks links, opposites and versions. Supply one with joins to check copied values. |
+| `resume` | `false` | Keep the partitions an earlier, failed run staged, instead of migrating them again. |
+| `dryRun` | `false` | Migrate, stage and verify, then delete the staged work without publishing. |
+| `budget` | unlimited | A `ResourceBudget` on each partition's file size, checked before it loads: refuse, or warn. |
+| `monitor` | `null` | Cancel the run between partitions with `monitor.setCanceled(true)`. The staged work is kept. |
+| `neighbourBudget` | `4` | How many other partitions an L1 step may hold resident. |
+| `lruReader` | `false` | Read other partitions through a plain LRU resource set (`LruNeighbourReader`), not Tessera's `PartitionManager` (`TesseraNeighbourReader`). |
+| `progress` | `null` | Called after each partition is staged. |
+| `measurePeakHeap` | `false` | Record the run's peak heap in the report. It resets the JVM-wide peak counters. |
+
+The `Report` gives:
+
+- the source and target versions, and the passes;
+- partitions migrated, and partitions skipped on resume;
+- proxies translated;
+- reads into other partitions, and the loads they needed;
+- the largest partition;
+- the verification result, and whether the model was published.
+
+### Publishing
+
+- **`directorySwap(base)`** renames the live `partitions/` aside to `partitions.previous`, renames the staged one
+  into place, then deletes the old one. A process that dies part way through leaves a state the next run repairs
+  first: between the renames it puts the old model back, and after them it finishes the swap. You can also repair
+  it directly with `PartitionedMigrationDriver.recover(base)`. Keep `work` on the same file system as `base`, so
+  the renames are atomic.
+- **`manifestCommit(commit)`** stages every partition into a Tessera `ManifestCommit` and commits it with one
+  compare-and-set of the manifest. That works for `LocalManifestCommit` and for `S3ManifestCommit` on an object
+  store. A run that loses the compare-and-set to a concurrent writer publishes nothing and fails. Publishing its
+  staged work again is right only if the other writer changed none of the same partitions; otherwise run the
+  migration again on the newer model.
+
+### When a run fails
+
+A failed run leaves the model as it was and keeps `work`. Fix the cause, then either run again with
+`options.resume = true`, which skips the partitions already staged, or discard the work with
+`PartitionedMigrationDriver.abort(work)`. Every error names the partition, and the step or object where it can.
+
+## Verification
+
+Before publishing, the driver checks the staged model with a `PartitionVerifier`. The verifier reads each partition
+alone, twice, so it needs about the same heap as the migration. It checks that:
+
+- every link between partitions has a target;
+- the target is at the version the link names, and its class conforms;
+- every `eOpposite` points back, and each partition root's container holds it.
+
+It also builds a fingerprint of the model: counts per class, and checksums of every value and link. The fingerprint
+doesn't depend on where the partition boundaries fall.
+
+An L1 step copies values across partitions. Check those values with a **join**:
+
+```java
+options.verifier = driver.newVerifier()
+        .join(new PartitionVerifier.Join("Loan", "item", "bookTitle", "title"))  // loan.bookTitle == loan.item.title
+        .localCheck(object -> …);                                                 // a problem, or null
+```
+
+A model that fails the check is not published. The staged model stays in `work` so you can look at it.
+
+You can also run the verifier on its own, on any model in Tessera's layout, for example after migrating:
+
+```java
+PartitionVerifier.Result result = driver.newVerifier().check(base, Paths.get("/tmp/spill"));
+```
+
+## Sizing and troubleshooting
+
+- **Out of memory.** The heap follows the largest partition, so find it: the report names it, and so does the
+  verifier's `Result.largestPartition`. An object that many partitions reference through an `eOpposite` (a hub, such
+  as a shared catalogue entry) holds a link back to every referrer, so its partition grows with the model. Split it,
+  or partition more finely. In the measured models the root partition is such a hub, which is why 10,000 branches
+  needed more heap than 4,000.
+- **An L1 step is slow.** Each read into a partition that isn't resident is a load. Raise `neighbourBudget` if
+  memory allows. A step that only needs a few values can instead read a small index built by an earlier pass.
+- **"is L3, since it declares no @MigrationLocality".** Add the annotation, or migrate full-DOM.
+- **"loaded N resources, not only the partition".** Something in the step resolved a proxy. That's usually a
+  `finalize` hook or copier override calling `eGet` with resolution on. Read references with `eGet(feature, false)`,
+  and read other partitions through `neighbour`.
+- **"lost its ID" / "has no ID".** A step dropped or changed an object's ID, or a partition's root has none. Tessera
+  links partitions by ID, so the result would have dangling links.
+- **"at 2 versions".** The partitions disagree on their version. The driver migrates models at a single version
+  only.
+- **"changed which partitions it contains".** A step dropped a child partition from its parent, or moved it
+  somewhere it is no longer a contained proxy. The child would be orphaned. A step that changes which partition
+  an object belongs to is L2.
+- **"does not mark it as fragmenting" / "needs a partition of its own".** The target metamodel marks some
+  containment references as fragmenting (`http://humanfactor.com/emf/partitioning`, `fragments=true`), but a child
+  partition is held by an unmarked reference, or a real object by a marked one. Mark the same references, or their
+  renamed successors, in every version. Otherwise the step merges or splits partitions, which is L2.
+- **"duplicate ID" (verification).** The same ID is in two partitions. A step copied or moved an object into its
+  own partition from another, perhaps one it read through `neighbour`. That is the work of an L2 or L3 step.
+- **Partitions missing after copying a model from Windows or macOS.** Tessera before 1.1.2 named partition files by
+  ID in a case-sensitive way, and IDs that differ only in case collided on a case-insensitive disk. Tessera 1.1.2
+  names files case-safely. Re-partition any model written by an older version on such a disk.
+
+## Not supported yet
+
+- **L2 steps**, which move objects between partitions. The driver refuses a declared one and catches the
+  undeclared moves listed above, but cannot run them.
+- **Upgrade on load**, one partition at a time as an application touches it.
+- **Models whose partitions are at different versions.**
+- **Migrating partitions in parallel.**
+
+The design's [§11](EModel-Out-of-Core-Migration-Design.md#11-phased-plan) lists what comes next.

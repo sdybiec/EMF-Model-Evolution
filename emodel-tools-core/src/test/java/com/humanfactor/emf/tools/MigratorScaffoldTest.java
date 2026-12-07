@@ -2,6 +2,7 @@ package com.humanfactor.emf.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +51,51 @@ class MigratorScaffoldTest {
 				"super(\"http://www.humanfactor.com/Library/2.3.0\", \"http://www.humanfactor.com/Library/2.4.0\")"));
 		assertTrue(migratorSrc.contains("return new LibraryUpgradeNameMatchingCopierV2_3_0(targetEModel);"));
 		assertTrue(migratorSrc.contains("import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;"));
+	}
+
+	@Test
+	void aPlainSkeletonDeclaresL0(@TempDir Path root) throws Exception {
+		MigratorScaffold.generate(librarySpec("2.3.0", "2.4.0"), root, false);
+		String migratorSrc = read(root.resolve("com/humanfactor/emf/emodel/manager/test/migrator/LibraryMigratorV2_3_0.java"));
+		assertTrue(migratorSrc.contains("import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;"));
+		assertTrue(migratorSrc.contains("import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;"));
+		assertTrue(migratorSrc.contains("@MigrationLocality(Locality.L0)\npublic class LibraryMigratorV2_3_0"),
+				migratorSrc);
+		assertTrue(migratorSrc.contains("Locality L0 for out-of-core migration"));
+	}
+
+	@Test
+	void aLocalScenarioDeclaresL0(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("2.3.0", "2.4.0").setScenario(MigrationScenario.ATTRIBUTE_TRANSFORM)
+				.addScenario(MigrationScenario.FEATURE_DELETION);
+		MigratorScaffold.generate(spec, root, false);
+		assertTrue(read(root.resolve("com/humanfactor/emf/emodel/manager/test/migrator/LibraryMigratorV2_3_0.java"))
+				.contains("@MigrationLocality(Locality.L0)"));
+	}
+
+	@Test
+	void aScenarioThatCanReachFurtherDeclaresNothing(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("1.1.0", "2.0.0").setScenario(MigrationScenario.ATTRIBUTE_TRANSFORM)
+				.addScenario(MigrationScenario.CONTAINMENT_RESTRUCTURE);
+		assertNull(spec.getLocality());
+		MigratorScaffold.generate(spec, root, false);
+		String migratorSrc = read(root.resolve("com/humanfactor/emf/emodel/manager/test/migrator/LibraryMigratorV1_1_0.java"));
+		assertFalse(migratorSrc.contains("\n@MigrationLocality("), migratorSrc);
+		assertFalse(migratorSrc.contains("import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;"));
+		assertTrue(migratorSrc.contains("No {@code @MigrationLocality} yet"), migratorSrc);
+		assertTrue(migratorSrc.contains("containment-restructure"), migratorSrc);
+	}
+
+	@Test
+	void anExplicitLocalityWins(@TempDir Path root) throws Exception {
+		MigratorSpec spec = librarySpec("2.0.0", "2.1.0").setScenario(MigrationScenario.POST_COPY_FIXUP)
+				.setLocality("l1");
+		assertEquals("L1", spec.getLocality());
+		MigratorScaffold.generate(spec, root, false);
+		String migratorSrc = read(root.resolve("com/humanfactor/emf/emodel/manager/test/migrator/LibraryMigratorV2_0_0.java"));
+		assertTrue(migratorSrc.contains("@MigrationLocality(Locality.L1)"), migratorSrc);
+		assertTrue(migratorSrc.contains("as declared when the step was scaffolded"), migratorSrc);
+		assertThrows(IllegalArgumentException.class, () -> librarySpec("2.0.0", "2.1.0").setLocality("L4"));
 	}
 
 	@Test

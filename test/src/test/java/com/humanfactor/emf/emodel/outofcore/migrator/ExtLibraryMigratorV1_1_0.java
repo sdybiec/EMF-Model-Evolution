@@ -1,8 +1,8 @@
 package com.humanfactor.emf.emodel.outofcore.migrator;
 
 import com.humanfactor.emf.emodel.EModel;
-import com.humanfactor.emf.emodel.outofcore.MigrationLocality;
-import com.humanfactor.emf.emodel.outofcore.MigrationLocality.Locality;
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality;
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
 

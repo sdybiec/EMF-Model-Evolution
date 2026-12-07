@@ -65,7 +65,7 @@ jobs:
         run: $MVN -pl test -am install -DskipTests
 
       - name: Out-of-core tests
-        run: $MVN -pl test test -Dtest='OutOfCore*Test,PartitionOracleTest' -Dsurefire.failIfNoSpecifiedTests=false
+        run: $MVN -pl test test -Dtest='OutOfCore*Test,PartitionVerifierTest' -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Heap sweep
         env:
@@ -128,7 +128,7 @@ jobs:
       - name: Out-of-core tests against it
         run: >
           $MVN -pl test test -Dtessera.version=${{ steps.tessera.outputs.version }}
-          -Dtest='OutOfCore*Test,PartitionOracleTest' -Dsurefire.failIfNoSpecifiedTests=false
+          -Dtest='OutOfCore*Test,PartitionVerifierTest' -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Upload test reports
         if: always()

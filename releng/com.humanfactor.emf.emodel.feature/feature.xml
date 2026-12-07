@@ -2,7 +2,7 @@
 <feature
       id="com.humanfactor.emf.emodel.feature"
       label="Cambium (EModel Tooling)"
-      version="1.0.1"
+      version="1.1.0"
       provider-name="Human Factor">
 
    <description>

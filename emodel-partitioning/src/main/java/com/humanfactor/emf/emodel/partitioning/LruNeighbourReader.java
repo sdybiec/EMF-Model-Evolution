@@ -1,4 +1,4 @@
-package com.humanfactor.emf.emodel.outofcore;
+package com.humanfactor.emf.emodel.partitioning;
 
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -10,12 +10,16 @@ import org.eclipse.emf.ecore.InternalEObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 
+import com.humanfactor.emf.emodel.upgrade.copier.NeighbourReader;
+
 /**
  * Reads neighbouring partitions through a plain {@link ResourceSet} holding at most {@code budget} of them, least
  * recently used first out. An evicted partition is unloaded <em>and removed</em> from the resource set, so nothing
- * of it stays reachable. The spike's workaround while Tessera's own manager kept evicted partitions reachable
- * (Tessera 1.1.0; see {@link TesseraNeighbourReader}); kept as a baseline that does not depend on Tessera's
- * eviction.
+ * of it stays reachable. It needs nothing of Tessera but its file layout, and in the measurements so far it needs
+ * no more memory, and less time, than {@link TesseraNeighbourReader}; choose it with
+ * {@link PartitionedMigrationDriver.Options#lruReader}.
+ *
+ * @since 1.1.0
  */
 public final class LruNeighbourReader implements NeighbourReader {
 
@@ -26,7 +30,14 @@ public final class LruNeighbourReader implements NeighbourReader {
 	private long loads;
 	private int maxResident;
 
+	/**
+	 * @param resourceSet the resource set partitions are loaded into, able to load the step's source version
+	 * @param budget      how many partitions may be resident at once, at least 1
+	 */
 	public LruNeighbourReader(ResourceSet resourceSet, int budget) {
+		if (budget < 1) {
+			throw new IllegalArgumentException("budget must be at least 1: " + budget);
+		}
 		this.resourceSet = resourceSet;
 		this.budget = budget;
 	}

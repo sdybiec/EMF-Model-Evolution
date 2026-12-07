@@ -13,5 +13,10 @@
  * <p>
  * Steps are discovered from a migrator package by {@code ClasspathMigratorScanner} and scaffolded by
  * the {@code new-migrator} tooling — a migrator joins the lineage simply by existing there.
+ * <p>
+ * For a partitioned model migrated one partition at a time (the {@code emodel-partitioning} module), a step
+ * declares how far it reaches with {@link com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality}; the
+ * copier's partition-scoped mode and the {@link com.humanfactor.emf.emodel.upgrade.copier.NeighbourReader} it
+ * reads other partitions through are here, so the core has no dependency on the partitioning framework.
  */
 package com.humanfactor.emf.emodel.upgrade.copier;

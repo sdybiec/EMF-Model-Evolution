@@ -11,22 +11,22 @@ Notable tests (JUnit, run under Surefire — `mvn -pl test test`):
 - `ClasspathScanBenchmarkTest` — classpath-scan vs `.evolution`-read cost on a padded classpath.
 - `ScanDerivedEvolutionTest`, `GeneratedVersusDynamicResolutionTest` — builder/descriptor behavior.
 - `ScanningLibraryEvolutionBuilder` — the reference `IEvolutionBuilder` a real model would mirror.
-- `outofcore.OutOfCoreMigrationTest`, `outofcore.OutOfCoreHeapTest` — the out-of-core migration spike
-  ([design](../docs/EModel-Out-of-Core-Migration-Design.md#101-the-p0-spike)): an ExtLibrary model partitioned by
-  [Tessera](https://github.com/sdybiec/EMF-Model-Partitioning) (`com.humanfactor.emf:partitioning`, test scope),
-  migrated 1.0.0 → 1.1.0 → 2.0.0 (→ 2.1.0) one partition at a time, checked against the full-DOM engine on the
-  same files, and, in forked JVMs, completing in a heap the full-DOM migration does not fit. The test classpath's
-  `extlibrary.ecore` is ExtLibrary 1.0.0 and shadows the copy in Tessera's jar, so Tessera's workload generator
-  builds instances of Cambium's schema. Spike code: the copier and driver live in the test sources, not in
-  `emodel`.
-- The out-of-core testing beyond the spike
-  ([design §10.2](../docs/EModel-Out-of-Core-Migration-Design.md#102-testing-and-documenting-beyond-the-spike)):
-  - `outofcore.PartitionOracle` checks a partitioned model one partition at a time (dangling links, unmirrored
-    opposites, values copied across partitions, and a fingerprint independent of partition boundaries), and
-    `PartitionOracleTest` shows it fails on each kind of damage;
+- `outofcore.*` — the end-to-end tests of out-of-core migration, the
+  [emodel-partitioning](../emodel-partitioning) module
+  ([design](../docs/EModel-Out-of-Core-Migration-Design.md#102-testing-and-documenting-beyond-the-spike)). An
+  ExtLibrary model partitioned by [Tessera](https://github.com/sdybiec/EMF-Model-Partitioning) is migrated
+  1.0.0 → 1.1.0 → 2.0.0 (→ 2.1.0, a second pass) one partition at a time. The test classpath's `extlibrary.ecore`
+  is ExtLibrary 1.0.0 and shadows the copy in Tessera's jar, so Tessera's workload generator builds instances of
+  Cambium's schema.
+  - `OutOfCoreMigrationTest` checks the result against the full-DOM engine on the same files.
+  - `OutOfCoreHeapTest` checks, in forked JVMs, that the migration completes in a heap the full-DOM migration
+    does not fit.
+  - `OutOfCoreDriverTest` covers what the driver refuses (L2, L3 and undeclared steps, mixed versions, missing
+    or lost IDs, downgrades) and its options (budget, cancellation and resume, dry run, verification).
+  - `PartitionVerifierTest` shows the module's `PartitionVerifier` fails on each kind of damage.
   - `OutOfCoreShapeTest` runs the two-pass chain to 2.1.0 over seven generated shapes (no cross-partition
-    references, all of them, a hub root, a hot head, one branch, many tiny ones);
-  - `OutOfCoreMetamorphicTest` partitions one model three ways and expects the same migrated model;
+    references, all of them, a hub root, a hot head, one branch, many tiny ones).
+  - `OutOfCoreMetamorphicTest` partitions one model three ways and expects the same migrated model.
   - `OutOfCoreFailureTest` kills and halts forked migrations, corrupts a partition, and publishes to Tessera's
     in-memory S3 store, including against a concurrent commit.
 - `outofcore.OutOfCoreHeapSweep` — not in the default build: the scheduled *Large models* workflow's search for

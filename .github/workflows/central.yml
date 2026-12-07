@@ -1,7 +1,7 @@
 name: Publish to Maven Central
 
 # Publishes Cambium (the com.humanfactor.emf:* artifacts that the GitHub Packages release publishes: emodel-parent,
-# emodel, emodel-tools-core, emodel-maven-plugin, the two evolution builders, the two project maps and
+# emodel, emodel-partitioning, emodel-tools-core, emodel-maven-plugin, the two evolution builders, the two project maps and
 # emodel-archetype) to Maven Central through the Central Portal (central.sonatype.com), signed, with sources and
 # javadoc jars. See RELEASING.md, "Publish to Maven Central", for the one-time setup (namespace, Portal token, GPG
 # key) and the four secrets this needs.
@@ -109,8 +109,8 @@ jobs:
           fi
 
           # The published modules, as in release.yml: test fixtures, the harness and examples/ are not published.
-          PROJECTS="emodel,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype"
-          ARTIFACTS="emodel-parent emodel emodel-tools-core emodel-maven-plugin com.humanfactor.emf.emodel.evolutionbuilder com.humanfactor.emf.emodel.evolutionbuilder.projectmap com.humanfactor.emf.util.projectmap com.humanfactor.emf.util.projectmap.standalone emodel-archetype"
+          PROJECTS="emodel,emodel-partitioning,emodel-tools-core,emodel-maven-plugin,evolutionbuilder,evolutionbuilder.projectmap,projectmap,projectmap.standalone,emodel-archetype"
+          ARTIFACTS="emodel-parent emodel emodel-partitioning emodel-tools-core emodel-maven-plugin com.humanfactor.emf.emodel.evolutionbuilder com.humanfactor.emf.emodel.evolutionbuilder.projectmap com.humanfactor.emf.util.projectmap com.humanfactor.emf.util.projectmap.standalone emodel-archetype"
 
           # Skip, rather than fail, when this version is already on Central. 200 means published; 404 means not
           # (yet) synced to repo1, which can lag a publish by up to 30 minutes, so the publisher is also told to

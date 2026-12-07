@@ -89,22 +89,27 @@ public class LibraryUpgradeNameMatchingCopierV2_3_0 extends BaseLibraryVersionCo
 		try {
 			int merged = mergeBooks(ReflectiveEMFUtils.eGetAsEObjectList(sourceEObject, "borrowedBooks"), copiedEObject);
 			merged += mergeBooks(ReflectiveEMFUtils.eGetAsEObjectList(sourceEObject, "returnedBooks"), copiedEObject);
+			// The books are copied here, after the migrator carried the XMI IDs over: carry theirs too, so links to
+			// them from other partitions still name them.
+			copyXMIIDs();
 			logger.debug("Merged " + merged + " books into the single 2.4.0 'books' containment");
 		} catch (ReflectiveException e) {
 			error(new EPackageEvolutionFactoryException(e, sourceEObject, copiedEObject, targetEModel));
 		}
 	}
 
-	/** Copies each source book into the target's merged {@code books}, restoring its author. */
+	/**
+	 * Copies each source book into the target's merged {@code books}, restoring its author. The author is read
+	 * without resolving, and set to its {@link #counterpart}: its copy, or, when the model is migrated one partition
+	 * at a time and the writer is in another partition, a proxy of the 2.4.0 Writer with the same URI.
+	 */
 	private int mergeBooks(List<EObject> sourceBooks, EObject target) throws ReflectiveException {
 		for (EObject sourceBook : sourceBooks) {
 			EObject targetBook = copy(sourceBook);
-			EObject sourceAuthor = ReflectiveEMFUtils.eGetAsEObject(sourceBook, "author");
-			if (sourceAuthor != null) {
-				EObject targetAuthor = get(sourceAuthor);
-				if (targetAuthor != null) {
-					ReflectiveEMFUtils.eSet(targetBook, "author", targetAuthor);
-				}
+			EStructuralFeature author = sourceBook.eClass().getEStructuralFeature("author");
+			EObject targetAuthor = counterpart((EObject) sourceBook.eGet(author, false));
+			if (targetAuthor != null) {
+				ReflectiveEMFUtils.eSet(targetBook, "author", targetAuthor);
 			}
 			ReflectiveEMFUtils.eAdd(target, "books", targetBook);
 		}

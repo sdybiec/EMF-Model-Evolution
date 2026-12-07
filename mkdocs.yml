@@ -97,6 +97,7 @@ nav:
       - "Tutorial: evolve a model from scratch": EModel-Tutorial.md
       - "Tutorial: evolve a live model": EModel-Live-Model-Tutorial.md
       - Example walkthrough: EModel-Example-Walkthrough-Tutorial.md
+      - Partitioned example walkthrough: EModel-Partitioned-Example-Walkthrough.md
       - Brown-field adoption tutorial: EModel-Brownfield-Adoption-Tutorial.md
   - Guides:
       - Runtime integration — Java SE: EModel-Runtime-Integration-SE-Tutorial.md
@@ -107,6 +108,7 @@ nav:
       - Packaging & deployment: Packaging-and-Deployment.md
       - Instance formats: EModel-Instance-Formats.md
       - Large models: EModel-Large-Models.md
+      - Migrating partitioned models: EModel-Partitioned-Migration.md
       - Observability: EModel-Observability.md
       - Migration performance: EModel-Migration-Performance.md
       - Migration memory & leaks: EModel-Migration-Memory.md
@@ -124,6 +126,7 @@ nav:
   - Modules:
       - Core:
           - "emodel: the core": modules/emodel.md
+          - "emodel-partitioning: out-of-core migration": modules/emodel-partitioning.md
           - "emodel-tools-core: authoring engines": modules/emodel-tools-core.md
           - "emodel-tools-compare: model compare": modules/emodel-tools-compare.md
           - "emodel-maven-plugin: Maven goals": modules/emodel-maven-plugin.md
@@ -138,6 +141,7 @@ nav:
       - Examples:
           - "Library: dynamic / reflective": modules/examples/library-dynamic-example.md
           - "Library: generated / type-safe": modules/examples/library-generated-example.md
+          - "Library: partitioned / out-of-core": modules/examples/library-partitioned-example.md
       - Test:
           - "test.model.library: Library model bundle": modules/test.model.library.md
           - "test.model: versioned Library corpus": modules/test.model.md

@@ -19,26 +19,28 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import com.humanfactor.emf.emodel.outofcore.PartitionedMigrationDriver.Options;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver.Options;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
+import com.humanfactor.emf.emodel.partitioning.PartitionVerifier;
 
 /**
  * The partition-by-partition oracle fails on the damage it is meant to find. Each test breaks a migrated 2.1.0
  * model in one place, by editing one partition file as text, and expects the oracle to name it.
  */
-public class PartitionOracleTest {
+public class PartitionVerifierTest {
 
 	@Rule
 	public TemporaryFolder temp = new TemporaryFolder();
 
 	private Path base;
 	private Path rootFile;
-	private PartitionOracle.Result clean;
+	private PartitionVerifier.Result clean;
 
 	@Before
 	public void migrateAModel() throws Exception {
 		base = temp.getRoot().toPath().resolve("model");
 		ExtLibraryModels.generate(base, 3, 5);
-		new PartitionedMigrationDriver(ExtLibraryEvolution.get()).migrate(base, ExtLibraryEvolution.V2_1_0,
+		ExtLibraryEvolution.get().driver().migrate(base, ExtLibraryEvolution.V2_1_0,
 				temp.getRoot().toPath().resolve("work"), PartitionedMigrationDriver.directorySwap(base), new Options());
 		for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
 			if (read(partition).contains("name=\"Central System\"")) {
@@ -82,9 +84,25 @@ public class PartitionOracleTest {
 	}
 
 	@Test
+	public void anIdInTwoPartitionsIsADuplicate() throws Exception {
+		// Give an object in one branch the ID of an object in another, as a step copying an object across would.
+		List<Path> branches = new java.util.ArrayList<Path>(PartitionedMigrationDriver.listPartitions(base));
+		branches.remove(rootFile);
+		Matcher taken = Pattern.compile("<books [^>]*xmi:id=\"([^\"]*)\"").matcher(read(branches.get(0)));
+		assertTrue(taken.find());
+		// Rename one of its books' IDs throughout its own file, so that the file still loads.
+		String xml = read(branches.get(1));
+		Matcher renamed = Pattern.compile("<books [^>]*xmi:id=\"([^\"]*)\"").matcher(xml);
+		assertTrue(renamed.find());
+		Files.write(branches.get(1), xml.replace(renamed.group(1), taken.group(1)).getBytes(StandardCharsets.UTF_8));
+		assertProblem("duplicate ID: " + taken.group(1), branches.get(0).getFileName().toString(),
+				branches.get(1).getFileName().toString());
+	}
+
+	@Test
 	public void theFingerprintSeesAChangedValue() throws Exception {
 		replaceFirst(aBranch(), "( copies=\")(\\d+)(\")", "$1999$3");
-		PartitionOracle.Result changed = assertOracleClean(base, spill());
+		PartitionVerifier.Result changed = assertOracleClean(base, spill());
 		List<String> differences = clean.fingerprint.differences(changed.fingerprint);
 		assertEquals(differences.toString(), 1, differences.size());
 		assertTrue(differences.get(0), differences.get(0).startsWith("attribute Book.copies"));
@@ -92,7 +110,7 @@ public class PartitionOracleTest {
 	}
 
 	private void assertProblem(String... fragments) throws IOException {
-		PartitionOracle.Result result = ExtLibraryModels.oracle().check(base, spill());
+		PartitionVerifier.Result result = ExtLibraryModels.oracle().check(base, spill());
 		for (String problem : result.problems) {
 			boolean all = true;
 			for (String fragment : fragments) {

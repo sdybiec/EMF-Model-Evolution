@@ -14,11 +14,12 @@ import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.emodel.evolutionbuilder.EModelEvolutionBuilderFactory;
+import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 
-/** The built ExtLibrary evolution, its packages registered, and the lookups the spike needs. */
+/** The built ExtLibrary evolution, its packages registered, and the lookups the tests need. */
 public final class ExtLibraryEvolution {
 
 	public static final String NS_PREFIX = "http://www.humanfactor.com/ExtLibrary/";
@@ -66,6 +67,11 @@ public final class ExtLibraryEvolution {
 
 	public EModelEvolution getEvolution() {
 		return evolution;
+	}
+
+	/** An out-of-core driver for this evolution. */
+	public PartitionedMigrationDriver driver() {
+		return new PartitionedMigrationDriver(evolution);
 	}
 
 	public EModel getEModel(String nsURI) {
