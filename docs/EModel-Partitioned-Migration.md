@@ -273,7 +273,9 @@ The `Report` gives:
 
 A failed run leaves the model as it was and keeps `work`. Fix the cause, then either run again with
 `options.resume = true`, which skips the partitions already staged, or discard the work with
-`PartitionedMigrationDriver.abort(work)`. Every error names the partition, and the step or object where it can.
+`PartitionedMigrationDriver.abort(work)`. Every error names the partition, and the object where it can. A
+failure within a step also names the step: `getFromVersion()`, `getToVersion()` and `getMigratorName()` on the
+`ModelEvolutionException`, which its message ends with.
 
 ## Verification
 

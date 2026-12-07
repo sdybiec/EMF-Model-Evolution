@@ -120,6 +120,8 @@
     <tessera.version>1.1.2</tessera.version>
     <junit.version>5.10.2</junit.version>
     <felix.bundle.plugin.version>5.1.9</felix.bundle.plugin.version>
+    <!-- The bnd baseline (API check) runs only in the modules that set this to false. -->
+    <baseline.skip>true</baseline.skip>
     <!-- Where a plain `mvn deploy` publishes: this repository's GitHub Packages registry (the github-packages
          profile states the same). Override any of these in settings.xml or on the command line for a private
          Nexus/Artifactory; credentials live in settings.xml, never here. Maven Central does not use them: the
@@ -424,6 +426,24 @@
               <Bundle-Version>${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}</Bundle-Version>
             </instructions>
           </configuration>
+          <executions>
+            <!-- The API check: bnd compares each exported package with the last release
+                 ((,${project.version}) from the repositories) and fails the build when a package's API
+                 changed and its version did not move as semantic versioning requires. Off by default; each
+                 released bundle turns it on with <baseline.skip>false</baseline.skip>, since a module never
+                 released has nothing to compare with. Skip it everywhere with -Dbaseline.skip=true. -->
+            <execution>
+              <id>baseline</id>
+              <goals>
+                <goal>baseline</goal>
+              </goals>
+              <configuration>
+                <skip>${baseline.skip}</skip>
+                <failOnError>true</failOnError>
+                <failOnWarning>false</failOnWarning>
+              </configuration>
+            </execution>
+          </executions>
         </plugin>
         <plugin>
           <groupId>org.codehaus.mojo</groupId>

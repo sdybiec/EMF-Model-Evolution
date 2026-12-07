@@ -14,6 +14,8 @@
   <packaging>bundle</packaging>
 
   <properties>
+    <!-- Released: check its API against the last release (see the root POM). -->
+    <baseline.skip>false</baseline.skip>
     <!-- Emit an OSGi source bundle (for the p2 source feature). -->
     <skip.osgi.source>false</skip.osgi.source>
     <osgi.symbolic.name>com.humanfactor.emf.util.projectmap</osgi.symbolic.name>
@@ -65,7 +67,12 @@
             <Automatic-Module-Name>com.humanfactor.emf.util.projectmap</Automatic-Module-Name>
             <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
             <_noee>true</_noee>
-            <Export-Package>com.humanfactor.emf.util.projectmap,com.humanfactor.emf.util.projectmap.plugin</Export-Package>
+            <!-- Each package carries its own version, which moves only when that package's API does; the
+                 baseline check (root POM) enforces it against the last release. -->
+            <Export-Package>
+              com.humanfactor.emf.util.projectmap;version=1.0.0,
+              com.humanfactor.emf.util.projectmap.plugin;version=1.0.0
+            </Export-Package>
             <Import-Package>*</Import-Package>
             <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>
           </instructions>
