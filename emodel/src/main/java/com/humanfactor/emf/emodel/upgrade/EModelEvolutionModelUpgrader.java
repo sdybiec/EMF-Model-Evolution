@@ -1,5 +1,7 @@
 package com.humanfactor.emf.emodel.upgrade;
 
+import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.xmi.XMLResource;
 import com.humanfactor.emf.emodel.EPackageEvolution;
 import java.util.regex.Matcher;
 import java.util.TreeSet;
@@ -176,9 +178,15 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	}
 
 	/** Number of EObjects in a tree (root included) — one traversal, used to size a migration run. */
+	/**
+	 * The objects in {@code root}'s own document: it and what it contains there. It follows no reference, not even
+	 * a containment into another document (a child partition), which {@code eAllContents()} would resolve, loading
+	 * that document into the step's resource set to be copied in as if it were this one's.
+	 */
 	private static int countObjects(EObject root) {
-		int count = 1;
-		for (java.util.Iterator<EObject> it = root.eAllContents(); it.hasNext(); it.next()) {
+		int count = 0;
+		for (java.util.Iterator<EObject> it = EcoreUtil.getAllProperContents(java.util.Collections.singleton(root),
+				false); it.hasNext(); it.next()) {
 			count++;
 		}
 		return count;
@@ -317,7 +325,11 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
 				// Under the URI it was loaded under, so references to other documents are written as they were read.
 				Resource resource = resourceSet.createResource(documentURI, targetContentType);
+				// IDs belong to a resource: carry the ones the copier kept across, or the document is saved without
+				// them, and every link that names one of its objects by ID, from another document, breaks.
+				Map<EObject, String> ids = idsOf(upgradedEObject);
 				resource.getContents().add(upgradedEObject);
+				restoreIds(resource, ids);
 
 				// Post-migration validation: the migration produced a structurally valid model
 				// (required features set, bounds/enums legal, generated constraints). STRICT
@@ -480,6 +492,36 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		} catch (RuntimeException | LinkageError e) {
 			metrics.recordFailure(from, to, migratorName, e);
 			throw new ModelEvolutionException("The migration step failed: " + e, e).inStep(from, to, migratorName);
+		}
+	}
+
+	/** The XML IDs of {@code root} and everything it contains in its own resource, without resolving proxies. */
+	private static Map<EObject, String> idsOf(EObject root) {
+		Map<EObject, String> ids = new java.util.LinkedHashMap<EObject, String>();
+		if (!(root.eResource() instanceof XMLResource)) {
+			return ids;
+		}
+		XMLResource from = (XMLResource) root.eResource();
+		for (java.util.Iterator<EObject> it = EcoreUtil.getAllProperContents(java.util.Collections.singleton(root),
+				false); it.hasNext();) {
+			EObject object = it.next();
+			String id = from.getID(object);
+			if (id != null) {
+				ids.put(object, id);
+			}
+		}
+		return ids;
+	}
+
+	private static void restoreIds(Resource resource, Map<EObject, String> ids) {
+		if (!(resource instanceof XMLResource) || ids.isEmpty()) {
+			return;
+		}
+		XMLResource to = (XMLResource) resource;
+		for (Map.Entry<EObject, String> entry : ids.entrySet()) {
+			if (entry.getKey().eResource() == resource) {
+				to.setID(entry.getKey(), entry.getValue());
+			}
 		}
 	}
 

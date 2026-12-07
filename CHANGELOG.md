@@ -12,6 +12,30 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Added
+- **Upgrade on load for partitioned models** (`OnLoadUpgrade`, in `emodel-partitioning`): the design's phase P3,
+  for L0 steps. An application working through Tessera's `DefaultPartitionManager` installs it, and each
+  partition is upgraded to the target version as the manager loads it, whatever versions the files are at.
+  - Reading rewrites nothing. A partition is written at the target version when the application next saves it,
+    or by `drain()`, which upgrades and saves the remaining partitions one at a time, each in an operation of the
+    manager, and leaves any the application has changed to its own save.
+  - `status()` reports how many partitions are at each version on disk.
+  - Only L0 steps run on load: `install` refuses a model whose chain still holds an L1 (or L2, L3, undeclared)
+    step, naming it, so that the driver migrates the model past it first. A step that reads other partitions
+    needs them at its own source version, which an application that has saved them since no longer has.
+  - See [Migrating partitioned models](docs/EModel-Partitioned-Migration.md#upgrade-on-load).
+
+### Fixed
+- **The stream upgrade dropped every object's ID.** `EModelEvolutionModelUpgrader.upgradeModel(InputStream, …)`,
+  which `UpgradingURIConverter` and the batch upgrade use, moved the migrated model into a new resource to save it,
+  and XMI IDs belong to a resource, so it wrote the document without them. Links inside the document fell back to
+  positions, and links into it from other documents, which name objects by ID, broke. IDs are now kept.
+- **The stream and in-memory upgrades copied child partitions into their parent.** Counting the source's objects
+  for the metrics walked `eAllContents()`, which resolves a containment into another document, so upgrading a
+  partition that holds others loaded them and copied them in. It now counts the document's own objects, following
+  no reference. Together with the IDs, the stream upgrade of a partition is now exactly what the driver writes, as
+  a new test checks for every partition of a model.
+
 ## [1.2.1] — 2026-12-07
 
 ### Fixed

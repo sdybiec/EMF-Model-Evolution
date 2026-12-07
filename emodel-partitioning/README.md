@@ -17,6 +17,9 @@ as well as a jar for Java SE. It is not in the Eclipse features or the p2 site.
 - **`PartitionVerifier`** checks a partitioned model one partition at a time: dangling links, versions, class
   conformance, opposites, and values copied across partitions (joins). It also computes a fingerprint that doesn't
   depend on where the partition boundaries fall.
+- **`OnLoadUpgrade`** (1.3.0) upgrades each partition as Tessera's `DefaultPartitionManager` loads it, for chains
+  of L0 steps, with a `drain()` that writes the partitions nobody touched and a `status()` of the versions on
+  disk.
 - **`ModelPartitioner`** partitions a model that is one XMI file into Tessera's layout. It gives every object an ID
   and partitions on the containments you name, or on those the metamodel marks.
 - **`PartitionedUpgradeCli`** runs the driver from the command line, taking the evolution from the application's

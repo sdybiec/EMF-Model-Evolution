@@ -232,7 +232,11 @@ This mode has costs the offline mode does not:
 - **Mixed versions at rest.** Until drained, the model on disk holds partitions at several versions. In memory
   everything is the latest version; the proxies between them are fine, because their URIs do not depend on the
   version.
-- **L0 and L1 only.** A step that moves objects between partitions cannot run while partitions load one at a time.
+- **L0 only, as built (1.3.0).** A step that moves objects between partitions cannot run while partitions load
+  one at a time. Nor, safely, can one that reads them (L1): it needs the partitions it reads at its own source
+  version, and once the application has saved one past it, that version is gone. Keeping the old copies aside
+  would make L1 possible, at the price of a second store to keep consistent. 1.3.0 runs L0 steps on load and
+  refuses a chain that still holds an L1 step, naming it; the driver migrates the model past it first.
 - **Write-back.** An upgraded partition is saved at the new version the next time it is saved, or by the drain job;
   reads alone do not rewrite it. Progress must be reportable: how many partitions remain at which versions.
 
@@ -603,7 +607,7 @@ user guide, written against P1 as it ships.
 | **P0 · spike** ✅ | measured peak heap; proxy translation confirmed (§10.1) | Tessera 1.1.2 |
 | **P1 · L0 offline** ✅ 1.1.0 | partition-scoped copier, partitioned driver, manifest commit, locality declaration, the acceptance test | P0 |
 | **P2 · L2** | planning pass, re-homing through the reverse-reference index | P1 |
-| **P3 · on load** | `UpgradingURIConverter` composed with Tessera's loading; drain job and progress report | P1 |
+| **P3 · on load** ✅ 1.3.0, L0 | `OnLoadUpgrade`: the stream upgrade in front of Tessera's loading; drain and status report. L0 steps only (§6.2) | P1 |
 | **P4 · L1** ✅ 1.1.0 | read-beyond steps under an eviction budget | P1 |
 
 P1 alone meets PR-6's acceptance for the common case, chains of local steps. P4 shipped with it: the spike had
