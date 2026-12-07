@@ -120,7 +120,7 @@ public class UpgradingURIConverter extends ExtensibleURIConverterImpl {
 						logger.error("UpgradingURIConverter.TARGET_MODEL_CONTENT_TYPE option must be a String");
 					}
 				} else {
-					targetContentType = modelUpgrader.getMostRecentContentType();
+					targetContentType = modelUpgrader.getMostRecentContentType(sourceContentType);
 				}
 
 				int upgradeWork;

@@ -33,6 +33,18 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   loader's), and Felix's `bundle:`. It finds the model files through the bundle and its fragments. Before, such a
   folder was reported as not on the file system and gave no files. `URIUtil.isBundleURL` and
   `URIUtil.findURIs(URI, String[])` are new; the `com.humanfactor.emf.emodel.util` package is now 1.1.0.
+- **A stricter one-lineage rule for an upgrader, as an option.** `EModelEvolutionModelUpgrader` takes a
+  `Lineages` policy for an evolution that holds the versions of more than one root package:
+  - `WARN`, the default and the behaviour until now, logs a warning;
+  - `REFUSE` throws from the constructor, naming the lineages;
+  - `PER_LINEAGE` answers within the lineage of the model a question is about: `needsUpgrade`, `classify`, the
+    number of upgrades and the default target of an upgrade, or of `UpgradingURIConverter`, are the newest version
+    of the document's own lineage. An upgrade across lineages is refused, and `getMostRecentContentType()`, about no
+    model, throws.
+  - `IModelUpgrader.getMostRecentContentType(String)`, a default method, is the newest version for a given
+    document; `UpgradingURIConverter` uses it. The `com.humanfactor.emf.upgrade` and
+    `com.humanfactor.emf.emodel.upgrade` packages are now 1.2.0.
+  - 2.0 is to make `PER_LINEAGE` the default.
 
 ### Fixed
 - **The stream upgrade dropped every object's ID.** `EModelEvolutionModelUpgrader.upgradeModel(InputStream, …)`,

@@ -42,6 +42,18 @@ public interface IModelUpgrader {
 
 	String getMostRecentContentType();
 
+	/**
+	 * The newest content type a document of {@code contentType} upgrades to: for an upgrader whose versions are of
+	 * one model, {@link #getMostRecentContentType()}, which the default returns; for one that holds several, the
+	 * newest version of {@code contentType}'s own.
+	 *
+	 * @throws ModelEvolutionException if the upgrader does not know {@code contentType}, where it tells
+	 * @since 1.3.0
+	 */
+	default String getMostRecentContentType(String contentType) throws ModelEvolutionException {
+		return getMostRecentContentType();
+	}
+
 	void setResourceSet(ResourceSet resourceSet);
 
 	/**
