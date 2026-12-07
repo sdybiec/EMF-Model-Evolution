@@ -269,6 +269,14 @@ be **on the classpath** — normally automatic, since they ship in the model art
 depends on. If a version's package will not resolve, that is almost always a missing model resource on
 the runtime classpath, not a wiring bug.
 
+**One lineage per evolution, and per upgrader.** An `EModelEvolution` holds the versions of **one** root
+package; each version's `EModel` carries the packages that version depends on. Two independent packages in one
+evolution give it two lineages, and the upgrader then answers "what is the newest version?" with the newest of
+either. So `getMostRecentContentType()`, `needsUpgrade`, `classify` and the converter's default target are
+wrong for one of them. An application with two models builds an evolution, an upgrader and a converter for
+each, one per root package. `EModelEvolutionModelUpgrader` logs a warning when it is given an evolution with
+more than one.
+
 ## 5. Choosing a validation policy
 
 `ValidationPolicy` decides what happens when a migration produces an invalid model:
@@ -302,3 +310,4 @@ same `BatchUpgrader` the corpus's `testBatchUpgradeIsolatesFailures` exercises.
 3. Load through `<Model>Upgrade.upgradingResourceSet()` (or `install()` your own set).
 4. Pick a `ValidationPolicy` — `WARN` for load, `STRICT` for batch/tests.
 5. Regenerate the facade whenever you add a version.
+6. One evolution, and one upgrader, per root package (§4).

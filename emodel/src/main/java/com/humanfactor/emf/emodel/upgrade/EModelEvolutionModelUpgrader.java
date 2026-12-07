@@ -1,5 +1,9 @@
 package com.humanfactor.emf.emodel.upgrade;
 
+import com.humanfactor.emf.emodel.EPackageEvolution;
+import java.util.regex.Matcher;
+import java.util.TreeSet;
+import java.util.Set;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -57,6 +61,12 @@ import com.humanfactor.emf.util.progress.SubMonitor;
  * This is the {@link IModelUpgrader} that {@code UpgradingURIConverter} drives, so an ordinary
  * {@code resourceSet.getResource(oldInstanceUri, true)} transparently returns current-version
  * objects. It is also what {@code batch-upgrade} and the generated {@code <Model>Upgrade} facade wrap.
+ * <p>
+ * <b>One lineage per upgrader.</b> The evolution must hold one lineage: the versions of one root package, each
+ * {@link EModel} carrying the packages that version depends on. Two independent packages in one evolution make
+ * "the newest version" the newest of either, so {@link #getMostRecentContentType()}, {@link #needsUpgrade},
+ * {@link #classify} and an {@code UpgradingURIConverter}'s default target answer for the wrong package. Build one
+ * evolution, and one upgrader, per root package. The constructor logs a warning when it is given more than one.
  */
 public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
@@ -120,6 +130,39 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		// resourceSet = new EModelEvolutionResourceSet();
 		// resourceSet.setPackageRegistry(new VersionedEPackageRegistry());
 		this.eModelEvolution = eModelEvolution;
+		Set<String> lineages = lineages(eModelEvolution);
+		if (lineages.size() > 1) {
+			logger.warn("The evolution" + (eModelEvolution.getName() == null ? "" : " " + eModelEvolution.getName())
+					+ " holds " + lineages.size()
+					+ " lineages, the versions of " + lineages + ", but an upgrader handles one: its newest version is"
+					+ " the newest of any of them. Build one evolution, and one upgrader, per root package.");
+		}
+	}
+
+	/**
+	 * The root packages whose versions {@code evolution} holds, by package ID (or, for a version whose root
+	 * package belongs to no package evolution, by its namespace without the version). One for a well-formed
+	 * evolution; dependent packages do not count.
+	 */
+	static Set<String> lineages(EModelEvolution evolution) {
+		Set<String> lineages = new TreeSet<String>();
+		if (evolution == null) {
+			return lineages;
+		}
+		for (EModel eModel : evolution.getModels()) {
+			VersionedEPackageDescriptor root = eModel.getRootEPackage();
+			if (root == null) {
+				continue;
+			}
+			if (root.eContainer() instanceof EPackageEvolution
+					&& ((EPackageEvolution) root.eContainer()).getPackageId() != null) {
+				lineages.add(((EPackageEvolution) root.eContainer()).getPackageId());
+			} else if (root.getNsURI() != null) {
+				Matcher versioned = VERSIONED.matcher(root.getNsURI());
+				lineages.add(versioned.matches() ? versioned.group(1) : root.getNsURI());
+			}
+		}
+		return lineages;
 	}
 
 	/**
