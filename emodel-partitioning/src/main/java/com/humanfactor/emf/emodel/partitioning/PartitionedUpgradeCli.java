@@ -14,6 +14,7 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 
+import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
 import com.humanfactor.emf.upgrade.BatchUpgradeConfigurer;
@@ -30,7 +31,7 @@ import com.humanfactor.emf.upgrade.ValidationPolicy;
  * java com.humanfactor.emf.emodel.partitioning.PartitionedUpgradeCli \
  *     --configurer com.acme.AcmeBatchUpgradeConfigurer \
  *     --model /data/library [--work /data/library.work] [--target &lt;nsURI&gt;] \
- *     [--resume] [--dry-run] [--no-verify] [--lru-reader] [--neighbour-budget 4] \
+ *     [--resume] [--dry-run] [--no-verify] [--lru-reader] [--neighbour-budget 4] [--undeclared-steps L0|L1] \
  *     [--max-bytes 50m --on-oversize refuse|warn] [--measure-heap]
  * </pre>
  *
@@ -70,6 +71,7 @@ public final class PartitionedUpgradeCli {
 		boolean verify = true;
 		boolean lruReader;
 		Integer neighbourBudget;
+		Locality undeclaredSteps;
 		long maxBytes;
 		ResourceBudget.Policy onOversize = ResourceBudget.Policy.OFF;
 		boolean measureHeap;
@@ -128,6 +130,7 @@ public final class PartitionedUpgradeCli {
 			options.dryRun = args.dryRun;
 			options.verify = args.verify;
 			options.lruReader = args.lruReader;
+			options.undeclaredSteps = args.undeclaredSteps;
 			if (args.neighbourBudget != null) {
 				options.neighbourBudget = args.neighbourBudget.intValue();
 			}
@@ -246,6 +249,9 @@ public final class PartitionedUpgradeCli {
 					throw new IllegalArgumentException("--neighbour-budget must be a number");
 				}
 				break;
+			case "--undeclared-steps":
+				args.undeclaredSteps = parseUndeclaredSteps(value(argv, ++i, arg));
+				break;
 			case "--max-bytes":
 				args.maxBytes = parseBytes(value(argv, ++i, arg));
 				if (args.onOversize == ResourceBudget.Policy.OFF) {
@@ -323,6 +329,16 @@ public final class PartitionedUpgradeCli {
 		}
 	}
 
+	static Locality parseUndeclaredSteps(String value) {
+		if ("L0".equalsIgnoreCase(value)) {
+			return Locality.L0;
+		}
+		if ("L1".equalsIgnoreCase(value)) {
+			return Locality.L1;
+		}
+		throw new IllegalArgumentException("--undeclared-steps must be L0 or L1, not " + value);
+	}
+
 	static void printUsage(PrintStream out) {
 		out.println("Usage: PartitionedUpgradeCli --configurer <FQN> --model <dir> [options]");
 		out.println();
@@ -335,6 +351,8 @@ public final class PartitionedUpgradeCli {
 		out.println("  --no-verify         publish without checking the staged model");
 		out.println("  --lru-reader        read other partitions through a plain LRU reader, not Tessera's");
 		out.println("  --neighbour-budget  partitions an L1 step may hold resident (default 4)");
+		out.println("  --undeclared-steps  L0 or L1: run steps that declare no @MigrationLocality at that locality");
+		out.println("                      (default: refuse them)");
 		out.println("  --max-bytes         size guard on each partition file (e.g. 50m)");
 		out.println("  --on-oversize       refuse (default with --max-bytes) or warn");
 		out.println("  --measure-heap      report the run's peak heap");

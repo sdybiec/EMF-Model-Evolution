@@ -12,6 +12,32 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Changed
+- **`emodel-partitioning` is an OSGi bundle on Tessera 2.0**, so Eclipse and Equinox applications on Tessera 2.0 can
+  migrate partitioned models out-of-core.
+  - The bundle is `com.humanfactor.emf.emodel.partitioning`. It exports `com.humanfactor.emf.emodel.partitioning` at
+    1.2.0 and imports Tessera's packages at `[2.0,3)`, from Tessera's own bundle. Its other imports are `emodel`'s,
+    EMF's and SLF4J's. It resolves in Equinox with those bundles.
+  - The module depends on `com.humanfactor.emf:partitioning:2.0.0` (the root POM's `tessera.version`), no longer
+    1.1.2. A store Tessera 2.0 has saved to, for example after `ModelPartitioner` wrote it, is for Tessera 2.0 and
+    later only: 2.0 stores its catalog and indexes as `.sxmi` files and converts a 1.x store one way.
+  - It is still not in the Eclipse features or the p2 site.
+  - Its sources jar is now its source bundle.
+
+### Added
+- **Steps that declare no locality can run out-of-core, if you say how.** `PartitionedMigrationDriver.Options
+  .undeclaredSteps` (`--undeclared-steps L0|L1`, `-Demf.undeclaredSteps`) runs each step without
+  `@MigrationLocality` at L0 or L1, for migrators that cannot be annotated. The default still refuses them. A step
+  that in fact moves objects between partitions is still caught, by the structure checks and verification, and
+  each step run this way is listed in the report's warnings. `planPasses(List, Locality)` is the planning overload.
+
+### Fixed
+- **A migration over Tessera 2.0 dropped the catalog and indexes from each pass's staging.** The driver copied
+  only `*.properties` sidecars into a pass's directory. Tessera 2.0 keeps them in `*.sxmi` files beside a
+  `sidecar-format.properties` marker, so a later pass's L1 step read the store through Tessera with the marker but
+  no shards, as an empty catalog. Both formats are now copied. The published model was not affected: the swap
+  replaces `partitions/` only.
+
 ## [1.1.0] — 2026-12-07
 
 ### Added

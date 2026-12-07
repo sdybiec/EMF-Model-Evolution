@@ -78,7 +78,7 @@
          are ${release.version}-SNAPSHOT; the `release` profile drops the -SNAPSHOT so `mvn -Prelease`
          publishes ${release.version}. Every pom is <version>${revision}</version>; flatten-maven-plugin
          resolves it in the installed/deployed poms so consumers never see the property. -->
-    <release.version>1.1.1</release.version>
+    <release.version>1.2.0</release.version>
     <revision>${release.version}-SNAPSHOT</revision>
     <!-- OSGi source-bundle production (for the p2 source feature). Off by default; each OSGi bundle
          module turns it on and sets its symbolic name, so maven-source-plugin stamps the sources jar
@@ -117,7 +117,7 @@
     <!-- Tessera (https://github.com/sdybiec/EMF-Model-Partitioning), which emodel-partitioning builds on. A property
          so that the scheduled Large models workflow can build against Tessera's newest release
          (-Dtessera.version=...) and catch a change before a pin bump does. -->
-    <tessera.version>1.1.2</tessera.version>
+    <tessera.version>2.0.0</tessera.version>
     <junit.version>5.10.2</junit.version>
     <felix.bundle.plugin.version>5.1.9</felix.bundle.plugin.version>
     <!-- The bnd baseline (API check) runs only in the modules that set this to false. -->

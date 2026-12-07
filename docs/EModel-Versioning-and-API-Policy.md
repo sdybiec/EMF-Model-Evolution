@@ -62,7 +62,8 @@ not touch a package leaves its version alone. An OSGi consumer imports what it u
   its version promises nothing.
 - `emodel-tools-core` is on its own stability track (below), but its package versions still record every
   change: a break in one of its packages moves that package's major version, though not Cambium's.
-- `com.humanfactor.emf.emodel.ui` exports no packages, and `emodel-partitioning` is a plain jar, not a bundle.
+- `com.humanfactor.emf.emodel.ui` exports no packages. `emodel-partitioning` is a bundle since 1.2.0, and its
+  package's version starts at 1.2.0.
 
 `org.eclipse.emf.codegen.ecore.genmodel`, `org.osgi.framework` and `org.eclipse.core.runtime` are optional
 imports. An application that builds its evolution from `.ecore` files, or names its generated classes in the

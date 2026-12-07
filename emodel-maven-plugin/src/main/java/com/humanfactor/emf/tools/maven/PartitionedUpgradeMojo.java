@@ -23,7 +23,7 @@ import org.apache.maven.project.MavenProject;
  * mvn com.humanfactor.emf:emodel-maven-plugin:partitioned-upgrade \
  *     -Demf.configurer=com.acme.AcmeBatchUpgradeConfigurer -Demf.model=/data/library \
  *     [-Demf.work=/data/library.work] [-Demf.target=<nsURI>] [-Demf.resume=true] [-Demf.dryRun=true] \
- *     [-Demf.verify=false] [-Demf.lruReader=true] [-Demf.neighbourBudget=4] \
+ *     [-Demf.verify=false] [-Demf.lruReader=true] [-Demf.neighbourBudget=4] [-Demf.undeclaredSteps=L0|L1] \
  *     [-Demf.maxBytes=50m] [-Demf.onOversize=refuse|warn] \
  *     [-Demf.partition=library.xmi] [-Demf.fragmentOn=Library.writers] [-Demf.partitionOnly=true]
  * }</pre>
@@ -76,6 +76,13 @@ public class PartitionedUpgradeMojo extends AbstractMojo {
 	@Parameter(property = "emf.neighbourBudget")
 	private Integer neighbourBudget;
 
+	/**
+	 * {@code L0} or {@code L1}: run migration steps that declare no {@code @MigrationLocality} at that locality.
+	 * Unset, such steps are refused.
+	 */
+	@Parameter(property = "emf.undeclaredSteps")
+	private String undeclaredSteps;
+
 	/** A size guard on each partition's file, e.g. {@code 50m}. */
 	@Parameter(property = "emf.maxBytes")
 	private String maxBytes;
@@ -122,6 +129,7 @@ public class PartitionedUpgradeMojo extends AbstractMojo {
 		flag(argv, "--no-verify", !verify);
 		flag(argv, "--lru-reader", lruReader);
 		add(argv, "--neighbour-budget", neighbourBudget == null ? null : neighbourBudget.toString());
+		add(argv, "--undeclared-steps", undeclaredSteps);
 		add(argv, "--max-bytes", maxBytes);
 		add(argv, "--on-oversize", onOversize);
 		add(argv, "--partition", partition == null ? null : partition.getAbsolutePath());

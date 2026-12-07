@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -249,6 +250,49 @@ public class OutOfCoreDriverTest {
 	}
 
 	@Test
+	public void everyPassCarriesTheStoresSidecars() throws Exception {
+		// A pass reads the previous pass's output, through Tessera for an L1 step, so each pass directory needs the
+		// store's catalog and indexes: .properties shards in Tessera 1.x, .sxmi shards and a marker in 2.0.
+		Map<String, byte[]> sidecars = sidecars(base);
+		assertFalse("the generated store has sidecars", sidecars.isEmpty());
+		Options options = new Options();
+		options.verifier = driver.newVerifier().localCheck(object -> "keep the staged passes");
+		try {
+			driver.migrate(base, ExtLibraryEvolution.V2_1_0, work, PartitionedMigrationDriver.directorySwap(base),
+					options);
+			fail("verification is set to fail, so the passes stay staged");
+		} catch (ModelEvolutionException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("failed verification"));
+		}
+		List<Path> passes = new java.util.ArrayList<Path>();
+		try (java.nio.file.DirectoryStream<Path> dirs = Files.newDirectoryStream(work, "pass-*")) {
+			dirs.forEach(passes::add);
+		}
+		assertTrue("more than one pass: " + passes, passes.size() > 1);
+		for (Path pass : passes) {
+			Map<String, byte[]> carried = sidecars(pass);
+			assertEquals(pass.toString(), sidecars.keySet(), carried.keySet());
+			for (Map.Entry<String, byte[]> sidecar : sidecars.entrySet()) {
+				org.junit.Assert.assertArrayEquals(pass + "/" + sidecar.getKey(), sidecar.getValue(),
+						carried.get(sidecar.getKey()));
+			}
+		}
+	}
+
+	/** The store's sidecar files: every file beside {@code partitions/}, by name. */
+	private static Map<String, byte[]> sidecars(Path store) throws IOException {
+		Map<String, byte[]> files = new java.util.TreeMap<String, byte[]>();
+		try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(store)) {
+			for (Path entry : entries) {
+				if (Files.isRegularFile(entry) && !entry.getFileName().toString().equals("journal.txt")) {
+					files.put(entry.getFileName().toString(), Files.readAllBytes(entry));
+				}
+			}
+		}
+		return files;
+	}
+
+	@Test
 	public void aModelThatFailsVerificationIsNotPublished() throws Exception {
 		Options options = new Options();
 		options.verifier = driver.newVerifier().localCheck(object -> "Book".equals(object.eClass().getName())
@@ -396,6 +440,88 @@ public class OutOfCoreDriverTest {
 				throws ModelEvolutionException {
 			super.upgrade(source, copier, monitor);
 			throw new NullPointerException("a bug in the step");
+		}
+	}
+
+	@Test
+	public void undeclaredStepsAreRefusedUnlessTheOptionsSayHowToRunThem() throws Exception {
+		Object registered = IMigrator.Registry.INSTANCE.get(ExtLibraryEvolution.V1_0_0);
+		IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V1_0_0, new UndeclaredV1_0_0());
+		try {
+			try {
+				driver.migrate(base, work, PartitionedMigrationDriver.directorySwap(base), new Options());
+				fail("an undeclared step is refused by default");
+			} catch (ModelEvolutionException expected) {
+				assertTrue(expected.getMessage(), expected.getMessage().contains("declares no @MigrationLocality"));
+				assertTrue(expected.getMessage(), expected.getMessage().contains("Options.undeclaredSteps"));
+			}
+			assertSnapshotsEqual(before, ExtLibraryModels.snapshot(base));
+
+			Options options = new Options();
+			options.undeclaredSteps = Locality.L1;
+			Report report = driver.migrate(base, work, PartitionedMigrationDriver.directorySwap(base), options);
+			assertTrue(report.published);
+			assertEquals(0, report.verification.problemCount);
+			assertEquals(report.passes.toString(), 2, report.passes.size());
+			assertTrue(report.passes.get(0), report.passes.get(0).contains("(L1, undeclared)"));
+			assertEquals(report.warnings.toString(), 1, report.warnings.size());
+			assertTrue(report.warnings.get(0), report.warnings.get(0).contains(UndeclaredV1_0_0.class.getName()));
+			for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
+				assertTrue(partition.getFileName().toString(), read(partition).contains(ExtLibraryEvolution.V2_1_0));
+			}
+		} finally {
+			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V1_0_0, registered);
+		}
+	}
+
+	@Test
+	public void anUndeclaredStepThatMovesObjectsIsStillCaught() throws Exception {
+		driver.migrate(base, ExtLibraryEvolution.V2_0_0, work, PartitionedMigrationDriver.directorySwap(base),
+				new Options());
+		Map<String, byte[]> at200 = ExtLibraryModels.snapshot(base);
+		Object registered = IMigrator.Registry.INSTANCE.get(ExtLibraryEvolution.V2_0_0);
+		IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, new UndeclaredBranchDroppingMigrator());
+		Options options = new Options();
+		options.undeclaredSteps = Locality.L0;
+		try {
+			driver.migrate(base, ExtLibraryEvolution.V2_1_0, work, PartitionedMigrationDriver.directorySwap(base),
+					options);
+			fail("a step that drops child partitions is caught, declared or not");
+		} catch (ModelEvolutionException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("changed which partitions it contains"));
+		} finally {
+			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, registered);
+		}
+		assertSnapshotsEqual(at200, ExtLibraryModels.snapshot(base));
+	}
+
+	@Test
+	public void undeclaredStepsCannotRunAsL2OrL3() throws Exception {
+		for (Locality locality : new Locality[] { Locality.L2, Locality.L3 }) {
+			try {
+				PartitionedMigrationDriver.planPasses(Collections.<CopierMigrator>emptyList(), locality);
+				fail(locality + " is not a locality the out-of-core path runs");
+			} catch (IllegalArgumentException expected) {
+				assertTrue(expected.getMessage(), expected.getMessage().contains("L0 or L1"));
+			}
+		}
+	}
+
+	/** The 1.0.0 step, declaring nothing: the annotation is not inherited. */
+	public static final class UndeclaredV1_0_0 extends com.humanfactor.emf.emodel.outofcore.migrator.ExtLibraryMigratorV1_0_0 {
+	}
+
+	/** The 2.0.0 step, emptying Library.branches, and declaring nothing. */
+	static final class UndeclaredBranchDroppingMigrator extends ExtLibraryMigratorV2_0_0 {
+		@Override
+		public EObject upgrade(EObject source, VersionCopier copier, Monitor monitor)
+				throws ModelEvolutionException {
+			EObject migrated = super.upgrade(source, copier, monitor);
+			org.eclipse.emf.ecore.EStructuralFeature branches = migrated.eClass().getEStructuralFeature("branches");
+			if (branches != null) {
+				((org.eclipse.emf.ecore.util.InternalEList<?>) migrated.eGet(branches, false)).clear();
+			}
+			return migrated;
 		}
 	}
 
