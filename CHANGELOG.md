@@ -22,6 +22,12 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   any; an upgrade across lineages is refused; and `getMostRecentContentType()`, `getMostRecentEModel()` and
   `getMostRecentVersionId()`, about no model, throw `IllegalStateException`. Pass `Lineages.WARN` to keep 1.x's
   answers. The `com.humanfactor.emf.emodel.upgrade` package is 2.0.0.
+- **`RELEASING.md` describes releases as they are made, and guards the step that went wrong in 1.2.0.** The
+  release commit is merged through a pull request first; then the GitHub release, which creates the tag, is
+  created targeting the release commit's SHA, not `main`, which moves. A new section, *A tag on the wrong
+  commit*, says how to undo a release created too early. When the release gate runs on a pushed tag whose
+  commit has no section for its version in `CHANGELOG.md`, it now says that the tag is on the wrong commit,
+  that nothing was published, and how to recreate the release, instead of only listing the disagreement.
 
 ### Added
 - **Out-of-core migration in the Eclipse features and the p2 update site.** A new feature, **Cambium

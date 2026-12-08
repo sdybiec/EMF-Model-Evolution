@@ -88,6 +88,8 @@ public final class ReleaseGate {
   /** The one the self-test injects into; rule 3 reads every {@code .target} beside it. */
   private static final String MAVEN_TARGET = SELF_HOSTING + "/cambium-maven.target";
   private static final String CHANGELOG = "CHANGELOG.md";
+  /** What the changelog says on release day when it has no section for the version: a tag too early. */
+  private static final String NO_SECTION = "no section for the version being released";
   private static final List<String> FEATURES = List.of(
       "releng/com.humanfactor.emf.emodel.feature/feature.xml",
       "releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml",
@@ -303,8 +305,7 @@ public final class ReleaseGate {
     }
 
     if (tag != null && !headings.containsKey(version)) {
-      found.add(new Disagreement(CHANGELOG, "no section for the version being released",
-          "## [" + version + "] <date>"));
+      found.add(new Disagreement(CHANGELOG, NO_SECTION, "## [" + version + "] <date>"));
     }
     return found;
   }
@@ -344,6 +345,23 @@ public final class ReleaseGate {
       for (Disagreement problem : problems) {
         System.out.printf("  %-" + width + "s  says '%s', expected '%s'%n",
             problem.where(), problem.stated(), problem.expected());
+      }
+      if (tag != null && problems.stream().anyMatch(p -> p.stated().equals(NO_SECTION))
+          && "tag".equals(System.getenv("GITHUB_REF_TYPE")) && tag.equals(System.getenv("GITHUB_REF_NAME"))) {
+        // The 1.2.0 mix-up: the release, and so its tag, was created on main before the release
+        // commit was merged, so the tagged commit still says [Unreleased]. Say so, and how to undo it.
+        System.out.printf("%nThe tag %s is on a commit whose CHANGELOG.md has no [%s] section, so it is not"
+            + " the release commit.%nMost likely the GitHub release was created before the release PR was"
+            + " merged, or on a branch%nthat has moved since. Nothing was published. To fix it: delete the"
+            + " GitHub release, then the tag%n(GitHub offers Delete tag only once the release is gone), and"
+            + " create the release again, after the%nrelease PR is merged, targeting the release commit's"
+            + " SHA. See RELEASING.md, \"A tag on the wrong commit\".%n",
+            tag, version);
+        return 1;
+      }
+      if (tag != null && problems.stream().anyMatch(p -> p.stated().equals(NO_SECTION))) {
+        System.out.printf("%nWrite the [%s] section before the tag exists: RELEASING.md step 3. Merge the"
+            + " release commit that has%nit, then create the GitHub release on that commit.%n", version);
       }
       System.out.println("\nA release publishes all of these at once. Reconcile them before tagging:");
       System.out.println("  mvn -N -Pbump -Dnewversion=X.Y.Z validate   (the five version surfaces)");
