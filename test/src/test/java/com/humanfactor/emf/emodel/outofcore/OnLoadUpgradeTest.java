@@ -189,11 +189,14 @@ public class OnLoadUpgradeTest {
 		Path expected = OutOfCoreAssertions.copy(model, temp.getRoot().toPath().resolve("unkept-offline"));
 		extLibrary.driver().migrate(expected, ExtLibraryEvolution.V1_1_0, temp.getRoot().toPath().resolve("u-work"),
 				PartitionedMigrationDriver.directorySwap(expected), new Options());
-		// Every partition but one written at 1.1.0 behind the upgrade's back: the one left reads the others.
-		List<Path> files = PartitionedMigrationDriver.listPartitions(model);
-		for (Path file : files.subList(1, files.size())) {
-			Files.copy(expected.resolve(PartitionedMigrationDriver.PARTITIONS).resolve(file.getFileName()), file,
-					StandardCopyOption.REPLACE_EXISTING);
+		// Every partition but one written at 1.1.0 behind the upgrade's back: the one left, which lends a book of
+		// another partition, reads that partition at 1.0.0.
+		String reader = partitionLendingABookOfAnother(model);
+		for (Path file : PartitionedMigrationDriver.listPartitions(model)) {
+			if (!file.getFileName().toString().equals(reader)) {
+				Files.copy(expected.resolve(PartitionedMigrationDriver.PARTITIONS).resolve(file.getFileName()), file,
+						StandardCopyOption.REPLACE_EXISTING);
+			}
 		}
 		DefaultPartitionManager manager = newManager(model, ExtLibraryEvolution.V1_1_0);
 		OnLoadUpgrade.install(manager, model, extLibrary.getEvolution(),
@@ -300,6 +303,23 @@ public class OnLoadUpgradeTest {
 				URI.createFileURI(model.toAbsolutePath().toString()));
 		manager.resourceSet().getPackageRegistry().put(nsURI, extLibrary.getEPackage(nsURI));
 		return manager;
+	}
+
+	/** The file of a partition holding a loan of a book in another partition: its L1 step reads that one. */
+	private static String partitionLendingABookOfAnother(Path model) throws Exception {
+		for (Resource resource : ExtLibraryModels.loadAll(model).getResources()) {
+			for (TreeIterator<EObject> it = EcoreUtil.getAllProperContents(resource, false); it.hasNext();) {
+				EObject object = it.next();
+				EStructuralFeature item = object.eClass().getEStructuralFeature("item");
+				if ("Loan".equals(object.eClass().getName()) && item != null) {
+					EObject book = (EObject) object.eGet(item, false);
+					if (book != null && (book.eIsProxy() || book.eResource() != resource)) {
+						return resource.getURI().lastSegment();
+					}
+				}
+			}
+		}
+		throw new AssertionError("no loan of a book in another partition in " + model);
 	}
 
 	private static Throwable rootCause(Throwable t) {
