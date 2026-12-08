@@ -69,8 +69,9 @@ import com.humanfactor.emf.util.progress.SubMonitor;
  * "the newest version" the newest of either, so {@link #getMostRecentContentType()}, {@link #needsUpgrade},
  * {@link #classify} and an {@code UpgradingURIConverter}'s default target answer for the wrong package. Build one
  * evolution, and one upgrader, per root package. What the upgrader does when it is given more than one is its
- * {@link Lineages} policy: by default it logs a warning; {@link Lineages#REFUSE} refuses such an evolution, and
- * {@link Lineages#PER_LINEAGE} answers each question within the lineage of the model it is about.
+ * {@link Lineages} policy: by default, since 2.0, {@link Lineages#PER_LINEAGE}, which answers each question within
+ * the lineage of the model it is about; {@link Lineages#REFUSE} refuses such an evolution, and
+ * {@link Lineages#WARN}, the 1.x default, logs a warning and answers with the newest of any lineage.
  */
 public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 
@@ -118,7 +119,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	public enum Lineages {
 		/**
 		 * Log a warning, and answer as for one lineage: the newest version is the newest of any of them. The default in
-		 * 1.x, for compatibility; 2.0 is to make {@link #PER_LINEAGE} the default.
+		 * 1.x; since 2.0, ask for it to keep 1.x's answers.
 		 */
 		WARN,
 		/** Refuse the evolution: the constructor throws {@link IllegalArgumentException}, naming the lineages. */
@@ -128,7 +129,8 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		 * number of upgrades and an upgrade's default target use the newest version of the source's own lineage, and
 		 * an upgrade to a version of another lineage is refused. The questions about no model,
 		 * {@link #getMostRecentContentType()} and the like, have no one answer, and throw
-		 * {@link IllegalStateException}; {@link #getMostRecentContentType(String)} answers for a given model.
+		 * {@link IllegalStateException}; {@link #getMostRecentContentType(String)} answers for a given model. The
+		 * default since 2.0.
 		 */
 		PER_LINEAGE
 	}
@@ -156,15 +158,18 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		this.unresolvedReferences = unresolvedReferences == null ? UnresolvedReferences.KEEP : unresolvedReferences;
 	}
 
-	/** An upgrader with the {@link Lineages#WARN} policy, the 1.x default. */
+	/**
+	 * An upgrader with the {@link Lineages#PER_LINEAGE} policy, the default since 2.0. With an evolution of one
+	 * lineage, every policy answers alike.
+	 */
 	public EModelEvolutionModelUpgrader(EModelEvolution eModelEvolution) {
-		this(eModelEvolution, Lineages.WARN);
+		this(eModelEvolution, Lineages.PER_LINEAGE);
 	}
 
 	/**
 	 * An upgrader that treats an evolution holding more than one lineage as {@code lineagePolicy} says.
 	 *
-	 * @param lineagePolicy {@code null} for {@link Lineages#WARN}
+	 * @param lineagePolicy {@code null} for {@link Lineages#PER_LINEAGE}
 	 * @throws IllegalArgumentException with {@link Lineages#REFUSE}, if the evolution holds more than one lineage
 	 * @since 1.3.0
 	 */
@@ -172,7 +177,7 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 		super();
 		resourceSet = new ResourceSetImpl();
 		this.eModelEvolution = eModelEvolution;
-		this.lineagePolicy = lineagePolicy == null ? Lineages.WARN : lineagePolicy;
+		this.lineagePolicy = lineagePolicy == null ? Lineages.PER_LINEAGE : lineagePolicy;
 		if (eModelEvolution != null) {
 			for (EModel eModel : eModelEvolution.getModels()) {
 				String lineage = lineageOf(eModel);

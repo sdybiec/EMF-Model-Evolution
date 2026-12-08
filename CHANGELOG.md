@@ -12,6 +12,22 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
+
+### Changed
+- **An upgrader answers per lineage by default.** `new EModelEvolutionModelUpgrader(evolution)` now has the
+  `Lineages.PER_LINEAGE` policy, not 1.x's `WARN`. With an evolution of one lineage, as recommended, nothing
+  changes. With several, `needsUpgrade`, `classify`, the number of upgrades and the default target of an upgrade,
+  or of `UpgradingURIConverter`, are the newest version of the document's own lineage rather than the newest of
+  any; an upgrade across lineages is refused; and `getMostRecentContentType()`, `getMostRecentEModel()` and
+  `getMostRecentVersionId()`, about no model, throw `IllegalStateException`. Pass `Lineages.WARN` to keep 1.x's
+  answers. The `com.humanfactor.emf.emodel.upgrade` package is 2.0.0.
+
+### Removed
+- **`CopierMigratorOrig`**, deprecated in 1.3.0. It extended `MigratorImpl`, of the internal `impl` package. Use
+  `CopierMigrator`, registered in `IMigrator.Registry`. No public signature outside `impl` now names a class in
+  it, as `ApiImplBoundaryTest` checks. The `com.humanfactor.emf.emodel.upgrade.copier` package is 2.0.0.
+
 ## [1.3.0] — 2026-12-07
 
 ### Added

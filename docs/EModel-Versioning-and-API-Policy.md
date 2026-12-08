@@ -61,8 +61,8 @@ not touch a package leaves its version alone. An OSGi consumer imports what it u
 - `com.humanfactor.emf.emodel.impl` is exported for EMF and Eclipse tooling, but marked `x-internal:=true`:
   its version promises nothing. No public or protected signature outside it names a class in it, so no API
   needs it; `ApiImplBoundaryTest` (emodel) checks every class, and the OSGi check that no other Cambium bundle
-  imports it. The one exception, `CopierMigratorOrig`, which extends `MigratorImpl`, is deprecated since 1.3.0
-  and goes in 2.0.
+  imports it. The one exception, `CopierMigratorOrig`, which extended `MigratorImpl`, was deprecated in 1.3.0
+  and removed in 2.0.
 - `emodel-tools-core` is on its own stability track (below), but its package versions still record every
   change: a break in one of its packages moves that package's major version, though not Cambium's.
 - `com.humanfactor.emf.emodel.ui` exports no packages. `emodel-partitioning` is a bundle since 1.2.0, and its

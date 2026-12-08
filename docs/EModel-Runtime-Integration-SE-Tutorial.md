@@ -271,27 +271,29 @@ the runtime classpath, not a wiring bug.
 
 **One lineage per evolution, and per upgrader.** An `EModelEvolution` holds the versions of **one** root
 package; each version's `EModel` carries the packages that version depends on. Two independent packages in one
-evolution give it two lineages, and the upgrader then answers "what is the newest version?" with the newest of
-either. So `getMostRecentContentType()`, `needsUpgrade`, `classify` and the converter's default target are
-wrong for one of them. An application with two models builds an evolution, an upgrader and a converter for
-each, one per root package.
+evolution give it two lineages, and "what is the newest version?" then has two answers: before 2.0 the upgrader
+gave the newest of either, so `getMostRecentContentType()`, `needsUpgrade`, `classify` and the converter's
+default target were wrong for one of them. An application with two models builds an evolution, an upgrader and
+a converter for each, one per root package.
 
 What an upgrader does when it is given an evolution with more than one lineage is its policy,
 `EModelEvolutionModelUpgrader.Lineages` (since 1.3.0), passed to the constructor:
 
-- **`WARN`**, the 1.x default: it logs a warning naming the lineages, and answers as above.
+- **`PER_LINEAGE`**, the default since 2.0: it answers each question within the lineage of the model it is
+  about. `needsUpgrade`, `classify`, the number of upgrades, an upgrade's default target and the converter's
+  default target are the newest version of the document's own lineage, `getMostRecentContentType(String
+  contentType)` says which, and an upgrade from one lineage to another is refused.
+  `getMostRecentContentType()`, which is about no model in particular, has no one answer and throws
+  `IllegalStateException`.
 - **`REFUSE`**: the constructor throws `IllegalArgumentException`, naming them. Use it to make the rule a check.
-- **`PER_LINEAGE`**: it answers each question within the lineage of the model it is about. `needsUpgrade`,
-  `classify`, the number of upgrades, an upgrade's default target and the converter's default target are the
-  newest version of the document's own lineage, `getMostRecentContentType(String contentType)` says which, and
-  an upgrade from one lineage to another is refused. `getMostRecentContentType()`, which is about no model in
-  particular, has no one answer and throws `IllegalStateException`.
+- **`WARN`**, the 1.x default: it logs a warning naming the lineages, and answers with the newest version of
+  any of them. Ask for it to keep 1.x's answers.
 
 ```java
-IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(evolution, Lineages.PER_LINEAGE);
+IModelUpgrader upgrader = new EModelEvolutionModelUpgrader(evolution, Lineages.REFUSE);
 ```
 
-2.0 is to make `PER_LINEAGE` the default.
+With one lineage, as recommended, every policy answers alike.
 
 ## 5. Choosing a validation policy
 
