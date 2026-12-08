@@ -494,7 +494,9 @@ public class OutOfCoreDriverTest {
 						expected.getMessage().contains("changed which partitions it contains"));
 			}
 			assertSnapshotsEqual(at200, ExtLibraryModels.snapshot(base));
-			// Run as L0, the step (which reads books in other partitions) is stopped at its first such read.
+			// Run as L0, the 2.0.0 step, which reads books in other partitions, is stopped at its first such read.
+			// Without the branch dropping, which the structure check would catch first in the root's partition.
+			IMigrator.Registry.INSTANCE.put(ExtLibraryEvolution.V2_0_0, new UndeclaredMigratorV2_0_0());
 			options.undeclaredSteps = Locality.L0;
 			try {
 				driver.migrate(base, ExtLibraryEvolution.V2_1_0, work,
@@ -537,6 +539,10 @@ public class OutOfCoreDriverTest {
 			}
 			return migrated;
 		}
+	}
+
+	/** The 2.0.0 step, declaring no locality. */
+	static final class UndeclaredMigratorV2_0_0 extends ExtLibraryMigratorV2_0_0 {
 	}
 
 	/** A step that moves objects between partitions. */
