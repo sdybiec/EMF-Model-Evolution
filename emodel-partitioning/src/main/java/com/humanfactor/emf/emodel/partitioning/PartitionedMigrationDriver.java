@@ -60,6 +60,7 @@ import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
 import com.humanfactor.emf.emodel.upgrade.copier.MovePlan;
 import com.humanfactor.emf.emodel.upgrade.copier.MovePlanner;
 import com.humanfactor.emf.emodel.upgrade.copier.NeighbourReader;
+import com.humanfactor.emf.emodel.upgrade.copier.ValueCarryPolicy;
 import com.humanfactor.emf.emodel.upgrade.copier.VersionCopier;
 import com.humanfactor.emf.partitioning.store.ManifestCommit;
 import com.humanfactor.emf.upgrade.HeapUsage;
@@ -160,6 +161,14 @@ public final class PartitionedMigrationDriver {
 		 * @since 1.2.0
 		 */
 		public Locality undeclaredSteps;
+		/**
+		 * Whether each step's copy of each partition is checked to carry every value across
+		 * ({@link VersionCopier#checkValuesCarried}): {@code WARN} logs each value a step lost, {@code STRICT} fails
+		 * the run. Off by default. References to other partitions count as carried when they are kept as proxies.
+		 *
+		 * @since 2.0.0
+		 */
+		public ValueCarryPolicy valueCarry = ValueCarryPolicy.OFF;
 	}
 
 	/** Progress, partition by partition. */
@@ -609,7 +618,7 @@ public final class PartitionedMigrationDriver {
 			checkCancelled(options, report);
 			checkBudget(partition, options, report);
 			Path temp = staged.resolve(name + ".tmp");
-			migratePartition(partition, pass, reader, temp, report);
+			migratePartition(partition, pass, reader, temp, report, options.valueCarry);
 			Files.move(temp, staged.resolve(name), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			Files.write(journal, Collections.singletonList(name), StandardCharsets.UTF_8, StandardOpenOption.CREATE,
 					StandardOpenOption.APPEND);
@@ -793,7 +802,7 @@ public final class PartitionedMigrationDriver {
 
 	/** Migrates one partition through the pass's steps and saves it to {@code target}. */
 	private void migratePartition(Path partition, List<CopierMigrator> pass, NeighbourReader reader, Path target,
-			Report report) throws IOException, ModelEvolutionException {
+			Report report, ValueCarryPolicy valueCarry) throws IOException, ModelEvolutionException {
 		String name = partition.getFileName().toString();
 		ResourceSet resourceSet = newResourceSet();
 		URI uri = URI.createFileURI(partition.toAbsolutePath().toString());
@@ -815,7 +824,7 @@ public final class PartitionedMigrationDriver {
 		for (CopierMigrator step : pass) {
 			boolean first = step == pass.get(0);
 			try {
-				current = migrateStep(name, step, first, first ? reader : null, current, input, report);
+				current = migrateStep(name, step, first, first ? reader : null, current, input, report, valueCarry);
 			} catch (ModelEvolutionException e) {
 				throw inStep(e, step);
 			} catch (RuntimeException | LinkageError e) {
@@ -842,13 +851,14 @@ public final class PartitionedMigrationDriver {
 	 * partitions through {@code reader}; the steps after it read the previous step's copy.
 	 */
 	private EObject migrateStep(String name, CopierMigrator step, boolean first, NeighbourReader reader,
-			EObject current, Resource input, Report report) throws ModelEvolutionException {
+			EObject current, Resource input, Report report, ValueCarryPolicy valueCarry) throws ModelEvolutionException {
 		List<String> childPartitionsBefore = childPartitions(current);
 		BasicMonitor monitor = new BasicMonitor();
 		VersionCopier copier = step.prepare(current, monitor);
 		copier.enterPartitionScope(reader);
 		EObject migrated = step.upgrade(current, copier, monitor);
 		step.finalize(current, migrated, copier, monitor);
+		copier.checkValuesCarried(valueCarry, "Migrating the partition " + name + " with " + step.getClass().getName());
 		if (!copier.getErrors().isEmpty()) {
 			throw new ModelEvolutionException("Migrating the partition " + name + " with "
 					+ step.getClass().getName() + ": " + copier.getErrors());

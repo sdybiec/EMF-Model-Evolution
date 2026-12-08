@@ -77,6 +77,11 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 	private transient EObject copyRoot;
 	/** Proxies translated into the target version, one per URI. */
 	private final transient Map<URI, EObject> translatedProxies = new HashMap<URI, EObject>();
+	/**
+	 * Source features whose values the step deals with itself, carrying them elsewhere or dropping them on purpose, as
+	 * {@code Class.feature} (or {@code Class.*}).
+	 */
+	private final java.util.Set<String> handled = new java.util.HashSet<String>();
 
 	public VersionCopier(EModel targetEModel) {
 		this.targetEModel = targetEModel;
@@ -560,6 +565,149 @@ public abstract class VersionCopier extends EcoreUtil.Copier {
 	}
 
 	public abstract void finalize(EObject sourceEObject, EObject copiedEObject);
+
+	/**
+	 * Declares that the step deals with the values of the source feature {@code featureName} of the source class
+	 * {@code eClassName} itself, so {@link #checkValuesCarried()} does not report them: it carries them into other
+	 * features (a name split into first and last name, say), or drops them on purpose (a feature the target version
+	 * removed). {@code "*"} for every feature of the class, as when the class itself is removed. Call from the
+	 * subclass constructor.
+	 *
+	 * @since 2.0.0
+	 */
+	protected final void declareHandled(String eClassName, String featureName) {
+		handled.add(eClassName + "." + featureName);
+	}
+
+	/**
+	 * Whether the step deals with the value of {@code sourceFeature} of {@code source} itself, so that it is no loss
+	 * if the copy's counterpart does not hold it: {@linkplain #declareHandled declared}, by default. Override to
+	 * decide per object.
+	 *
+	 * @since 2.0.0
+	 */
+	protected boolean isHandled(EObject source, EStructuralFeature sourceFeature) {
+		String eClassName = source.eClass().getName();
+		EClass declaring = sourceFeature.getEContainingClass();
+		return handled.contains(eClassName + "." + sourceFeature.getName()) || handled.contains(eClassName + ".*")
+				|| declaring != null && (handled.contains(declaring.getName() + "." + sourceFeature.getName())
+						|| handled.contains(declaring.getName() + ".*"));
+	}
+
+	/**
+	 * The values this copy did not carry across: for every object it copied, every feature that held a value in
+	 * the source (not derived, transient or a container reference) must have a counterpart in the copy that holds
+	 * one, as many values for a many-valued feature, unless the step {@linkplain #declareHandled handles} it itself.
+	 * A value is carried if the target holds the same value or any other: a step may transform it. Containments
+	 * and references count their elements, so a child or a link the copy left out is a loss too. Call after the
+	 * copy, its references and {@code finalize}.
+	 *
+	 * @since 2.0.0
+	 */
+	public List<ValueLoss> checkValuesCarried() {
+		List<ValueLoss> losses = new ArrayList<ValueLoss>();
+		for (Map.Entry<EObject, EObject> entry : entrySet()) {
+			EObject source = entry.getKey();
+			EObject copy = entry.getValue();
+			if (copy == null || source.eIsProxy() || copy.eIsProxy()) {
+				continue;
+			}
+			for (EStructuralFeature feature : source.eClass().getEAllStructuralFeatures()) {
+				if (feature.isDerived() || feature.isTransient() || feature.isVolatile()
+						|| feature instanceof EReference && ((EReference) feature).isContainer()
+						|| FeatureMapUtil.isFeatureMap(feature) || !source.eIsSet(feature)) {
+					continue;
+				}
+				ValueLoss loss = lossOf(source, copy, feature);
+				if (loss != null && !isHandled(source, feature)) {
+					losses.add(loss);
+				}
+			}
+		}
+		return losses;
+	}
+
+	/**
+	 * Applies {@code policy} to {@link #checkValuesCarried()}: nothing for {@link ValueCarryPolicy#OFF}, a warning
+	 * per loss for {@code WARN}, and for {@code STRICT} a {@link ModelEvolutionException} naming them.
+	 *
+	 * @param what what was copied, for the messages: "the step 1.0.0 -> 2.0.0", say
+	 * @return the losses found, empty for {@code OFF}
+	 * @since 2.0.0
+	 */
+	public List<ValueLoss> checkValuesCarried(ValueCarryPolicy policy, String what)
+			throws com.humanfactor.emf.upgrade.ModelEvolutionException {
+		if (policy == null || policy == ValueCarryPolicy.OFF) {
+			return Collections.emptyList();
+		}
+		List<ValueLoss> losses = checkValuesCarried();
+		if (losses.isEmpty()) {
+			return losses;
+		}
+		if (policy == ValueCarryPolicy.STRICT) {
+			throw new com.humanfactor.emf.upgrade.ModelEvolutionException(what + " did not carry " + losses.size()
+					+ " value(s) across, among them " + losses.subList(0, Math.min(5, losses.size()))
+					+ ". Carry them, or, if the step carries them elsewhere or drops them on purpose, say so with"
+					+ " declareHandled");
+		}
+		for (ValueLoss loss : losses) {
+			logger.warn("{} did not carry a value across: {}", what, loss);
+		}
+		return losses;
+	}
+
+	private ValueLoss lossOf(EObject source, EObject copy, EStructuralFeature feature) {
+		String className = source.eClass().getName();
+		String id = source.eResource() instanceof XMIResource ? ((XMIResource) source.eResource()).getID(source)
+				: null;
+		EStructuralFeature target = getTarget(feature);
+		if (target == null || !copy.eClass().getEAllStructuralFeatures().contains(target)) {
+			return new ValueLoss(ValueLoss.Kind.NO_TARGET_FEATURE, className, id, feature.getName(),
+					"held " + shown(source.eGet(feature, false)) + "; " + copy.eClass().getName() + " has no feature for it");
+		}
+		if (feature.isMany()) {
+			int held = ((List<?>) source.eGet(feature, false)).size();
+			int carried = target.isMany() ? ((List<?>) copy.eGet(target, false)).size()
+					: copy.eIsSet(target) ? 1 : 0;
+			if (carried == 0) {
+				return new ValueLoss(ValueLoss.Kind.NOT_CARRIED, className, id, feature.getName(),
+						"held " + held + " values, " + target.getName() + " holds none");
+			}
+			if (carried < held && target.isMany()) {
+				return new ValueLoss(ValueLoss.Kind.PARTLY_CARRIED, className, id, feature.getName(),
+						"held " + held + " values, " + target.getName() + " holds " + carried);
+			}
+			return null;
+		}
+		if (copy.eIsSet(target) || sameValue(source.eGet(feature, false), copy.eGet(target, false))) {
+			return null;
+		}
+		return new ValueLoss(ValueLoss.Kind.NOT_CARRIED, className, id, feature.getName(),
+				"held " + shown(source.eGet(feature, false)) + ", " + target.getName() + " is unset");
+	}
+
+	/** Whether two values are the same across versions: equal, or naming the same literal or object. */
+	private static boolean sameValue(Object a, Object b) {
+		if (a == null || b == null) {
+			return a == b;
+		}
+		if (a instanceof org.eclipse.emf.common.util.Enumerator && b instanceof org.eclipse.emf.common.util.Enumerator) {
+			return ((org.eclipse.emf.common.util.Enumerator) a).getLiteral()
+					.equals(((org.eclipse.emf.common.util.Enumerator) b).getLiteral());
+		}
+		return String.valueOf(a).equals(String.valueOf(b));
+	}
+
+	private static String shown(Object value) {
+		if (value instanceof List) {
+			return ((List<?>) value).size() + " values";
+		}
+		if (value instanceof EObject) {
+			return "a " + ((EObject) value).eClass().getName();
+		}
+		String text = String.valueOf(value);
+		return "'" + (text.length() > 40 ? text.substring(0, 40) + "…" : text) + "'";
+	}
 
 	/**
 	 * Hooks up cross references; it delegates to {@link #copyReference

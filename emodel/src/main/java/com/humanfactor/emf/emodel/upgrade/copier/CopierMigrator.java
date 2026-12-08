@@ -136,6 +136,18 @@ public abstract class CopierMigrator extends AbstractMigrator<VersionCopier> imp
 
 	private EObject migrate(EObject sourceEObject, Monitor monitor, boolean keepReferencesToOtherDocuments)
 			throws ModelEvolutionException {
+		return migrate(sourceEObject, monitor, keepReferencesToOtherDocuments, ValueCarryPolicy.OFF);
+	}
+
+	/**
+	 * Migrates {@code sourceEObject} and everything it contains, keeping references to other documents if
+	 * {@code keepReferencesToOtherDocuments}, and checking that the copy carried every value across as
+	 * {@code valueCarry} says ({@link VersionCopier#checkValuesCarried}).
+	 *
+	 * @since 2.0.0
+	 */
+	public EObject migrate(EObject sourceEObject, Monitor monitor, boolean keepReferencesToOtherDocuments,
+			ValueCarryPolicy valueCarry) throws ModelEvolutionException {
 		MovePlan moves = planMoves(sourceEObject);
 		EObject migratedEObject;
 		VersionCopier context = null;
@@ -146,6 +158,7 @@ public abstract class CopierMigrator extends AbstractMigrator<VersionCopier> imp
 			}
 			migratedEObject = upgrade(sourceEObject, context, monitor);
 			finalize(sourceEObject, migratedEObject, context, monitor);
+			context.checkValuesCarried(valueCarry, "The step " + getClass().getName());
 			if (moves != null) {
 				moves.apply(context::get);
 			}

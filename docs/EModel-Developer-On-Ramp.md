@@ -467,6 +467,39 @@ takes it directly with `-Demf.copierSource`. On the corpus 2.3.0 → 2.4.0 step 
 hand-written `V2_3_0` copier addresses all four change points; against a do-nothing copier it
 flags `Book.pages`, `Library.books` (×2), and the containment change as unaddressed.
 
+### Check at run time that every value was carried across (`ValueCarryPolicy`)
+
+`check-coverage` reads the copier's source; since 2.0 a run can also check what the copy *did*. With a
+`ValueCarryPolicy` set, each copier step is checked after it runs: every feature that held a value in the source
+must have a counterpart in the copy that holds one (any value: a step may transform it), and a many-valued one as
+many values. Containments and references count their elements, so a child or a link the copy left out is caught
+too. `WARN` logs each loss; `STRICT` fails the step, naming them; `OFF`, the default, does not check.
+
+```java
+upgrader.setValueCarryPolicy(ValueCarryPolicy.STRICT); // or PartitionedMigrationDriver.Options.valueCarry
+```
+
+A step that deals with a feature's values itself, carrying them into other features or dropping them on purpose,
+says so in its copier's constructor, and the check leaves that feature alone:
+
+```java
+declareHandled("Writer", "name");     // split into firstName and lastName by copyAttribute
+declareHandled("Library", "version"); // removed in this version; the namespace holds it now
+```
+
+A declared rename (`declareFeatureRename`) needs nothing more. `VersionCopier.checkValuesCarried()` returns the
+losses themselves (`ValueLoss`: the object, the feature, what it held and what is left), for a test to assert on.
+
+### Property-test the steps on random instances
+
+The acceptance harness runs every step of its lineages on many random instances of the step's source version
+(`StepPropertyTest`, with `RandomInstances`, which builds a valid random instance of any metamodel from a seed),
+with `ValueCarryPolicy.STRICT`. Each step must not fail, must carry every value across or declare it handled,
+must keep every copied object's ID, and must give the same result on the same input twice. A failure names the
+step and the seed; `-Dproperty.seed=N` reruns it, and `-Dproperty.runs=N` sets how many instances each step gets
+(25 by default). On the Library corpus it found a writer without a name failing the 1.0.0 step, and three
+attributes 1.0.0 drops without saying so; both are fixed. The same two classes work for a lineage of your own.
+
 ### Test the migration (`new-migration-test`)
 
 `check-coverage` confirms a copier *mentions* each change; only a test proves it *migrates*

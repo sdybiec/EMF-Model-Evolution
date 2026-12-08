@@ -152,9 +152,11 @@ skips a step otherwise; the generated test was verified to compile and pass agai
 `LibraryMigratorV2_3_0`. The **behavioural gap check** — "a migrator that ignores a changed feature is
 flagged" — is served by the existing schema-level `check-coverage` (`MigrationCoverageEngine`), which
 cross-references the schema delta against the copier source and reports unaddressed changes.
-**Not done (follow-up).** Property-based/fuzz testing of a single step, and promoting the coverage check
-from a static source-mention heuristic to a runtime "every changed feature carried a value across" assertion
-(which would build on PR-4's `InstanceComparison`), are deferred — the static check already flags the gap.
+**Done in 2.0.** Property-based testing of a single step (`StepPropertyTest` over random instances from
+`RandomInstances`, every step of both test lineages), and a runtime "every feature carried a value across" check
+(`ValueCarryPolicy`, `VersionCopier.checkValuesCarried`, with `declareHandled` for a step that carries a value
+elsewhere or drops it on purpose), beside the static `check-coverage`. The random instances found two crashes and
+an undeclared drop in the Library corpus's steps, now fixed.
 
 **Problem.** The `MigrationScenario` taxonomy (attribute transform, containment restructure, type
 relocation, feature move, enum remap, multiplicity change, superclass extraction, post-copy fixup)

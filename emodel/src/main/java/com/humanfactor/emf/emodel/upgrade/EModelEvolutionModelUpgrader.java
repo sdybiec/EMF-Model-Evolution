@@ -33,6 +33,7 @@ import com.humanfactor.emf.emodel.epackage.util.EModelEvolutionResourceSet;
 import com.humanfactor.emf.emodel.impl.MigratorImpl;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
+import com.humanfactor.emf.emodel.upgrade.copier.ValueCarryPolicy;
 import com.humanfactor.emf.upgrade.IModelUpgrader;
 import com.humanfactor.emf.emodel.VersionedEPackageDescriptor;
 import com.humanfactor.emf.upgrade.VersionException;
@@ -109,6 +110,28 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 	}
 
 	private UnresolvedReferences unresolvedReferences = UnresolvedReferences.KEEP;
+
+	private ValueCarryPolicy valueCarryPolicy = ValueCarryPolicy.OFF;
+
+	/**
+	 * Whether each copier step's copy is checked to carry every value across ({@link ValueCarryPolicy}); off unless
+	 * set.
+	 *
+	 * @since 2.0.0
+	 */
+	public ValueCarryPolicy getValueCarryPolicy() {
+		return valueCarryPolicy;
+	}
+
+	/**
+	 * Sets whether each copier step's copy is checked to carry every value across: {@code WARN} logs each value a
+	 * step lost, {@code STRICT} fails the step; {@code null} for {@code OFF}.
+	 *
+	 * @since 2.0.0
+	 */
+	public void setValueCarryPolicy(ValueCarryPolicy valueCarryPolicy) {
+		this.valueCarryPolicy = valueCarryPolicy == null ? ValueCarryPolicy.OFF : valueCarryPolicy;
+	}
 
 	/**
 	 * What an upgrader does with an evolution that holds more than one lineage: the versions of more than one root
@@ -628,8 +651,9 @@ public class EModelEvolutionModelUpgrader implements IModelUpgrader {
 			if (step != null) {
 				migratorName = step.getClass().getName();
 			}
-			if (step instanceof CopierMigrator && unresolvedReferences == UnresolvedReferences.KEEP) {
-				return ((CopierMigrator) step).migrateKeepingReferences(sourceEObject, monitor);
+			if (step instanceof CopierMigrator) {
+				return ((CopierMigrator) step).migrate(sourceEObject, monitor,
+						unresolvedReferences == UnresolvedReferences.KEEP, valueCarryPolicy);
 			}
 			return step != null ? step.migrate(sourceEObject, monitor) : migrator.migrate(sourceEObject, monitor);
 		} catch (ModelEvolutionException e) {

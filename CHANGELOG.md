@@ -34,6 +34,19 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   needed `org.eclipse.core.runtime` to resolve. It has no activator now, and logs through SLF4J, so it resolves
   and starts in any framework; the OSGi check covers it in its plain setup.
 
+- **A run-time check that each step carried every value across.** `ValueCarryPolicy` (`OFF`, the default; `WARN`;
+  `STRICT`), on `EModelEvolutionModelUpgrader.setValueCarryPolicy` and on the partitioned driver's
+  `Options.valueCarry`: after each copier step, every feature that held a value in the source must hold one in the
+  copy, as many values for a many-valued one, so a value, child or link the step left out is reported, or fails
+  the step. A step that carries a feature's values elsewhere, or drops them on purpose, says so with
+  `declareHandled(class, feature)` in its copier. `VersionCopier.checkValuesCarried()` returns the losses
+  (`ValueLoss`); `CopierMigrator.migrate(EObject, Monitor, boolean, ValueCarryPolicy)` runs a step with the check.
+- **Property tests of single steps.** The acceptance harness runs every step of both its lineages on random
+  instances of the source version, from a seed (`RandomInstances`, for any metamodel), with the check strict: no
+  failure, no value lost, every copied object's ID kept, and the same result twice. It found, in the Library
+  corpus's 1.0.0 step, a crash on a writer without a name and another in its duplicate-writer merge, and in the
+  0.6.0 step three attributes dropped without saying so; all fixed or declared.
+
 ### Removed
 - **`com.humanfactor.emf.common.LoggingUtils`**, and so the package. Its methods took an Eclipse `Plugin`, which
   tied every caller to `org.eclipse.core.runtime`; Cambium logs through SLF4J. The
