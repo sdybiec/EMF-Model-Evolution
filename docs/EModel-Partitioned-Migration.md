@@ -458,11 +458,24 @@ Partition root = manager.attachModel(rootId); // every partition it reaches load
 
 - **`status()`** says how far the model on disk has converged: how many partitions are at each version, and how
   many are not at the target yet. It reads each file's root element only.
-- **Only L0 steps run on load.** A step that reads other partitions (L1) needs them at its own source version, and
-  an application that has already saved one past it has lost that version. `install` checks the chain from the
-  model's oldest partition to the target, and refuses one with a step that is not L0, naming it. Migrate the
-  model past that step with the driver first, and on load takes it from there. While the model is at mixed
-  versions, the driver refuses it; drain it, or migrate it before the application uses it at all.
+- **L0 and L1 steps run as each partition loads** (L1 since 2.0). An L1 step reads other partitions at its own
+  source version, as they were before the upgrade, whatever the application has saved since. While the chain
+  holds an L1 step, the upgrade keeps a copy of each partition in `<base>/.cambium/originals/` before it is first
+  overwritten or deleted, and brings the copy, or the file if it is still old, to the version the step reads,
+  migrating it there through the same chain if it is older. Each version's reader holds
+  `OnLoadUpgrade.Options.neighbourBudget` partitions resident (8 by default). The drain that leaves every
+  partition at the target deletes the copies. So the partition reads the model as the driver would have: an
+  application's changes to the partitions it reads are not seen, as they would not be offline. A partition that
+  was overwritten at the target version without the upgrade installed, so without its copy, can't be read by an
+  L1 step, and loading a partition that reads it fails, saying so.
+- **L2 steps run at install** (since 2.0). A step that moves objects between partitions can't run one partition
+  at a time, so `install` migrates the whole model with the driver, up to and including the last L2 step on the
+  way to the target, before the application loads anything; the steps after it run on load. The run works in
+  `<base>/.cambium/work` (or `Options.work`), with `Options.driver` as its options, and publishes by directory
+  swap; `getDriverReport()` returns its report. The driver needs every partition at one version, so `install`
+  refuses partitions on both sides of the step, or at two versions before it (drain an upgrade on load to the
+  step's source version first), and a manager that has loaded partitions already.
+- **L3 steps, and steps that declare no locality, are refused**, naming the step.
 - **In a store**, call `manager.installStore(...)` before `OnLoadUpgrade.install`: the upgrade reads each
   partition through the handler in front of it.
 - `uninstall()` takes the upgrade out again.
@@ -476,7 +489,6 @@ an application whether a partition is current, older, newer than it knows, or no
 
 ## Not supported yet
 
-- **L1 and L2 steps on load.** On load runs L0 steps; migrate past the others with the driver first (above).
 - **The driver on a model whose partitions are at different versions.** Upgrade on load leaves one until
   drained; drain it first.
 - **Migrating partitions in parallel.**

@@ -959,6 +959,52 @@ public final class PartitionedMigrationDriver {
 	}
 
 	/**
+	 * Migrates one partition, {@code bytes} as read from {@code uri}, through {@code chain} in partition scope, as the
+	 * driver migrates a partition, each step reading other partitions through {@code readers} (which may give
+	 * {@code null} for a step that reads none); for upgrade on load. Returns the migrated partition, written relative
+	 * to {@code uri}.
+	 */
+	byte[] migratePartition(URI uri, byte[] bytes, List<CopierMigrator> chain,
+			java.util.function.Function<CopierMigrator, NeighbourReader> readers, ValueCarryPolicy valueCarry)
+			throws IOException, ModelEvolutionException {
+		String name = uri.lastSegment();
+		ResourceSet resourceSet = newResourceSet();
+		Resource input = resourceSet.createResource(uri);
+		try {
+			input.load(new java.io.ByteArrayInputStream(bytes), resourceSet.getLoadOptions());
+		} catch (RuntimeException e) {
+			throw new IOException("Could not read the partition " + name + ": " + e.getMessage(), e);
+		}
+		if (input.getContents().size() != 1) {
+			throw new IOException("The partition " + name + " holds " + input.getContents().size()
+					+ " roots, not one");
+		}
+		Report report = new Report();
+		EObject current = input.getContents().get(0);
+		for (CopierMigrator step : chain) {
+			try {
+				current = migrateStep(name, step, step == chain.get(0), readers.apply(step), current, input, report,
+						valueCarry);
+			} catch (ModelEvolutionException e) {
+				throw inStep(e, step);
+			} catch (RuntimeException | LinkageError e) {
+				throw inStep(new ModelEvolutionException("Migrating the partition " + name + " with "
+						+ step.getClass().getName() + ": "
+						+ (e instanceof IllegalStateException ? e.getMessage() : e.toString()), e), step);
+			}
+		}
+		Resource output = current.eResource();
+		assignMissingIds(output);
+		output.setURI(uri);
+		Map<Object, Object> saveOptions = new HashMap<Object, Object>();
+		saveOptions.put(XMLResource.OPTION_ENCODING, "UTF-8");
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(bytes.length + bytes.length / 4);
+		output.save(out, saveOptions);
+		output.unload();
+		return out.toByteArray();
+	}
+
+	/**
 	 * Runs one step on one partition: copies it to the next version and checks what an L0 or L1 step must leave as
 	 * it was. {@code first} is the pass's first step, which reads the partition as loaded and may read other
 	 * partitions through {@code reader}; the steps after it read the previous step's copy.

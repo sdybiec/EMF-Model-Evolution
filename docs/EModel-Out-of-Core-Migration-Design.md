@@ -254,6 +254,15 @@ This mode has costs the offline mode does not:
   version, and once the application has saved one past it, that version is gone. Keeping the old copies aside
   would make L1 possible, at the price of a second store to keep consistent. 1.3.0 runs L0 steps on load and
   refuses a chain that still holds an L1 step, naming it; the driver migrates the model past it first.
+- **L1 and L2 on load, as built (2.0).** The second store is the originals: before a partition is first
+  overwritten or deleted while the chain holds an L1 step, the URI handler in front of Tessera's copies it to
+  `<base>/.cambium/originals/`, unless it is at the target already. An L1 step's `neighbour` then reads, through
+  an LRU reader per source version, each partition's original, migrated in partition scope to the step's source
+  version if it is older; an L1 step on that way reads through the reader of its own source version, so the
+  recursion ends at the oldest version. The originals are a snapshot of the model before the upgrade, which is
+  what the driver reads too. The drain that completes the model deletes them. L2 steps still can't run one
+  partition at a time; `install` runs the driver to the target of the last one, before the manager loads
+  anything, and leaves the steps after it to on load.
 - **Write-back.** An upgraded partition is saved at the new version the next time it is saved, or by the drain job;
   reads alone do not rewrite it. Progress must be reportable: how many partitions remain at which versions.
 
@@ -624,7 +633,7 @@ user guide, written against P1 as it ships.
 | **P0 · spike** ✅ | measured peak heap; proxy translation confirmed (§10.1) | Tessera 1.1.2 |
 | **P1 · L0 offline** ✅ 1.1.0 | partition-scoped copier, partitioned driver, manifest commit, locality declaration, the acceptance test | P0 |
 | **P2 · L2** ✅ 1.3.0 | planning pass (`MovePlanner`), re-homing through Tessera and its reverse-reference index; sidecars published with the partitions (§5.3) | P1 |
-| **P3 · on load** ✅ 1.3.0, L0 | `OnLoadUpgrade`: the stream upgrade in front of Tessera's loading; drain and status report. L0 steps only (§6.2) | P1 |
+| **P3 · on load** ✅ 1.3.0, L0; 2.0, L1 and L2 | `OnLoadUpgrade`: the stream upgrade in front of Tessera's loading; drain and status report. L1 steps read the partitions' originals; L2 steps run through the driver at install (§6.2) | P1 |
 | **P4 · L1** ✅ 1.1.0 | read-beyond steps under an eviction budget | P1 |
 
 P1 alone meets PR-6's acceptance for the common case, chains of local steps. P4 shipped with it: the spike had

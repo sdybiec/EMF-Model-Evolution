@@ -4,7 +4,9 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -27,6 +29,8 @@ import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
 import com.humanfactor.emf.emodel.upgrade.copier.CopierMigrator;
 import com.humanfactor.emf.emodel.upgrade.copier.MigrationLocality.Locality;
+import com.humanfactor.emf.emodel.upgrade.copier.NeighbourReader;
+import com.humanfactor.emf.emodel.upgrade.copier.ValueCarryPolicy;
 import com.humanfactor.emf.partitioning.core.DefaultPartitionManager;
 import com.humanfactor.emf.partitioning.eviction.DefaultEvictionManager;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
@@ -38,15 +42,26 @@ import com.humanfactor.emf.upgrade.ResourceLoadException;
  * the model on disk converges as partitions are saved. {@link #drain} upgrades and saves the partitions nobody has
  * touched, and {@link #status} reports how many partitions are at which version.
  * <p>
- * Only L0 steps run on load: a step that reads another partition (L1) needs that partition at the step's source
- * version, which an application that has already saved it past that version no longer has. {@link #install}
- * refuses a model whose chain, from its oldest partition to the target, holds a step that is not L0; migrate it
- * past that step with the {@link PartitionedMigrationDriver} first.
+ * <h2>Which steps run on load</h2>
+ * <ul>
+ * <li><b>L0</b> steps run as each partition loads.</li>
+ * <li><b>L1</b> steps run as each partition loads too, reading the partitions they look into at the step's source
+ * version. Those are read from the model as it was before the upgrade: while the chain holds an L1 step, the
+ * upgrade keeps a copy of each partition, in {@code <base>/.cambium/originals/}, before it is first overwritten or
+ * deleted, and brings it to the version a step reads, migrating it there too if it is older. A partition so
+ * migrated sees the model as it was before the application changed it, as the driver would have. The copies are
+ * deleted by the {@link #drain} that leaves every partition at the target version.</li>
+ * <li><b>L2</b> steps, which move objects between partitions, cannot run one partition at a time:
+ * {@link #install} runs the {@link PartitionedMigrationDriver} on the whole model, up to and including the last L2
+ * step on the way to the target, before the application loads anything; the steps after it run on load.</li>
+ * <li>L3 steps, and steps that declare no locality, are refused.</li>
+ * </ul>
  * <p>
  * The model is in Tessera's directory layout, {@code <base>/partitions/<id>.xmi}, as for the driver. A partition
- * is upgraded with {@link EModelEvolutionModelUpgrader}'s stream upgrade, which keeps each reference to another
- * partition as it was written, translated to the target version. Reading a partition does not rewrite its file:
- * it is written at the target version when it is next saved, or by {@link #drain}.
+ * whose chain is L0 throughout is upgraded with {@link EModelEvolutionModelUpgrader}'s stream upgrade, and one whose
+ * chain holds an L1 step as the driver migrates a partition; either keeps each reference to another partition as
+ * it was written, translated to the target version. Reading a partition does not rewrite its file: it is written
+ * at the target version when it is next saved, or by {@link #drain}.
  * <p>
  * Install it after {@link DefaultPartitionManager#installStore}, if the model is in a store: the upgrade reads each
  * partition through the URI handler in front of it.
@@ -65,11 +80,22 @@ public final class OnLoadUpgrade {
 	private final String targetNsURI;
 	private final EModelEvolutionModelUpgrader upgrader;
 	private final Handler handler = new Handler();
-	/** By source namespace: whether the chain from it to the target is L0 throughout (null) or its first other step. */
+	/** By source namespace: whether the chain from it to the target runs on load (null) or the step that cannot. */
 	private final Map<String, CopierMigrator> firstNonLocalStep = new HashMap<String, CopierMigrator>();
+	/** By source namespace: the chain from it to the target, once checked. */
+	private final Map<String, List<CopierMigrator>> chains = new HashMap<String, List<CopierMigrator>>();
+	/** By namespace: a reader of the model's partitions at that version, for the L1 steps that read them there. */
+	private final Map<String, NeighbourReader> readers = new HashMap<String, NeighbourReader>();
+	private final Options options;
+	/** Where the partitions are kept as they were before the upgrade, for L1 steps to read. */
+	private final Path originals;
+	/** Whether a chain holds an L1 step, so the partitions' originals are kept. */
+	private boolean keepOriginals;
+	private PartitionedMigrationDriver.Report driverReport;
 	private int upgradedOnLoad;
 
-	private OnLoadUpgrade(DefaultPartitionManager manager, Path base, EModelEvolution evolution, EModel target) {
+	private OnLoadUpgrade(DefaultPartitionManager manager, Path base, EModelEvolution evolution, EModel target,
+			Options options) {
 		this.manager = manager;
 		this.base = base.toAbsolutePath();
 		this.partitionsDirectory = URI.createFileURI(this.base.resolve(PartitionedMigrationDriver.PARTITIONS).toString());
@@ -77,6 +103,35 @@ public final class OnLoadUpgrade {
 		this.target = target;
 		this.targetNsURI = target.getRootEPackage().getNsURI();
 		this.upgrader = new EModelEvolutionModelUpgrader(evolution);
+		this.options = options;
+		this.originals = this.base.resolve(STATE).resolve("originals");
+	}
+
+	/**
+	 * The directory, in the model's base directory, where the upgrade keeps what it needs: the partitions' originals,
+	 * and the work of the driver run that {@link #install} makes for L2 steps.
+	 *
+	 * @since 2.0.0
+	 */
+	public static final String STATE = ".cambium";
+
+	/**
+	 * How an upgrade on load runs.
+	 *
+	 * @since 2.0.0
+	 */
+	public static final class Options {
+		/** How many partitions each version's reader for L1 steps holds resident, at least 1. */
+		public int neighbourBudget = 8;
+		/**
+		 * The work directory of the driver run {@link #install} makes when the chain holds an L2 step; by default
+		 * {@code <base>/.cambium/work}.
+		 */
+		public Path work;
+		/** The options of that driver run; by default the driver's own. */
+		public PartitionedMigrationDriver.Options driver = new PartitionedMigrationDriver.Options();
+		/** The value-carry check of the steps run on load; see {@link ValueCarryPolicy}. */
+		public ValueCarryPolicy valueCarry = ValueCarryPolicy.OFF;
 	}
 
 	/** As {@link #install(DefaultPartitionManager, Path, EModelEvolution, EModel)}, to the most recent version. */
@@ -85,21 +140,34 @@ public final class OnLoadUpgrade {
 		return install(manager, base, evolution, evolution.getMostRecentEModelVersion());
 	}
 
+	/** As {@link #install(DefaultPartitionManager, Path, EModelEvolution, EModel, Options)}, with default options. */
+	public static OnLoadUpgrade install(DefaultPartitionManager manager, Path base, EModelEvolution evolution,
+			EModel target) throws IOException, ModelEvolutionException {
+		return install(manager, base, evolution, target, new Options());
+	}
+
 	/**
-	 * Puts the upgrade in front of {@code manager}'s loading of the model under {@code base}.
+	 * Puts the upgrade in front of {@code manager}'s loading of the model under {@code base}. If the chain from a
+	 * partition to {@code target} holds an L2 step, first migrates the whole model past the last such step with the
+	 * {@link PartitionedMigrationDriver}, before the application loads anything.
 	 *
 	 * @param manager   the manager the application loads the model through; the target version's packages must be
 	 *                  registered with its resource set, as for any model it loads
 	 * @param base      the model's base directory, which holds {@code partitions/}
 	 * @param evolution the model's evolution
 	 * @param target    the version every partition is loaded at
+	 * @param options   how it runs
 	 * @throws ModelEvolutionException if a partition is at a version the evolution does not know, or newer than
-	 *                                 {@code target}, or the chain from the oldest partition to {@code target} holds
-	 *                                 a step that is not L0; the message names the step and what to do
+	 *                                 {@code target}, or the chain from it to {@code target} holds an L3 step or one
+	 *                                 that declares no locality, or an L2 step while partitions are at versions on
+	 *                                 both sides of it or {@code manager} has loaded partitions already; the message
+	 *                                 names the step and what to do
+	 * @since 2.0.0
 	 */
 	public static OnLoadUpgrade install(DefaultPartitionManager manager, Path base, EModelEvolution evolution,
-			EModel target) throws IOException, ModelEvolutionException {
-		OnLoadUpgrade upgrade = new OnLoadUpgrade(manager, base, evolution, target);
+			EModel target, Options options) throws IOException, ModelEvolutionException {
+		OnLoadUpgrade upgrade = new OnLoadUpgrade(manager, base, evolution, target, options);
+		upgrade.migratePastMoves();
 		for (String nsURI : upgrade.namespaces().keySet()) {
 			upgrade.checkChainFrom(nsURI);
 		}
@@ -112,6 +180,85 @@ public final class OnLoadUpgrade {
 	/** Takes the upgrade out of the manager's loading: partitions load as they are on disk again. */
 	public void uninstall() {
 		manager.resourceSet().getURIConverter().getURIHandlers().remove(handler);
+	}
+
+	/**
+	 * What the driver run {@link #install} made for the chain's L2 steps reported, or {@code null} if it made none.
+	 *
+	 * @since 2.0.0
+	 */
+	public PartitionedMigrationDriver.Report getDriverReport() {
+		return driverReport;
+	}
+
+	/**
+	 * If a partition's chain to the target holds an L2 step, migrates the whole model with the driver to the target
+	 * of the last one, so the steps left run on load.
+	 */
+	private void migratePastMoves() throws IOException, ModelEvolutionException {
+		DirectorySwap.recover(base);
+		Map<String, Integer> namespaces = namespaces();
+		EModel lastMoveTarget = null;
+		CopierMigrator lastMove = null;
+		for (String nsURI : namespaces.keySet()) {
+			if (targetNsURI.equals(nsURI)) {
+				continue;
+			}
+			EModel source = driver.findEModel(nsURI);
+			if (source == null) {
+				throw new ModelEvolutionException("A partition is at " + nsURI + ", which is no version in the evolution");
+			}
+			// The chains to the target are each other's tails: the last L2 step of the longest is the last of all.
+			for (CopierMigrator step : driver.chain(source, target)) {
+				if (Locality.isDeclared(step) && Locality.of(step) == Locality.L2) {
+					EModel stepTarget = driver.findEModel(step.getTargetEModelPackageURI());
+					if (lastMoveTarget == null || driver.chain(stepTarget, target).size() < driver
+							.chain(lastMoveTarget, target).size()) {
+						lastMoveTarget = stepTarget;
+						lastMove = step;
+					}
+				}
+			}
+		}
+		if (lastMove == null) {
+			return;
+		}
+		// Every partition must be on the same side of it, and those before it at one version, for the driver.
+		List<String> before = new ArrayList<String>();
+		List<String> after = new ArrayList<String>();
+		for (String nsURI : namespaces.keySet()) {
+			boolean moves = false;
+			if (!targetNsURI.equals(nsURI)) {
+				for (CopierMigrator step : driver.chain(driver.findEModel(nsURI), target)) {
+					moves |= step == lastMove;
+				}
+			}
+			(moves ? before : after).add(versionOf(nsURI));
+		}
+		if (before.size() > 1 || !after.isEmpty()) {
+			throw PartitionedMigrationDriver.inStep(new ModelEvolutionException("The step "
+					+ lastMove.getSourceEModelPackageURI() + " -> " + lastMove.getTargetEModelPackageURI() + " ("
+					+ lastMove.getClass().getName() + ") on the way to " + target.getVersionId()
+					+ " is L2: it moves objects between partitions, so the whole model is migrated past it first, with"
+					+ " the PartitionedMigrationDriver, which needs every partition at one version. Partitions are at "
+					+ before + (after.isEmpty() ? "" : ", and past the step at " + after)
+					+ ". Bring them to one version first: for instance, drain an upgrade on load to "
+					+ versionOf(lastMove.getSourceEModelPackageURI())), lastMove);
+		}
+		if (!manager.resourceSet().getResources().isEmpty()) {
+			throw PartitionedMigrationDriver.inStep(new ModelEvolutionException("The step "
+					+ lastMove.getSourceEModelPackageURI() + " -> " + lastMove.getTargetEModelPackageURI() + " ("
+					+ lastMove.getClass().getName() + ") on the way to " + target.getVersionId()
+					+ " is L2, so install migrates the whole model past it first, which it must do before the manager"
+					+ " loads anything; it has loaded " + manager.resourceSet().getResources().size()
+					+ " resources. Install the upgrade before loading the model"), lastMove);
+		}
+		Path work = options.work != null ? options.work : base.resolve(STATE).resolve("work");
+		logger.info("Migrating {} to {} with the PartitionedMigrationDriver before upgrading on load: the step {} -> {}"
+				+ " moves objects between partitions", base, lastMoveTarget.getVersionId(),
+				lastMove.getSourceEModelPackageURI(), lastMove.getTargetEModelPackageURI());
+		driverReport = driver.migrate(base, lastMoveTarget, work, PartitionedMigrationDriver.directorySwap(base),
+				options.driver);
 	}
 
 	/** How many partitions have been upgraded as they loaded, since install. */
@@ -176,6 +323,10 @@ public final class OnLoadUpgrade {
 				progress.drained(name, report.drained);
 			}
 		}
+		if (!report.cancelled && report.leftToTheApplication.isEmpty() && Files.isDirectory(originals)
+				&& status().isComplete()) {
+			PartitionedMigrationDriver.deleteRecursively(originals); // no L1 step has a partition left to read for
+		}
 		logger.info("Drained {} partitions of {}: {}", report.drained, base, report);
 		return report;
 	}
@@ -205,27 +356,178 @@ public final class OnLoadUpgrade {
 		}
 		if (!firstNonLocalStep.containsKey(nsURI)) {
 			CopierMigrator blocking = null;
-			for (CopierMigrator step : driver.chain(source, target)) {
-				if (Locality.of(step) != Locality.L0) {
+			List<CopierMigrator> chain = driver.chain(source, target);
+			for (CopierMigrator step : chain) {
+				Locality locality = Locality.isDeclared(step) ? Locality.of(step) : null;
+				if (locality == Locality.L1) {
+					keepOriginals = true;
+				} else if (locality != Locality.L0) {
 					blocking = step;
 					break;
 				}
 			}
 			firstNonLocalStep.put(nsURI, blocking);
+			chains.put(nsURI, chain);
 		}
 		CopierMigrator blocking = firstNonLocalStep.get(nsURI);
 		if (blocking != null) {
+			boolean declared = Locality.isDeclared(blocking);
 			Locality locality = Locality.of(blocking);
 			throw PartitionedMigrationDriver.inStep(new ModelEvolutionException("A partition is at "
 					+ source.getVersionId() + ", and the step " + blocking.getSourceEModelPackageURI() + " -> "
 					+ blocking.getTargetEModelPackageURI() + " (" + blocking.getClass().getName() + ") on the way to "
-					+ target.getVersionId() + " is " + locality
-					+ (Locality.isDeclared(blocking) ? "" : ", since it declares no @MigrationLocality")
-					+ ". Upgrade on load runs L0 steps only. Migrate the model past that step with the"
-					+ " PartitionedMigrationDriver first, to " + blocking.getTargetEModelPackageURI()
-					+ " or later; on load can take it from there"), blocking);
+					+ target.getVersionId() + (declared ? " is " + locality : " declares no @MigrationLocality")
+					+ (locality == Locality.L2 ? ", and the partition was not migrated past it when the upgrade was"
+							+ " installed" : "")
+					+ ". Upgrade on load runs L0, L1 and L2 steps that say so. "
+					+ (declared ? "Migrate the model past that step with the PartitionedMigrationDriver first, to "
+							+ blocking.getTargetEModelPackageURI() + " or later; on load can take it from there"
+							: "Declare the step's @MigrationLocality")), blocking);
 		}
 		return source;
+	}
+
+	/** Whether the chain from {@code nsURI} to the target runs only L0 steps. */
+	private boolean isLocal(String nsURI) {
+		for (CopierMigrator step : chains.get(nsURI)) {
+			if (Locality.of(step) != Locality.L0) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The partition {@code uri} as it was before the upgrade: the copy kept of it, or, if none was, the file, which
+	 * must then not be at the target version yet.
+	 */
+	private byte[] original(URI uri) throws IOException {
+		Path kept = originals.resolve(uri.lastSegment());
+		if (Files.isRegularFile(kept)) {
+			return Files.readAllBytes(kept);
+		}
+		byte[] bytes;
+		try (InputStream in = handler.next(uri).createInputStream(uri, Collections.emptyMap())) {
+			bytes = in.readAllBytes();
+		}
+		if (targetNsURI.equals(PartitionedMigrationDriver.rootNamespace(new ByteArrayInputStream(bytes),
+				uri.lastSegment()))) {
+			throw new IOException("An L1 step reads the partition " + uri.lastSegment() + " as it was before the"
+					+ " upgrade, but it is at " + target.getVersionId() + " on disk, and no copy of it as it was is kept"
+					+ " in " + originals + ": it was saved, or written, without this upgrade installed");
+		}
+		return bytes;
+	}
+
+	/**
+	 * Keeps a copy of the partition {@code uri} as it is on disk, if it is not at the target version and no copy is
+	 * kept yet, before it is overwritten or deleted.
+	 */
+	private synchronized void keepOriginal(URI uri) throws IOException {
+		Path kept = originals.resolve(uri.lastSegment());
+		URIHandler next = handler.next(uri);
+		if (Files.exists(kept) || !next.exists(uri, Collections.emptyMap())) {
+			return;
+		}
+		byte[] bytes;
+		try (InputStream in = next.createInputStream(uri, Collections.emptyMap())) {
+			bytes = in.readAllBytes();
+		}
+		if (targetNsURI.equals(PartitionedMigrationDriver.rootNamespace(new ByteArrayInputStream(bytes),
+				uri.lastSegment()))) {
+			return;
+		}
+		Files.createDirectories(originals);
+		Path temp = originals.resolve(uri.lastSegment() + ".tmp");
+		Files.write(temp, bytes);
+		Files.move(temp, kept, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/** The partition {@code uri} at the version {@code nsURI}, from its original, migrated there if it is older. */
+	private byte[] partitionAt(URI uri, String nsURI) throws IOException {
+		byte[] bytes = original(uri);
+		String name = uri.lastSegment();
+		String version = PartitionedMigrationDriver.rootNamespace(new ByteArrayInputStream(bytes), name);
+		if (nsURI.equals(version)) {
+			return bytes;
+		}
+		try {
+			EModel from = driver.findEModel(version);
+			EModel to = driver.findEModel(nsURI);
+			List<CopierMigrator> chain;
+			try {
+				chain = from == null || to == null ? null : driver.chain(from, to);
+			} catch (ModelEvolutionException e) {
+				chain = null;
+			}
+			if (chain == null) {
+				throw new IOException("An L1 step reads the partition " + name + " at " + versionOf(nsURI)
+						+ ", but it was at " + versionOf(version) + " before the upgrade, which does not migrate to "
+						+ versionOf(nsURI));
+			}
+			for (CopierMigrator step : chain) {
+				Locality locality = Locality.isDeclared(step) ? Locality.of(step) : null;
+				if (locality != Locality.L0 && locality != Locality.L1) {
+					throw new IOException("An L1 step reads the partition " + name + " at " + versionOf(nsURI)
+							+ ", and it was at " + versionOf(version) + " before the upgrade; the step "
+							+ step.getClass().getName() + " on the way there cannot run on load");
+				}
+			}
+			return driver.migratePartition(uri, bytes, chain, this::readerFor, options.valueCarry);
+		} catch (ModelEvolutionException e) {
+			throw new IOException("Could not read the partition " + name + " at " + versionOf(nsURI) + ": "
+					+ e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * The reader {@code step} reads other partitions through: for an L1 step, one that reads them at its source
+	 * version, as they were before the upgrade; else none.
+	 */
+	private NeighbourReader readerFor(CopierMigrator step) {
+		if (Locality.of(step) != Locality.L1) {
+			return null;
+		}
+		return readers.computeIfAbsent(step.getSourceEModelPackageURI(), nsURI -> {
+			ResourceSet resourceSet = driver.newResourceSet();
+			resourceSet.getURIConverter().getURIHandlers().add(0, new AtVersion(nsURI));
+			return new LruNeighbourReader(resourceSet, Math.max(1, options.neighbourBudget));
+		});
+	}
+
+	/** Serves the model's partitions, read-only, at one version, as they were before the upgrade. */
+	private final class AtVersion extends org.eclipse.emf.ecore.resource.impl.URIHandlerImpl {
+
+		private final String nsURI;
+
+		AtVersion(String nsURI) {
+			this.nsURI = nsURI;
+		}
+
+		@Override
+		public boolean canHandle(URI uri) {
+			return isPartition(uri);
+		}
+
+		@Override
+		public InputStream createInputStream(URI uri, Map<?, ?> options) throws IOException {
+			return new ByteArrayInputStream(partitionAt(uri, nsURI));
+		}
+
+		@Override
+		public OutputStream createOutputStream(URI uri, Map<?, ?> options) throws IOException {
+			throw new IOException("The partitions an L1 step reads are read-only: " + uri);
+		}
+
+		@Override
+		public void delete(URI uri, Map<?, ?> options) throws IOException {
+			throw new IOException("The partitions an L1 step reads are read-only: " + uri);
+		}
+
+		@Override
+		public boolean exists(URI uri, Map<?, ?> options) {
+			return Files.isRegularFile(originals.resolve(uri.lastSegment())) || handler.next(uri).exists(uri, options);
+		}
 	}
 
 	/** Whether {@code uri} is a partition file of this model. */
@@ -245,8 +547,13 @@ public final class OnLoadUpgrade {
 			EModel source = checkChainFrom(nsURI);
 			InputStream upgraded;
 			synchronized (this) {
-				upgraded = upgrader.upgradeModel(new ByteArrayInputStream(bytes), uri, source, target,
-						new BasicMonitor());
+				if (isLocal(nsURI)) {
+					upgraded = upgrader.upgradeModel(new ByteArrayInputStream(bytes), uri, source, target,
+							new BasicMonitor());
+				} else {
+					upgraded = new ByteArrayInputStream(driver.migratePartition(uri, bytes, chains.get(nsURI),
+							this::readerFor, options.valueCarry));
+				}
 				upgradedOnLoad++;
 			}
 			logger.debug("Upgraded the partition {} from {} to {} on load", name, source.getVersionId(),
@@ -263,7 +570,7 @@ public final class OnLoadUpgrade {
 	 */
 	private final class Handler implements URIHandler {
 
-		private URIHandler next(URI uri) {
+		URIHandler next(URI uri) {
 			for (URIHandler candidate : manager.resourceSet().getURIConverter().getURIHandlers()) {
 				if (candidate != this && candidate.canHandle(uri)) {
 					return candidate;
@@ -288,11 +595,17 @@ public final class OnLoadUpgrade {
 
 		@Override
 		public OutputStream createOutputStream(URI uri, Map<?, ?> options) throws IOException {
+			if (keepOriginals) {
+				keepOriginal(uri); // an L1 step may yet read it as it was
+			}
 			return next(uri).createOutputStream(uri, options);
 		}
 
 		@Override
 		public void delete(URI uri, Map<?, ?> options) throws IOException {
+			if (keepOriginals) {
+				keepOriginal(uri);
+			}
 			next(uri).delete(uri, options);
 		}
 

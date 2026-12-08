@@ -30,6 +30,15 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   self-hosting Maven target pins both. The version bump and the release gate leave Tessera's coordinate
   (`com.humanfactor.emf:partitioning`), which shares Cambium's groupId, at its own version.
 
+- **L1 and L2 steps on load.** `OnLoadUpgrade` ran L0 steps only, so a chain with an L1 or L2 step had to go
+  through the driver first. An L1 step now runs as each partition loads, reading the partitions it looks into at
+  its source version, as they were before the upgrade: while the chain holds one, the upgrade keeps a copy of each
+  partition in `<base>/.cambium/originals/` before it is first overwritten or deleted, and migrates a copy that is
+  older to the version the step reads. The drain that completes the model deletes the copies. For an L2 step,
+  `install` runs the driver on the whole model up to the last one, before the application loads anything; the
+  steps after it run on load. New: `OnLoadUpgrade.Options` (neighbour budget, the driver run's work directory and
+  options, the value-carry check), `install(..., Options)`, `getDriverReport()`, `OnLoadUpgrade.STATE`.
+
 - **`projectmap.standalone` runs in plain OSGi.** Its bundle had an Eclipse `Plugin` as its activator, so it
   needed `org.eclipse.core.runtime` to resolve. It has no activator now, and logs through SLF4J, so it resolves
   and starts in any framework; the OSGi check covers it in its plain setup.
