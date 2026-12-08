@@ -4,77 +4,23 @@ import org.eclipse.emf.common.EMFPlugin;
 import org.eclipse.emf.common.util.ResourceLocator;
 
 /**
- * This is the central singleton for the EModel Test Model plugin. <!--
- * begin-user-doc --> <!-- end-user-doc -->
- * 
- * @generated
+ * The standalone project map's EMF plugin singleton, for its resource locator and log. It has no Eclipse
+ * {@code Plugin} behind it, and the bundle no activator, so the bundle runs in any OSGi framework, not only Eclipse:
+ * since 2.0, it needs neither Eclipse's runtime nor its workspace.
  */
 public final class StandaloneProjectMapPlugin extends EMFPlugin {
-	/**
-	 * Keep track of the singleton. <!-- begin-user-doc --> <!-- end-user-doc -->
-	 * 
-	 * @generated
-	 */
+
+	/** The singleton. */
 	public static final StandaloneProjectMapPlugin INSTANCE = new StandaloneProjectMapPlugin();
 
-	/**
-	 * Keep track of the singleton. <!-- begin-user-doc --> <!-- end-user-doc -->
-	 * 
-	 * @generated
-	 */
-	private static Implementation plugin;
-
-	/**
-	 * Create the instance. <!-- begin-user-doc --> <!-- end-user-doc -->
-	 * 
-	 * @generated
-	 */
+	/** Creates the instance. */
 	public StandaloneProjectMapPlugin() {
 		super(new ResourceLocator[] {});
 	}
 
-	/**
-	 * Returns the singleton instance of the Eclipse plugin. <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
-	 * 
-	 * @return the singleton instance.
-	 * @generated
-	 */
+	/** {@code null}: there is no Eclipse plugin; EMF then locates resources from this class's own location. */
 	@Override
 	public ResourceLocator getPluginResourceLocator() {
-		return plugin;
+		return null;
 	}
-
-	/**
-	 * Returns the singleton instance of the Eclipse plugin. <!-- begin-user-doc -->
-	 * <!-- end-user-doc -->
-	 * 
-	 * @return the singleton instance.
-	 * @generated
-	 */
-	public static Implementation getPlugin() {
-		return plugin;
-	}
-
-	/**
-	 * The actual implementation of the Eclipse <b>Plugin</b>. <!-- begin-user-doc
-	 * --> <!-- end-user-doc -->
-	 * 
-	 * @generated
-	 */
-	public static class Implementation extends EclipsePlugin {
-		/**
-		 * Creates an instance. <!-- begin-user-doc --> <!-- end-user-doc -->
-		 * 
-		 * @generated
-		 */
-		public Implementation() {
-			super();
-
-			// Remember the static instance.
-			//
-			plugin = this;
-		}
-	}
-
 }

@@ -1,5 +1,7 @@
 package com.humanfactor.emf.util.projectmap.standalone;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -21,8 +23,6 @@ import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.common.util.WrappedException;
 import org.w3c.dom.Document;
 
-import com.humanfactor.emf.common.LoggingUtils;
-import com.humanfactor.emf.util.projectmap.standalone.plugin.StandaloneProjectMapPlugin;
 
 /**
  * 
@@ -41,6 +41,8 @@ import com.humanfactor.emf.util.projectmap.standalone.plugin.StandaloneProjectMa
  *
  */
 public class StandaloneProjectScanner implements IProjectScanner {
+
+	private static final Logger LOG = LoggerFactory.getLogger(StandaloneProjectScanner.class);
 
 	/**
 	 * The map of bundle/project name to project descriptor.
@@ -117,8 +119,7 @@ public class StandaloneProjectScanner implements IProjectScanner {
 									// A normal discovery, not a failure: this classpath entry is a PDE project's
 									// output folder (e.g. 'bin'), and its parent holds the .project and plugin.xml
 									// whose contributions we register below. Log at INFO like the other scan notes.
-									LoggingUtils.logInfo(StandaloneProjectMapPlugin.getPlugin(),
-											"Found project plugin.xml beside the output folder '" + f.getCanonicalPath()
+									LOG.info("Found project plugin.xml beside the output folder '" + f.getCanonicalPath()
 													+ "'; registering its contributions.");
 									PluginGeneratedPackageHandler pluginGenModelHandler = new PluginGeneratedPackageHandler(
 											projectDescriptor);

@@ -121,7 +121,6 @@
               com.humanfactor.emf.emodel.packageevolution.factory;version=1.0.0,
               com.humanfactor.emf.emodel.packageevolution.factory.directory;version=1.0.0,
               com.humanfactor.emf.emodel.packageevolution.factory.metadataextractor;version=1.0.0,
-              com.humanfactor.emf.common;version=1.0.0,
               com.humanfactor.emf.upgrade;version=1.2.0,
               com.humanfactor.emf.util.progress;version=1.0.0
             </Export-Package>

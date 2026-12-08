@@ -30,7 +30,15 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   self-hosting Maven target pins both. The version bump and the release gate leave Tessera's coordinate
   (`com.humanfactor.emf:partitioning`), which shares Cambium's groupId, at its own version.
 
+- **`projectmap.standalone` runs in plain OSGi.** Its bundle had an Eclipse `Plugin` as its activator, so it
+  needed `org.eclipse.core.runtime` to resolve. It has no activator now, and logs through SLF4J, so it resolves
+  and starts in any framework; the OSGi check covers it in its plain setup.
+
 ### Removed
+- **`com.humanfactor.emf.common.LoggingUtils`**, and so the package. Its methods took an Eclipse `Plugin`, which
+  tied every caller to `org.eclipse.core.runtime`; Cambium logs through SLF4J. The
+  `com.humanfactor.emf.util.projectmap.standalone.plugin` package is 2.0.0: `StandaloneProjectMapPlugin`
+  lost its Eclipse `Implementation` and `getPlugin()`.
 - **`CopierMigratorOrig`**, deprecated in 1.3.0. It extended `MigratorImpl`, of the internal `impl` package. Use
   `CopierMigrator`, registered in `IMigrator.Registry`. No public signature outside `impl` now names a class in
   it, as `ApiImplBoundaryTest` checks. The `com.humanfactor.emf.emodel.upgrade.copier` package is 2.0.0.

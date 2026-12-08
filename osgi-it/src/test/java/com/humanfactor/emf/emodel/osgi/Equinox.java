@@ -27,8 +27,7 @@ final class Equinox implements AutoCloseable {
 	static final Predicate<String> ECLIPSE = name -> name.startsWith("org.eclipse.core.")
 			|| name.startsWith("org.eclipse.equinox.") || name.startsWith("org.eclipse.emf.codegen")
 			|| name.startsWith("org.eclipse.jdt.") || name.startsWith("org.eclipse.debug.")
-			|| name.startsWith("org.eclipse.text") || name.equals("com.humanfactor.emf.util.projectmap.standalone")
-			|| name.equals("com.humanfactor.emf.util.projectmap")
+			|| name.startsWith("org.eclipse.text") || name.equals("com.humanfactor.emf.util.projectmap")
 			|| name.equals("com.humanfactor.emf.emodel.evolutionbuilder.projectmap");
 
 	final Framework framework;
