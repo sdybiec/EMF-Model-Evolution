@@ -65,6 +65,11 @@ import com.humanfactor.emf.upgrade.ResourceLoadException;
  * <p>
  * Install it after {@link DefaultPartitionManager#installStore}, if the model is in a store: the upgrade reads each
  * partition through the URI handler in front of it.
+ * <p>
+ * The copies an L1 step reads are kept on the local file system, under {@code base}, even when the model is in a
+ * store. Until the drain completes, every process that saves the model must have the upgrade installed on the same
+ * local directory. A partition saved elsewhere has no copy here, and neither does any partition if the directory
+ * is lost: an L1 step that reads such a partition fails, and so does loading the partition it migrates.
  *
  * @since 1.3.0
  */

@@ -38,6 +38,9 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   `install` runs the driver on the whole model up to the last one, before the application loads anything; the
   steps after it run on load. New: `OnLoadUpgrade.Options` (neighbour budget, the driver run's work directory and
   options, the value-carry check), `install(..., Options)`, `getDriverReport()`, `OnLoadUpgrade.STATE`.
+  The copies are kept on the local file system, even for a model in a store. Until the drain completes, every
+  process that saves the model must share that directory; a partition saved without its copy can't be read by
+  an L1 step. See the guide's *Not supported yet*.
 
 - **`projectmap.standalone` runs in plain OSGi.** Its bundle had an Eclipse `Plugin` as its activator, so it
   needed `org.eclipse.core.runtime` to resolve. It has no activator now, and logs through SLF4J, so it resolves
