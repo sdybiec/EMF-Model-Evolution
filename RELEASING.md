@@ -32,20 +32,48 @@ The version is a single source of truth (`release.version` in the root POM); eve
    build as well, and `--self-test` injects each drift it claims to catch. **Do not skip it on the
    grounds that step 2 reported success:** the bump writes what it knows about, and the gate is what
    knows whether that was everything.
-5. **Commit & tag.** `git commit -am "Release X.Y.Z"` then `git tag -a vX.Y.Z -m "Cambium X.Y.Z"`.
+5. **Merge the release commit.** Commit the changelog as `Release X.Y.Z` on a branch, open a pull request,
+   and merge it once CI is green. **No tag exists yet, and none may until this is merged:** the tag must
+   land on the commit that holds the dated `[X.Y.Z]` section.
+6. **Create the GitHub release, which creates the tag.** On GitHub: Releases → Draft a new release, tag
+   `vX.Y.Z` (new), and as the target pick **the release commit's SHA** (Recent commits), not `main`: a
+   branch moves, and the tag is made from wherever it points when you publish. Paste the changelog section
+   as the notes, in the Write tab, as raw Markdown, with links to `docs/` made absolute
+   (`https://github.com/sdybiec/EMF-Model-Evolution/blob/vX.Y.Z/docs/…`). Publishing it creates the tag.
    The `v` prefix is not optional — every compare link in `CHANGELOG.md` is built as `compare/vA...vB`
-   and the release workflow fires on `v*`. The gate refuses a bare tag for that reason.
-6. **Build the release.** `mvn -Prelease clean verify` — the reactor becomes `X.Y.Z` (no `-SNAPSHOT`),
-   tests run, `-sources.jar`s are produced.
-7. **Publish Maven artifacts.** Push the tag: the **Release to GitHub Packages** workflow publishes it there
-   ([below](#publishing-to-github-packages)). Then run **Publish to Maven Central** on the tag and click
-   *Publish* in the Central Portal ([below](#publish-to-maven-central)).
+   and the release workflow fires on `v*`. The gate refuses a bare tag for that reason. (Locally, the same
+   is `git tag -a vX.Y.Z -m "Cambium X.Y.Z" <release commit>` and pushing the tag.)
+7. **Publish Maven artifacts.** The tag starts the **Release to GitHub Packages** workflow, which publishes it
+   there ([below](#publishing-to-github-packages)). Then run **Publish to Maven Central** on the tag and click
+   *Publish* in the Central Portal ([below](#publish-to-maven-central)). Both run the gate on the tag first,
+   so a tag on the wrong commit publishes nothing ([below](#a-tag-on-the-wrong-commit)).
 8. **Publish the p2 update site.** Build the Tycho releng module (`releng/`), which assembles the
    feature + update site under `releng/…/repository/target/repository`. Host that directory as the p2
    site (e.g. GitHub Pages or a static server) and record the URL in the release notes.
-9. **GitHub release.** Create a release from `vX.Y.Z` with the changelog section as the notes.
-10. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate` so `main` builds
-   `X.Y.(Z+1)-SNAPSHOT` again; commit.
+9. **Back to development.** `mvn -N -Pbump -Dnewversion=X.Y.(Z+1) validate`, and by hand
+   `EModelProjectSpec`'s last-resort version, so `main` builds `X.Y.(Z+1)-SNAPSHOT` again; merge it in a
+   pull request. Only after the tag exists: merged earlier, it would move `main` past the release commit.
+
+### A tag on the wrong commit
+
+GitHub creates a release's tag when the release is published, from its target. If the target was `main`
+before the release commit was merged (as happened with 1.2.0), the tag names a commit whose changelog still
+says `[Unreleased]`. The release workflows then stop at the gate, publish nothing, and say so:
+
+```
+The tag vX.Y.Z is on a commit whose CHANGELOG.md has no [X.Y.Z] section, so it is not the release commit.
+```
+
+To fix it:
+
+1. Delete the GitHub release (its page → Delete). The tag stays.
+2. Delete the tag: Releases → Tags → `vX.Y.Z` → Delete tag. GitHub offers this only once no release uses
+   the tag; locally, `git push origin :refs/tags/vX.Y.Z`.
+3. Merge the release commit, if it is not merged yet, and create the release again as in step 6, targeting
+   its SHA.
+4. Run **Publish to Maven Central** on the new tag. The GitHub Packages workflow runs on its own.
+
+Nothing reached either registry while the tag was wrong, so there is nothing to withdraw.
 
 ## Publish to Maven Central
 
@@ -76,7 +104,8 @@ The workflow checks all four first and names any that are missing.
 
 ### Each release
 
-1. Cut the release as above (bump, changelog, gate, tag) and push the tag. The tag's commit must contain the
+1. Cut the release as above, through step 6: the release commit merged, and the GitHub release, and so the tag,
+   created on it. The tag's commit must contain the
    `central` profile and `.github/workflows/central.yml`, so the first release Central can get is the first one
    tagged after they were added.
 2. Run **Publish to Maven Central** on the release's **tag**: Actions → Publish to Maven Central → Run workflow,
