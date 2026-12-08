@@ -16,7 +16,13 @@ environment (it resolves the Eclipse platform + EMF SDK from a p2 repository).
   `com.humanfactor.emf.emodel` (core), `…evolutionbuilder`, `…evolutionbuilder.projectmap`,
   `…util.projectmap`, and `…util.projectmap.standalone`. Add this to a **project's target platform**;
   it is not needed to run the IDE tooling itself.
-- **`… .feature.source` / `… .runtime.feature.source`** — the matching **source features**, generated
+- **`com.humanfactor.emf.emodel.partitioning.feature`** (label **Cambium (Out-of-Core Migration)**, in the
+  runtime's category; since 2.0) — `com.humanfactor.emf.emodel.partitioning`, the out-of-core driver, upgrade on
+  load and the partitioner, with **Tessera** (`com.humanfactor.emf.partitioning`), the partitioning framework
+  it is built on. Tessera is published to Maven Central only, so this site carries it; it imports only EMF and
+  the JDK. Install it beside the runtime feature, whose bundles it uses.
+- **`… .feature.source` / `… .runtime.feature.source` / `… .partitioning.feature.source`** — the matching
+  **source features**, generated
   by `tycho-source-plugin:feature-source`, bundling a `<bundle>.source` bundle (the plugin's `.java`
   sources) for every plugin in each feature. Categorized alongside their binary features, so a
   developer can install **Cambium (EModel Tooling) Source** / **Cambium (EModel Runtime) Source** to

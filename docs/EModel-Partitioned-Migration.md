@@ -47,7 +47,7 @@ depend on Tessera.
 Since 1.2.0 the module is also an OSGi bundle, `com.humanfactor.emf.emodel.partitioning`, for Eclipse and Equinox
 applications. It exports `com.humanfactor.emf.emodel.partitioning` and imports Tessera's packages at `[2.0,3)`, from
 Tessera's own bundle, `com.humanfactor.emf.partitioning`. Its other imports are `emodel`'s packages, EMF's and
-SLF4J's. It is not in Cambium's Eclipse features or p2 site: install it, and Tessera, from Maven Central.
+SLF4J's. Since 2.0, Cambium's p2 update site carries it, with Tessera, in the feature **Cambium (Out-of-Core Migration)**; before, install both from Maven Central.
 
 Cambium 1.1 was built on Tessera 1.1.2. A store that Tessera 2.0 has saved to, for example after `ModelPartitioner`
 wrote it, can be read by Tessera 2.0 only: 2.0 stores its catalog and indexes as `.sxmi` files and converts a 1.x

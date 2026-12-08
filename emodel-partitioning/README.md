@@ -4,7 +4,7 @@ Migrates a model partitioned by [Tessera](https://sdybiec.github.io/EMF-Model-Pa
 time, so peak memory follows the largest partition, not the whole model. New in 1.1.0. It is in
 `com.humanfactor.emf.emodel.partitioning` and depends on [emodel](../emodel) and on Tessera
 (`com.humanfactor.emf:partitioning`) 2.0. Since 1.2.0 it is an OSGi bundle, `com.humanfactor.emf.emodel.partitioning`,
-as well as a jar for Java SE. It is not in the Eclipse features or the p2 site.
+as well as a jar for Java SE. Since 2.0 it is also on the p2 update site, with Tessera, in the feature Cambium (Out-of-Core Migration).
 
 - **`PartitionedMigrationDriver`** runs the version chain over a model in Tessera's directory layout:
   - detects the model's version and plans the chain in passes;

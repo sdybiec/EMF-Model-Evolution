@@ -23,6 +23,13 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   `getMostRecentVersionId()`, about no model, throw `IllegalStateException`. Pass `Lineages.WARN` to keep 1.x's
   answers. The `com.humanfactor.emf.emodel.upgrade` package is 2.0.0.
 
+### Added
+- **Out-of-core migration in the Eclipse features and the p2 update site.** A new feature, **Cambium
+  (Out-of-Core Migration)** (`com.humanfactor.emf.emodel.partitioning.feature`), holds `emodel-partitioning`
+  and Tessera 2.0, which the site now carries, as it is on Maven Central only; with its source feature. The
+  self-hosting Maven target pins both. The version bump and the release gate leave Tessera's coordinate
+  (`com.humanfactor.emf:partitioning`), which shares Cambium's groupId, at its own version.
+
 ### Removed
 - **`CopierMigratorOrig`**, deprecated in 1.3.0. It extended `MigratorImpl`, of the internal `impl` package. Use
   `CopierMigrator`, registered in `IMigrator.Registry`. No public signature outside `impl` now names a class in
