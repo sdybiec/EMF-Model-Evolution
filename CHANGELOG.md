@@ -12,6 +12,8 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-07
+
 ### Added
 - **Upgrade on load for partitioned models** (`OnLoadUpgrade`, in `emodel-partitioning`): the design's phase P3,
   for L0 steps. An application working through Tessera's `DefaultPartitionManager` installs it, and each
@@ -495,7 +497,8 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.0.0...v1.1.0
