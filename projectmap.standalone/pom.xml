@@ -63,7 +63,8 @@
         <configuration>
           <instructions>
             <Bundle-SymbolicName>com.humanfactor.emf.util.projectmap.standalone;singleton:=true</Bundle-SymbolicName>
-            <Bundle-Activator>com.humanfactor.emf.util.projectmap.standalone.plugin.StandaloneProjectMapPlugin$Implementation</Bundle-Activator>
+            <!-- No Bundle-Activator since 2.0: the EMF plugin singleton needs no Eclipse Plugin, so the bundle
+                 runs in any OSGi framework, without org.eclipse.core.runtime. -->
             <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
             <Automatic-Module-Name>com.humanfactor.emf.util.projectmap.standalone</Automatic-Module-Name>
             <Bundle-RequiredExecutionEnvironment>JavaSE-17</Bundle-RequiredExecutionEnvironment>
@@ -72,7 +73,7 @@
                  baseline check (root POM) enforces it against the last release. -->
             <Export-Package>
               com.humanfactor.emf.util.projectmap.standalone;version=1.0.0,
-              com.humanfactor.emf.util.projectmap.standalone.plugin;version=1.0.0
+              com.humanfactor.emf.util.projectmap.standalone.plugin;version=2.0.0
             </Export-Package>
             <Import-Package>*</Import-Package>
             <_removeheaders>Bnd-LastModified,Tool,Created-By,Build-Jdk-Spec,Private-Package,Include-Resource,Require-Capability</_removeheaders>

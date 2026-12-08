@@ -23,7 +23,7 @@ import com.humanfactor.emf.upgrade.NewerVersionException;
 /**
  * An upgrader handles one lineage: the versions of one root package. It counts the lineages an evolution holds, and
  * when there is more than one, since "the newest version" is then the newest of either, it does as its
- * {@link Lineages} policy says: warns (the default), refuses, or answers per lineage.
+ * {@link Lineages} policy says: answers per lineage (the default since 2.0), refuses, or warns (1.x's default).
  */
 class UpgraderLineageTest {
 
@@ -54,7 +54,7 @@ class UpgraderLineageTest {
 		// The case the warning is for: the evolution's newest version is the other package's.
 		assertEquals("http://example.com/Person/3.0.0",
 				evolution.getMostRecentEModelVersion().getRootEPackage().getNsURI());
-		new EModelEvolutionModelUpgrader(evolution); // logs the warning; does not refuse
+		new EModelEvolutionModelUpgrader(evolution, Lineages.WARN); // logs the warning; does not refuse
 	}
 
 	@Test
@@ -90,7 +90,7 @@ class UpgraderLineageTest {
 
 	@Test
 	void theWarnPolicyAnswersWithTheNewestOfEither() throws Exception {
-		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(twoLineages());
+		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(twoLineages(), Lineages.WARN);
 		assertEquals(Lineages.WARN, upgrader.getLineagePolicy());
 		// What the warning is about: Library 2.0.0 is current, but the upgrader calls it older than Person 3.0.0.
 		assertEquals("http://example.com/Person/3.0.0", upgrader.getMostRecentContentType());
@@ -101,7 +101,8 @@ class UpgraderLineageTest {
 
 	@Test
 	void thePerLineagePolicyAnswersWithinEachModelsLineage() throws Exception {
-		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(twoLineages(), Lineages.PER_LINEAGE);
+		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(twoLineages());
+		assertEquals(Lineages.PER_LINEAGE, upgrader.getLineagePolicy(), "the default since 2.0");
 
 		assertEquals(ContentTypeStatus.CURRENT, upgrader.classify("http://example.com/Library/2.0.0"));
 		assertEquals(ContentTypeStatus.OLDER, upgrader.classify("http://example.com/Library/1.0.0"));

@@ -1,5 +1,7 @@
 package com.humanfactor.emf.util.projectmap.standalone;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.util.Collection;
@@ -18,14 +20,14 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 
-import com.humanfactor.emf.common.LoggingUtils;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.EModelPackage;
 import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.emodel.util.EModelResourceFactoryImpl;
-import com.humanfactor.emf.util.projectmap.standalone.plugin.StandaloneProjectMapPlugin;
 
 public class StandaloneProjectDescriptor implements IProjectDescriptor.Internal {
+
+	private static final Logger LOG = LoggerFactory.getLogger(StandaloneProjectDescriptor.class);
 
 	/**
 	 * The project/bundle/plugin name; e.g. "org.eclipse.emf.ecore"
@@ -185,7 +187,7 @@ public class StandaloneProjectDescriptor implements IProjectDescriptor.Internal 
 					});
 		} else {
 			if (!EMFPlugin.IS_ECLIPSE_RUNNING) {
-				LoggingUtils.logInfo(StandaloneProjectMapPlugin.getPlugin(), "Package descriptor for "
+				LOG.info("Package descriptor for "
 						+ packageDescriptor.getNsURI() + " has no resource factory class name");
 			}
 		}
@@ -226,7 +228,7 @@ public class StandaloneProjectDescriptor implements IProjectDescriptor.Internal 
 			});
 		} else {
 			if (!EMFPlugin.IS_ECLIPSE_RUNNING) {
-				LoggingUtils.logInfo(StandaloneProjectMapPlugin.getPlugin(), "Package descriptor for "
+				LOG.info("Package descriptor for "
 						+ packageDescriptor.getNsURI() + " has no migrator class name");
 			}
 		}
@@ -262,7 +264,7 @@ public class StandaloneProjectDescriptor implements IProjectDescriptor.Internal 
 						resource.load(null);
 						evolution = (EModelEvolution) resource.getContents().get(0);
 					} catch (IOException e) {
-						LoggingUtils.logError(StandaloneProjectMapPlugin.getPlugin(), e);
+						LOG.error(String.valueOf(e.getMessage()), e);
 						evolution = null;
 					}
 					// EModelEvolution evolution = (EModelEvolution) resourceSet.getEObject(uri,
@@ -275,8 +277,7 @@ public class StandaloneProjectDescriptor implements IProjectDescriptor.Internal 
 			});
 		} else {
 			if (!EMFPlugin.IS_ECLIPSE_RUNNING) {
-				LoggingUtils.logInfo(StandaloneProjectMapPlugin.getPlugin(),
-						"Evolution descriptor for " + packageDescriptor.getNsURI() + " has no evolution resource.");
+				LOG.info("Evolution descriptor for " + packageDescriptor.getNsURI() + " has no evolution resource.");
 			}
 		}
 	}

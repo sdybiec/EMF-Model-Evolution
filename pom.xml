@@ -80,7 +80,7 @@
          are ${release.version}-SNAPSHOT; the `release` profile drops the -SNAPSHOT so `mvn -Prelease`
          publishes ${release.version}. Every pom is <version>${revision}</version>; flatten-maven-plugin
          resolves it in the installed/deployed poms so consumers never see the property. -->
-    <release.version>1.3.1</release.version>
+    <release.version>2.0.0</release.version>
     <revision>${release.version}-SNAPSHOT</revision>
     <!-- OSGi source-bundle production (for the p2 source feature). Off by default; each OSGi bundle
          module turns it on and sets its symbolic name, so maven-source-plugin stamps the sources jar
@@ -625,6 +625,9 @@
                     <replaceregexp file="${project.basedir}/releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml"
                                    match="version=&quot;(?!0\.0\.0&quot;)\d+\.\d+\.\d+&quot;"
                                    replace="version=&quot;${newversion}&quot;"/>
+                    <replaceregexp file="${project.basedir}/releng/com.humanfactor.emf.emodel.partitioning.feature/feature.xml"
+                                   match="version=&quot;(?!0\.0\.0&quot;)\d+\.\d+\.\d+&quot;"
+                                   replace="version=&quot;${newversion}&quot;"/>
                     <!--
                       EVERY self-hosting target, by one anchored rule over a FILESET rather than a
                       named file. Each m2e-PDE Maven location pins Cambium bundles by exact coordinate,
@@ -649,7 +652,7 @@
                       rather than keying on the old number.
                     -->
                     <replaceregexp flags="gs"
-                                   match="(&lt;groupId&gt;com\.humanfactor\.emf&lt;/groupId&gt;\s*&lt;artifactId&gt;[^&lt;]*&lt;/artifactId&gt;\s*&lt;version&gt;)[^&lt;]*(&lt;/version&gt;)"
+                                   match="(&lt;groupId&gt;com\.humanfactor\.emf&lt;/groupId&gt;\s*&lt;artifactId&gt;(?!partitioning&lt;)[^&lt;]*&lt;/artifactId&gt;\s*&lt;version&gt;)[^&lt;]*(&lt;/version&gt;)"
                                    replace="\1${newversion}\2">
                       <fileset dir="${project.basedir}/releng/self-hosting" includes="*.target"/>
                     </replaceregexp>

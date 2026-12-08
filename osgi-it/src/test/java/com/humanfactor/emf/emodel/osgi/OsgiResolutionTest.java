@@ -24,9 +24,9 @@ import org.osgi.framework.wiring.BundleWiring;
  * <p>
  * Two setups: with Eclipse's runtime and EMF's code generator present, so the optional imports are wired and every
  * class can load; and without them, as a plain OSGi application has it, where the optional imports stay unwired and
- * the bundles that need Eclipse are left out ({@link Equinox#ECLIPSE}: the project maps, which use Eclipse's
- * workspace or, for the standalone map's activator, its runtime). Both have what slf4j 2 needs in OSGi, as an
- * application must: a Service Loader Mediator (SPI Fly) and a provider.
+ * the bundles that need Eclipse's workspace are left out ({@link Equinox#ECLIPSE}: the project map and its
+ * evolution builder). Since 2.0 the standalone project map runs there too. Both setups have what slf4j 2 needs in
+ * OSGi, as an application must: a Service Loader Mediator (SPI Fly) and a provider.
  */
 class OsgiResolutionTest {
 

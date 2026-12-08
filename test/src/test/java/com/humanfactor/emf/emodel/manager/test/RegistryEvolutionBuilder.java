@@ -5,7 +5,6 @@ import java.util.Set;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Logger;
 
-import com.humanfactor.emf.common.LoggingUtils;
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.EModelFactory;
@@ -15,6 +14,8 @@ import com.humanfactor.emf.emodel.registry.IMigrator;
 import com.humanfactor.emf.upgrade.ModelEvolutionException;
 
 public class RegistryEvolutionBuilder implements IEvolutionBuilder {
+
+	private static final Logger LOG = LoggerFactory.getLogger(RegistryEvolutionBuilder.class);
 
 	private static Logger logger = LoggerFactory.getLogger(RegistryEvolutionBuilder.class);
 
@@ -58,13 +59,11 @@ public class RegistryEvolutionBuilder implements IEvolutionBuilder {
 						eMigrator.setNextEModel(targetEModel);
 						sourceEModel.setMigrator(eMigrator);
 					} else {
-						LoggingUtils.logError(EMFModelManagerTestPlugin.getPlugin(),
-								"Can't find EModel specified in evolution migrator '" + migratorKey
+						LOG.error("Can't find EModel specified in evolution migrator '" + migratorKey
 										+ "'. Target EModel with content type " + targetContentType + " not found");
 					}
 				} else {
-					LoggingUtils.logError(EMFModelManagerTestPlugin.getPlugin(),
-							"Can't find EModel specified in evolution migrator '" + migratorKey
+					LOG.error("Can't find EModel specified in evolution migrator '" + migratorKey
 									+ "'. Source EModel with content type " + targetContentType + " not found");
 				}
 			}

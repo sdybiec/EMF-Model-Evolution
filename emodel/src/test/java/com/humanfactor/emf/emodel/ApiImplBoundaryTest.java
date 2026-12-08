@@ -37,11 +37,8 @@ class ApiImplBoundaryTest {
 
 	private static final String IMPL = "com.humanfactor.emf.emodel.impl.";
 
-	/** Uses that are known, each with the release that ends it. */
-	private static final Set<String> KNOWN = Set.of(
-			// Deprecated in 1.3.0, for removal in 2.0.
-			"com.humanfactor.emf.emodel.upgrade.copier.CopierMigratorOrig extends "
-					+ "com.humanfactor.emf.emodel.impl.MigratorImpl");
+	/** Uses that are known, each with the release that ends it: none since 2.0, which removed CopierMigratorOrig. */
+	private static final Set<String> KNOWN = Set.of();
 
 	@Test
 	void noPublicSignatureOutsideImplNamesAnImplClass() throws Exception {

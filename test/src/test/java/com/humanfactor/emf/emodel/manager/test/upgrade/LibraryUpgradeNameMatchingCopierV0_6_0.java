@@ -35,6 +35,10 @@ public class LibraryUpgradeNameMatchingCopierV0_6_0 extends BaseLibraryVersionCo
 
 	public LibraryUpgradeNameMatchingCopierV0_6_0(EModel targetEModel) {
 		super(targetEModel);
+		// Dropped on purpose: 1.0.0 holds the version in the namespace URI instead.
+		declareHandled("Library", "version");
+		declareHandled("Library", "release");
+		declareHandled("Library", "modification");
 	}
 
 

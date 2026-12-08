@@ -12,13 +12,74 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
+
 ### Changed
+- **An upgrader answers per lineage by default.** `new EModelEvolutionModelUpgrader(evolution)` now has the
+  `Lineages.PER_LINEAGE` policy, not 1.x's `WARN`. With an evolution of one lineage, as recommended, nothing
+  changes. With several, `needsUpgrade`, `classify`, the number of upgrades and the default target of an upgrade,
+  or of `UpgradingURIConverter`, are the newest version of the document's own lineage rather than the newest of
+  any; an upgrade across lineages is refused; and `getMostRecentContentType()`, `getMostRecentEModel()` and
+  `getMostRecentVersionId()`, about no model, throw `IllegalStateException`. Pass `Lineages.WARN` to keep 1.x's
+  answers. The `com.humanfactor.emf.emodel.upgrade` package is 2.0.0.
 - **`RELEASING.md` describes releases as they are made, and guards the step that went wrong in 1.2.0.** The
   release commit is merged through a pull request first; then the GitHub release, which creates the tag, is
   created targeting the release commit's SHA, not `main`, which moves. A new section, *A tag on the wrong
   commit*, says how to undo a release created too early. When the release gate runs on a pushed tag whose
   commit has no section for its version in `CHANGELOG.md`, it now says that the tag is on the wrong commit,
   that nothing was published, and how to recreate the release, instead of only listing the disagreement.
+
+### Added
+- **Out-of-core migration in the Eclipse features and the p2 update site.** A new feature, **Cambium
+  (Out-of-Core Migration)** (`com.humanfactor.emf.emodel.partitioning.feature`), holds `emodel-partitioning`
+  and Tessera 2.0, which the site now carries, as it is on Maven Central only; with its source feature. The
+  self-hosting Maven target pins both. The version bump and the release gate leave Tessera's coordinate
+  (`com.humanfactor.emf:partitioning`), which shares Cambium's groupId, at its own version.
+
+- **L1 and L2 steps on load.** `OnLoadUpgrade` ran L0 steps only, so a chain with an L1 or L2 step had to go
+  through the driver first. An L1 step now runs as each partition loads, reading the partitions it looks into at
+  its source version, as they were before the upgrade: while the chain holds one, the upgrade keeps a copy of each
+  partition in `<base>/.cambium/originals/` before it is first overwritten or deleted, and migrates a copy that is
+  older to the version the step reads. The drain that completes the model deletes the copies. For an L2 step,
+  `install` runs the driver on the whole model up to the last one, before the application loads anything; the
+  steps after it run on load. New: `OnLoadUpgrade.Options` (neighbour budget, the driver run's work directory and
+  options, the value-carry check), `install(..., Options)`, `getDriverReport()`, `OnLoadUpgrade.STATE`.
+  The copies are kept on the local file system, even for a model in a store. Until the drain completes, every
+  process that saves the model must share that directory; a partition saved without its copy can't be read by
+  an L1 step. See the guide's *Not supported yet*.
+
+- **`projectmap.standalone` runs in plain OSGi.** Its bundle had an Eclipse `Plugin` as its activator, so it
+  needed `org.eclipse.core.runtime` to resolve. It has no activator now, and logs through SLF4J, so it resolves
+  and starts in any framework; the OSGi check covers it in its plain setup.
+
+- **A run-time check that each step carried every value across.** `ValueCarryPolicy` (`OFF`, the default; `WARN`;
+  `STRICT`), on `EModelEvolutionModelUpgrader.setValueCarryPolicy` and on the partitioned driver's
+  `Options.valueCarry`: after each copier step, every feature that held a value in the source must hold one in the
+  copy, as many values for a many-valued one, so a value, child or link the step left out is reported, or fails
+  the step. A step that carries a feature's values elsewhere, or drops them on purpose, says so with
+  `declareHandled(class, feature)` in its copier. `VersionCopier.checkValuesCarried()` returns the losses
+  (`ValueLoss`); `CopierMigrator.migrate(EObject, Monitor, boolean, ValueCarryPolicy)` runs a step with the check.
+- **Property tests of single steps.** The acceptance harness runs every step of both its lineages on random
+  instances of the source version, from a seed (`RandomInstances`, for any metamodel), with the check strict: no
+  failure, no value lost, every copied object's ID kept, and the same result twice. It found, in the Library
+  corpus's 1.0.0 step, a crash on a writer without a name and another in its duplicate-writer merge, and in the
+  0.6.0 step three attributes dropped without saying so; all fixed or declared.
+
+### Fixed
+- **An L2 pass rewrites links Tessera's reverse-reference index does not know of.** The index names the links that
+  were on disk when Tessera last saved the model, so a link an earlier step of the run made to an object the L2
+  step then moves, or one an application wrote without Tessera, was left dangling; verification caught it and
+  the run published nothing. The pass's copy phase now notes, in each staged partition, the links into what the
+  moves take, and the move phase holds those partitions until the moves are saved, so Tessera rewrites them.
+
+### Removed
+- **`com.humanfactor.emf.common.LoggingUtils`**, and so the package. Its methods took an Eclipse `Plugin`, which
+  tied every caller to `org.eclipse.core.runtime`; Cambium logs through SLF4J. The
+  `com.humanfactor.emf.util.projectmap.standalone.plugin` package is 2.0.0: `StandaloneProjectMapPlugin`
+  lost its Eclipse `Implementation` and `getPlugin()`.
+- **`CopierMigratorOrig`**, deprecated in 1.3.0. It extended `MigratorImpl`, of the internal `impl` package. Use
+  `CopierMigrator`, registered in `IMigrator.Registry`. No public signature outside `impl` now names a class in
+  it, as `ApiImplBoundaryTest` checks. The `com.humanfactor.emf.emodel.upgrade.copier` package is 2.0.0.
 
 ## [1.3.0] — 2026-12-07
 

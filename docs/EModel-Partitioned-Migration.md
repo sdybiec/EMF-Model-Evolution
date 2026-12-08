@@ -47,7 +47,7 @@ depend on Tessera.
 Since 1.2.0 the module is also an OSGi bundle, `com.humanfactor.emf.emodel.partitioning`, for Eclipse and Equinox
 applications. It exports `com.humanfactor.emf.emodel.partitioning` and imports Tessera's packages at `[2.0,3)`, from
 Tessera's own bundle, `com.humanfactor.emf.partitioning`. Its other imports are `emodel`'s packages, EMF's and
-SLF4J's. It is not in Cambium's Eclipse features or p2 site: install it, and Tessera, from Maven Central.
+SLF4J's. Since 2.0, Cambium's p2 update site carries it, with Tessera, in the feature **Cambium (Out-of-Core Migration)**; before, install both from Maven Central.
 
 Cambium 1.1 was built on Tessera 1.1.2. A store that Tessera 2.0 has saved to, for example after `ModelPartitioner`
 wrote it, can be read by Tessera 2.0 only: 2.0 stores its catalog and indexes as `.sxmi` files and converts a 1.x
@@ -208,14 +208,22 @@ Out-of-core, an L2 step is a pass of its own, in three phases:
 
 1. **Plan.** Each partition is loaded alone and given to `planMoves`. The plan, a line per move naming the object
    and its new parent (or anchor) by partition file and ID, is kept in the pass's work directory. It also records
-   the model's root partitions and, for a moved object that roots a partition of its own, what holds it.
+   the model's root partitions, the IDs of the moved objects and what they hold in their partitions, and, for a
+   moved object that roots a partition of its own, what holds it.
 2. **Copy.** Each partition is copied in place, as for an L1 step: it may read other partitions through
-   `neighbour`.
+   `neighbour`. As each staged partition is written, the driver notes which moves it links into, in the pass's
+   `referrers/` directory, which a resumed run reads.
 3. **Move.** A Tessera `DefaultPartitionManager` is opened on the staged model, and each object is moved under its
-   new parent in memory. Tessera's save writes the partitions that changed, finds the partitions that refer to a
-   moved object through its reverse-reference index and rewrites their links, and updates its catalog and
-   indexes. Moves are saved in batches, so that the partitions they change, with a move's own two, stay within
-   `neighbourBudget` (at least 4).
+   new parent in memory. The partitions the copy found linking into a move are loaded and held until the move is
+   saved. Tessera's save writes the partitions that changed, rewrites the links to a moved object in the partitions
+   its reverse-reference index names and in those held, and updates its catalog and indexes. Moves are saved in
+   batches, so that the partitions they change, with the partitions that link into them, stay within
+   `neighbourBudget` (at least 4); a move that needs more is saved alone.
+
+Tessera's reverse-reference index names the links that were on disk when Tessera last saved the model, so on its
+own it misses a link an earlier step of the run made, or one an application wrote without Tessera. The copy
+phase finds those links in the staged partitions themselves, so the moves rewrite them too; before 2.0, such a
+link was left dangling, verification caught it, and the run published nothing.
 
 The changed catalog and indexes are published with the partitions (see Publishing). The report counts the moves
 planned and the objects moved: a move whose object is under its new parent already moves nothing.
@@ -450,13 +458,40 @@ Partition root = manager.attachModel(rootId); // every partition it reaches load
 
 - **`status()`** says how far the model on disk has converged: how many partitions are at each version, and how
   many are not at the target yet. It reads each file's root element only.
-- **Only L0 steps run on load.** A step that reads other partitions (L1) needs them at its own source version, and
-  an application that has already saved one past it has lost that version. `install` checks the chain from the
-  model's oldest partition to the target, and refuses one with a step that is not L0, naming it. Migrate the
-  model past that step with the driver first, and on load takes it from there. While the model is at mixed
-  versions, the driver refuses it; drain it, or migrate it before the application uses it at all.
+- **L0 and L1 steps run as each partition loads** (L1 since 2.0). An L1 step reads other partitions at its own
+  source version, as they were before the upgrade, whatever the application has saved since. While the chain
+  holds an L1 step, the upgrade keeps a copy of each partition in `<base>/.cambium/originals/` before it is first
+  overwritten or deleted, and brings the copy, or the file if it is still old, to the version the step reads,
+  migrating it there through the same chain if it is older. Each version's reader holds
+  `OnLoadUpgrade.Options.neighbourBudget` partitions resident (8 by default). The drain that leaves every
+  partition at the target deletes the copies. So the partition reads the model as the driver would have: an
+  application's changes to the partitions it reads are not seen, as they would not be offline. A partition that
+  was overwritten at the target version without the upgrade installed, so without its copy, can't be read by an
+  L1 step, and loading a partition that reads it fails, saying so.
+
+  The copies are kept on the local file system, under `base`, even when the model is in a store (see the next
+  points and *Not supported yet*).
+- **L2 steps run at install** (since 2.0). A step that moves objects between partitions can't run one partition
+  at a time, so `install` migrates the whole model with the driver, up to and including the last L2 step on the
+  way to the target, before the application loads anything; the steps after it run on load. The run works in
+  `<base>/.cambium/work` (or `Options.work`), with `Options.driver` as its options, and publishes by directory
+  swap; `getDriverReport()` returns its report. The driver needs every partition at one version, so `install`
+  refuses partitions on both sides of the step, or at two versions before it (drain an upgrade on load to the
+  step's source version first), and a manager that has loaded partitions already.
+- **L3 steps, and steps that declare no locality, are refused**, naming the step.
 - **In a store**, call `manager.installStore(...)` before `OnLoadUpgrade.install`: the upgrade reads each
-  partition through the handler in front of it.
+  partition through the handler in front of it. The copies an L1 step reads still go to the local
+  `<base>/.cambium/originals/`, not to the store. So, until the drain completes the model:
+  - Every process that saves the model must do so with the upgrade installed on the same local `base`. A process
+    on another machine keeps its own copies. A partition it saved is missing from this machine's copies, and an
+    L1 step here that reads that partition fails.
+  - The local disk needs room for a copy of each partition saved before the drain, up to the whole model.
+  - The copies are not as durable as the store. If the directory is lost, the L1 steps that would read them fail
+    in the same way. Nothing is published wrong, but those partitions can't be loaded until the model is migrated
+    with the driver from a full copy.
+
+  With a chain that holds an L1 step, run the application on one machine, or migrate past the L1 steps with the
+  driver first, until the drain completes.
 - `uninstall()` takes the upgrade out again.
 
 Each partition is upgraded with the engine's stream upgrade, which an application that loads partitions some
@@ -468,13 +503,12 @@ an application whether a partition is current, older, newer than it knows, or no
 
 ## Not supported yet
 
-- **L1 and L2 steps on load.** On load runs L0 steps; migrate past the others with the driver first (above).
-- **Moving an object an earlier step in the same run linked to from another partition.** Tessera's
-  reverse-reference index names the links that were on disk when Tessera last saved the model, so the move phase
-  rewrites a link a step added since only if its partition happens to be loaded. Verification catches one left
-  dangling, and the run publishes nothing.
 - **The driver on a model whose partitions are at different versions.** Upgrade on load leaves one until
   drained; drain it first.
 - **Migrating partitions in parallel.**
+- **Keeping, in the store, the copies an L1 step on load reads.** They are kept on the local file system under
+  `<base>/.cambium/originals/`, even for a model in a store. Until the drain completes, only processes that share
+  that directory can save the model safely, and losing it fails the L1 reads of partitions already saved (see
+  Upgrade on load).
 
 The design's [§11](EModel-Out-of-Core-Migration-Design.md#11-phased-plan) lists what comes next.

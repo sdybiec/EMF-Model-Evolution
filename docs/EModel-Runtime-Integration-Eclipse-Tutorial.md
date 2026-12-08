@@ -51,7 +51,9 @@ Require-Bundle: org.eclipse.emf.ecore,
 Standalone-only bundles (`projectmap.standalone`) are **not** needed in a pure OSGi deployment — the
 platform provides the discovery the standalone project-map does. If the same bundle must run both in
 Eclipse and headless SE, keep `projectmap.standalone` on the classpath; `EModelRegistrySetup` picks
-the right path via `EModelPlugin.IS_ECLIPSE_RUNNING`.
+the right path via `EModelPlugin.IS_ECLIPSE_RUNNING`. Since 2.0 it is also a plain OSGi bundle: it has no
+activator and needs neither Eclipse's runtime nor its workspace, so it resolves and starts in any framework,
+Equinox or Felix, without Eclipse.
 
 ## 3. Declaring the lineage in `plugin.xml`
 

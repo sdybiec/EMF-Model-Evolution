@@ -39,8 +39,8 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
 /**
  * Upgrade on load: an application loads a partitioned model through Tessera's manager and sees the target version,
  * whatever versions its partitions are at on disk; the drain brings the files there. ExtLibrary's 1.1.0 -> 2.0.0 step
- * is L0, so a model at 1.1.0 (or partly at 2.0.0) can go to 2.0.0 on load; its other steps are L1, which on load
- * refuses.
+ * is L0, so a model at 1.1.0 (or partly at 2.0.0) can go to 2.0.0 on load; 1.0.0 -> 1.1.0 and 2.0.0 -> 2.1.0 are
+ * L1, which on load reads other partitions as they were; 2.1.0 -> 2.2.0 is L2, which install runs with the driver.
  */
 public class OnLoadUpgradeTest {
 
@@ -137,33 +137,139 @@ public class OnLoadUpgradeTest {
 		assertTrue(upgrade.status().isComplete());
 	}
 
+	/**
+	 * 1.0.0 to 2.1.0 holds two L1 steps, with an L0 step between them: each partition is migrated as it loads, its
+	 * L1 steps reading the others as they were, at the step's source version. Saved in part, and loaded again by
+	 * another manager, the model still loads as the driver would have migrated it, since the originals of what was
+	 * saved are kept; the drain that finishes it removes them.
+	 */
 	@Test
-	public void aChainWithAnL1StepIsRefused() throws Exception {
+	public void aChainWithL1StepsLoadsAsTheDriverMigratesIt() throws Exception {
+		Path model = temp.getRoot().toPath().resolve("l1");
+		ExtLibraryModels.generate(model, 31, 6);
+		Path expected = OutOfCoreAssertions.copy(model, temp.getRoot().toPath().resolve("l1-offline"));
+		extLibrary.driver().migrate(expected, ExtLibraryEvolution.V2_1_0, temp.getRoot().toPath().resolve("l1-work"),
+				PartitionedMigrationDriver.directorySwap(expected), new Options());
+		List<String> offlineDump = ExtLibraryModels.dump(ExtLibraryModels.allObjects(ExtLibraryModels.loadAll(expected)));
+		int partitions = PartitionedMigrationDriver.listPartitions(model).size();
+
+		DefaultPartitionManager manager = newManager(model, ExtLibraryEvolution.V2_1_0);
+		OnLoadUpgrade upgrade = OnLoadUpgrade.install(manager, model, extLibrary.getEvolution(),
+				extLibrary.getEModel(ExtLibraryEvolution.V2_1_0));
+		assertDumpsEqual(offlineDump, ExtLibraryModels.dump(loadAll(manager, model)));
+		assertEquals(partitions, upgrade.getPartitionsUpgradedOnLoad());
+
+		// Half the partitions saved at 2.1.0, by a drain that stops part way.
+		BasicMonitor monitor = new BasicMonitor();
+		OnLoadUpgrade.DrainReport half = upgrade.drain((partition, count) -> monitor.setCanceled(
+				count >= partitions / 2), monitor);
+		assertTrue(half.toString(), half.cancelled);
+		Path originals = model.resolve(OnLoadUpgrade.STATE).resolve("originals");
+		assertEquals(half.drained, Files.list(originals).count());
+
+		DefaultPartitionManager again = newManager(model, ExtLibraryEvolution.V2_1_0);
+		OnLoadUpgrade reinstalled = OnLoadUpgrade.install(again, model, extLibrary.getEvolution(),
+				extLibrary.getEModel(ExtLibraryEvolution.V2_1_0));
+		assertEquals(partitions - half.drained, reinstalled.status().remaining);
+		assertDumpsEqual(offlineDump, ExtLibraryModels.dump(loadAll(again, model)));
+
+		OnLoadUpgrade.DrainReport rest = reinstalled.drain(null, null);
+		assertEquals(rest.toString(), partitions - half.drained, rest.drained);
+		assertTrue(reinstalled.status().isComplete());
+		assertFalse("the originals go once every partition is at the target", Files.exists(originals));
+		assertOracleClean(model, temp.getRoot().toPath().resolve("l1-spill"));
+		assertDumpsEqual(offlineDump,
+				ExtLibraryModels.dump(ExtLibraryModels.allObjects(ExtLibraryModels.loadAll(model))));
+	}
+
+	@Test
+	public void aPartitionSavedWithoutTheUpgradeCannotBeReadByAnL1Step() throws Exception {
+		Path model = temp.getRoot().toPath().resolve("unkept");
+		ExtLibraryModels.generate(model, 31, 6);
+		Path expected = OutOfCoreAssertions.copy(model, temp.getRoot().toPath().resolve("unkept-offline"));
+		extLibrary.driver().migrate(expected, ExtLibraryEvolution.V1_1_0, temp.getRoot().toPath().resolve("u-work"),
+				PartitionedMigrationDriver.directorySwap(expected), new Options());
+		// Every partition but one written at 1.1.0 behind the upgrade's back: the one left, which lends a book of
+		// another partition, reads that partition at 1.0.0.
+		String reader = partitionLendingABookOfAnother(model);
+		for (Path file : PartitionedMigrationDriver.listPartitions(model)) {
+			if (!file.getFileName().toString().equals(reader)) {
+				Files.copy(expected.resolve(PartitionedMigrationDriver.PARTITIONS).resolve(file.getFileName()), file,
+						StandardCopyOption.REPLACE_EXISTING);
+			}
+		}
+		DefaultPartitionManager manager = newManager(model, ExtLibraryEvolution.V1_1_0);
+		OnLoadUpgrade.install(manager, model, extLibrary.getEvolution(),
+				extLibrary.getEModel(ExtLibraryEvolution.V1_1_0));
 		try {
-			OnLoadUpgrade.install(newManager(), base, extLibrary.getEvolution(),
-					extLibrary.getEModel(ExtLibraryEvolution.V2_1_0));
-			fail("2.0.0 -> 2.1.0 reads other partitions, which on load cannot");
+			loadAll(manager, model);
+			fail("the loans' books, read at 1.0.0, are gone");
+		} catch (RuntimeException expectedFailure) {
+			String message = String.valueOf(rootCause(expectedFailure).getMessage());
+			assertTrue(message, message.contains("no copy of it as it was is kept"));
+		}
+	}
+
+	/**
+	 * 2.1.0 to 2.2.0 moves loans between partitions, which cannot happen one partition at a time: install migrates
+	 * the whole model past the step with the driver first, before the application loads anything.
+	 */
+	@Test
+	public void installMigratesPastAnL2StepWithTheDriver() throws Exception {
+		Path model = temp.getRoot().toPath().resolve("l2");
+		ExtLibraryModels.generate(model, 31, 6);
+		Path expected = OutOfCoreAssertions.copy(model, temp.getRoot().toPath().resolve("l2-offline"));
+		extLibrary.driver().migrate(expected, ExtLibraryEvolution.V2_2_0, temp.getRoot().toPath().resolve("l2-work"),
+				PartitionedMigrationDriver.directorySwap(expected), new Options());
+
+		DefaultPartitionManager manager = newManager(model, ExtLibraryEvolution.V2_2_0);
+		OnLoadUpgrade upgrade = OnLoadUpgrade.install(manager, model, extLibrary.getEvolution(),
+				extLibrary.getEModel(ExtLibraryEvolution.V2_2_0));
+		assertTrue(upgrade.getDriverReport().published);
+		assertTrue(upgrade.getDriverReport().objectsMoved > 0);
+		assertTrue(upgrade.status().isComplete());
+		assertDumpsEqual(ExtLibraryModels.dump(ExtLibraryModels.allObjects(ExtLibraryModels.loadAll(expected))),
+				ExtLibraryModels.dump(loadAll(manager, model)));
+		assertEquals(0, upgrade.getPartitionsUpgradedOnLoad());
+		assertFalse("the driver's work is gone", Files.exists(model.resolve(OnLoadUpgrade.STATE).resolve("work")));
+	}
+
+	@Test
+	public void anL2StepIsRefusedOnceTheManagerHasLoadedTheModel() throws Exception {
+		extLibrary.driver().migrate(base, ExtLibraryEvolution.V2_1_0, temp.getRoot().toPath().resolve("work3"),
+				PartitionedMigrationDriver.directorySwap(base), new Options());
+		DefaultPartitionManager manager = newManager(ExtLibraryEvolution.V2_1_0);
+		try (DefaultEvictionManager.Operation operation = manager.operation()) {
+			manager.resourceSet().getResource(URI.createFileURI(
+					PartitionedMigrationDriver.listPartitions(base).get(0).toAbsolutePath().toString()), true);
+		}
+		try {
+			OnLoadUpgrade.install(manager, base, extLibrary.getEvolution(),
+					extLibrary.getEModel(ExtLibraryEvolution.V2_2_0));
+			fail("the model cannot be migrated past the moves under a manager that has loaded it");
 		} catch (ModelEvolutionException expected) {
-			assertTrue(expected.getMessage(), expected.getMessage().contains("is L1"));
-			assertTrue(expected.getMessage(), expected.getMessage().contains("PartitionedMigrationDriver first, to "
-					+ ExtLibraryEvolution.V2_1_0));
-			assertEquals("2.0.0", expected.getFromVersion());
-			assertEquals("2.1.0", expected.getToVersion());
+			assertTrue(expected.getMessage(), expected.getMessage().contains("is L2"));
+			assertTrue(expected.getMessage(), expected.getMessage().contains("before loading the model"));
+			assertEquals("2.1.0", expected.getFromVersion());
+			assertEquals("2.2.0", expected.getToVersion());
 		}
 	}
 
 	@Test
-	public void aChainWithAnL2StepIsRefused() throws Exception {
-		extLibrary.driver().migrate(base, ExtLibraryEvolution.V2_1_0, temp.getRoot().toPath().resolve("work3"),
-				PartitionedMigrationDriver.directorySwap(base), new Options());
+	public void anL2StepIsRefusedWhilePartitionsAreAtTwoVersionsBeforeIt() throws Exception {
+		// Half the partitions at 2.0.0 (the 1.1.0 -> 2.0.0 step is L0), half still at 1.1.0.
+		List<Path> partitions = PartitionedMigrationDriver.listPartitions(base);
+		for (int i = 0; i < partitions.size(); i += 2) {
+			Files.copy(offline.resolve(PartitionedMigrationDriver.PARTITIONS).resolve(partitions.get(i).getFileName()),
+					partitions.get(i), StandardCopyOption.REPLACE_EXISTING);
+		}
 		try {
-			OnLoadUpgrade.install(newManager(ExtLibraryEvolution.V2_1_0), base, extLibrary.getEvolution(),
+			OnLoadUpgrade.install(newManager(ExtLibraryEvolution.V2_2_0), base, extLibrary.getEvolution(),
 					extLibrary.getEModel(ExtLibraryEvolution.V2_2_0));
-			fail("2.1.0 -> 2.2.0 moves loans between partitions, which on load cannot");
+			fail("the driver needs every partition at one version");
 		} catch (ModelEvolutionException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("is L2"));
-			assertEquals("2.1.0", expected.getFromVersion());
-			assertEquals("2.2.0", expected.getToVersion());
+			assertTrue(expected.getMessage(), expected.getMessage().contains("drain an upgrade on load to 2.1.0"));
 		}
 	}
 
@@ -187,12 +293,40 @@ public class OnLoadUpgradeTest {
 		return newManager(ExtLibraryEvolution.V2_0_0);
 	}
 
-	/** A manager on the model, as an application would make one, knowing the packages of {@code nsURI}. */
 	private DefaultPartitionManager newManager(String nsURI) {
+		return newManager(base, nsURI);
+	}
+
+	/** A manager on {@code model}, as an application would make one, knowing the packages of {@code nsURI}. */
+	private DefaultPartitionManager newManager(Path model, String nsURI) {
 		DefaultPartitionManager manager = new DefaultPartitionManager(
-				URI.createFileURI(base.toAbsolutePath().toString()));
+				URI.createFileURI(model.toAbsolutePath().toString()));
 		manager.resourceSet().getPackageRegistry().put(nsURI, extLibrary.getEPackage(nsURI));
 		return manager;
+	}
+
+	/** The file of a partition holding a loan of a book in another partition: its L1 step reads that one. */
+	private static String partitionLendingABookOfAnother(Path model) throws Exception {
+		for (Resource resource : ExtLibraryModels.loadAll(model).getResources()) {
+			for (TreeIterator<EObject> it = EcoreUtil.getAllProperContents(resource, false); it.hasNext();) {
+				EObject object = it.next();
+				EStructuralFeature item = object.eClass().getEStructuralFeature("item");
+				if ("Loan".equals(object.eClass().getName()) && item != null) {
+					EObject book = (EObject) object.eGet(item, false);
+					if (book != null && (book.eIsProxy() || book.eResource() != resource)) {
+						return resource.getURI().lastSegment();
+					}
+				}
+			}
+		}
+		throw new AssertionError("no loan of a book in another partition in " + model);
+	}
+
+	private static Throwable rootCause(Throwable t) {
+		while (t.getCause() != null && t.getCause() != t) {
+			t = t.getCause();
+		}
+		return t;
 	}
 
 	/** Loads every partition through {@code manager}, resolving every link, and returns every object. */

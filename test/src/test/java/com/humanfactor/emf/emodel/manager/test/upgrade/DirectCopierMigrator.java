@@ -17,7 +17,7 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
  * A metamodel {@code Migrator} that drives a {@link VersionCopier}, set on an {@code EModel} by hand with
  * {@code setMigrator}: the directly-wired style the acceptance harness's {@code testStaticCopier} and
  * {@code testDynamicCopier} keep honest, beside the registry's {@code CopierMigrator}. A test-local copy of
- * {@code CopierMigratorOrig}, which extends the internal {@code MigratorImpl} and is deprecated for removal in 2.0.
+ * {@code CopierMigratorOrig}, which extended the internal {@code MigratorImpl} and was removed in 2.0.
  */
 abstract class DirectCopierMigrator extends MigratorImpl {
 

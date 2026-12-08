@@ -51,9 +51,10 @@ public class LibraryUpgradeNameMatchingCopierV1_0_0 extends BaseLibraryVersionCo
 					for (Iterator<EObject> iter2 = writers.iterator(); iter2.hasNext();) {
 						EObject testWriter = iter2.next();
 						if (writer != testWriter) {
-							if (ReflectiveEMFUtils.eGet(writer, "firstName").equals(
+							// Null-safe: a writer may have no name, so no first or last name either.
+							if (java.util.Objects.equals(ReflectiveEMFUtils.eGet(writer, "firstName"),
 									ReflectiveEMFUtils.eGet(testWriter, "firstName"))
-									&& ReflectiveEMFUtils.eGet(writer, "lastName").equals(
+									&& java.util.Objects.equals(ReflectiveEMFUtils.eGet(writer, "lastName"),
 											ReflectiveEMFUtils.eGet(testWriter, "lastName"))) {
 								// Re-reference the books
 								List<EObject> books = ReflectiveEMFUtils.eGetAsEObjectList(
@@ -118,6 +119,9 @@ public class LibraryUpgradeNameMatchingCopierV1_0_0 extends BaseLibraryVersionCo
 		 */
 		if (sourceEObject.eClass().getName().equals("Writer")
 				&& sourceEAttribute.getName().equals("name")) {
+			if (!sourceEObject.eIsSet(sourceEAttribute)) {
+				return; // no name to split (the copier asks about every attribute, set or not)
+			}
 			EObject sourceWriter = sourceEObject;
 			EObject targetWriter = targetEObject;
 
@@ -173,6 +177,12 @@ public class LibraryUpgradeNameMatchingCopierV1_0_0 extends BaseLibraryVersionCo
 
 	public LibraryUpgradeNameMatchingCopierV1_0_0(EModel targetEModel) {
 		super(targetEModel);
+		// Carried into firstName, lastName, birthYear and deathYear, by copyAttribute below.
+		declareHandled("Writer", "name");
+		// finalize merges writers with the same name into one, and drops the duplicates, moving their books to the
+		// writer it keeps.
+		declareHandled("Library", "writers");
+		declareHandled("Writer", "books");
 	}
 
 }

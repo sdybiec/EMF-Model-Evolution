@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="com.humanfactor.emf.emodel.partitioning.feature"
+      label="Cambium (Out-of-Core Migration)"
+      version="2.0.0"
+      provider-name="Human Factor">
+
+   <description>
+      Cambium's out-of-core migration: migrates a model that Tessera has partitioned one partition at a
+      time, so that peak memory follows the largest partition rather than the whole model; upgrades
+      partitions as Tessera loads them; and partitions a model that is one file. Install it beside
+      Cambium (EModel Runtime), whose bundles it uses. It brings Tessera, the partitioning framework, with
+      it. Requires the EMF runtime and the SLF4J API (org.slf4j), as the runtime feature does.
+   </description>
+
+   <!-- The out-of-core driver, upgrade on load, the verifier and the partitioner. -->
+   <plugin
+         id="com.humanfactor.emf.emodel.partitioning"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+   <!-- Tessera 2.0, the partitioning framework the driver reads and writes models through. Published to
+        Maven Central only, so this site carries it. It imports only EMF and the JDK. -->
+   <plugin
+         id="com.humanfactor.emf.partitioning"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+
+</feature>

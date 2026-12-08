@@ -11,8 +11,8 @@ It checks two setups:
   Every Cambium bundle must resolve and start, and every class in it must load through the bundle's class loader,
   with its members' types.
 - **Plain OSGi:** without them, as an application outside Eclipse has it. The optional imports stay unwired, and
-  `emodel`, `emodel-partitioning` and the evolution builder must still resolve and start. The project maps need
-  Eclipse (its workspace, or, for the standalone map's activator, its runtime) and are left out.
+  `emodel`, `emodel-partitioning`, the evolution builder and, since 2.0, the standalone project map must still
+  resolve and start. The project map and its evolution builder need Eclipse's workspace and are left out.
 
 Both setups have what slf4j 2 needs in OSGi, as an application must: a Service Loader Mediator (Apache Aries SPI
 Fly) and a provider (`slf4j-simple` here).

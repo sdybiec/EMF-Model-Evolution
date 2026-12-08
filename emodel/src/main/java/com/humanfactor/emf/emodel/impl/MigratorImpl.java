@@ -6,6 +6,8 @@
  */
 package com.humanfactor.emf.emodel.impl;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.common.notify.NotificationChain;
 import org.eclipse.emf.common.util.Monitor;
@@ -16,7 +18,6 @@ import org.eclipse.emf.ecore.impl.ENotificationImpl;
 import org.eclipse.emf.ecore.impl.EObjectImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 
-import com.humanfactor.emf.common.LoggingUtils;
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.EModelEvolution;
 import com.humanfactor.emf.emodel.EModelPackage;
@@ -42,6 +43,8 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
  * @generated
  */
 public class MigratorImpl extends EObjectImpl implements Migrator {
+
+	private static final Logger LOG = LoggerFactory.getLogger(MigratorImpl.class);
 	/**
 	 * The cached value of the '{@link #getNextEModel() <em>Next EModel</em>}' reference.
 	 * <!-- begin-user-doc --> <!-- end-user-doc -->
@@ -282,8 +285,8 @@ public class MigratorImpl extends EObjectImpl implements Migrator {
 				setNextEModel(targetEModel);
 				migrator.setNextEModel(targetEModel);
 			} else {
-				LoggingUtils.logError(EModelPlugin.getPlugin(), "Can't find target EModel with nsURI '"
-						+ targetPackageURI + "' specified in evolution migrator.");
+				LOG.error("Can't find target EModel with nsURI '" + targetPackageURI
+						+ "' specified in evolution migrator.");
 			}
 		} else {
 			throw new ModelEvolutionException("No migrator found for model with nsURI '" + nsURI + "'");

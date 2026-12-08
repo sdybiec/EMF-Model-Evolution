@@ -100,6 +100,74 @@ public class OutOfCoreMovesTest {
 		assertEveryLoanIsWithItsBookThroughTessera(base);
 	}
 
+	/**
+	 * Tessera's reverse-reference index names the links that were on disk when Tessera last saved the model. Here
+	 * some loans that the step moves are given a borrower in a third branch, by editing the files without Tessera:
+	 * links into the loan's partition that the index does not know of. The move must rewrite them all the same.
+	 */
+	@Test
+	public void movesRewriteLinksTesserasIndexDoesNotKnowOf() throws Exception {
+		Path base = temp.getRoot().toPath().resolve("model");
+		ExtLibraryModels.generate(base, SEED, SCALE);
+		int reassigned = lendToBorrowersInAThirdBranch(base);
+		assertTrue("some moving loans got a borrower in a third branch", reassigned > 0);
+		Path reference = OutOfCoreAssertions.copy(base, temp.getRoot().toPath().resolve("reference"));
+
+		Report report = driver.migrate(base, ExtLibraryEvolution.V2_2_0, temp.getRoot().toPath().resolve("work"),
+				PartitionedMigrationDriver.directorySwap(base), new Options());
+
+		assertTrue(report.objectsMoved > 0);
+		assertSameAsFullDom(reference, ExtLibraryEvolution.V2_2_0, base);
+		assertOracleClean(base, temp.getRoot().toPath().resolve("spill"));
+		assertEveryLoanIsWithItsBookThroughTessera(base);
+	}
+
+	/**
+	 * Gives each loan of a book in another branch, which the 2.2.0 step moves, a borrower in a branch the moves do
+	 * not touch, editing the partitions with plain EMF, as an application that bypassed Tessera would: that branch's
+	 * loans, and the loans of its books, are deleted first, so nothing moves out of it or into it. Returns how many
+	 * loans got such a borrower.
+	 */
+	private static int lendToBorrowersInAThirdBranch(Path base) throws IOException {
+		org.eclipse.emf.ecore.resource.ResourceSet all = ExtLibraryModels.loadAll(base);
+		EObject root = ExtLibraryModels.root(all);
+		List<EObject> branches = list(root, "branches");
+		EObject quiet = null;
+		for (EObject branch : branches) {
+			if (!list(branch, "borrowers").isEmpty()) {
+				quiet = branch;
+				break;
+			}
+		}
+		assertNotNull("a branch with borrowers", quiet);
+		for (EObject branch : branches) {
+			for (EObject loan : new java.util.ArrayList<EObject>(list(branch, "loans"))) {
+				if (branch == quiet || item(loan).eContainer() == quiet) {
+					org.eclipse.emf.ecore.util.EcoreUtil.delete(loan, true);
+				}
+			}
+		}
+		EObject borrower = list(quiet, "borrowers").get(0);
+		int reassigned = 0;
+		for (EObject branch : branches) {
+			for (EObject loan : list(branch, "loans")) {
+				if (item(loan).eContainer() != branch) {
+					loan.eSet(loan.eClass().getEStructuralFeature("borrower"), borrower);
+					reassigned++;
+				}
+			}
+		}
+		for (org.eclipse.emf.ecore.resource.Resource resource : all.getResources()) {
+			resource.save(java.util.Collections.singletonMap(org.eclipse.emf.ecore.xmi.XMLResource.OPTION_ENCODING,
+					"UTF-8"));
+		}
+		return reassigned;
+	}
+
+	private static EObject item(EObject loan) {
+		return (EObject) loan.eGet(loan.eClass().getEStructuralFeature("item"));
+	}
+
 	@Test
 	public void movesWithinOnePartitionMatchTheFullDomEngine() throws Exception {
 		Path base = temp.getRoot().toPath().resolve("model");
@@ -154,6 +222,7 @@ public class OutOfCoreMovesTest {
 	public void aRunThatDiesBeforeTheMovesResumesFromItsPlan() throws Exception {
 		Path base = temp.getRoot().toPath().resolve("model");
 		ExtLibraryModels.generate(base, SEED, SCALE);
+		lendToBorrowersInAThirdBranch(base); // links the resumed moves know of only from what the copies recorded
 		Path reference = OutOfCoreAssertions.copy(base, temp.getRoot().toPath().resolve("reference"));
 		Path work = temp.getRoot().toPath().resolve("work");
 		int partitions = PartitionedMigrationDriver.listPartitions(base).size();
@@ -172,6 +241,7 @@ public class OutOfCoreMovesTest {
 		}
 		assertTrue(Files.exists(work.resolve("pass-2").resolve("moves.txt")));
 		assertFalse(Files.exists(work.resolve("pass-2").resolve("moves.started")));
+		assertTrue(Files.isDirectory(work.resolve("pass-2").resolve("referrers")));
 
 		Options resume = new Options();
 		resume.resume = true;
@@ -182,6 +252,7 @@ public class OutOfCoreMovesTest {
 		assertEquals(3 * partitions, report.partitionsSkippedOnResume);
 		assertTrue(report.objectsMoved > 0);
 		assertSameAsFullDom(reference, ExtLibraryEvolution.V2_2_0, base);
+		assertOracleClean(base, temp.getRoot().toPath().resolve("spill"));
 	}
 
 	@Test
