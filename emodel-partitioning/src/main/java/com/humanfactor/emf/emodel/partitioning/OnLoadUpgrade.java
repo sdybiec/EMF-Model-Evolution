@@ -63,8 +63,10 @@ import com.humanfactor.emf.upgrade.ResourceLoadException;
  * it was written, translated to the target version. Reading a partition does not rewrite its file: it is written
  * at the target version when it is next saved, or by {@link #drain}.
  * <p>
- * Install it after {@link DefaultPartitionManager#installStore}, if the model is in a store: the upgrade reads each
- * partition through the URI handler in front of it.
+ * Install it after {@link DefaultPartitionManager#installStore}, if the model is in a store: the upgrade finds the
+ * partitions with {@link DefaultPartitionManager#storedPartitions()}, and reads and writes each through the URI
+ * handler in front of it, so its status, drain and checks see what the store holds. An L2 step is refused for a
+ * model in a store, as the driver run it needs works on the local file system.
  * <p>
  * The copies an L1 step reads are kept on the local file system, under {@code base}, even when the model is in a
  * store. Until the drain completes, every process that saves the model must have the upgrade installed on the same
@@ -79,7 +81,8 @@ public final class OnLoadUpgrade {
 
 	private final DefaultPartitionManager manager;
 	private final Path base;
-	private final URI partitionsDirectory;
+	/** Where the model's partitions are: under {@code base} on disk, or in the manager's store. */
+	private URI partitionsDirectory;
 	private final PartitionedMigrationDriver driver;
 	private final EModel target;
 	private final String targetNsURI;
@@ -103,7 +106,7 @@ public final class OnLoadUpgrade {
 			Options options) {
 		this.manager = manager;
 		this.base = base.toAbsolutePath();
-		this.partitionsDirectory = URI.createFileURI(this.base.resolve(PartitionedMigrationDriver.PARTITIONS).toString());
+		this.partitionsDirectory = localPartitions();
 		this.driver = new PartitionedMigrationDriver(evolution);
 		this.target = target;
 		this.targetNsURI = target.getRootEPackage().getNsURI();
@@ -158,7 +161,10 @@ public final class OnLoadUpgrade {
 	 *
 	 * @param manager   the manager the application loads the model through; the target version's packages must be
 	 *                  registered with its resource set, as for any model it loads
-	 * @param base      the model's base directory, which holds {@code partitions/}
+	 * @param base      the model's base directory, which holds {@code partitions/}; for a model in a store, a local
+	 *                  directory, where the upgrade keeps its state. The partitions are those
+	 *                  {@link DefaultPartitionManager#storedPartitions()} lists, through the store if one is
+	 *                  installed
 	 * @param evolution the model's evolution
 	 * @param target    the version every partition is loaded at
 	 * @param options   how it runs
@@ -172,6 +178,11 @@ public final class OnLoadUpgrade {
 	public static OnLoadUpgrade install(DefaultPartitionManager manager, Path base, EModelEvolution evolution,
 			EModel target, Options options) throws IOException, ModelEvolutionException {
 		OnLoadUpgrade upgrade = new OnLoadUpgrade(manager, base, evolution, target, options);
+		DirectorySwap.recover(upgrade.base);
+		List<URI> partitions = upgrade.partitions();
+		if (!partitions.isEmpty()) {
+			upgrade.partitionsDirectory = partitions.get(0).trimSegments(1);
+		}
 		upgrade.migratePastMoves();
 		for (String nsURI : upgrade.namespaces().keySet()) {
 			upgrade.checkChainFrom(nsURI);
@@ -201,7 +212,6 @@ public final class OnLoadUpgrade {
 	 * of the last one, so the steps left run on load.
 	 */
 	private void migratePastMoves() throws IOException, ModelEvolutionException {
-		DirectorySwap.recover(base);
 		Map<String, Integer> namespaces = namespaces();
 		EModel lastMoveTarget = null;
 		CopierMigrator lastMove = null;
@@ -249,6 +259,14 @@ public final class OnLoadUpgrade {
 					+ before + (after.isEmpty() ? "" : ", and past the step at " + after)
 					+ ". Bring them to one version first: for instance, drain an upgrade on load to "
 					+ versionOf(lastMove.getSourceEModelPackageURI())), lastMove);
+		}
+		if (!partitionsDirectory.equals(localPartitions())) {
+			throw PartitionedMigrationDriver.inStep(new ModelEvolutionException("The step "
+					+ lastMove.getSourceEModelPackageURI() + " -> " + lastMove.getTargetEModelPackageURI() + " ("
+					+ lastMove.getClass().getName() + ") on the way to " + target.getVersionId()
+					+ " is L2, so install migrates the whole model past it first with the PartitionedMigrationDriver,"
+					+ " which works on a model on the local file system, and this one is in " + partitionsDirectory
+					+ ". Migrate a local copy of the model past the step with the driver, and store that"), lastMove);
 		}
 		if (!manager.resourceSet().getResources().isEmpty()) {
 			throw PartitionedMigrationDriver.inStep(new ModelEvolutionException("The step "
@@ -298,17 +316,16 @@ public final class OnLoadUpgrade {
 	public DrainReport drain(Progress progress, Monitor monitor) throws IOException {
 		DrainReport report = new DrainReport();
 		ResourceSet resourceSet = manager.resourceSet();
-		for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
+		for (URI uri : partitions()) {
 			if (monitor != null && monitor.isCanceled()) {
 				report.cancelled = true;
 				break;
 			}
-			String name = partition.getFileName().toString();
-			if (targetNsURI.equals(PartitionedMigrationDriver.rootNamespace(partition))) {
+			String name = uri.lastSegment();
+			if (targetNsURI.equals(namespaceOf(uri))) {
 				report.alreadyAtTarget++;
 				continue;
 			}
-			URI uri = URI.createFileURI(partition.toAbsolutePath().toString());
 			try (DefaultEvictionManager.Operation operation = manager.operation()) {
 				Resource loaded = resourceSet.getResource(uri, false);
 				boolean wasLoaded = loaded != null && loaded.isLoaded();
@@ -332,16 +349,42 @@ public final class OnLoadUpgrade {
 				&& status().isComplete()) {
 			PartitionedMigrationDriver.deleteRecursively(originals); // no L1 step has a partition left to read for
 		}
-		logger.info("Drained {} partitions of {}: {}", report.drained, base, report);
+		logger.info("Drained {} partitions of {}: {}", report.drained, partitionsDirectory, report);
 		return report;
 	}
 
 	private Map<String, Integer> namespaces() throws IOException {
 		Map<String, Integer> counts = new TreeMap<String, Integer>();
-		for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
-			counts.merge(PartitionedMigrationDriver.rootNamespace(partition), 1, Integer::sum);
+		for (URI partition : partitions()) {
+			counts.merge(namespaceOf(partition), 1, Integer::sum);
 		}
 		return counts;
+	}
+
+	/** {@code <base>/partitions}, where a model on the local file system keeps its partitions. */
+	private URI localPartitions() {
+		return URI.createFileURI(base.resolve(PartitionedMigrationDriver.PARTITIONS).toString());
+	}
+
+	/**
+	 * The model's partitions, as the manager lists them ({@link DefaultPartitionManager#storedPartitions()}): through
+	 * its store, if one is installed, or on the file system.
+	 */
+	private List<URI> partitions() throws IOException {
+		try {
+			return manager.storedPartitions();
+		} catch (UnsupportedOperationException e) {
+			throw new IOException("Cannot list the partitions of the model to upgrade on load: " + e.getMessage(), e);
+		} catch (java.io.UncheckedIOException e) {
+			throw e.getCause();
+		}
+	}
+
+	/** The namespace of the partition {@code uri}'s root, read as the manager would read it, from its root element. */
+	private String namespaceOf(URI uri) throws IOException {
+		try (InputStream in = handler.next(uri).createInputStream(uri, Collections.emptyMap())) {
+			return PartitionedMigrationDriver.rootNamespace(in, uri.lastSegment());
+		}
 	}
 
 	private String versionOf(String nsURI) {
@@ -537,8 +580,7 @@ public final class OnLoadUpgrade {
 
 	/** Whether {@code uri} is a partition file of this model. */
 	private boolean isPartition(URI uri) {
-		return uri != null && uri.isFile() && "xmi".equals(uri.fileExtension())
-				&& partitionsDirectory.equals(uri.trimSegments(1));
+		return uri != null && "xmi".equals(uri.fileExtension()) && partitionsDirectory.equals(uri.trimSegments(1));
 	}
 
 	/** Upgrades the partition {@code bytes}, read from {@code uri}, to the target version if it is older. */

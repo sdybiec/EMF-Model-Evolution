@@ -119,7 +119,7 @@
     <!-- Tessera (https://github.com/sdybiec/EMF-Model-Partitioning), which emodel-partitioning builds on. A property
          so that the scheduled Large models workflow can build against Tessera's newest release
          (-Dtessera.version=...) and catch a change before a pin bump does. -->
-    <tessera.version>2.0.0</tessera.version>
+    <tessera.version>2.1.0</tessera.version>
     <junit.version>5.10.2</junit.version>
     <felix.bundle.plugin.version>5.1.9</felix.bundle.plugin.version>
     <!-- The bnd baseline (API check) runs only in the modules that set this to false. -->

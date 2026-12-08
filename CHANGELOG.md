@@ -32,7 +32,7 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
 ### Added
 - **Out-of-core migration in the Eclipse features and the p2 update site.** A new feature, **Cambium
   (Out-of-Core Migration)** (`com.humanfactor.emf.emodel.partitioning.feature`), holds `emodel-partitioning`
-  and Tessera 2.0, which the site now carries, as it is on Maven Central only; with its source feature. The
+  and Tessera 2.1, which the site now carries, as it is on Maven Central only; with its source feature. The
   self-hosting Maven target pins both. The version bump and the release gate leave Tessera's coordinate
   (`com.humanfactor.emf:partitioning`), which shares Cambium's groupId, at its own version.
 
@@ -47,6 +47,13 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   The copies are kept on the local file system, even for a model in a store. Until the drain completes, every
   process that saves the model must share that directory; a partition saved without its copy can't be read by
   an L1 step. See the guide's *Not supported yet*.
+
+- **Upgrade on load lists a model's partitions through its store.** `status()`, `drain()` and `install`'s checks
+  listed `<base>/partitions` on the local disk, so for a model in an object store they saw nothing. They now use
+  Tessera 2.1's `DefaultPartitionManager.storedPartitions()`, which lists through the installed store, and read
+  each partition's version through it. For a model in a store, `base` is a local directory for the upgrade's
+  state. An L2 step is refused for such a model, naming the step: the driver run it needs works on local files.
+  Cambium now requires Tessera 2.1.0.
 
 - **`projectmap.standalone` runs in plain OSGi.** Its bundle had an Eclipse `Plugin` as its activator, so it
   needed `org.eclipse.core.runtime` to resolve. It has no activator now, and logs through SLF4J, so it resolves
