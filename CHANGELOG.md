@@ -12,6 +12,14 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Changed
+- **`RELEASING.md` describes releases as they are made, and guards the step that went wrong in 1.2.0.** The
+  release commit is merged through a pull request first; then the GitHub release, which creates the tag, is
+  created targeting the release commit's SHA, not `main`, which moves. A new section, *A tag on the wrong
+  commit*, says how to undo a release created too early. When the release gate runs on a pushed tag whose
+  commit has no section for its version in `CHANGELOG.md`, it now says that the tag is on the wrong commit,
+  that nothing was published, and how to recreate the release, instead of only listing the disagreement.
+
 ## [1.3.0] — 2026-12-07
 
 ### Added
