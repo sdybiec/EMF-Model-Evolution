@@ -35,9 +35,9 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
 /**
  * The moves of an L2 pass, planned partition by partition at the step's source version and kept in the pass's
  * directory, and their application to the staged model through a Tessera {@link DefaultPartitionManager}: each
- * object is moved under its new parent in memory, and Tessera's save writes the partitions that changed, finds the
- * partitions that refer to a moved object through its reverse-reference index and rewrites their links, and keeps
- * its catalog and indexes in step.
+ * object is moved under its new parent in memory, and Tessera's save writes the partitions that changed, rewrites
+ * the links to a moved object in the partitions its reverse-reference index names and in those the copy found
+ * linking to it, which are held resident until the save, and keeps its catalog and indexes in step.
  */
 final class TesseraMoves {
 
@@ -86,6 +86,15 @@ final class TesseraMoves {
 		 * the containment. Loaded alone, such an object does not know its container, which the move must leave.
 		 */
 		final Map<String, String[]> holders = new TreeMap<String, String[]>();
+		/**
+		 * The objects the moves take, by ID: each moved object and what it holds in its partition, with the IDs of the
+		 * moved objects whose moves take it.
+		 */
+		final Map<String, Set<String>> moved = new TreeMap<String, Set<String>>();
+
+		void moved(String id, String move) {
+			moved.computeIfAbsent(id, k -> new TreeSet<String>()).add(move);
+		}
 
 		/** Orders the moves by the moved object's ID, as {@link MovePlan#getMoves()} orders them in a whole model. */
 		void sort() {
@@ -102,6 +111,11 @@ final class TesseraMoves {
 			}
 			for (Map.Entry<String, String[]> holder : holders.entrySet()) {
 				lines.add("holder\t" + holder.getKey() + "\t" + String.join("\t", holder.getValue()));
+			}
+			for (Map.Entry<String, Set<String>> each : moved.entrySet()) {
+				for (String move : each.getValue()) {
+					lines.add("moved\t" + each.getKey() + "\t" + move);
+				}
 			}
 			for (Move m : moves) {
 				lines.add(String.join("\t", "move", m.objectFile, m.objectId, m.containerOf ? "containerOf" : "parent",
@@ -122,6 +136,8 @@ final class TesseraMoves {
 					schedule.fragmenting.add(f[1]);
 				} else if (f[0].equals("holder") && f.length == 5) {
 					schedule.holders.put(f[1], new String[] { f[2], f[3], f[4] });
+				} else if (f[0].equals("moved") && f.length == 3) {
+					schedule.moved(f[1], f[2]);
 				} else if (f[0].equals("move") && f.length == 7) {
 					schedule.moves.add(new Move(f[1], f[2], f[3].equals("containerOf"), f[4], f[5], f[6]));
 				} else {
@@ -138,12 +154,14 @@ final class TesseraMoves {
 	/**
 	 * Applies {@code schedule}'s moves to the model staged at {@code base}, at the step's target version, whose
 	 * packages are {@code packages}, holding about {@code budget} partitions resident, and saves it with its
-	 * sidecars.
+	 * sidecars. {@code referrers} names, for each move by the moved object's ID, the staged partitions that link into
+	 * what it moves, each with an object of theirs that holds such a link: they are held resident until the moves are
+	 * saved, so Tessera rewrites their links, which its reverse-reference index may not know of.
 	 *
 	 * @return how many objects moved: a move whose object is under its new parent already moves nothing
 	 */
-	static long apply(Path base, Collection<EPackage> packages, Schedule schedule, int budget)
-			throws IOException, ModelEvolutionException {
+	static long apply(Path base, Collection<EPackage> packages, Schedule schedule,
+			Map<String, Map<String, String>> referrers, int budget) throws IOException, ModelEvolutionException {
 		URI baseUri = URI.createFileURI(base.toAbsolutePath().toString());
 		DefaultPartitionManager manager = new DefaultPartitionManager(baseUri);
 		for (EPackage ePackage : packages) {
@@ -164,14 +182,37 @@ final class TesseraMoves {
 			while (next < schedule.moves.size()) {
 				// An operation keeps the partitions it changes resident until it closes; so that a move's own two
 				// partitions always fit, it closes, and the model is saved, before what it changed fills the budget.
+				// The partitions that link into what the moves take are held until the save, which rewrites them.
 				Set<Resource> changed = Collections.newSetFromMap(new IdentityHashMap<Resource, Boolean>());
-				try (DefaultEvictionManager.Operation operation = manager.operation()) {
-					while (next < schedule.moves.size() && changed.size() + 2 <= resident - 1) {
-						moved += apply(manager, partitions, schedule.moves.get(next++), schedule.holders,
-								changed);
+				Set<String> held = new TreeSet<String>();
+				List<DefaultEvictionManager.Hold> holds = new ArrayList<DefaultEvictionManager.Hold>();
+				try {
+					try (DefaultEvictionManager.Operation operation = manager.operation()) {
+						while (next < schedule.moves.size()) {
+							Move move = schedule.moves.get(next);
+							Map<String, String> linking = referrers.getOrDefault(move.objectId,
+									Collections.<String, String>emptyMap());
+							Set<String> more = new TreeSet<String>(linking.keySet());
+							more.removeAll(held);
+							boolean first = changed.isEmpty() && held.isEmpty();
+							if (!first && changed.size() + held.size() + more.size() + 2 > resident - 1) {
+								break; // the first move of an operation is taken whatever it needs
+							}
+							for (String file : more) {
+								EObject referrer = resolve(manager, partitions, file, linking.get(file), move);
+								holds.add(manager.hold(referrer));
+								held.add(file);
+							}
+							moved += apply(manager, partitions, move, schedule.holders, changed);
+							next++;
+						}
+					}
+					manager.save();
+				} finally {
+					for (DefaultEvictionManager.Hold hold : holds) {
+						hold.close();
 					}
 				}
-				manager.save();
 			}
 		} catch (RuntimeException e) {
 			throw new IOException("Moving objects between the partitions in " + base + " through Tessera: " + e, e);

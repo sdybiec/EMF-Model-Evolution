@@ -47,6 +47,13 @@ Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
   corpus's 1.0.0 step, a crash on a writer without a name and another in its duplicate-writer merge, and in the
   0.6.0 step three attributes dropped without saying so; all fixed or declared.
 
+### Fixed
+- **An L2 pass rewrites links Tessera's reverse-reference index does not know of.** The index names the links that
+  were on disk when Tessera last saved the model, so a link an earlier step of the run made to an object the L2
+  step then moves, or one an application wrote without Tessera, was left dangling; verification caught it and
+  the run published nothing. The pass's copy phase now notes, in each staged partition, the links into what the
+  moves take, and the move phase holds those partitions until the moves are saved, so Tessera rewrites them.
+
 ### Removed
 - **`com.humanfactor.emf.common.LoggingUtils`**, and so the package. Its methods took an Eclipse `Plugin`, which
   tied every caller to `org.eclipse.core.runtime`; Cambium logs through SLF4J. The

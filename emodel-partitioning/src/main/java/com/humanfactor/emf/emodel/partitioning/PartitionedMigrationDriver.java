@@ -88,9 +88,10 @@ import com.humanfactor.emf.upgrade.VersionIdentifier;
  * {@linkplain VersionCopier#enterPartitionScope partition scope}, and stages the result in the work directory with
  * a journal; an L1 or L2 step reads other partitions through a bounded {@link NeighbourReader};</li>
  * <li>for an L2 pass, one step that moves objects between partitions, first asks the step's {@link MovePlanner}
- * which objects move where, partition by partition; copies every partition in place; then moves each object
- * through a Tessera {@code DefaultPartitionManager} on the staged model, whose save rewrites the partitions that
- * refer to it, found through Tessera's reverse-reference index, and its catalog and indexes;</li>
+ * which objects move where, partition by partition; copies every partition in place, noting which partitions link
+ * into a move; then moves each object through a Tessera {@code DefaultPartitionManager} on the staged model, with
+ * those partitions held, whose save rewrites the partitions that refer to it, found through Tessera's
+ * reverse-reference index or by the copy, and its catalog and indexes;</li>
  * <li>checks the staged model with a {@link PartitionVerifier} ({@link Options#verify});</li>
  * <li>and publishes every partition at once with a {@link Publisher}: {@link #directorySwap} or
  * {@link #manifestCommit}.</li>
@@ -618,7 +619,11 @@ public final class PartitionedMigrationDriver {
 			checkCancelled(options, report);
 			checkBudget(partition, options, report);
 			Path temp = staged.resolve(name + ".tmp");
-			migratePartition(partition, pass, reader, temp, report, options.valueCarry);
+			Map<String, String> referrers = migratePartition(partition, pass, reader, temp, report, options.valueCarry,
+					schedule == null ? null : schedule.moved);
+			if (schedule != null) {
+				writeReferrers(passDir.resolve(REFERRERS), name, referrers);
+			}
 			Files.move(temp, staged.resolve(name), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			Files.write(journal, Collections.singletonList(name), StandardCharsets.UTF_8, StandardOpenOption.CREATE,
 					StandardOpenOption.APPEND);
@@ -638,7 +643,7 @@ public final class PartitionedMigrationDriver {
 			EModel stepTarget = findEModel(first.getTargetEModelPackageURI());
 			try {
 				report.objectsMoved += TesseraMoves.apply(passDir, packages(stepTarget), schedule,
-						options.neighbourBudget);
+						readReferrers(passDir.resolve(REFERRERS)), options.neighbourBudget);
 			} catch (ModelEvolutionException e) {
 				throw inStep(e, first);
 			}
@@ -649,6 +654,96 @@ public final class PartitionedMigrationDriver {
 	/** Marks, in an L2 pass's directory, that its moves began, and that they were all saved. */
 	private static final String MOVES_STARTED = "moves.started";
 	private static final String MOVES_DONE = "moves.done";
+
+	/**
+	 * The directory, in an L2 pass's directory, that holds, for each staged partition that links to an object the
+	 * pass moves, a file naming the moves it links into, and an object of its that holds such a link.
+	 */
+	private static final String REFERRERS = "referrers";
+
+	/**
+	 * Records that the partition {@code name} links into the moves that are the keys of {@code referrers}, through
+	 * the objects of its that are their values, before the partition is journalled: a resumed run reads it.
+	 */
+	private static void writeReferrers(Path directory, String name, Map<String, String> referrers)
+			throws IOException {
+		Path file = directory.resolve(name + ".txt");
+		if (referrers.isEmpty()) {
+			Files.deleteIfExists(file);
+			return;
+		}
+		Files.createDirectories(directory);
+		List<String> lines = new ArrayList<String>();
+		for (Map.Entry<String, String> entry : referrers.entrySet()) {
+			lines.add(entry.getKey() + "\t" + entry.getValue());
+		}
+		Path temp = directory.resolve(name + ".txt.tmp");
+		Files.write(temp, lines, StandardCharsets.UTF_8);
+		Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/**
+	 * What {@link #writeReferrers} recorded: for each move, by the moved object's ID, the staged partitions that link
+	 * into what it moves, each with an object of theirs that holds such a link.
+	 */
+	private static Map<String, Map<String, String>> readReferrers(Path directory) throws IOException {
+		Map<String, Map<String, String>> referrers = new HashMap<String, Map<String, String>>();
+		if (!Files.isDirectory(directory)) {
+			return referrers;
+		}
+		try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, "*.txt")) {
+			for (Path file : files) {
+				String name = file.getFileName().toString();
+				name = name.substring(0, name.length() - ".txt".length());
+				for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+					String[] f = line.split("\t", -1);
+					if (f.length != 2) {
+						throw new IOException("The file " + file + " has a line it cannot read: " + line);
+					}
+					referrers.computeIfAbsent(f[0], k -> new TreeMap<String, String>()).put(name, f[1]);
+				}
+			}
+		}
+		return referrers;
+	}
+
+	/**
+	 * The links in {@code output}, a staged partition, to objects the pass moves, which {@code moved} gives, by ID,
+	 * with the IDs of the moves that take them: for each such move, an object of the partition that links into it.
+	 * Tessera's reverse-reference index names only the links that were on disk when Tessera last saved the model; a
+	 * link an earlier step of the run made, or an application that bypassed Tessera, is found here, and the moves load
+	 * its partition, so Tessera rewrites it.
+	 */
+	private static Map<String, String> referrersIn(Resource output, Map<String, Set<String>> moved) {
+		Map<String, String> referrers = new TreeMap<String, String>();
+		for (java.util.Iterator<EObject> it = EcoreUtil.getAllProperContents(output, false); it.hasNext();) {
+			EObject object = it.next();
+			for (EReference reference : object.eClass().getEAllReferences()) {
+				if (reference.isContainment() || reference.isContainer() || reference.isDerived()
+						|| reference.isTransient() || !object.eIsSet(reference)) {
+					continue;
+				}
+				Object value = object.eGet(reference, false);
+				Collection<?> values = value instanceof InternalEList ? ((InternalEList<?>) value).basicList()
+						: Collections.singletonList(value);
+				for (Object each : values) {
+					if (!(each instanceof org.eclipse.emf.ecore.InternalEObject)
+							|| !((EObject) each).eIsProxy()) {
+						continue; // a link within the partition, which the moves load anyway
+					}
+					URI proxy = ((org.eclipse.emf.ecore.InternalEObject) each).eProxyURI();
+					Set<String> moves = proxy == null ? null : moved.get(proxy.fragment());
+					if (moves != null) {
+						String id = MovePlan.idOf(object);
+						for (String move : moves) {
+							referrers.putIfAbsent(move, id != null ? id : MovePlan.idOf(output.getContents().get(0)));
+						}
+					}
+				}
+			}
+		}
+		return referrers;
+	}
 
 	/**
 	 * An L2 pass's plan: each partition of {@code input} loaded alone, at the step's source version, and given to the
@@ -695,7 +790,17 @@ public final class PartitionedMigrationDriver {
 			}
 			if (plan != null) {
 				for (MovePlan.Move move : plan.getMoves()) {
-					schedule.moves.add(scheduled(move, resource, name, step));
+					TesseraMoves.Move scheduled = scheduled(move, resource, name, step);
+					schedule.moves.add(scheduled);
+					// What it moves: itself and what it holds in its partition, which links elsewhere may name.
+					schedule.moved(scheduled.objectId, scheduled.objectId);
+					for (java.util.Iterator<EObject> it = EcoreUtil.getAllProperContents(move.getObject(), false); it
+							.hasNext();) {
+						String id = MovePlan.idOf(it.next());
+						if (id != null) {
+							schedule.moved(id, scheduled.objectId);
+						}
+					}
 				}
 			}
 			resource.unload();
@@ -801,8 +906,13 @@ public final class PartitionedMigrationDriver {
 	}
 
 	/** Migrates one partition through the pass's steps and saves it to {@code target}. */
-	private void migratePartition(Path partition, List<CopierMigrator> pass, NeighbourReader reader, Path target,
-			Report report, ValueCarryPolicy valueCarry) throws IOException, ModelEvolutionException {
+	/**
+	 * Migrates one partition through {@code pass} and writes it to {@code target}. With {@code moved}, an L2 pass's
+	 * moved objects, returns the links the partition holds to them ({@link #referrersIn}); else nothing.
+	 */
+	private Map<String, String> migratePartition(Path partition, List<CopierMigrator> pass, NeighbourReader reader,
+			Path target, Report report, ValueCarryPolicy valueCarry, Map<String, Set<String>> moved)
+			throws IOException, ModelEvolutionException {
 		String name = partition.getFileName().toString();
 		ResourceSet resourceSet = newResourceSet();
 		URI uri = URI.createFileURI(partition.toAbsolutePath().toString());
@@ -842,7 +952,10 @@ public final class PartitionedMigrationDriver {
 		try (OutputStream out = Files.newOutputStream(target)) {
 			output.save(out, saveOptions);
 		}
+		Map<String, String> referrers = moved == null || moved.isEmpty() ? Collections.<String, String>emptyMap()
+				: referrersIn(output, moved);
 		output.unload();
+		return referrers;
 	}
 
 	/**

@@ -186,7 +186,10 @@ version, partition by partition; the pass copies every partition in place; then 
 with a Tessera `DefaultPartitionManager` and moves each object under its new parent, in operations that close, and
 saves, before the partitions they changed fill the resident budget. Tessera's save does the rest: it writes the
 changed partitions, finds the referrers of every moved object through the reverse-reference index and rewrites
-their links, and keeps its catalog and indexes in step, which are then published with the partitions. This takes
+their links, and keeps its catalog and indexes in step, which are then published with the partitions. The index
+names only the links on disk at Tessera's last save, not those an earlier step of the run made, so the copy phase
+also notes, in each staged partition, the links into what the moves take, and the move phase holds those
+partitions resident until the save, which rewrites them as well (2.0). This takes
 the second design's reuse of Tessera's move semantics without its cost: only the partitions a move touches, and
 their referrers, are loaded, a few at a time. The first design would have meant reimplementing what Tessera's
 save already does. What the planning pass needs from the plan phase, beyond the moves, is small: the model's root

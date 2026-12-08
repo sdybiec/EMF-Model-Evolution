@@ -208,14 +208,22 @@ Out-of-core, an L2 step is a pass of its own, in three phases:
 
 1. **Plan.** Each partition is loaded alone and given to `planMoves`. The plan, a line per move naming the object
    and its new parent (or anchor) by partition file and ID, is kept in the pass's work directory. It also records
-   the model's root partitions and, for a moved object that roots a partition of its own, what holds it.
+   the model's root partitions, the IDs of the moved objects and what they hold in their partitions, and, for a
+   moved object that roots a partition of its own, what holds it.
 2. **Copy.** Each partition is copied in place, as for an L1 step: it may read other partitions through
-   `neighbour`.
+   `neighbour`. As each staged partition is written, the driver notes which moves it links into, in the pass's
+   `referrers/` directory, which a resumed run reads.
 3. **Move.** A Tessera `DefaultPartitionManager` is opened on the staged model, and each object is moved under its
-   new parent in memory. Tessera's save writes the partitions that changed, finds the partitions that refer to a
-   moved object through its reverse-reference index and rewrites their links, and updates its catalog and
-   indexes. Moves are saved in batches, so that the partitions they change, with a move's own two, stay within
-   `neighbourBudget` (at least 4).
+   new parent in memory. The partitions the copy found linking into a move are loaded and held until the move is
+   saved. Tessera's save writes the partitions that changed, rewrites the links to a moved object in the partitions
+   its reverse-reference index names and in those held, and updates its catalog and indexes. Moves are saved in
+   batches, so that the partitions they change, with the partitions that link into them, stay within
+   `neighbourBudget` (at least 4); a move that needs more is saved alone.
+
+Tessera's reverse-reference index names the links that were on disk when Tessera last saved the model, so on its
+own it misses a link an earlier step of the run made, or one an application wrote without Tessera. The copy
+phase finds those links in the staged partitions themselves, so the moves rewrite them too; before 2.0, such a
+link was left dangling, verification caught it, and the run published nothing.
 
 The changed catalog and indexes are published with the partitions (see Publishing). The report counts the moves
 planned and the objects moved: a move whose object is under its new parent already moves nothing.
@@ -469,10 +477,6 @@ an application whether a partition is current, older, newer than it knows, or no
 ## Not supported yet
 
 - **L1 and L2 steps on load.** On load runs L0 steps; migrate past the others with the driver first (above).
-- **Moving an object an earlier step in the same run linked to from another partition.** Tessera's
-  reverse-reference index names the links that were on disk when Tessera last saved the model, so the move phase
-  rewrites a link a step added since only if its partition happens to be loaded. Verification catches one left
-  dangling, and the run publishes nothing.
 - **The driver on a model whose partitions are at different versions.** Upgrade on load leaves one until
   drained; drain it first.
 - **Migrating partitions in parallel.**
