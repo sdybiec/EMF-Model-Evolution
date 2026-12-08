@@ -50,6 +50,7 @@ import java.util.regex.Pattern;
  *   releng/pom.xml                              &lt;release.version&gt;    a SEPARATE reactor
  *   releng/…emodel.feature/feature.xml          the feature's own version
  *   releng/…emodel.runtime.feature/feature.xml  likewise
+ *   releng/…partitioning.feature/feature.xml    likewise
  *   releng/self-hosting/*.target                pinned Maven coordinates, every file in there
  *   CHANGELOG.md                                the section and its link, by hand
  * </pre>
@@ -89,7 +90,8 @@ public final class ReleaseGate {
   private static final String CHANGELOG = "CHANGELOG.md";
   private static final List<String> FEATURES = List.of(
       "releng/com.humanfactor.emf.emodel.feature/feature.xml",
-      "releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml");
+      "releng/com.humanfactor.emf.emodel.runtime.feature/feature.xml",
+      "releng/com.humanfactor.emf.emodel.partitioning.feature/feature.xml");
 
   /** The number {@code --self-test} injects; not a version Cambium will ever state. */
   private static final String BAD_NUMBER = "0.9.9";
@@ -123,8 +125,12 @@ public final class ReleaseGate {
   private static final Pattern FEATURE_ROOT = Pattern.compile("(?s)<feature\\s[^>]*>");
 
   private static final Pattern VERSION_ATTRIBUTE = Pattern.compile("version=\"([^\"]+)\"");
+  /**
+   * A Cambium coordinate pinned in a target: our groupId, but not Tessera's artifact, which shares it
+   * ({@code com.humanfactor.emf:partitioning}) and has its own version line.
+   */
   private static final Pattern OUR_COORDINATE = Pattern.compile(
-      "(?s)<groupId>com\\.humanfactor\\.emf</groupId>\\s*<artifactId>([^<]+)</artifactId>\\s*"
+      "(?s)<groupId>com\\.humanfactor\\.emf</groupId>\\s*<artifactId>(?!partitioning<)([^<]+)</artifactId>\\s*"
           + "<version>([^<]+)</version>");
   /** {@code ## [4.2.3] — 2026-10-06}, and the undated baseline headings that carry no link. */
   private static final Pattern CHANGELOG_SECTION =
@@ -389,6 +395,8 @@ public final class ReleaseGate {
             "(?s)<feature\\s[^>]*version=\"(" + quoted + ")\"", null, FEATURES.get(0)),
         new Case("the runtime feature's own version", FEATURES.get(1),
             "(?s)<feature\\s[^>]*version=\"(" + quoted + ")\"", null, FEATURES.get(1)),
+        new Case("the out-of-core feature's own version", FEATURES.get(2),
+            "(?s)<feature\\s[^>]*version=\"(" + quoted + ")\"", null, FEATURES.get(2)),
         new Case("the self-hosting target's pins", MAVEN_TARGET,
             "<artifactId>emodel</artifactId>\\s*<version>(" + quoted + ")</version>", null,
             MAVEN_TARGET),

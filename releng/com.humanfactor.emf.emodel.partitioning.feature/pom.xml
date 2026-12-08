@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-releng</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>com.humanfactor.emf.emodel.partitioning.feature</artifactId>
+  <packaging>eclipse-feature</packaging>
+
+  <build>
+    <plugins>
+      <!-- Generate a "…partitioning.feature.source" feature bundling the source bundles of this feature's
+           plugins, then attach its p2 metadata so the repository publishes it. -->
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-source-plugin</artifactId>
+        <version>${tycho.version}</version>
+        <executions>
+          <execution>
+            <id>feature-source</id>
+            <phase>package</phase>
+            <goals>
+              <goal>feature-source</goal>
+            </goals>
+            <configuration>
+              <!-- Brand the generated source feature deterministically: "Cambium (Out-of-Core Migration) Source". -->
+              <labelSuffix> Source</labelSuffix>
+              <!-- Tessera's sources jar is a plain one, not an Eclipse source bundle, so its plugin has no
+                   source bundle to put in the source feature. -->
+              <excludes>
+                <plugin id="com.humanfactor.emf.partitioning"/>
+              </excludes>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-p2-plugin</artifactId>
+        <version>${tycho.version}</version>
+        <executions>
+          <execution>
+            <id>attach-p2-metadata</id>
+            <phase>package</phase>
+            <goals>
+              <goal>p2-metadata</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
