@@ -98,6 +98,7 @@ nav:
       - "Tutorial: evolve a live model": EModel-Live-Model-Tutorial.md
       - Example walkthrough: EModel-Example-Walkthrough-Tutorial.md
       - Partitioned example walkthrough: EModel-Partitioned-Example-Walkthrough.md
+      - Upgrade-on-load walkthrough: EModel-On-Load-Example-Walkthrough.md
       - Brown-field adoption tutorial: EModel-Brownfield-Adoption-Tutorial.md
   - Guides:
       - Runtime integration — Java SE: EModel-Runtime-Integration-SE-Tutorial.md
@@ -108,7 +109,10 @@ nav:
       - Packaging & deployment: Packaging-and-Deployment.md
       - Instance formats: EModel-Instance-Formats.md
       - Large models: EModel-Large-Models.md
+      - "Large models: choosing a strategy": EModel-Large-Model-Strategy.md
       - Migrating partitioned models: EModel-Partitioned-Migration.md
+      - "Partitioned migration: runbook": EModel-Partitioned-Migration-Runbook.md
+      - "Partitioned migration: locality cookbook": EModel-Locality-Cookbook.md
       - Observability: EModel-Observability.md
       - Migration performance: EModel-Migration-Performance.md
       - Migration memory & leaks: EModel-Migration-Memory.md

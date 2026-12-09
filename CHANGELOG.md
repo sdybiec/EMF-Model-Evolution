@@ -24,6 +24,17 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   and when you meet them*: for every partition at one version, L3 steps, L2 steps on load, one partition at a
   time, and originals left by deleted partitions, it says when a project meets the limit, what to do then, and what
   lifting it would take.
+- **Documentation and examples for upgrading large models.**
+  - The partitioned example gains ExtLibrary 2.1.0, with an L2 step (`MovePlanner`) that moves each loan to its
+    book's branch; the driver migrates to it, and its test compares the result with full-DOM, containers included.
+  - `OnLoadLibraryExample` upgrades the model as an application loads it, on disk and in an object store: the
+    application sees 2.0.0 at once, a drain stopped part way finishes after a restart, and an install for 2.1.0 runs
+    the driver for its L2 step. A new upgrade-on-load walkthrough follows it.
+  - New pages: *Choosing a strategy for a large model* (full-DOM, the driver, or upgrade on load, with a flowchart and
+    a comparison), *Running a partitioned migration: a runbook* (rehearse, size, back up, run, read the report,
+    recover), and *Writing steps for partitioned models: a cookbook* (recipes for L0, L1 and L2 steps, and for
+    avoiding L3).
+  - The example finds its own models on the classpath, not the first `model/` folder, which a codegen jar also has.
 - **The localities, and how each runs, are described in one place.** The glossary defines locality (L0–L3), pass,
   partition scope, neighbour reader, `MovePlanner`, upgrade on load, originals and drain. The guide's new *How each
   locality runs* compares the driver and upgrade on load class by class, and follows ExtLibrary's chain, with a
