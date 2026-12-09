@@ -113,7 +113,10 @@ public class EvolveShots {
 		migrator.activate();
 		Ui.fit(migrator);
 		Capture.shell("new-migrator-delta", migrator.widget);
-		Ui.finish(bot, migrator, "Finish");
+		// Freeze and Bump already scaffolded and wired this step's migrator, so there is nothing for New Migrator
+		// to write here (it would say so): the preview is the point. Close it.
+		bot.button("Cancel").click();
+		Ui.closed(bot, migrator);
 		Ui.printProblems();
 	}
 

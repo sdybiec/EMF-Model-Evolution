@@ -81,8 +81,9 @@ Now change the living model. Here `Orders` gains a `placedOn` date and a list of
 
 ![The 1.1.0 model in the Ecore editor, with placedOn, lines and OrderLine added](ide/living-model-changed.png){ .cambium-capture }
 
-**New Migrator** previews the schema delta between two versions and suggests how to migrate it, then scaffolds or
-updates the copier and migrator for the step.
+**New Migrator** previews the schema delta between two versions and suggests how to migrate it. For a step that
+has no migrator yet it scaffolds the copier and migrator; here Freeze and Bump already did, so the preview is what
+it adds.
 
 <figure class="cambium-capture" markdown>
 <video src="../ide/evolve-new-migrator.webm" autoplay muted loop playsinline controls preload="metadata"
@@ -108,9 +109,22 @@ yet handle the three changes. The builder's marker for it offers to open the cop
 ## 3. Run and upgrade
 
 **Batch-upgrade instances**, in the Lineage view's toolbar, upgrades every instance file in a folder to the
-newest version through the generated runtime adapter, in a launched JVM whose output goes to the Console.
+newest version through the generated runtime adapter, in a launched JVM whose output goes to the Console. Here
+two 1.0.0 files in `instances/` are upgraded to 1.1.0 into `upgraded/`.
+
+<figure class="cambium-capture" markdown>
+<video src="../ide/run-batch-upgrade.webm" autoplay muted loop playsinline controls preload="metadata"
+  aria-label="Batch-upgrade instances: the dialog, then the Console reporting 2 of 2 files upgraded"></video>
+<figcaption>Batch Upgrade, from the Lineage view.</figcaption>
+</figure>
 
 ![The Batch-upgrade instances dialog with input folder instances and output folder upgraded](ide/batch-upgrade-dialog.png){ .cambium-capture }
+
+![The Console: Batch upgrade 2/2 succeeded, 0 failed](ide/batch-upgrade-console.png){ .cambium-capture }
+
+The upgraded files appear in the workspace, at the new version.
+
+![An upgraded file open in a text editor, with the 1.1.0 namespace](ide/upgraded-instance.png){ .cambium-capture }
 
 **Window ▸ Preferences ▸ Cambium** sets the defaults the wizards start from and the severity of each builder
 check; **Project ▸ Properties ▸ Cambium** overrides the severities for one project.
