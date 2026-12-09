@@ -83,6 +83,8 @@ public class RunShots {
 				throw new IllegalStateException(e);
 			}
 		});
+		Ui.command("org.eclipse.ui.edit.text.toggleWordWrap"); // so the long root line, nsURI included, shows
+		Capture.settle();
 		Capture.screen("upgraded-instance");
 	}
 
