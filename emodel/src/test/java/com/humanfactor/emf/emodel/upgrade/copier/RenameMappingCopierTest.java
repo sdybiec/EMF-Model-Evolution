@@ -3,6 +3,7 @@ package com.humanfactor.emf.emodel.upgrade.copier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -13,6 +14,7 @@ import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EReference;
+import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -81,6 +83,72 @@ class RenameMappingCopierTest {
 		EObject book = (EObject) books.get(0);
 		assertNull(book.eGet(v2Book.getEStructuralFeature("isbnNumber")),
 				"without a declared rename, isbn has no by-name match and is dropped");
+	}
+
+	@Test
+	void resolveMapsNamesTheWayTheMigrationDoesAndReportsNothing() throws Exception {
+		EPackage v1 = buildV1();
+		EPackage v2 = buildV2();
+		EModel targetEModel = wireEvolution(v1, v2).findEModel(new VersionIdentifier("2.0.0"));
+		NameMatchingVersionCopier copier = (NameMatchingVersionCopier) new RenamingCopierMigrator(V1_NS, V2_NS)
+				.createCopier(targetEModel);
+
+		EClass v1Book = (EClass) v1.getEClassifier("Book");
+		EClass v1Patron = (EClass) v1.getEClassifier("Patron");
+		assertEquals(v2.getEClassifier("Book"), copier.resolveTargetEClass(v2, v1Book), "by name");
+		assertEquals(v2.getEClassifier("Member"), copier.resolveTargetEClass(v2, v1Patron), "declared rename");
+		assertEquals(((EClass) v2.getEClassifier("Book")).getEStructuralFeature("isbnNumber"),
+				copier.resolveTargetFeature(v2, v1Book.getEStructuralFeature("isbn")), "declared feature rename");
+		assertEquals(((EClass) v2.getEClassifier("Member")).getEStructuralFeature("name"),
+				copier.resolveTargetFeature(v2, v1Patron.getEStructuralFeature("name")),
+				"by name, on a renamed class");
+
+		EClass gone = klass(v1, "Gone");
+		attr(gone, "what");
+		assertNull(copier.resolveTargetEClass(v2, gone), "a class with no match maps to none");
+		assertNull(copier.resolveTargetFeature(v2, gone.getEStructuralFeature("what")),
+				"a feature of a class with no match maps to none");
+		attr(v1Book, "dropped");
+		assertNull(copier.resolveTargetFeature(v2, v1Book.getEStructuralFeature("dropped")),
+				"a feature with no match maps to none");
+
+		assertTrue(copier.getWarnings().isEmpty() && copier.getErrors().isEmpty(),
+				"resolving records no problems, even for names with no match");
+	}
+
+	@Test
+	void resolveFallsBackToTheImperativeHooks() throws Exception {
+		EPackage v1 = buildV1();
+		EPackage v2 = buildV2();
+		EModel targetEModel = wireEvolution(v1, v2).findEModel(new VersionIdentifier("2.0.0"));
+		EClass v2Book = (EClass) v2.getEClassifier("Book");
+		NameMatchingVersionCopier copier = new NameMatchingVersionCopier(targetEModel) {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public EClass mapToDifferentEClass(EClass sourceEClass) {
+				return "Patron".equals(sourceEClass.getName()) ? (EClass) v2.getEClassifier("Member") : null;
+			}
+
+			@Override
+			public EStructuralFeature mapToDifferentFeature(EStructuralFeature sourceStructuralFeature) {
+				return "isbn".equals(sourceStructuralFeature.getName()) ? v2Book.getEStructuralFeature("isbnNumber")
+						: null;
+			}
+
+			@Override
+			protected MetadataExtractor getMetadataExtractor() {
+				return new URISegmentMetadataExtractor(0, 0, 1, "http");
+			}
+
+			@Override
+			public void finalize(EObject sourceEObject, EObject copiedEObject) {
+			}
+		};
+		EClass v1Book = (EClass) v1.getEClassifier("Book");
+		assertEquals(v2.getEClassifier("Member"), copier.resolveTargetEClass(v2, (EClass) v1.getEClassifier("Patron")));
+		assertEquals(v2Book.getEStructuralFeature("isbnNumber"),
+				copier.resolveTargetFeature(v2, v1Book.getEStructuralFeature("isbn")));
 	}
 
 	/** Builds the v1 instance, migrates it with the given migrator, returns the migrated root. */

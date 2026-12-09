@@ -83,6 +83,64 @@ public abstract class NameMatchingVersionCopier extends VersionCopier {
 		return eClassName + "#" + featureName;
 	}
 
+	/**
+	 * The class in {@code targetEPackage} that this copier maps {@code sourceEClass} to, found the
+	 * way a migration finds it: by name, then through a {@link #declareClassRename declared rename},
+	 * then through {@link #mapToDifferentEClass}. Unlike the migration's own lookup, it logs nothing
+	 * and records no {@link UpgradeProblem}, so it can be asked about any class at any time.
+	 * <p>
+	 * It is for tools that keep other files in step with a model's names, such as a file that refers
+	 * to a model's classes by name: they can map those names through the same steps as the data.
+	 *
+	 * @return the target class, or null if this copier maps {@code sourceEClass} to none
+	 * @since 2.1
+	 */
+	public EClass resolveTargetEClass(EPackage targetEPackage, EClass sourceEClass) {
+		EClass targetEClass = eClassNamed(targetEPackage, sourceEClass.getName());
+		if (targetEClass == null) {
+			String renamedTo = classRenames.get(sourceEClass.getName());
+			if (renamedTo != null) {
+				targetEClass = eClassNamed(targetEPackage, renamedTo);
+			}
+		}
+		return targetEClass != null ? targetEClass : mapToDifferentEClass(sourceEClass);
+	}
+
+	/**
+	 * The feature that this copier maps {@code sourceEStructuralFeature} to, found the way a migration
+	 * finds it: its class through {@link #resolveTargetEClass}, then the feature by name, then through
+	 * a {@link #declareFeatureRename declared rename}, then through {@link #mapToDifferentFeature}. Like
+	 * {@link #resolveTargetEClass}, it logs nothing and records no {@link UpgradeProblem}.
+	 *
+	 * @return the target feature, or null if this copier maps the feature, or its class, to none
+	 * @since 2.1
+	 */
+	public EStructuralFeature resolveTargetFeature(EPackage targetEPackage,
+			EStructuralFeature sourceEStructuralFeature) {
+		if (!(sourceEStructuralFeature.eContainer() instanceof EClass sourceEClass)) {
+			return null;
+		}
+		EClass targetEClass = resolveTargetEClass(targetEPackage, sourceEClass);
+		if (targetEClass == null) {
+			return null;
+		}
+		EStructuralFeature targetEStructuralFeature = findTargetFeatureByName(targetEClass, sourceEStructuralFeature);
+		if (targetEStructuralFeature == null) {
+			String renamedTo = featureRenames
+					.get(featureKey(sourceEClass.getName(), sourceEStructuralFeature.getName()));
+			if (renamedTo != null) {
+				targetEStructuralFeature = targetEClass.getEStructuralFeature(renamedTo);
+			}
+		}
+		return targetEStructuralFeature != null ? targetEStructuralFeature
+				: mapToDifferentFeature(sourceEStructuralFeature);
+	}
+
+	/** A by-name class lookup that reports nothing: null for no classifier or one that isn't a class. */
+	private static EClass eClassNamed(EPackage ePackage, String name) {
+		return ePackage.getEClassifier(name) instanceof EClass eClass ? eClass : null;
+	}
+
 	@Override
 	protected EStructuralFeature getMatchingTargetEStructuralFeature(EPackage targetEPackage,
 			EStructuralFeature sourceEStructuralFeature) {
