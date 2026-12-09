@@ -48,6 +48,12 @@
                 <versionRange>0.0.0</versionRange>
               </requirement>
               <requirement>
+                <!-- Maven support, as in the Eclipse packages developers use; the wizards make Maven projects. -->
+                <type>eclipse-feature</type>
+                <id>org.eclipse.m2e.feature</id>
+                <versionRange>0.0.0</versionRange>
+              </requirement>
+              <requirement>
                 <type>eclipse-feature</type>
                 <id>com.humanfactor.emf.emodel.feature</id>
                 <versionRange>0.0.0</versionRange>

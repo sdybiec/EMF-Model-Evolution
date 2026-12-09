@@ -165,6 +165,8 @@ public class LineageView extends ViewPart {
 
 		buildToolbar();
 		buildViewMenu();
+		// Show the project already selected when the view opens; the listener only hears later changes.
+		currentProject = SelectionProjects.fromSelection(getSite().getWorkbenchWindow().getSelectionService().getSelection());
 		refresh();
 	}
 

@@ -22,8 +22,8 @@ final class Workbench {
 		}
 		UIThreadRunnable.syncExec(() -> {
 			Shell shell = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell();
+			// Xvfb runs no window manager, so "maximized" means nothing: size the window to the screen.
 			shell.setBounds(Display.getDefault().getBounds());
-			shell.setMaximized(true);
 		});
 		bot.resetActivePerspective();
 		bot.perspectiveById("org.eclipse.jdt.ui.JavaPerspective").activate();

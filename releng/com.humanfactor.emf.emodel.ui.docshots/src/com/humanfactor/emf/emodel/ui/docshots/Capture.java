@@ -43,10 +43,28 @@ final class Capture {
 		still(name, bounds);
 	}
 
-	/** A still of the whole screen, as {@code name}.png. */
+	/** A still of the workbench window, as {@code name}.png. */
 	static void screen(String name) {
-		Rectangle bounds = UIThreadRunnable.syncExec(() -> Display.getDefault().getBounds());
-		still(name, bounds);
+		still(name, workbench());
+	}
+
+	/**
+	 * The workbench window's area on the screen, in even sizes (the video encoder needs them). Xvfb has no window
+	 * manager, and GTK may keep the window a little short of the screen, so captures follow the window, not the
+	 * screen.
+	 */
+	static Rectangle workbench() {
+		return UIThreadRunnable.syncExec(() -> {
+			Rectangle screen = Display.getDefault().getBounds();
+			Shell shell = org.eclipse.ui.PlatformUI.getWorkbench().getWorkbenchWindows()[0].getShell();
+			// From the window's corner (menu bar included) to the end of its client area: the bounds GTK reports
+			// include a margin it never paints without a window manager.
+			Rectangle bounds = shell.getBounds();
+			Rectangle client = shell.getDisplay().map(shell, null, shell.getClientArea());
+			Rectangle r = new Rectangle(bounds.x, bounds.y, client.x + client.width - bounds.x,
+					client.y + client.height - bounds.y).intersection(screen);
+			return new Rectangle(r.x, r.y, r.width & ~1, r.height & ~1);
+		});
 	}
 
 	private static void still(String name, Rectangle bounds) {
@@ -81,7 +99,7 @@ final class Capture {
 		}
 		stop();
 		settle();
-		Rectangle bounds = UIThreadRunnable.syncExec(() -> Display.getDefault().getBounds());
+		Rectangle bounds = workbench();
 		String display = System.getenv("DISPLAY");
 		if (display == null) {
 			throw new IllegalStateException("No DISPLAY to record: run under Xvfb (xvfb-run)");
@@ -90,13 +108,15 @@ final class Capture {
 		try {
 			Files.createDirectories(OUT);
 			recording = new ProcessBuilder("ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-draw_mouse", "0",
-					"-framerate", "12", "-video_size", bounds.width + "x" + bounds.height, "-i", display + ".0+0,0",
+					"-framerate", "12", "-video_size", bounds.width + "x" + bounds.height, "-i", display + ".0+" + bounds.x + "," + bounds.y,
 					"-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "36", "-row-mt", "1", "-deadline", "realtime",
 					"-cpu-used", "8", "-pix_fmt", "yuv420p", recordingFile.toString()).redirectErrorStream(true)
 					.redirectOutput(OUT.resolve(name + ".ffmpeg.log").toFile()).start();
 		} catch (IOException e) {
 			throw new IllegalStateException("Could not start ffmpeg: " + e.getMessage(), e);
 		}
+		// Play the bot back at a pace a viewer can follow: a pause after every click, key and text entry.
+		org.eclipse.swtbot.swt.finder.utils.SWTBotPreferences.PLAYBACK_DELAY = 450;
 		pause(800); // let the recording start before the first action
 	}
 
@@ -105,7 +125,8 @@ final class Capture {
 		if (recording == null) {
 			return;
 		}
-		pause(1200); // hold the last frame a moment
+		org.eclipse.swtbot.swt.finder.utils.SWTBotPreferences.PLAYBACK_DELAY = 0;
+		pause(1500); // hold the last frame a moment
 		try (OutputStream in = recording.getOutputStream()) {
 			in.write("q".getBytes(StandardCharsets.US_ASCII));
 		} catch (IOException e) {
