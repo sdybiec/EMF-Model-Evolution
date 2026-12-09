@@ -131,6 +131,46 @@ Your copiers need no other change. A `VersionCopier` copies one partition when t
 scope. In that mode it never resolves a reference into another partition. Instead it carries the reference across
 with the same URI, as a proxy of the next version's class.
 
+### How each locality runs
+
+Each step runs at its own class; a chain is not run at the class of its most demanding step.
+
+| Class | The driver (offline) | Upgrade on load |
+|---|---|---|
+| **L0** | Joins the current pass: each partition is copied through it in partition scope, alone. | Runs as each partition loads. A chain of L0 steps only is the engine's stream upgrade of the partition. |
+| **L1** | Starts a new pass, so the partitions it reads are all at its source version; reads them through a bounded neighbour reader (Tessera-backed, or LRU with `lruReader`). | Runs as each partition loads, reading other partitions at its source version from their originals, migrated there first if they are older. |
+| **L2** | A pass of its own, in three phases: plan the moves partition by partition (`MovePlanner`), copy every partition in place, then move the objects through Tessera, which rewrites the links to them. | Cannot run one partition at a time: `install` runs the driver on the whole model, up to the last L2 step, before anything loads; the steps after it run on load. Refused for a model in a store. |
+| **L3** | Refused, naming the step. | Refused at `install`, naming the step. |
+
+For example, ExtLibrary, this module's test fixture, has four steps:
+
+| Step | Class |
+|---|---|
+| 1.0.0 → 1.1.0 | L1: a loan's new `bookTitle` is read from its book, often in another partition |
+| 1.1.0 → 2.0.0 | L0 |
+| 2.0.0 → 2.1.0 | L1 |
+| 2.1.0 → 2.2.0 | L2: each loan moves to its book's branch |
+
+**The driver, from 1.0.0 to 2.2.0,** runs three passes, as its report says:
+
+1. `1.0.0 -> 1.1.0 (L1) -> 2.0.0 (L0)`: every partition through both steps; the L1 step reads the others at 1.0.0,
+   which the input is.
+2. `2.0.0 -> 2.1.0 (L1)`: a new pass, so that every partition this step reads is at 2.0.0, as the first pass left
+   them.
+3. `2.1.0 -> 2.2.0 (L2)`: plan the moves, copy every partition, then move the loans through Tessera.
+
+Then it verifies the staged model, and publishes every partition at once.
+
+**Upgrade on load, from 1.0.0 to 2.1.0,** runs no pass: as the application loads a partition, it is migrated
+through all three steps, alone. The 1.0.0 step reads other partitions at 1.0.0, from their originals. The 2.0.0
+step reads them at 2.0.0: each original is migrated from 1.0.0 to 2.0.0 for that, in partition scope, its own L1
+step reading at 1.0.0 in turn. Partitions are read at a version, not loaded in the application's manager, and a
+reader per version holds at most `neighbourBudget` of them.
+
+**Upgrade on load to 2.2.0** meets the L2 step: `install` runs the driver over the whole model to 2.2.0 first, so
+nothing is left for on load to do. With a later L0 or L1 step, say to 2.3.0, `install` would run the driver to
+2.2.0, and the 2.3.0 step would run on load.
+
 ### An L1 step reads through `neighbour`
 
 A step that needs a value from an object in another partition reads it through `VersionCopier.neighbour`:

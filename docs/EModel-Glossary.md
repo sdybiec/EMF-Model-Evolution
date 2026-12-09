@@ -23,6 +23,16 @@ Javadoc (`package-info.java`) covers each package.
 | **VersionIdentifier** | A comparable semantic version; the ordering that defines the lineage. |
 | **GENERATED vs DYNAMIC** | Whether a version's package is available as compiled Java (**generated**) or only as an `.ecore` (**dynamic**). Builders auto-detect from what's on the classpath. |
 | **StandaloneProjectMap** | The **standalone bootstrap**: reconstructs the package/migrator registries by scanning the classpath for `plugin.xml`, matching what Eclipse would contribute. |
+| **Partition** | One file of a model split up with Tessera: an object, its contents, and links (proxies) to objects in other partitions, under `<base>/partitions/`. See the [partitioned migration guide](EModel-Partitioned-Migration.md). |
+| **Out-of-core migration** | Migrating a partitioned model **one partition at a time**, so memory follows the largest partition, not the model. The `PartitionedMigrationDriver` does it offline; `OnLoadUpgrade` does it as an application loads partitions. |
+| **Locality (L0–L3)** | How far a migration step reaches, declared with `@MigrationLocality` on its migrator. **L0**: reads and writes only the partition it is given. **L1**: also reads objects in other partitions. **L2**: moves objects to new parents, between partitions. **L3**: works on the whole model (merges, aggregates); refused out-of-core. An undeclared step counts as L3. See [Declare each step's locality](EModel-Partitioned-Migration.md#declare-each-steps-locality) and [How each locality runs](EModel-Partitioned-Migration.md#how-each-locality-runs). |
+| **Pass** | One trip of the driver over every partition, through a run of consecutive steps. Each L1 step starts a new pass, since it reads other partitions at its own source version, which only a finished pass leaves them at; an L2 step is a pass of its own. |
+| **Partition scope** | The mode of a `VersionCopier` (`enterPartitionScope`) that copies one partition and never resolves a link into another: it carries the link across, as a proxy of the next version's class. |
+| **Neighbour reader** | A `NeighbourReader`: how an L1 step reads objects in other partitions, through `VersionCopier.neighbour(proxy)`, at the step's source version, holding a bounded number of partitions (`neighbourBudget`). |
+| **MovePlanner / MovePlan** | What an L2 step implements to say, partition by partition, which objects move under which new parent; the driver then moves them through Tessera, which rewrites the links to them. |
+| **Upgrade on load** | `OnLoadUpgrade`: migrates each partition as Tessera's manager loads it, so an application sees the target version while the files on disk converge as partitions are saved. |
+| **Originals** | The copies of partitions, as they were before an upgrade on load, that its L1 steps read; kept in `.cambium/originals/` beside the model's partitions, in its store if it has one, until the drain completes the model. |
+| **Drain** | `OnLoadUpgrade.drain`: upgrades and saves every partition still at an older version, so the model on disk reaches the target. |
 
 ## Object model
 
