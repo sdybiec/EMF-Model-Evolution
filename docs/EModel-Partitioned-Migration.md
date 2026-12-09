@@ -407,14 +407,16 @@ PartitionVerifier.Result result = driver.newVerifier().check(base, Paths.get("/t
   needed more heap than 4,000.
 - **An L1 step is slow.** Each read into a partition that isn't resident is a load. Raise `neighbourBudget` if
   memory allows. A step that only needs a few values can instead read a small index built by an earlier pass.
-- **"is L3, since it declares no @MigrationLocality".** Add the annotation, or migrate full-DOM.
+- **"is L3, since it declares no @MigrationLocality".** Add the annotation, or migrate full-DOM. For a step that
+  really is L3, see [L3 steps](#l3-steps).
 - **"loaded N resources, not only the partition".** Something in the step resolved a proxy. That's usually a
   `finalize` hook or copier override calling `eGet` with resolution on. Read references with `eGet(feature, false)`,
   and read other partitions through `neighbour`.
 - **"lost its ID" / "has no ID".** A step dropped or changed an object's ID, or a partition's root has none. Tessera
   links partitions by ID, so the result would have dangling links.
 - **"at 2 versions".** The partitions disagree on their version. The driver migrates models at a single version
-  only.
+  only; see [Every partition at one version](#every-partition-at-one-version-for-the-driver) for how a model gets
+  there and what to do.
 - **"changed which partitions it contains".** A step dropped a child partition from its parent, or moved it
   somewhere it is no longer a contained proxy. The child would be orphaned. A step that changes which partition
   an object belongs to is L2: declare it, and say what it moves with `MovePlanner`.
@@ -501,12 +503,178 @@ partition into its parent: what it writes for a partition is what the driver wri
 IDs and, for a partition holding others, copied them in (see the changelog). `IModelUpgrader.classify` tells such
 an application whether a partition is current, older, newer than it knows, or not its model at all.
 
-## Not supported yet
+## Limits, and when you meet them
 
-- **The driver on a model whose partitions are at different versions.** Upgrade on load leaves one until
-  drained; drain it first.
-- **Migrating partitions in parallel.**
-- **L2 steps on load for a model in a store.** `install` runs the driver, which works on the local file system;
-  migrate a local copy past the step and store that.
+What the partitioned path does not do yet (this section was *Not supported yet* before 2.0.1). Each limit is
+described by the situations in which a project meets it, what to do then, and what lifting it would take.
+
+### Every partition at one version, for the driver
+
+**What it is.** The driver migrates a model whose partitions are all at one version, and refuses a mixed model
+("at 2 versions"). Upgrade on load handles a mixed model, each partition taking its own way to the target.
+
+**How a model becomes mixed.** The driver never leaves one so: it stages every partition and publishes them all
+at once, or nothing. A model becomes mixed when:
+
+- upgrade on load has run and its drain has not finished: a partition is written at the new version only when the
+  application saves it (the usual case);
+- partitions were restored from an older backup, copied in from another installation, or rewritten at a newer
+  version by a tool other than Cambium.
+
+**When you meet it.**
+
+- **Finishing an upgrade on load with the driver.** An application has upgraded on load for a while, and you want
+  to finish the model in one batch with the driver, the CLI or the Maven goal, because draining it through the
+  application is too slow. The driver refuses until the drain has finished.
+- **A release whose chain gains an L2 step before the drain has finished.** An application upgraded on load to
+  2.1.0, with half its partitions saved there and half still at 2.0.0, gets a release that targets 2.2.0, whose
+  2.1.0 → 2.2.0 step moves objects. `install` runs the driver for that step, so it refuses: the partitions are at
+  two versions before it. Chains of L0 and L1 steps do not meet this; upgrade on load takes each partition from
+  its own version.
+- **Driver-based tooling on a live model.** A pipeline that runs the driver on whatever is in the model's
+  directory fails once any application has upgraded part of it on load.
+- **Partial restores.** Restoring some partitions from an older backup leaves the model mixed; only upgrade on load
+  reads it as it is.
+
+**What to do.**
+
+- Drain it: install an upgrade on load to the version you need (for an L2 step, the step's source version) and
+  call `drain`. The drain is itself a full migration, but done one partition at a time through the application's
+  manager:
+  - it is serial, with no staging, so on a large model left mostly unconverted it takes about as long as a driver
+    run, and must run where a manager can open the model;
+  - it does not finish while the application is editing: a partition the application has changed is left to the
+    application's own save (`DrainReport.leftToTheApplication`);
+  - it is not all or nothing: a drain cancelled or failed part way leaves the model mixed, readable on load but
+    not by the driver;
+  - it does not verify: run the `PartitionVerifier` afterwards for the assurance a driver run gives.
+- If a batch operation is coming, run the driver directly instead of upgrading on load: it never leaves a model
+  mixed.
+
+**What lifting it would take.** The driver would group the partitions by version and take each group along its
+own chain to a common version, L0 and L1 steps alone, since an L1 step can read partitions already past its version
+from their originals. Before an L2 step every partition must be at its source version, so the groups would meet
+there; `install` enforces the same rule today.
+
+### L3 steps
+
+**What it is.** A step that cannot be written to migrate one partition at a time, because it needs, or changes,
+the whole model at once, is L3. The driver refuses a chain that holds one, naming the step, and so does upgrade on
+load at `install`. The fallback is a full-DOM migration, which needs the whole model in memory, which a partitioned
+model usually does not fit.
+
+**When you meet it.** Steps that are L3 by nature:
+
+- **Merging duplicates across the model**, such as two writers of the same name in different branches merged into
+  one, with every link to either redirected: finding them needs every partition, and the merge deletes objects
+  and re-points links everywhere.
+- **Numbering or uniqueness across the model**, such as a catalogue number for every book, or names made unique:
+  each partition's result depends on every other.
+- **Totals derived from the whole model**, such as a new `Library.totalLoans` or statistics over every branch.
+- **Deletions that cascade across partitions**, such as removing expired loans and every link to them, wherever
+  it is.
+- **Restructuring decided by analysing the whole model**, such as regrouping objects by clustering, where the place
+  an object goes cannot be decided from its own partition.
+
+And steps that are refused by accident:
+
+- **A step that declares no `@MigrationLocality`** is treated as L3, unless the driver's `Options.undeclaredSteps`
+  runs such steps as L0 or L1. Migrators written before 1.1 are like this.
+- **A step that resolves links freely**, in `finalize` or a copier override, instead of reading through
+  `neighbour`, is L3 in effect, even if declared L1; the driver stops it with "loaded N resources".
+
+**What to do.**
+
+- Split it into passes: an earlier L1 pass writes a small index (a writer's name to the ID that stays, say), a later
+  L1 step reads it through `neighbour`, and an L2 step makes any moves.
+- Recast it as L2, if what is global is only which objects go where: a `MovePlanner` often decides it partition by
+  partition, and Tessera rewrites the links.
+- Migrate past that one step full-DOM, on a machine that holds the model, then partition the result and let the
+  driver or upgrade on load take the steps after it.
+
+**What lifting it would take.** On load, even a driver that ran L3 steps could not run one lazily: a partition's
+result would depend on partitions not loaded yet. At best `install` would run it eagerly, as it does an L2 step.
+
+### L2 steps on load
+
+**What it is.** A step that moves objects between partitions cannot run one partition at a time: the moved object,
+its old and new parents and everything that links to it change together. So `install` runs the driver on the
+whole model, up to and including the last L2 step, before the application loads anything; and refuses for a model
+in a store, since the driver works on local files.
+
+**When you meet it.** A release whose chain moves objects between partitions, such as:
+
+- reparenting by an attribute: loans moved under their book's branch (ExtLibrary 2.1.0 → 2.2.0), or employees into
+  new department objects;
+- adding or removing a level of containment whose parent is in another partition;
+- splitting or merging partitions, by changing which containments hold a partition of their own.
+
+Then:
+
+- **A long first start on a large model.** The first start of the new version waits for a full migration up to the
+  step, even for the L0 and L1 steps before it: the downtime upgrade on load exists to avoid.
+- **Disk.** The run stages a copy of the model in `<base>/.cambium/work`: about twice the model's size, for a while.
+- **A server that is already working on the model.** `install` refuses once the manager has loaded partitions, so
+  the upgrade must be installed at startup, not added to a running process.
+- **A model left mixed** before the step: see *Every partition at one version* above.
+- **Several instances starting at once** on the same model would each start a driver run, and nothing locks
+  against it: start one first, or migrate offline.
+- **A model in an object store.** `install` refuses, naming the step. Someone must download the model, run the
+  driver, and upload the partitions and Tessera's sidecars together, in a window with no writers.
+
+**What to do.**
+
+- Make the change L0 or L1 if you can: keep the containment and add a reference, instead of moving objects.
+- Plan a window: run the driver (CLI or Maven goal) before deploying the release, and let upgrade on load take the
+  steps after it.
+- For a model in a store, run the driver on a local copy and upload the result.
+
+**What lifting it would take.** For a store: the driver reading and writing through Tessera's store, finding
+partitions with `storedPartitions()`, staging in the store and publishing with an atomic multi-partition commit
+(Tessera's `ManifestCommit` provides one for S3). Running L2 steps lazily would be a much larger design.
+
+### One partition at a time
+
+**What it is.** The driver migrates one partition after another, on one thread, through every phase, and so does
+the drain. The heap follows the largest partition and the neighbour budget, partly because of this.
+
+**When you meet it.** When the time a migration takes matters more than its memory:
+
+- **A large model and a fixed maintenance window.** Tens of thousands of partitions take that many times the time of
+  one, while the machine's other cores are idle. This is the main case: the driver exists for large models.
+- **Steps that do real work per object**, such as text processing or derived values, which a many-core machine
+  could share out.
+- **L1 steps that read much of the model.** Each read into a partition that is not resident is a load, one after
+  another (19,601 at 4,000 branches in the measurements, design §10.1); in parallel, many would overlap.
+- **Storage with latency**, such as a network file system: per-request latency, not the CPU, sets the pace.
+- **Draining a large model** left mostly unconverted after upgrade on load.
+
+It does not affect separate models: models in separate directories can be migrated by parallel processes. Two runs
+on the same model must not be, as they would share its staging and publish.
+
+**What to do.** Raise `neighbourBudget` if memory allows, so fewer L1 reads load a partition; give the run a fast
+local disk; migrate separate models in parallel.
+
+**What lifting it would take.** A bounded pool of workers for the copy phase, with a `parallelism` option beside
+`neighbourBudget`: each partition already has its own resource set and copier, so L0 steps parallelise readily, with
+a thread-safe journal and report; L1 steps need a reader per worker (more memory) or a shared, thread-safe one. An
+L2 pass's moves go through one Tessera manager, which must not be used concurrently, so they stay serial; its plan
+and copy phases need not.
+
+### Originals of deleted partitions, after the drain
+
+**What it is.** The drain that completes a model deletes the originals kept for L1 steps on load: those of the
+partitions it lists, and those its own process kept. An original another process kept, of a partition deleted
+since (by a Tessera merge, say), is listed nowhere, and stays in `.cambium/originals/`.
+
+**When you meet it.** With a chain that holds an L1 step, several processes upgrading the model on load, and an
+application that deletes or merges partitions before the drain completes. The original left is not read again; it
+only takes space.
+
+**What to do.** Delete `.cambium/originals/` once the model is complete (`status().isComplete()`) and no process
+upgrades it on load any more.
+
+**What lifting it would take.** Listing the originals' directory through the store, which needs Tessera's
+`PartitionStore.list` to be reachable from the manager for directories other than the partitions'.
 
 The design's [§11](EModel-Out-of-Core-Migration-Design.md#11-phased-plan) lists what comes next.

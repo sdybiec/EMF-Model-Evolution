@@ -20,6 +20,10 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   `.cambium/originals/` beside the model's `partitions/`. For a model on disk that is the same place as before. For
   a model in a store it is the store, where every process that opens the model with the upgrade installed finds
   them. The drain that completes the model deletes them through the store.
+- **The partitioned migration guide explains each limit by its use cases.** *Not supported yet* is now *Limits,
+  and when you meet them*: for every partition at one version, L3 steps, L2 steps on load, one partition at a
+  time, and originals left by deleted partitions, it says when a project meets the limit, what to do then, and what
+  lifting it would take.
 
 ## [2.0.0] — 2026-12-09
 
