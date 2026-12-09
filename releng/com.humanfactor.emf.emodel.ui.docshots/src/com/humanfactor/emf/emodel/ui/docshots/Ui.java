@@ -107,8 +107,26 @@ final class Ui {
 	 * {@code button}.
 	 */
 	static void answer(SWTWorkbenchBot bot, String title, String button, String name) {
-		bot.waitUntil(Conditions.shellIsActive(title), 120_000);
-		// The active one: a message dialog can share its title with the wizard that opened it.
+		// The active shell with that title AND the button: a message dialog can share its title with the wizard
+		// that opened it, which is active until the dialog opens.
+		bot.waitUntil(new org.eclipse.swtbot.swt.finder.waits.DefaultCondition() {
+			public boolean test() {
+				SWTBotShell active = bot.activeShell();
+				if (!title.equals(active.getText())) {
+					return false;
+				}
+				try {
+					active.bot().button(button);
+					return true;
+				} catch (org.eclipse.swtbot.swt.finder.exceptions.WidgetNotFoundException notYet) {
+					return false;
+				}
+			}
+
+			public String getFailureMessage() {
+				return "No active dialog titled " + title + " with a " + button + " button";
+			}
+		}, 120_000);
 		SWTBotShell dialog = bot.activeShell();
 		if (name != null) {
 			Capture.shell(name, dialog.widget);
