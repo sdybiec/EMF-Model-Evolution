@@ -21,7 +21,7 @@
          version="0.0.0"
          unpack="false"/>
 
-   <!-- Tessera 2.0, the partitioning framework the driver reads and writes models through. Published to
+   <!-- Tessera 2.1, the partitioning framework the driver reads and writes models through. Published to
         Maven Central only, so this site carries it. It imports only EMF and the JDK. -->
    <plugin
          id="com.humanfactor.emf.partitioning"

@@ -41,7 +41,7 @@ table.
 </dependency>
 ```
 
-The module brings Tessera 2.0, `com.humanfactor.emf:partitioning`, from Maven Central. The core, `emodel`, does not
+The module brings Tessera 2.1, `com.humanfactor.emf:partitioning`, from Maven Central. The core, `emodel`, does not
 depend on Tessera.
 
 Since 1.2.0 the module is also an OSGi bundle, `com.humanfactor.emf.emodel.partitioning`, for Eclipse and Equinox
@@ -479,9 +479,14 @@ Partition root = manager.attachModel(rootId); // every partition it reaches load
   refuses partitions on both sides of the step, or at two versions before it (drain an upgrade on load to the
   step's source version first), and a manager that has loaded partitions already.
 - **L3 steps, and steps that declare no locality, are refused**, naming the step.
-- **In a store**, call `manager.installStore(...)` before `OnLoadUpgrade.install`: the upgrade reads each
-  partition through the handler in front of it. The copies an L1 step reads still go to the local
-  `<base>/.cambium/originals/`, not to the store. So, until the drain completes the model:
+- **In a store**, call `manager.installStore(...)` before `OnLoadUpgrade.install`, and pass as `base` a local
+  directory for the upgrade's own state. The upgrade finds the partitions with Tessera's
+  `manager.storedPartitions()` (Tessera 2.1), which lists them through the store. It reads each partition's
+  version, upgrades it, and drains it through the same store, so `status()`, `drain()` and `install`'s checks
+  see the model the store holds, with nothing of it on the local disk. An L2 step is refused for a model in a
+  store: the driver run it needs works on the local file system, so migrate a local copy past it with the driver
+  and store that. The copies an L1 step reads still go to the local `<base>/.cambium/originals/`, not to the
+  store. So, until the drain completes the model:
   - Every process that saves the model must do so with the upgrade installed on the same local `base`. A process
     on another machine keeps its own copies. A partition it saved is missing from this machine's copies, and an
     L1 step here that reads that partition fails.
@@ -506,6 +511,8 @@ an application whether a partition is current, older, newer than it knows, or no
 - **The driver on a model whose partitions are at different versions.** Upgrade on load leaves one until
   drained; drain it first.
 - **Migrating partitions in parallel.**
+- **L2 steps on load for a model in a store.** `install` runs the driver, which works on the local file system;
+  migrate a local copy past the step and store that.
 - **Keeping, in the store, the copies an L1 step on load reads.** They are kept on the local file system under
   `<base>/.cambium/originals/`, even for a model in a store. Until the drain completes, only processes that share
   that directory can save the model safely, and losing it fails the L1 reads of partitions already saved (see
