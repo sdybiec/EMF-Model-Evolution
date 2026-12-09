@@ -1,0 +1,155 @@
+package com.humanfactor.emf.emodel.ui.docshots;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.graphics.ImageData;
+import org.eclipse.swt.graphics.ImageLoader;
+import org.eclipse.swt.graphics.Rectangle;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swtbot.swt.finder.finders.UIThreadRunnable;
+
+/**
+ * Writes the documentation's captures: stills of a shell or of the whole screen, as PNG, and clips of the screen, as
+ * WebM, recorded by ffmpeg from the X display the workbench runs on (Xvfb in CI). The captures go to
+ * {@code -Ddocshots.out}; clips only with {@code -Ddocshots.clips=true} and ffmpeg on the path.
+ */
+final class Capture {
+
+	static final Path OUT = Paths.get(System.getProperty("docshots.out", "target/docshots"));
+	private static final boolean CLIPS = Boolean.getBoolean("docshots.clips");
+
+	private static Process recording;
+	private static Path recordingFile;
+	private static final List<String> written = new ArrayList<String>();
+
+	private Capture() {
+	}
+
+	/** A still of {@code shell}, its frame included, as {@code name}.png. */
+	static void shell(String name, Shell shell) {
+		Rectangle bounds = UIThreadRunnable.syncExec(() -> shell.getBounds());
+		still(name, bounds);
+	}
+
+	/** A still of the whole screen, as {@code name}.png. */
+	static void screen(String name) {
+		Rectangle bounds = UIThreadRunnable.syncExec(() -> Display.getDefault().getBounds());
+		still(name, bounds);
+	}
+
+	private static void still(String name, Rectangle bounds) {
+		settle();
+		Path file = OUT.resolve(name + ".png");
+		UIThreadRunnable.syncExec(() -> {
+			Display display = Display.getDefault();
+			Image image = new Image(display, bounds.width, bounds.height);
+			GC gc = new GC(display);
+			try {
+				gc.copyArea(image, bounds.x, bounds.y);
+				ImageLoader loader = new ImageLoader();
+				loader.data = new ImageData[] { image.getImageData() };
+				try {
+					Files.createDirectories(OUT);
+				} catch (IOException e) {
+					throw new IllegalStateException(e);
+				}
+				loader.save(file.toString(), SWT.IMAGE_PNG);
+			} finally {
+				gc.dispose();
+				image.dispose();
+			}
+		});
+		written.add(file.getFileName().toString());
+	}
+
+	/** Starts recording the screen to {@code name}.webm, if clips are on; {@link #stop()} ends it. */
+	static void start(String name) {
+		if (!CLIPS) {
+			return;
+		}
+		stop();
+		settle();
+		Rectangle bounds = UIThreadRunnable.syncExec(() -> Display.getDefault().getBounds());
+		String display = System.getenv("DISPLAY");
+		if (display == null) {
+			throw new IllegalStateException("No DISPLAY to record: run under Xvfb (xvfb-run)");
+		}
+		recordingFile = OUT.resolve(name + ".webm");
+		try {
+			Files.createDirectories(OUT);
+			recording = new ProcessBuilder("ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-draw_mouse", "0",
+					"-framerate", "12", "-video_size", bounds.width + "x" + bounds.height, "-i", display + ".0+0,0",
+					"-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "36", "-row-mt", "1", "-deadline", "realtime",
+					"-cpu-used", "8", "-pix_fmt", "yuv420p", recordingFile.toString()).redirectErrorStream(true)
+					.redirectOutput(OUT.resolve(name + ".ffmpeg.log").toFile()).start();
+		} catch (IOException e) {
+			throw new IllegalStateException("Could not start ffmpeg: " + e.getMessage(), e);
+		}
+		pause(800); // let the recording start before the first action
+	}
+
+	/** Ends the recording {@link #start} began, if any. */
+	static void stop() {
+		if (recording == null) {
+			return;
+		}
+		pause(1200); // hold the last frame a moment
+		try (OutputStream in = recording.getOutputStream()) {
+			in.write("q".getBytes(StandardCharsets.US_ASCII));
+		} catch (IOException e) {
+			// ffmpeg already gone
+		}
+		try {
+			if (!recording.waitFor(60, TimeUnit.SECONDS)) {
+				recording.destroyForcibly();
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		Path log = recordingFile.resolveSibling(recordingFile.getFileName().toString().replace(".webm", ".ffmpeg.log"));
+		try {
+			if (Files.exists(log) && Files.size(log) == 0) {
+				Files.delete(log);
+			}
+		} catch (IOException e) {
+			// leave it
+		}
+		written.add(recordingFile.getFileName().toString());
+		recording = null;
+	}
+
+	/** Lets the UI finish painting before a capture. */
+	static void settle() {
+		UIThreadRunnable.syncExec(() -> {
+			Display display = Display.getDefault();
+			while (display.readAndDispatch()) {
+				// drain
+			}
+		});
+		pause(400);
+	}
+
+	static void pause(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	static List<String> written() {
+		return written;
+	}
+}

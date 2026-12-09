@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.humanfactor.emf</groupId>
+    <artifactId>emodel-releng</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>com.humanfactor.emf.emodel.ui.docshots</artifactId>
+  <packaging>eclipse-test-plugin</packaging>
+  <name>Cambium — documentation captures (SWTBot)</name>
+  <description>Drives the Cambium tooling in a real Eclipse workbench with SWTBot and captures the screenshots and
+    clips the documentation shows. Not a test of behaviour: run it to regenerate docs/ide/. Needs a display
+    (Xvfb) and ffmpeg; see README.md. Built only with -Pdocshots.</description>
+
+  <properties>
+    <!-- Where the captures go; the docs read them from docs/ide/. -->
+    <docshots.out>${project.basedir}/../../docs/ide</docshots.out>
+    <!-- Record clips with ffmpeg (x11grab) as well as stills. -->
+    <docshots.clips>true</docshots.clips>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>target-platform-configuration</artifactId>
+        <version>${tycho.version}</version>
+        <configuration>
+          <dependency-resolution>
+            <extraRequirements>
+              <!-- The workbench the captures show: the Eclipse SDK, EMF's SDK, and the Cambium tooling. -->
+              <requirement>
+                <type>eclipse-feature</type>
+                <id>org.eclipse.sdk</id>
+                <versionRange>0.0.0</versionRange>
+              </requirement>
+              <requirement>
+                <type>eclipse-feature</type>
+                <id>org.eclipse.emf.sdk</id>
+                <versionRange>0.0.0</versionRange>
+              </requirement>
+              <requirement>
+                <type>eclipse-feature</type>
+                <id>com.humanfactor.emf.emodel.feature</id>
+                <versionRange>0.0.0</versionRange>
+              </requirement>
+              <requirement>
+                <type>eclipse-feature</type>
+                <id>com.humanfactor.emf.emodel.runtime.feature</id>
+                <versionRange>0.0.0</versionRange>
+              </requirement>
+            </extraRequirements>
+          </dependency-resolution>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-surefire-plugin</artifactId>
+        <version>${tycho.version}</version>
+        <configuration>
+          <useUIHarness>true</useUIHarness>
+          <useUIThread>false</useUIThread>
+          <product>org.eclipse.sdk.ide</product>
+          <application>org.eclipse.ui.ide.workbench</application>
+          <showEclipseLog>true</showEclipseLog>
+          <forkedProcessTimeoutInSeconds>3600</forkedProcessTimeoutInSeconds>
+          <argLine>-Xmx2g -Ddocshots.out=${docshots.out} -Ddocshots.clips=${docshots.clips} -Dorg.eclipse.swtbot.search.timeout=20000</argLine>
+          <appArgLine>-nl en -clearPersistedState</appArgLine>
+          <includes>
+            <include>**/*Shots.java</include>
+          </includes>
+          <failIfNoTests>true</failIfNoTests>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
