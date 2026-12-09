@@ -99,6 +99,7 @@ nav:
       - Example walkthrough: EModel-Example-Walkthrough-Tutorial.md
       - Partitioned example walkthrough: EModel-Partitioned-Example-Walkthrough.md
       - Upgrade-on-load walkthrough: EModel-On-Load-Example-Walkthrough.md
+      - Upgrading from 1.x to 2.0: EModel-Upgrading-to-2.0.md
       - Brown-field adoption tutorial: EModel-Brownfield-Adoption-Tutorial.md
   - Guides:
       - Runtime integration — Java SE: EModel-Runtime-Integration-SE-Tutorial.md
@@ -110,9 +111,11 @@ nav:
       - Instance formats: EModel-Instance-Formats.md
       - Large models: EModel-Large-Models.md
       - "Large models: choosing a strategy": EModel-Large-Model-Strategy.md
+      - "Large models: partitioning a model": EModel-Partitioning-A-Large-Model.md
       - Migrating partitioned models: EModel-Partitioned-Migration.md
       - "Partitioned migration: runbook": EModel-Partitioned-Migration-Runbook.md
       - "Partitioned migration: locality cookbook": EModel-Locality-Cookbook.md
+      - "Partitioned migration: testing": EModel-Partitioned-Migration-Testing.md
       - Observability: EModel-Observability.md
       - Migration performance: EModel-Migration-Performance.md
       - Migration memory & leaks: EModel-Migration-Memory.md
@@ -121,6 +124,9 @@ nav:
   - Reference:
       - Architecture & module map: EModel-Architecture.md
       - Glossary & object model: EModel-Glossary.md
+      - "API reference (javadoc.io): emodel": https://javadoc.io/doc/com.humanfactor.emf/emodel
+      - "API reference (javadoc.io): emodel-partitioning": https://javadoc.io/doc/com.humanfactor.emf/emodel-partitioning
+      - "Tessera documentation": https://sdybiec.github.io/EMF-Model-Partitioning/
       - Framework specification: EModel-Framework-Specification.md
       - Versioning & API policy: EModel-Versioning-and-API-Policy.md
       - Brown-field adoption spec: EModel-Brownfield-Adoption-Spec.md

@@ -67,8 +67,9 @@ These are the design's [§7](EModel-Out-of-Core-Migration-Design.md#7-requiremen
 requirements:
 
 - **Tessera's directory layout.** The model lives under a base directory, with one file per partition:
-  `<base>/partitions/<fragmentRootId>.xmi`. Tessera's sidecars (`*.properties`) sit beside them and are carried
-  over unchanged.
+  `<base>/partitions/<fragmentRootId>.xmi`. Tessera's sidecars, its catalog and indexes (`*.sxmi`, and
+  `sidecar-format.properties`), sit beside them: carried over unchanged, or, after an L2 step, rewritten and
+  published with the partitions.
 - **Stable IDs.** Every partition root, and every object referenced from another partition, has an ID, and every
   step keeps it. `VersionCopier.copyXMIIDs` does this already. The driver fails a partition whose root has no ID,
   and fails a step that drops or changes an ID, naming the object. An object a step creates without an ID gets a
@@ -103,7 +104,8 @@ ModelPartitioner.Result result = ModelPartitioner.partition(
 
 Choose a reference that splits the model into many pieces of similar size, and that nothing many partitions refer
 to through an `eOpposite` lives beside, because that object's partition becomes a hub
-([Sizing](#sizing-and-troubleshooting)).
+([Sizing](#sizing-and-troubleshooting)). Choosing the references, finding hubs and checking the result are in
+[Partitioning a large model](EModel-Partitioning-A-Large-Model.md).
 
 ## Declare each step's locality
 
