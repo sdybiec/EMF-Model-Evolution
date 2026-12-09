@@ -54,7 +54,7 @@ public class RunShots {
 	@Test
 	public void d_projectProperties() {
 		Ui.project(bot, Projects.ORDERS).select();
-		bot.menu("Project").menu("Properties").click();
+		Ui.command("org.eclipse.ui.file.properties"); // Project ▸ Properties, Alt+Enter
 		SWTBotShell props = Ui.activeShellStartingWith(bot, "Properties for");
 		bot.tree().select("Cambium");
 		Capture.shell("project-properties-cambium", props.widget);

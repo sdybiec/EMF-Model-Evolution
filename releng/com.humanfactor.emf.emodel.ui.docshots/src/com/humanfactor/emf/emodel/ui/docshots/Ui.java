@@ -108,7 +108,8 @@ final class Ui {
 	 */
 	static void answer(SWTWorkbenchBot bot, String title, String button, String name) {
 		bot.waitUntil(Conditions.shellIsActive(title), 120_000);
-		SWTBotShell dialog = bot.shell(title);
+		// The active one: a message dialog can share its title with the wizard that opened it.
+		SWTBotShell dialog = bot.activeShell();
 		if (name != null) {
 			Capture.shell(name, dialog.widget);
 		}
@@ -163,6 +164,17 @@ final class Ui {
 			}
 		}, 30_000);
 		return bot.activeShell();
+	}
+
+	/** Runs a workbench command by its ID, later on the UI thread, so a dialog it opens does not block the bot. */
+	static void command(String id) {
+		PlatformUI.getWorkbench().getDisplay().asyncExec(() -> {
+			try {
+				PlatformUI.getWorkbench().getService(org.eclipse.ui.handlers.IHandlerService.class).executeCommand(id, null);
+			} catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
+		});
 	}
 
 	/** Shows a view by its ID. */
