@@ -71,6 +71,37 @@ class PartitionedLibraryExampleTest {
 	}
 
 	/**
+	 * The same comparison through the verifier's fingerprint, with no test code of its own: the full-DOM result,
+	 * partitioned, fingerprints the same as the out-of-core one (as the testing guide shows).
+	 */
+	@Test
+	void fingerprintsOfOutOfCoreAndFullDomAgree(@TempDir Path temp) throws Exception {
+		Path file = temp.resolve("library-1.0.0.xmi");
+		LibraryGenerator.generate(file, BRANCHES, 11);
+		Resource resource = driver.newResourceSet().getResource(URI.createFileURI(file.toString()), true);
+		ModelPartitioner.assignMissingIds(resource);
+		resource.save(Collections.singletonMap(XMLResource.OPTION_ENCODING, "UTF-8"));
+
+		Path base = temp.resolve("library");
+		library.partition(file, base);
+		driver.migrate(base, PartitionedLibrary.V2_1_0, temp.resolve("work"),
+				PartitionedMigrationDriver.directorySwap(base), new Options());
+
+		Path fullDomFile = temp.resolve("full-dom.xmi");
+		// Saved from its own resource, which holds its IDs: moved to another resource, an object loses them.
+		Resource out = fullDom(file, PartitionedLibrary.V2_1_0).eResource();
+		out.setURI(URI.createFileURI(fullDomFile.toString()));
+		out.save(Collections.singletonMap(XMLResource.OPTION_ENCODING, "UTF-8"));
+		Path fullDomBase = temp.resolve("full-dom");
+		library.partition(fullDomFile, fullDomBase);
+
+		com.humanfactor.emf.emodel.partitioning.PartitionVerifier verifier = driver.newVerifier();
+		List<String> differences = verifier.check(base, temp.resolve("spill")).fingerprint
+				.differences(verifier.check(fullDomBase, temp.resolve("spill2")).fingerprint);
+		assertTrue(differences.isEmpty(), differences.toString());
+	}
+
+	/**
 	 * Generates a model with IDs, partitions it, migrates it to {@code target} out-of-core with the example's
 	 * verifier, and compares the result, object by object, container included, with the full-DOM migration of the
 	 * same file.

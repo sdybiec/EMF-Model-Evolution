@@ -35,6 +35,15 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
     recover), and *Writing steps for partitioned models: a cookbook* (recipes for L0, L1 and L2 steps, and for
     avoiding L3).
   - The example finds its own models on the classpath, not the first `model/` folder, which a codegen jar also has.
+- **More documentation for large models, and for 2.0.**
+  - *Testing a partitioned migration*: the full-DOM comparison, through the verifier's fingerprint or a dump,
+    verifier joins, the strict value-carry check, upgrade on load, and property tests of single steps. The example's
+    new test compares fingerprints, as the page shows.
+  - *Partitioning a large model*: choosing fragmenting references, finding and removing hubs, preparing every
+    version of the metamodel, `ModelPartitioner`, and checking the result with the verifier.
+  - *Upgrading from 1.x to 2.0*: each incompatible change, whether it affects you, and what to change.
+  - The site's navigation links the API reference on javadoc.io and Tessera's documentation; the
+    `emodel-partitioning` page describes upgrade on load as 2.0 has it, and links every guide.
 - **The localities, and how each runs, are described in one place.** The glossary defines locality (L0–L3), pass,
   partition scope, neighbour reader, `MovePlanner`, upgrade on load, originals and drain. The guide's new *How each
   locality runs* compares the driver and upgrade on load class by class, and follows ExtLibrary's chain, with a

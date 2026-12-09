@@ -3,7 +3,7 @@
 Migrates a model partitioned by [Tessera](https://sdybiec.github.io/EMF-Model-Partitioning/) one partition at a
 time, so peak memory follows the largest partition, not the whole model. New in 1.1.0. It is in
 `com.humanfactor.emf.emodel.partitioning` and depends on [emodel](../emodel) and on Tessera
-(`com.humanfactor.emf:partitioning`) 2.0. Since 1.2.0 it is an OSGi bundle, `com.humanfactor.emf.emodel.partitioning`,
+(`com.humanfactor.emf:partitioning`) 2.1 or later. Since 1.2.0 it is an OSGi bundle, `com.humanfactor.emf.emodel.partitioning`,
 as well as a jar for Java SE. Since 2.0 it is also on the p2 update site, with Tessera, in the feature Cambium (Out-of-Core Migration).
 
 - **`PartitionedMigrationDriver`** runs the version chain over a model in Tessera's directory layout:
@@ -19,9 +19,12 @@ as well as a jar for Java SE. Since 2.0 it is also on the p2 update site, with T
 - **`PartitionVerifier`** checks a partitioned model one partition at a time: dangling links, versions, class
   conformance, opposites, and values copied across partitions (joins). It also computes a fingerprint that doesn't
   depend on where the partition boundaries fall.
-- **`OnLoadUpgrade`** (1.3.0) upgrades each partition as Tessera's `DefaultPartitionManager` loads it, for chains
-  of L0 steps, with a `drain()` that writes the partitions nobody touched and a `status()` of the versions on
-  disk.
+- **`OnLoadUpgrade`** (1.3.0) upgrades each partition as Tessera's `DefaultPartitionManager` loads it, with a
+  `drain()` that writes the partitions nobody touched and a `status()` of the versions on disk:
+  - L0 and, since 2.0, L1 steps run as partitions load, an L1 step reading the others as they were before the
+    upgrade, from copies kept with the model (in its store, if it has one);
+  - for an L2 step, `install` runs the driver over the whole model, up to the last such step, before anything loads;
+  - it finds a model's partitions through Tessera's `storedPartitions()`, so on disk or in an object store.
 - **`ModelPartitioner`** partitions a model that is one XMI file into Tessera's layout. It gives every object an ID
   and partitions on the containments you name, or on those the metamodel marks.
 - **`PartitionedUpgradeCli`** runs the driver from the command line, taking the evolution from the application's
@@ -39,5 +42,20 @@ dependency on Tessera:
 
 The end-to-end tests are in the [test harness](../test), package `com.humanfactor.emf.emodel.outofcore`.
 
-See the user guide, [Migrating partitioned models](../docs/EModel-Partitioned-Migration.md), and the
-[design](../docs/EModel-Out-of-Core-Migration-Design.md).
+The terms (locality, pass, partition scope, neighbour reader, originals, drain) are defined in the
+[glossary](../docs/EModel-Glossary.md).
+
+**Documentation:**
+
+- the user guide, [Migrating partitioned models](../docs/EModel-Partitioned-Migration.md), and its limits by use
+  case;
+- [Choosing a strategy](../docs/EModel-Large-Model-Strategy.md): full-DOM, the driver, or upgrade on load;
+- [Partitioning a large model](../docs/EModel-Partitioning-A-Large-Model.md);
+- the [runbook](../docs/EModel-Partitioned-Migration-Runbook.md) for running the driver on a real model;
+- the [locality cookbook](../docs/EModel-Locality-Cookbook.md), for writing steps, and
+  [Testing a partitioned migration](../docs/EModel-Partitioned-Migration-Testing.md);
+- walkthroughs [with the driver](../docs/EModel-Partitioned-Example-Walkthrough.md) and
+  [on load](../docs/EModel-On-Load-Example-Walkthrough.md), on the
+  [partitioned example](../examples/library-partitioned-example);
+- the [design](../docs/EModel-Out-of-Core-Migration-Design.md);
+- the API: [javadoc](https://javadoc.io/doc/com.humanfactor.emf/emodel-partitioning).
