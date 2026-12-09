@@ -30,9 +30,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.humanfactor.emf.emodel.EModel;
 import com.humanfactor.emf.emodel.example.library.partitioned.data.LibraryGenerator;
-import com.humanfactor.emf.emodel.example.library.partitioned.model.v2_0_0.extlib.ExtLibraryPackage;
-import com.humanfactor.emf.emodel.example.library.partitioned.model.v2_0_0.extlib.Library;
-import com.humanfactor.emf.emodel.example.library.partitioned.model.v2_0_0.extlib.Loan;
+import com.humanfactor.emf.emodel.example.library.partitioned.model.v2_1_0.extlib.ExtLibraryPackage;
+import com.humanfactor.emf.emodel.example.library.partitioned.model.v2_1_0.extlib.Library;
+import com.humanfactor.emf.emodel.example.library.partitioned.model.v2_1_0.extlib.Loan;
 import com.humanfactor.emf.emodel.example.library.partitioned.runtime.LibraryBatchUpgradeConfigurer;
 import com.humanfactor.emf.emodel.example.library.partitioned.runtime.PartitionedLibrary;
 import com.humanfactor.emf.emodel.partitioning.ModelPartitioner;
@@ -44,8 +44,9 @@ import com.humanfactor.emf.emodel.upgrade.EModelEvolutionModelUpgrader;
 
 /**
  * The partitioned example, end to end, on generated code: an ExtLibrary model, generated through the generated
- * 1.0.0 API, partitioned per branch on the reference the metamodel marks, migrated to 2.0.0 one partition at a time
- * by type-safe copiers, and compared, object by object and keyed by ID, with the full-DOM migration of the same file.
+ * 1.0.0 API, partitioned per branch on the reference the metamodel marks, migrated to 2.0.0, and through the L2 step
+ * to 2.1.0, one partition at a time by type-safe copiers, and compared, object by object and keyed by ID, with the
+ * full-DOM migration of the same file.
  */
 class PartitionedLibraryExampleTest {
 
@@ -56,6 +57,25 @@ class PartitionedLibraryExampleTest {
 
 	@Test
 	void outOfCoreOnGeneratedCodeMatchesFullDom(@TempDir Path temp) throws Exception {
+		Report report = migrateAndCompare(temp, PartitionedLibrary.V2_0_0);
+		assertEquals("[1.0.0 -> 1.1.0 (L1) -> 2.0.0 (L0)]", report.passes.toString());
+		assertEquals(0, report.objectsMoved);
+	}
+
+	/** Through the L2 step too: loans move to their book's branch, a partition of its own, as they do full-DOM. */
+	@Test
+	void outOfCoreThroughTheMovesMatchesFullDom(@TempDir Path temp) throws Exception {
+		Report report = migrateAndCompare(temp, PartitionedLibrary.V2_1_0);
+		assertEquals("[1.0.0 -> 1.1.0 (L1) -> 2.0.0 (L0), 2.0.0 -> 2.1.0 (L2)]", report.passes.toString());
+		assertTrue(report.movesPlanned > 0 && report.objectsMoved == report.movesPlanned, report.toString());
+	}
+
+	/**
+	 * Generates a model with IDs, partitions it, migrates it to {@code target} out-of-core with the example's
+	 * verifier, and compares the result, object by object, container included, with the full-DOM migration of the
+	 * same file.
+	 */
+	private Report migrateAndCompare(Path temp, String target) throws Exception {
 		Path file = temp.resolve("library-1.0.0.xmi");
 		LibraryGenerator.generate(file, BRANCHES, 7);
 		// Give the objects IDs in the file itself, so the full-DOM migration of it has the same ones.
@@ -69,16 +89,16 @@ class PartitionedLibraryExampleTest {
 
 		Options options = new Options();
 		options.verifier = library.verifier();
-		Report report = driver.migrate(base, PartitionedLibrary.V2_0_0, temp.resolve("work"),
+		Report report = driver.migrate(base, target, temp.resolve("work"),
 				PartitionedMigrationDriver.directorySwap(base), options);
-		assertEquals("[1.0.0 -> 1.1.0 (L1) -> 2.0.0 (L0)]", report.passes.toString());
 		assertEquals(1, report.maxResourcesPerPartition, "copying a partition loaded no other");
 		assertTrue(report.proxiesTranslated > 0);
 		assertTrue(report.neighbourReads > 0, "the L1 step read books in other partitions");
 		assertEquals(0, report.verification.problemCount, report.verification.problems.toString());
 		assertTrue(report.verification.joinsChecked > 0, "the loans' titles were checked against their books");
 
-		assertEquals(dump(fullDom(file)), dump(loadAll(base)));
+		assertEquals(dump(fullDom(file, target)), dump(loadAll(base)));
+		return report;
 	}
 
 	@Test
@@ -92,7 +112,7 @@ class PartitionedLibraryExampleTest {
 		int branches = 0;
 		for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
 			EObject root = resourceSet.getResource(URI.createFileURI(partition.toString()), true).getContents().get(0);
-			assertTrue(root instanceof Library, "the generated 2.0.0 Library, not a dynamic object: " + root.getClass());
+			assertTrue(root instanceof Library, "the generated 2.1.0 Library, not a dynamic object: " + root.getClass());
 			Library loaded = (Library) root;
 			if ("Central System".equals(loaded.getName())) {
 				system = loaded;
@@ -100,6 +120,7 @@ class PartitionedLibraryExampleTest {
 				branches++;
 				for (Loan loan : loaded.getLoans()) {
 					assertTrue(loan.getBookTitle() != null && loan.getDurationDays() > 0, "the steps' new values");
+					assertTrue(loan.getItem().eContainer() == loaded, "the loan is in its book's branch");
 				}
 			}
 		}
@@ -130,11 +151,11 @@ class PartitionedLibraryExampleTest {
 		assertTrue(output.contains("Published."), output);
 	}
 
-	private EObject fullDom(Path file) throws Exception {
+	private EObject fullDom(Path file, String target) throws Exception {
 		Resource resource = driver.newResourceSet().getResource(URI.createFileURI(file.toString()), true);
 		EModelEvolutionModelUpgrader upgrader = new EModelEvolutionModelUpgrader(library.getEvolution());
 		return upgrader.upgrade(resource.getContents().get(0), eModel(PartitionedLibrary.V1_0_0),
-				eModel(PartitionedLibrary.V2_0_0), new BasicMonitor());
+				eModel(target), new BasicMonitor());
 	}
 
 	private EModel eModel(String nsURI) {
@@ -151,7 +172,7 @@ class PartitionedLibraryExampleTest {
 		EObject root = null;
 		for (Path partition : PartitionedMigrationDriver.listPartitions(base)) {
 			EObject top = resourceSet.getResource(URI.createFileURI(partition.toString()), true).getContents().get(0);
-			if ("Central System".equals(((Library) top).getName())) {
+			if ("Central System".equals(top.eGet(top.eClass().getEStructuralFeature("name")))) { // any version
 				root = top;
 			}
 		}
@@ -159,7 +180,7 @@ class PartitionedLibraryExampleTest {
 		return root;
 	}
 
-	/** One sorted line per object: ID, class, attribute values, and the IDs its references name. */
+	/** One sorted line per object: ID, class, container's ID, attribute values, and the IDs its references name. */
 	private static List<String> dump(EObject root) {
 		List<String> lines = new ArrayList<String>();
 		List<EObject> objects = new ArrayList<EObject>(Collections.singletonList(root));
@@ -168,6 +189,9 @@ class PartitionedLibraryExampleTest {
 		}
 		for (EObject object : objects) {
 			StringBuilder line = new StringBuilder(id(object)).append(' ').append(object.eClass().getName());
+			if (object.eContainer() != null) {
+				line.append(" in ").append(id(object.eContainer()));
+			}
 			for (EStructuralFeature feature : object.eClass().getEAllStructuralFeatures()) {
 				if (!object.eIsSet(feature)) {
 					continue;
