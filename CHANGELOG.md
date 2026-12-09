@@ -12,6 +12,35 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Changed
+- **Upgrade on load keeps the originals L1 steps read with the model, in its store if it has one.** 2.0.0 kept
+  them on the local disk, under `<base>/.cambium/originals/`, even for a model in an object store. So only
+  processes sharing that directory could save the model safely until the drain completed, and losing it failed
+  the L1 reads of partitions already saved. They are now read and written through the manager's URI handlers, at
+  `.cambium/originals/` beside the model's `partitions/`. For a model on disk that is the same place as before. For
+  a model in a store it is the store, where every process that opens the model with the upgrade installed finds
+  them. The drain that completes the model deletes them through the store.
+- **The partitioned migration guide explains each limit by its use cases.** *Not supported yet* is now *Limits,
+  and when you meet them*: for every partition at one version, L3 steps, L2 steps on load, one partition at a
+  time, and originals left by deleted partitions, it says when a project meets the limit, what to do then, and what
+  lifting it would take.
+- **Documentation and examples for upgrading large models.**
+  - The partitioned example gains ExtLibrary 2.1.0, with an L2 step (`MovePlanner`) that moves each loan to its
+    book's branch; the driver migrates to it, and its test compares the result with full-DOM, containers included.
+  - `OnLoadLibraryExample` upgrades the model as an application loads it, on disk and in an object store: the
+    application sees 2.0.0 at once, a drain stopped part way finishes after a restart, and an install for 2.1.0 runs
+    the driver for its L2 step. A new upgrade-on-load walkthrough follows it.
+  - New pages: *Choosing a strategy for a large model* (full-DOM, the driver, or upgrade on load, with a flowchart and
+    a comparison), *Running a partitioned migration: a runbook* (rehearse, size, back up, run, read the report,
+    recover), and *Writing steps for partitioned models: a cookbook* (recipes for L0, L1 and L2 steps, and for
+    avoiding L3).
+  - The example finds its own models on the classpath, not the first `model/` folder, which a codegen jar also has.
+- **The localities, and how each runs, are described in one place.** The glossary defines locality (L0–L3), pass,
+  partition scope, neighbour reader, `MovePlanner`, upgrade on load, originals and drain. The guide's new *How each
+  locality runs* compares the driver and upgrade on load class by class, and follows ExtLibrary's chain, with a
+  step of each class, both ways. The design's §4 no longer says L1 reads go through Tessera's lazy loading, that a
+  chain runs at its most demanding step's class, or that the scaffolding does not yet declare a locality.
+
 ## [2.0.0] — 2026-12-09
 
 Cambium 2.0 is a major release: the changes below are not compatible with 1.x.

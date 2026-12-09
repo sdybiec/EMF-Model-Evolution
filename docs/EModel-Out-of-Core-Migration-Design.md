@@ -97,17 +97,20 @@ out-of-core path refuses (§5.4), so an undeclared migrator can never silently p
 | Class | The step… | Examples | How it runs |
 |---|---|---|---|
 | **L0 · local** | reads and writes only the partition it is given | renamed class or feature, changed attribute type, added or removed feature, enum literal mapping, default values | one partition at a time (§5.1) |
-| **L1 · reads beyond** | writes only its own partition, but reads objects in others | a new attribute computed from a referenced object's values; a check against a referenced object | one partition at a time, with read access to other partitions through Tessera's lazy loading under an eviction budget (§5.4) |
-| **L2 · re-partitions** | changes which partition an object belongs to | a fragmenting reference renamed, added or removed; an object moved under a different parent; containment restructured | two phases: plan the new layout, then migrate and re-home (§5.3) |
-| **L3 · global** | creates, merges or splits objects across partitions, or derives values from the whole model | merging duplicate objects from different partitions; a value aggregated over the whole model | not out-of-core in this design; runs full-DOM within the heap, or is redesigned as L1/L2 steps (§5.4) |
+| **L1 · reads beyond** | writes only its own partition, but reads objects in others | a new attribute computed from a referenced object's values; a check against a referenced object | one partition at a time, in a pass of its own, reading other partitions at the step's source version through a bounded neighbour reader, Tessera-backed or LRU (§5.4); on load, from the partitions' originals (§6.2) |
+| **L2 · re-partitions** | changes which partition an object belongs to | a fragmenting reference renamed, added or removed; an object moved under a different parent; containment restructured | a pass of its own: plan the moves, copy every partition, then re-home through Tessera (§5.3); on load, run by the driver at install (§6.2) |
+| **L3 · global** | creates, merges or splits objects across partitions, or derives values from the whole model | merging duplicate objects from different partitions; a value aggregated over the whole model | not out-of-core in this design, by the driver or on load; runs full-DOM within the heap, or is redesigned as L1/L2 steps (§5.4) |
 
-A chained upgrade's class is the most demanding of its steps. A chain of L0 steps is the common case and the one
-that gives the bounded-memory guarantee outright.
+Each step of a chain runs at its own class: the driver groups the chain into passes (§5.2), each L1 step starting
+one and each L2 step being one, so a single L1 step does not make the whole chain L1. A chain of L0 steps is the
+common case: one pass, and the bounded-memory guarantee outright. The partitioned migration guide shows a chain of
+every class run both ways
+([How each locality runs](EModel-Partitioned-Migration.md#how-each-locality-runs)).
 
 A migrator declares its class with an annotation on its class, `@MigrationLocality` (in
 `com.humanfactor.emf.emodel.upgrade.copier`, since 1.1.0), which the driver reads; `IMigrator` is unchanged (§12).
-The `new-migrator` scaffolding should generate the declaration, defaulting to L0 only when the step's generated
-copier is purely name-matching; it does not yet.
+The `new-migrator` scaffolding writes the declaration: L0 when every scenario's generated copier is local (the
+plain name-matching skeleton is), otherwise none, with a note asking the developer to declare it.
 
 ## 5. Engine design
 
@@ -256,7 +259,8 @@ This mode has costs the offline mode does not:
   refuses a chain that still holds an L1 step, naming it; the driver migrates the model past it first.
 - **L1 and L2 on load, as built (2.0).** The second store is the originals: before a partition is first
   overwritten or deleted while the chain holds an L1 step, the URI handler in front of Tessera's copies it to
-  `<base>/.cambium/originals/`, unless it is at the target already. An L1 step's `neighbour` then reads, through
+  `.cambium/originals/` beside `partitions/`, through the same handlers, so into the model's store if it has one
+  (2.0.1; 2.0.0 kept them on the local disk), unless it is at the target already. An L1 step's `neighbour` then reads, through
   an LRU reader per source version, each partition's original, migrated in partition scope to the step's source
   version if it is older; an L1 step on that way reads through the reader of its own source version, so the
   recursion ends at the oldest version. The originals are a snapshot of the model before the upgrade, which is

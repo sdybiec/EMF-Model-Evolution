@@ -94,6 +94,9 @@ partitioned by Tessera, in `emodel-partitioning` ([Migrating partitioned models]
 | does not fit, and a step is L3 | a larger heap, or rewrite the step to be local |
 | has one partition that alone is too large | a finer partitioning, or one that splits the hub |
 
+Out-of-core, choose next between the driver, run offline, and upgrade on load, as the application runs:
+[Choosing a strategy](EModel-Large-Model-Strategy.md).
+
 **Current figures.** The numbers above are from the design's
 [spike results](EModel-Out-of-Core-Migration-Design.md#101-the-p0-spike). The weekly
 [Large models workflow](https://github.com/sdybiec/EMF-Model-Evolution/actions/workflows/large-models.yml)

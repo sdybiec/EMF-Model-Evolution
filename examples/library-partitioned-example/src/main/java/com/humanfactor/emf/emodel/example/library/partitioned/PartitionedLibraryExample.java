@@ -10,8 +10,8 @@ import com.humanfactor.emf.emodel.partitioning.ModelPartitioner;
 import com.humanfactor.emf.emodel.partitioning.PartitionedMigrationDriver;
 
 /**
- * The walkthrough in one run: generate an ExtLibrary 1.0.0 model, partition it per branch, and migrate it to 2.0.0
- * one partition at a time, verifying it before it is published.
+ * The walkthrough in one run: generate an ExtLibrary 1.0.0 model, partition it per branch, and migrate it to 2.1.0
+ * one partition at a time, moving each loan to its book's branch on the way, and verifying it before it is published.
  *
  * <pre>
  * java …PartitionedLibraryExample [directory] [branches]
@@ -44,10 +44,11 @@ public final class PartitionedLibraryExample {
 		ModelPartitioner.Result partitioned = library.partition(file, base);
 		System.out.println("Partitioned into " + partitioned.partitions + " partitions under " + base);
 
-		// 3. Migrated to 2.0.0 one partition at a time, checked, then published all at once.
+		// 3. Migrated to 2.1.0 one partition at a time, in passes: 1.0.0 -> 1.1.0 (L1) -> 2.0.0 (L0), then
+		// 2.0.0 -> 2.1.0 (L2), whose loans move to their book's branch. Checked, then published all at once.
 		PartitionedMigrationDriver.Options options = new PartitionedMigrationDriver.Options();
 		options.verifier = library.verifier();
-		return library.driver().migrate(base, PartitionedLibrary.V2_0_0, dir.resolve("work"),
+		return library.driver().migrate(base, PartitionedLibrary.V2_1_0, dir.resolve("work"),
 				PartitionedMigrationDriver.directorySwap(base), options);
 	}
 }

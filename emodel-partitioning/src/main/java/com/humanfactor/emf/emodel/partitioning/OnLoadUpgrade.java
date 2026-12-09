@@ -47,8 +47,8 @@ import com.humanfactor.emf.upgrade.ResourceLoadException;
  * <li><b>L0</b> steps run as each partition loads.</li>
  * <li><b>L1</b> steps run as each partition loads too, reading the partitions they look into at the step's source
  * version. Those are read from the model as it was before the upgrade: while the chain holds an L1 step, the
- * upgrade keeps a copy of each partition, in {@code <base>/.cambium/originals/}, before it is first overwritten or
- * deleted, and brings it to the version a step reads, migrating it there too if it is older. A partition so
+ * upgrade keeps a copy of each partition, in {@code .cambium/originals/} beside the model's {@code partitions/}, so in
+ * its store if it has one, before it is first overwritten or deleted, and brings it to the version a step reads, migrating it there too if it is older. A partition so
  * migrated sees the model as it was before the application changed it, as the driver would have. The copies are
  * deleted by the {@link #drain} that leaves every partition at the target version.</li>
  * <li><b>L2</b> steps, which move objects between partitions, cannot run one partition at a time:
@@ -68,10 +68,10 @@ import com.humanfactor.emf.upgrade.ResourceLoadException;
  * handler in front of it, so its status, drain and checks see what the store holds. An L2 step is refused for a
  * model in a store, as the driver run it needs works on the local file system.
  * <p>
- * The copies an L1 step reads are kept on the local file system, under {@code base}, even when the model is in a
- * store. Until the drain completes, every process that saves the model must have the upgrade installed on the same
- * local directory. A partition saved elsewhere has no copy here, and neither does any partition if the directory
- * is lost: an L1 step that reads such a partition fails, and so does loading the partition it migrates.
+ * The copies an L1 step reads are read and written through the same URI handlers as the partitions, so for a model
+ * in a store they are in the store, where every process that opens the model with the upgrade installed finds them.
+ * A partition saved without the upgrade installed has no copy: an L1 step that reads it fails, and so does loading
+ * the partition it migrates.
  *
  * @since 1.3.0
  */
@@ -96,7 +96,8 @@ public final class OnLoadUpgrade {
 	private final Map<String, NeighbourReader> readers = new HashMap<String, NeighbourReader>();
 	private final Options options;
 	/** Where the partitions are kept as they were before the upgrade, for L1 steps to read. */
-	private final Path originals;
+	/** The partitions whose originals this upgrade kept, by file name, for the drain to delete. */
+	private final java.util.Set<String> keptHere = new java.util.TreeSet<String>();
 	/** Whether a chain holds an L1 step, so the partitions' originals are kept. */
 	private boolean keepOriginals;
 	private PartitionedMigrationDriver.Report driverReport;
@@ -112,12 +113,12 @@ public final class OnLoadUpgrade {
 		this.targetNsURI = target.getRootEPackage().getNsURI();
 		this.upgrader = new EModelEvolutionModelUpgrader(evolution);
 		this.options = options;
-		this.originals = this.base.resolve(STATE).resolve("originals");
 	}
 
 	/**
-	 * The directory, in the model's base directory, where the upgrade keeps what it needs: the partitions' originals,
-	 * and the work of the driver run that {@link #install} makes for L2 steps.
+	 * The directory where the upgrade keeps what it needs: beside the model's {@code partitions/}, so in its store if
+	 * it has one, the partitions' originals; in the local {@code base}, the work of the driver run that
+	 * {@link #install} makes for L2 steps.
 	 *
 	 * @since 2.0.0
 	 */
@@ -345,9 +346,8 @@ public final class OnLoadUpgrade {
 				progress.drained(name, report.drained);
 			}
 		}
-		if (!report.cancelled && report.leftToTheApplication.isEmpty() && Files.isDirectory(originals)
-				&& status().isComplete()) {
-			PartitionedMigrationDriver.deleteRecursively(originals); // no L1 step has a partition left to read for
+		if (!report.cancelled && report.leftToTheApplication.isEmpty() && status().isComplete()) {
+			deleteOriginals(); // no L1 step has a partition left to read for
 		}
 		logger.info("Drained {} partitions of {}: {}", report.drained, partitionsDirectory, report);
 		return report;
@@ -450,9 +450,11 @@ public final class OnLoadUpgrade {
 	 * must then not be at the target version yet.
 	 */
 	private byte[] original(URI uri) throws IOException {
-		Path kept = originals.resolve(uri.lastSegment());
-		if (Files.isRegularFile(kept)) {
-			return Files.readAllBytes(kept);
+		URI kept = originalOf(uri);
+		if (converter().exists(kept, Collections.emptyMap())) {
+			try (InputStream in = converter().createInputStream(kept, Collections.emptyMap())) {
+				return in.readAllBytes();
+			}
 		}
 		byte[] bytes;
 		try (InputStream in = handler.next(uri).createInputStream(uri, Collections.emptyMap())) {
@@ -462,7 +464,7 @@ public final class OnLoadUpgrade {
 				uri.lastSegment()))) {
 			throw new IOException("An L1 step reads the partition " + uri.lastSegment() + " as it was before the"
 					+ " upgrade, but it is at " + target.getVersionId() + " on disk, and no copy of it as it was is kept"
-					+ " in " + originals + ": it was saved, or written, without this upgrade installed");
+					+ " at " + kept + ": it was saved, or written, without this upgrade installed");
 		}
 		return bytes;
 	}
@@ -472,9 +474,9 @@ public final class OnLoadUpgrade {
 	 * kept yet, before it is overwritten or deleted.
 	 */
 	private synchronized void keepOriginal(URI uri) throws IOException {
-		Path kept = originals.resolve(uri.lastSegment());
+		URI kept = originalOf(uri);
 		URIHandler next = handler.next(uri);
-		if (Files.exists(kept) || !next.exists(uri, Collections.emptyMap())) {
+		if (converter().exists(kept, Collections.emptyMap()) || !next.exists(uri, Collections.emptyMap())) {
 			return;
 		}
 		byte[] bytes;
@@ -485,10 +487,65 @@ public final class OnLoadUpgrade {
 				uri.lastSegment()))) {
 			return;
 		}
-		Files.createDirectories(originals);
-		Path temp = originals.resolve(uri.lastSegment() + ".tmp");
-		Files.write(temp, bytes);
-		Files.move(temp, kept, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+		if (kept.isFile()) {
+			// Written whole or not at all: a copy cut short would be read as the original.
+			Path file = Path.of(kept.toFileString());
+			Files.createDirectories(file.getParent());
+			Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, bytes);
+			Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+		} else {
+			// Through the store, beside the model: Tessera's stores publish an object whole when it is closed.
+			try (OutputStream out = converter().createOutputStream(kept, Collections.emptyMap())) {
+				out.write(bytes);
+			}
+		}
+		keptHere.add(uri.lastSegment());
+	}
+
+	/**
+	 * Where the original of the partition {@code uri} is kept: {@code .cambium/originals/} beside the model's
+	 * {@code partitions/}, so in the model's store if it has one, where every process that opens the model finds it.
+	 */
+	private URI originalOf(URI uri) {
+		return originals().appendSegment(uri.lastSegment());
+	}
+
+	/** {@code <model>/.cambium/originals}, the model being the directory that holds {@code partitions/}. */
+	URI originals() {
+		return partitionsDirectory.trimSegments(1).appendSegment(STATE).appendSegment("originals");
+	}
+
+	/** The manager's URI converter, through which the originals are read and written, as the partitions are. */
+	private URIConverter converter() {
+		return manager.resourceSet().getURIConverter();
+	}
+
+	/**
+	 * Deletes the originals of the model's partitions, and of any this upgrade kept that are no longer in the model.
+	 * An original kept by another process, of a partition deleted since, is not listed anywhere, and stays.
+	 */
+	private void deleteOriginals() throws IOException {
+		java.util.Set<String> names = new java.util.TreeSet<String>(keptHere);
+		for (URI partition : partitions()) {
+			names.add(partition.lastSegment());
+		}
+		for (String name : names) {
+			URI kept = originals().appendSegment(name);
+			if (converter().exists(kept, Collections.emptyMap())) {
+				converter().delete(kept, Collections.emptyMap());
+			}
+		}
+		keptHere.clear();
+		URI directory = originals();
+		if (directory.isFile()) {
+			Path path = Path.of(directory.toFileString());
+			try (java.util.stream.Stream<Path> left = Files.isDirectory(path) ? Files.list(path) : null) {
+				if (left != null && !left.findAny().isPresent()) {
+					Files.delete(path);
+				}
+			}
+		}
 	}
 
 	/** The partition {@code uri} at the version {@code nsURI}, from its original, migrated there if it is older. */
@@ -574,7 +631,7 @@ public final class OnLoadUpgrade {
 
 		@Override
 		public boolean exists(URI uri, Map<?, ?> options) {
-			return Files.isRegularFile(originals.resolve(uri.lastSegment())) || handler.next(uri).exists(uri, options);
+			return converter().exists(originalOf(uri), Collections.emptyMap()) || handler.next(uri).exists(uri, options);
 		}
 	}
 

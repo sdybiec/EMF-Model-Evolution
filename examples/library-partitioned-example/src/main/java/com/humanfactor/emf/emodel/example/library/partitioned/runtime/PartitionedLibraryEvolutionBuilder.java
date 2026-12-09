@@ -21,7 +21,7 @@ import com.humanfactor.emf.upgrade.VersionException;
 import com.humanfactor.emf.upgrade.VersionIdentifier;
 
 /**
- * The ExtLibrary lineage, 1.0.0 → 1.1.0 → 2.0.0, every version <b>generated</b>: each version's
+ * The ExtLibrary lineage, 1.0.0 → 1.1.0 → 2.0.0 → 2.1.0, every version <b>generated</b>: each version's
  * {@code extlibrary.genmodel} under {@code model/www.humanfactor.com/ExtLibrary/<version>/} names its generated
  * package, which ModelForge generated at build time. The migrators are found by scanning
  * {@code …partitioned.migrator}.
@@ -83,7 +83,10 @@ public class PartitionedLibraryEvolutionBuilder extends BaseEvolutionBuilder {
 	@Override
 	public void buildEModels() throws VersionedEPackageException {
 		try {
-			EModel v2_0_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 0, 0), EPackageDescriptorType.GENERATED);
+			EModel v2_1_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 1, 0), EPackageDescriptorType.GENERATED);
+			eModelEvolution.getModels().add(v2_1_0);
+			EModel v2_0_0 = createEModel(PACKAGE_ID, new VersionIdentifier(2, 0, 0), EPackageDescriptorType.GENERATED,
+					v2_1_0);
 			eModelEvolution.getModels().add(v2_0_0);
 			EModel v1_1_0 = createEModel(PACKAGE_ID, new VersionIdentifier(1, 1, 0), EPackageDescriptorType.GENERATED,
 					v2_0_0);
