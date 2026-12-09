@@ -18,7 +18,15 @@ Use the out-of-core driver when all of these hold:
 
 - the model does not fit, or will not for long. As a guide, full-DOM needs five to six times the XMI's size in heap;
 - it is, or can be, partitioned by Tessera on a containment reference that splits it into many similar pieces;
-- every step in the chain reads and writes only its own partition (L0), or only reads other partitions (L1).
+- no step in the chain needs the whole model at once (L3): each reads and writes only its own partition (L0), reads
+  other partitions (L1), or moves objects between partitions (L2).
+
+To choose between the driver, run offline, and upgrade on load, as the application runs, see
+[Choosing a strategy](EModel-Large-Model-Strategy.md). The walkthroughs take one model both ways:
+[with the driver](EModel-Partitioned-Example-Walkthrough.md), and
+[on load](EModel-On-Load-Example-Walkthrough.md). Running the driver on a real model step by step is the
+[runbook](EModel-Partitioned-Migration-Runbook.md); writing steps that run one partition at a time, the
+[locality cookbook](EModel-Locality-Cookbook.md).
 
 The scheduled *Large models* workflow measures both engines. In its first run, a model of 890,000 objects (145 MB of
 XMI) needed:
