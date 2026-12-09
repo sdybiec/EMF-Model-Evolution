@@ -105,6 +105,7 @@ nav:
       - Runtime integration — Java SE: EModel-Runtime-Integration-SE-Tutorial.md
       - Runtime integration — Eclipse / OSGi: EModel-Runtime-Integration-Eclipse-Tutorial.md
       - Eclipse tooling: EModel-Eclipse-Tooling.md
+      - "Eclipse tooling: a tour": EModel-Eclipse-Tour.md
       - Code generation with ModelForge: EMF-Codegen-Maven-Plugin.md
       - Headless EMF code generation: Headless-Code-Generation.md
       - Packaging & deployment: Packaging-and-Deployment.md
@@ -148,6 +149,7 @@ nav:
           - "evolutionbuilder: lineage-authoring SPI": modules/evolutionbuilder.md
           - "evolutionbuilder.projectmap: plugin.xml evolutions": modules/evolutionbuilder.projectmap.md
           - "releng: release engineering (Tycho)": modules/releng.md
+          - "releng docshots: IDE doc captures": modules/releng/com.humanfactor.emf.emodel.ui.docshots.md
       - Examples:
           - "Library: dynamic / reflective": modules/examples/library-dynamic-example.md
           - "Library: generated / type-safe": modules/examples/library-generated-example.md

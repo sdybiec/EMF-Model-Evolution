@@ -44,7 +44,9 @@ public final class BatchUpgradeLauncher {
 		LaunchRefresh.onTerminate(wc, output, true);
 		ILaunchConfiguration config = wc.doSave();
 		// Surface a non-zero exit as a dialog, so a failure isn't missed on a hidden Console.
-		LaunchFeedback.install(config.launch(ILaunchManager.RUN_MODE, null), "Cambium: Batch Upgrade");
+		// The refresh scope above is best-effort; LaunchFeedback also refreshes the output on termination, on the UI
+		// thread, as a manual F5 would, so the upgraded files show in the explorer.
+		LaunchFeedback.install(config.launch(ILaunchManager.RUN_MODE, null), "Cambium: Batch Upgrade", output);
 	}
 
 	private static String programArgs(IProject project, String configurer, String inputRel, String outputRel,

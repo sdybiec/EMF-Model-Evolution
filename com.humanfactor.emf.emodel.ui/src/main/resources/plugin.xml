@@ -56,7 +56,10 @@
             id="com.humanfactor.emf.emodel.ui.projectProperties"
             name="%propertyPage.name"
             class="com.humanfactor.emf.emodel.ui.preferences.CambiumProjectPropertyPage"
-            objectClass="org.eclipse.core.resources.IProject">
+            objectClass="org.eclipse.core.resources.IProject"
+            adaptable="true">
+         <!-- adaptable: the Package Explorer selects a Java project, which adapts to IProject; without it the page
+              shows only from the Project Explorer. -->
          <filter name="projectNature" value="com.humanfactor.emf.emodel.ui.nature"/>
       </page>
    </extension>

@@ -77,10 +77,14 @@ public final class ProjectScaffold {
 						modelArtifactId(spec)),
 				written);
 
-		// The model module's pom: a plain jar for a normal project; an OSGi bundle (Bundle-SymbolicName
-		// = the model module's artifactId, carrying plugin.xml) for the example, so a consumer discovers
-		// + upgrades it.
+		// The model module's pom: an OSGi bundle whose Bundle-SymbolicName is the name the evolution builder
+		// scans for, carrying plugin.xml, so the IDE's launches, the Maven goals and a consumer of the jar all
+		// discover its versions. A plain project registers its first version in src/main/resources/plugin.xml,
+		// which Freeze and Bump then extends; the example writes its own, with both of its versions.
 		write(modelRoot.resolve("pom.xml"), example ? renderModelBundlePom(spec) : renderPom(spec), written);
+		if (!example) {
+			write(modelRoot.resolve("src/main/resources/plugin.xml"), renderModelPluginXml(spec), written);
+		}
 		write(modelRoot.resolve(EModelSettings.SETTINGS_PATH), renderSettings(spec), written);
 		// The Eclipse project name. For the reactor, the model lives in the model/ folder, so name the
 		// project after its folder rather than its artifactId, which would otherwise show a "model" folder
@@ -400,6 +404,22 @@ public final class ProjectScaffold {
 	}
 
 	/**
+	 * A plain project's {@code plugin.xml}: a {@code dynamic_package} + {@code content_parser} for its first
+	 * version, at its versioned path. It lives in {@code src/main/resources}, so the build copies it to the bundle's
+	 * root beside the {@code model/} folder its locations name; Freeze and Bump adds each next version, the migrator
+	 * and the terminal {@code emodel_evolution}.
+	 */
+	static String renderModelPluginXml(EModelProjectSpec spec) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+		sb.append("<?eclipse version=\"3.0\"?>\n");
+		sb.append("<plugin>\n");
+		appendDynamicPackageAt(sb, spec, spec.getInitialVersion(), versionedEcoreLocation(spec, spec.getInitialVersion()));
+		sb.append("</plugin>\n");
+		return sb.toString();
+	}
+
+	/**
 	 * The split living (model) bundle's {@code plugin.xml}: one {@code dynamic_package} + {@code content_parser}
 	 * for the live tip, whose ecore ships flat at {@code model/<base>.ecore} and whose nsURI carries {@code
 	 * version} (freeze-and-bump advances it). This is what makes the tip discoverable by the standalone
@@ -462,7 +482,7 @@ public final class ProjectScaffold {
 		sb.append("  <groupId>").append(spec.getGroupId()).append("</groupId>\n");
 		sb.append("  <artifactId>").append(spec.getArtifactId()).append("</artifactId>\n");
 		sb.append("  <version>1.0.0-SNAPSHOT</version>\n");
-		sb.append("  <packaging>jar</packaging>\n\n");
+		sb.append("  <packaging>bundle</packaging>\n\n");
 		sb.append("  <name>").append(spec.getModelName()).append(" EModel project</name>\n\n");
 		sb.append("  <properties>\n");
 		sb.append("    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n");
@@ -477,6 +497,18 @@ public final class ProjectScaffold {
 		dep(sb, "org.junit.jupiter", "junit-jupiter", "5.10.2", "test");
 		sb.append("  </dependencies>\n\n");
 		sb.append("  <build>\n    <plugins>\n");
+		// An OSGi bundle named as the evolution builder scans for (the artifactId), with plugin.xml from
+		// src/main/resources at its root: that is how the runtime finds the model's versions.
+		sb.append("      <plugin>\n");
+		sb.append("        <groupId>org.apache.felix</groupId>\n");
+		sb.append("        <artifactId>maven-bundle-plugin</artifactId>\n");
+		sb.append("        <version>5.1.9</version>\n");
+		sb.append("        <extensions>true</extensions>\n");
+		sb.append("        <configuration>\n          <instructions>\n");
+		sb.append("            <Bundle-SymbolicName>").append(modelArtifactId(spec)).append("</Bundle-SymbolicName>\n");
+		sb.append("            <Import-Package>*;resolution:=optional</Import-Package>\n");
+		sb.append("          </instructions>\n        </configuration>\n");
+		sb.append("      </plugin>\n");
 		sb.append("      <plugin>\n        <groupId>com.humanfactor.emf</groupId>\n");
 		sb.append("        <artifactId>emodel-maven-plugin</artifactId>\n");
 		sb.append("        <version>${emodelVersion}</version>\n");

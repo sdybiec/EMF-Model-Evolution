@@ -107,9 +107,16 @@ public final class ManifestPlan {
 				null, null, null));
 	}
 
-	/** Plans a single-project bundle's manifest from its module root (retains the path for {@link #apply()}). */
+	/**
+	 * Plans a single-project bundle's manifest from its module root (retains the path for {@link #apply()}). A
+	 * Maven bundle module ({@code <packaging>bundle</packaging>}) with no manifest of its own has nothing to plan:
+	 * the maven-bundle-plugin writes its manifest at build time, from the pom.
+	 */
 	public static ManifestPlan forSingleProject(EModelProjectSpec spec, Path moduleRoot) throws IOException {
 		Path manifest = moduleRoot.resolve(MANIFEST_PATH);
+		if (!Files.isRegularFile(manifest) && isMavenBundleModule(moduleRoot)) {
+			return build(spec, List.of());
+		}
 		return build(spec,
 				List.of(new Source(Role.MODEL, BundleDependencies.model(spec), readOrEmpty(manifest), manifest)));
 	}
@@ -133,6 +140,13 @@ public final class ManifestPlan {
 		sources.add(new Source(Role.LEGACY, BundleDependencies.legacy(), legacyManifest, legacyPath));
 		sources.add(new Source(Role.MIGRATION, migration, migrationManifest, migrationPath));
 		return sources;
+	}
+
+	/** True for a module whose pom builds an OSGi bundle with the maven-bundle-plugin. */
+	private static boolean isMavenBundleModule(Path moduleRoot) throws IOException {
+		Path pom = moduleRoot.resolve("pom.xml");
+		return Files.isRegularFile(pom) && new String(Files.readAllBytes(pom), java.nio.charset.StandardCharsets.UTF_8)
+				.contains("<packaging>bundle</packaging>");
 	}
 
 	private static ManifestPlan build(EModelProjectSpec spec, List<Source> sources) {

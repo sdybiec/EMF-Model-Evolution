@@ -160,7 +160,9 @@ public class AdoptWizard extends EModelWizardBase {
 			return false;
 		}
 		if (warnNsUri[0] != null) {
-			page.setMessage(NLS.bind(Messages.adopt_warn_reversioned, warnNsUri[0]), WizardPage.WARNING);
+			// The next steps after a re-version. A message set on the page would vanish as the wizard closes.
+			org.eclipse.jface.dialogs.MessageDialog.openWarning(getShell(), Messages.adopt_windowTitle,
+					NLS.bind(Messages.adopt_warn_reversioned, warnNsUri[0]));
 		}
 		return true;
 	}

@@ -18,3 +18,7 @@ bin/
 # MkDocs build output (mkdocs build)
 /site/
 __pycache__/
+
+# Tycho 4 writes a consumer pom beside each module; SWTBot saves a screenshot of every failed capture.
+.tycho-consumer-pom.xml
+releng/com.humanfactor.emf.emodel.ui.docshots/screenshots/

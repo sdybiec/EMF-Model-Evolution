@@ -209,8 +209,12 @@ public final class EvolutionWiringEngine {
 			state = MigratorState.ADDED;
 		}
 
-		// 2. Terminal evolution uri — bump to the target when it is the newer version (seed it when absent).
-		TerminalBump bump = spec.isBumpTerminalUri() ? bumpTerminal(model.terminal(), spec)
+		// 2. Terminal evolution uri — bump to the target when it is the newer version (seed it when absent). A
+		//    scan-assembled bundle (every version declared at its versioned corpus path, none flat, no terminal) has
+		//    no terminal to seed: its runtime builds the evolution by scanning, as FreezeAndBumpEngine decides for
+		//    that layout, and a seeded terminal would name a .evolution file that does not exist.
+		boolean seedTerminal = model.terminal() != null || !isScanAssembled(model);
+		TerminalBump bump = spec.isBumpTerminalUri() && seedTerminal ? bumpTerminal(model.terminal(), spec)
 				: TerminalBump.unchanged(model.terminal());
 
 		// 3. Optionally declare the target's dynamic_package (its content_parser is implied on render).
@@ -391,6 +395,27 @@ public final class EvolutionWiringEngine {
 		static TerminalBump unchanged(Terminal terminal) {
 			return new TerminalBump(terminal, false, null, null);
 		}
+	}
+
+	/**
+	 * True when {@code model} declares versions and every one sits at a versioned corpus path ({@code
+	 * <dir>/<host>/<segment>/<version>/<file>}), none at a flat {@code <dir>/<file>}, with no terminal.
+	 */
+	private static boolean isScanAssembled(PluginXmlModel model) {
+		if (model.terminal() != null || (model.dynamicPackages().isEmpty() && model.generatedPackages().isEmpty())) {
+			return false;
+		}
+		for (DynamicPackage d : model.dynamicPackages()) {
+			if (d.location() == null || d.location().split("/").length < 5) {
+				return false;
+			}
+		}
+		for (PluginXmlModel.GeneratedPackage g : model.generatedPackages()) {
+			if (g.genModel() == null || g.genModel().split("/").length < 5) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static TerminalBump bumpTerminal(Terminal current, EvolutionWiringSpec spec) {

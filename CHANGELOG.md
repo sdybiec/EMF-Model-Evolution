@@ -12,7 +12,54 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Added
+- **A tour of the Eclipse tooling, with clips and screenshots.** A new page shows the tooling in use in four
+  workflows: starting a new model, evolving it, running upgrades, and adopting an existing model. The captures are
+  of the real tooling in Eclipse 2025-09, driven by SWTBot (`releng/com.humanfactor.emf.emodel.ui.docshots`), and
+  the manually run *Doc captures* workflow regenerates them from the current code and opens a pull request with
+  them.
+
+### Fixed
+- **New EModel Project works without m2e.** The wizard added the m2e nature whether or not m2e was installed, and
+  Eclipse refused it ("Unknown referenced nature"), so the wizard failed. It now adds it only when m2e is there.
+- **A project made by a development build of the tooling resolves.** New EModel Project wrote the tooling's version
+  without its `-SNAPSHOT`, a release that does not exist, so the new project had five build errors. It now writes
+  the exact version, as Split Project already did.
+- **The Lineage view shows the selected project when it opens,** instead of its empty page until the selection
+  changed, and **refreshes itself** when the project's files change (after Freeze and Bump, say), instead of only
+  on Refresh. Its Status column is wide enough for "integrity: N violation(s)".
+- **The Cambium project properties page shows from the Package Explorer.** It was registered for projects
+  without accepting what adapts to one, so it appeared only from the Project Explorer, not for the Java project the
+  Package Explorer selects.
+- **Adopt shows what to do after a re-version.** With Strategy B, the wizard put its next steps (regenerate the
+  model, then generate the runtime adapter) on its page as it closed, so they were never seen. They are now in a
+  dialog.
+- **A new single-project model runs its own upgrades.** New EModel Project (and the archetype) made a plain jar
+  project with no `plugin.xml` on its classpath, so its generated evolution builder, which scans `plugin.xml`,
+  found none of its versions: Batch Upgrade and Write Evolution from the IDE, `emodel:batch-upgrade` and a
+  consumer of its jar all failed. A new project is now an OSGi bundle (`Bundle-SymbolicName` = the artifactId)
+  with a `src/main/resources/plugin.xml` registering its first version, which Freeze and Bump extends, and the
+  wizards wire that file by default. The standalone scan also registers a classpath folder holding a
+  `plugin.xml`, such as `target/classes`, under its manifest's or its project's name, so the IDE's launches and
+  the Maven goals find the model before it is packaged. *To fix a project made by 2.0.0 or earlier:* give its pom
+  `<packaging>bundle</packaging>` and the `maven-bundle-plugin` with `<Bundle-SymbolicName>` set to the
+  artifactId, and move its `plugin.xml` to `src/main/resources/`, with a `dynamic_package` for every version
+  (`model/<host>/<Model>/<version>/<file>.ecore`); see a newly generated project.
+- **No false "artifacts have drifted" warning on Maven bundle projects.** The builder's reconcile check expected
+  a `META-INF/MANIFEST.MF` in a `maven-bundle-plugin` project, whose manifest the build generates, and it read a
+  `plugin.xml` that registers every version at its versioned path (a new project's, or the runnable example's)
+  as a flat tip with a terminal. Both now reconcile clean. And New Migrator no longer seeds an `emodel_evolution`
+  terminal into such a `plugin.xml`: its runtime scans the versions, and the terminal named a `.evolution` file
+  that does not exist.
+- **Batch Upgrade's output shows in the workspace.** The launch asked the debug platform to refresh its output
+  folder when it ended, but on a first run that folder did not exist yet and the refresh was dropped. It now
+  refreshes the output itself when the launch ends, as Write Evolution does, through the nearest existing folder.
+- **An evolution with no versions fails with a message, not a `NullPointerException`.** Batch Upgrade and Write
+  Evolution on an evolution whose scan found none of the model's versions now say so, and what to check.
+
 ### Changed
+- **`com.humanfactor.emf.util.projectmap.standalone` 1.1.0:** `StandaloneProjectScanner.registerExplodedBundle`
+  registers a classpath folder that holds a bundle's `plugin.xml`.
 - **Upgrade on load keeps the originals L1 steps read with the model, in its store if it has one.** 2.0.0 kept
   them on the local disk, under `<base>/.cambium/originals/`, even for a model in an object store. So only
   processes sharing that directory could save the model safely until the drain completed, and losing it failed

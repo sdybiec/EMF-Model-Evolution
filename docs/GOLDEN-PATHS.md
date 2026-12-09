@@ -62,7 +62,8 @@ verify it in a running Eclipse, follow the [Start Here Smoke Test](Start-Here-Sm
 ### GF-1 · Start a new evolvable model *(once per model)*
 
 You get a project that is **already a versioned EModel** — corpus layout, `.settings`, base copier,
-and evolution builder — not a bare `.ecore`.
+and evolution builder — not a bare `.ecore`. It is an OSGi bundle whose `src/main/resources/plugin.xml`
+registers its versions, so its runtime finds them; Freeze and Bump keeps that file up to date.
 
 ```bash
 mvn archetype:generate \

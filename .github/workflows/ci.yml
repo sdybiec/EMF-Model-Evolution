@@ -16,6 +16,7 @@ on:
       - '!tools/docs/**'
       - '!.github/workflows/central.yml'
       - '!.github/workflows/docs.yml'
+      - '!.github/workflows/doc-captures.yml'
       - '!.github/workflows/large-models.yml'
       - '!.github/workflows/release.yml'
       # Read by tests: LibraryEvolutionLineageDocTest and the golden-path and performance guards.
@@ -31,6 +32,7 @@ on:
       - '!tools/docs/**'
       - '!.github/workflows/central.yml'
       - '!.github/workflows/docs.yml'
+      - '!.github/workflows/doc-captures.yml'
       - '!.github/workflows/large-models.yml'
       - '!.github/workflows/release.yml'
       # Read by tests: LibraryEvolutionLineageDocTest and the golden-path and performance guards.

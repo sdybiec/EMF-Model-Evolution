@@ -106,6 +106,8 @@ public class StandaloneProjectScanner implements IProjectScanner {
 					File f = fileEntry.getCanonicalFile();
 					if (f.getPath().endsWith(".jar")) {
 						registerBundle(f, saxParser);
+					} else if (registerExplodedBundle(f, saxParser) != null) {
+						// a build's output folder holding a bundle's plugin.xml (e.g. Maven's target/classes)
 					} else if (!scanFolder(f, saxParser, new HashSet<String>(), 0)) {
 						// eclipse bin folder?
 
@@ -269,6 +271,80 @@ public class StandaloneProjectScanner implements IProjectScanner {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Registers a classpath folder that is an exploded bundle: one with a {@code plugin.xml} at its root, as a
+	 * Maven bundle module's {@code target/classes} has once its resources are copied. It is named by the
+	 * {@code Bundle-SymbolicName} of its {@code META-INF/MANIFEST.MF}, or, when that has none (an IDE build's
+	 * manifest), by the {@code .project} of the project that builds it, found one or two folders up
+	 * ({@code bin}, {@code target/classes}). Its {@code plugin.xml} locations resolve against the folder itself,
+	 * where the build put the model files beside it. Returns {@code null}, registering nothing, for a folder
+	 * without a {@code plugin.xml} or a name.
+	 *
+	 * @since 2.0.1
+	 */
+	protected IProjectDescriptor.Internal registerExplodedBundle(File folder, SAXParser saxParser) {
+		File plugIn = new File(folder, "plugin.xml");
+		if (!folder.isDirectory() || !plugIn.isFile()) {
+			return null;
+		}
+		String name = bundleSymbolicName(new File(folder, "META-INF/MANIFEST.MF"));
+		File parent = folder.getParentFile();
+		File[] projectFolders = { parent, parent == null ? null : parent.getParentFile() };
+		for (File up : projectFolders) {
+			if (name == null && up != null && new File(up, ".project").isFile()) {
+				name = projectName(new File(up, ".project"));
+			}
+		}
+		if (name == null) {
+			return null;
+		}
+		try {
+			IProjectDescriptor.Internal projectDescriptor = registerProjectDescriptor(name,
+					URI.createFileURI(folder.getCanonicalPath() + File.separator));
+			LOG.info("Found plugin.xml in the classpath folder '" + folder.getCanonicalPath() + "'; registering it as '"
+					+ name + "'.");
+			PluginGeneratedPackageHandler pluginGenModelHandler = new PluginGeneratedPackageHandler(projectDescriptor);
+			saxParser.parse(plugIn, pluginGenModelHandler);
+			pluginGenModelHandler.scanContents(saxParser);
+			saxParser.parse(plugIn, new PluginContentParserHandler(projectDescriptor));
+			saxParser.parse(plugIn, new PluginDynamicPackageHandler(projectDescriptor));
+			saxParser.parse(plugIn, new PluginMigratorHandler(projectDescriptor, projectDescriptorMap));
+			saxParser.parse(plugIn, new PluginEvolutionHandler(projectDescriptor));
+			return projectDescriptor;
+		} catch (Exception e) {
+			logException(folder, e);
+			return null;
+		}
+	}
+
+	/** The {@code Bundle-SymbolicName} of a manifest file, without its attributes; {@code null} if none. */
+	private static String bundleSymbolicName(File manifestFile) {
+		if (!manifestFile.isFile()) {
+			return null;
+		}
+		try (FileInputStream in = new FileInputStream(manifestFile)) {
+			String bsn = new Manifest(in).getMainAttributes().getValue("Bundle-SymbolicName");
+			if (bsn == null || bsn.trim().isEmpty()) {
+				return null;
+			}
+			int semicolon = bsn.indexOf(';');
+			return (semicolon > 0 ? bsn.substring(0, semicolon) : bsn).trim();
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	/** The {@code <name>} of a {@code .project} file; {@code null} if it cannot be read. */
+	private static String projectName(File dotProjectFile) {
+		try (FileInputStream in = new FileInputStream(dotProjectFile)) {
+			Document document = com.humanfactor.emf.upgrade.SecureXml.newDocumentBuilderFactory().newDocumentBuilder()
+					.parse(in);
+			return document.getDocumentElement().getElementsByTagName("name").item(0).getTextContent().trim();
+		} catch (Exception e) {
+			return null;
+		}
 	}
 
 	protected IProjectDescriptor.Internal registerProject(File dotProjectFile) {

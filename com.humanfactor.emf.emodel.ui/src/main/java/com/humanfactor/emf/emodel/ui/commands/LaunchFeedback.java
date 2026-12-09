@@ -45,7 +45,7 @@ final class LaunchFeedback {
 	 * updates the Project Explorer <em>and</em> reloads a clean open editor on the file, which the debug
 	 * platform's background refresh scope does not reliably do. {@code title} names the action in the dialog.
 	 */
-	static void install(final ILaunch launch, final String title, final IFile refreshTarget) {
+	static void install(final ILaunch launch, final String title, final IResource refreshTarget) {
 		if (launch == null) {
 			return;
 		}
@@ -99,7 +99,7 @@ final class LaunchFeedback {
 	}
 
 	private static void report(IProcess process, final String title, StringBuilder captured,
-			final IFile refreshTarget) {
+			final IResource refreshTarget) {
 		final int code;
 		try {
 			code = process.getExitValue();
@@ -134,16 +134,22 @@ final class LaunchFeedback {
 	}
 
 	/**
-	 * Refreshes {@code file} from disk (best-effort). Replicates a manual {@code Refresh (F5)}: the resulting
-	 * content-change notification updates the Project Explorer and reloads a non-dirty open editor on the file.
-	 * A dirty editor is deliberately left alone — the platform will prompt on the developer's next save.
+	 * Refreshes {@code target} from disk (best-effort). Replicates a manual {@code Refresh (F5)}: the resulting
+	 * content-change notification updates the Project Explorer and reloads a non-dirty open editor on a file.
+	 * A dirty editor is deliberately left alone — the platform will prompt on the developer's next save. A folder
+	 * is refreshed with its contents; one the launch created (a first Batch Upgrade's output) through its nearest
+	 * existing ancestor, since a folder the workspace does not know yet cannot refresh itself.
 	 */
-	private static void refresh(IFile file) {
-		if (file == null) {
+	private static void refresh(IResource target) {
+		if (target == null) {
 			return;
 		}
+		int depth = target instanceof IFile ? IResource.DEPTH_ZERO : IResource.DEPTH_INFINITE;
+		while (!target.exists() && target.getParent() != null && !(target instanceof IFile)) {
+			target = target.getParent();
+		}
 		try {
-			file.refreshLocal(IResource.DEPTH_ZERO, null);
+			target.refreshLocal(depth, null);
 		} catch (Exception ignored) {
 			// a stale editor is a nuisance, not a failure — never let a refresh problem mask the outcome
 		}

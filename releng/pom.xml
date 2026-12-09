@@ -233,6 +233,23 @@
   </repositories>
 
   <profiles>
+    <!-- The documentation's captures of the tooling in a real workbench: SWTBot drives it, and stills and clips
+         go to docs/ide/. Run under a display (Xvfb) with ffmpeg on the path:
+           xvfb-run -a -s "-screen 0 1600x1000x24" mvn -f releng/pom.xml -Pdocshots verify
+         See com.humanfactor.emf.emodel.ui.docshots/README.md. -->
+    <profile>
+      <id>docshots</id>
+      <modules>
+        <module>com.humanfactor.emf.emodel.ui.docshots</module>
+      </modules>
+      <repositories>
+        <repository>
+          <id>swtbot</id>
+          <layout>p2</layout>
+          <url>https://download.eclipse.org/technology/swtbot/releases/4.3.0/</url>
+        </repository>
+      </repositories>
+    </profile>
     <!-- Match the main reactor's `release` profile: build the p2 site against the release bundles
          (its ${project.version} dependencies then resolve to com.humanfactor.emf:*:1.0.0). Use the
          same -Drelease.version as the main build. -->

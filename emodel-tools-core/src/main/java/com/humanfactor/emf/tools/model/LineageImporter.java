@@ -217,6 +217,13 @@ public final class LineageImporter {
 				.genPackagePrefix(or(id.genPackagePrefix(), tip != null ? tip.prefix : null))
 				.fileBaseName(or(id.fileBaseName(), file.baseName)).fileExtension(or(id.fileExtension(), file.extension))
 				.topology(topology);
+		// A single project that declares no terminal and no flat tip keeps every version at its versioned corpus
+		// path, as ProjectScaffold and Freeze and Bump lay out a plain project: it is scan-assembled, so project it
+		// back in that shape rather than as a flat tip with a terminal.
+		if (topology == Topology.SINGLE_PROJECT && terminalNsUri == null && livingNsUri == null
+				&& (!dynamic.isEmpty() || !generated.isEmpty())) {
+			b.scanAssembled(true);
+		}
 		for (Lineage.ModelVersion v : sortedByVersion(byVersion.values())) {
 			b.version(v.number().toString(), v.kind(), v.status());
 		}

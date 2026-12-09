@@ -203,23 +203,11 @@ public class NewEModelProjectWizardPage extends WizardPage {
 	}
 
 	/**
-	 * The framework version to stamp into the generated pom's {@code <emodelVersion>} — the version the
-	 * generated project's framework dependencies (emodel-tools-core, projectmap.standalone, …) resolve
-	 * against. Derived from the emodel-tools-core bundle this plugin ships with (its {@code major.minor.micro}
-	 * is the Maven release coordinate), so a wizard-generated project always references the same framework
-	 * version as the running IDE — not the {@link EModelProjectSpec} default, which only fits the archetype's
-	 * headless generate. Falls back to that default if the bundle is somehow unavailable.
+	 * The framework version to stamp into the generated pom's {@code <emodelVersion>}: the running tooling's own
+	 * version, {@code -SNAPSHOT} included for a development build, so the project resolves against the framework
+	 * build that produced it. See {@link com.humanfactor.emf.emodel.ui.ToolingVersion#framework()}.
 	 */
 	private static String frameworkVersion() {
-		try {
-			org.osgi.framework.Bundle bundle = org.osgi.framework.FrameworkUtil.getBundle(EModelProjectSpec.class);
-			if (bundle != null) {
-				org.osgi.framework.Version v = bundle.getVersion();
-				return v.getMajor() + "." + v.getMinor() + "." + v.getMicro();
-			}
-		} catch (Throwable ignore) {
-			// Not in an OSGi runtime, or the framework classes are unavailable — fall through to the default.
-		}
-		return new EModelProjectSpec().getEmodelVersion();
+		return com.humanfactor.emf.emodel.ui.ToolingVersion.framework();
 	}
 }

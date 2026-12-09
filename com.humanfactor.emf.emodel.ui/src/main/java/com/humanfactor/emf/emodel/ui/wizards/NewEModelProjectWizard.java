@@ -103,19 +103,27 @@ public class NewEModelProjectWizard extends Wizard implements INewWizard {
 		return true;
 	}
 
-	/** Ensure the m2e + Java + EModel natures are active; adding the EModel nature runs its configure(). */
+	/**
+	 * Ensure the m2e + Java + EModel natures are active; adding the EModel nature runs its configure(). The m2e
+	 * nature is added only when m2e is installed: the tooling does not require it, and the workspace refuses a
+	 * description that adds a nature it does not know ("Unknown referenced nature"), which failed the wizard.
+	 */
 	private void activateNatures(IProject project) throws Exception {
 		IProjectDescription desc = project.getDescription();
 		java.util.List<String> natures = new java.util.ArrayList<String>();
 		for (String n : desc.getNatureIds()) {
 			natures.add(n);
 		}
-		addIfAbsent(natures, "org.eclipse.m2e.core.maven2Nature");
+		if (ResourcesPlugin.getWorkspace().getNatureDescriptor(MAVEN_NATURE) != null) {
+			addIfAbsent(natures, MAVEN_NATURE);
+		}
 		addIfAbsent(natures, "org.eclipse.jdt.core.javanature");
 		addIfAbsent(natures, EModelNature.NATURE_ID);
 		desc.setNatureIds(natures.toArray(new String[0]));
 		project.setDescription(desc, null);
 	}
+
+	private static final String MAVEN_NATURE = "org.eclipse.m2e.core.maven2Nature";
 
 	private void addIfAbsent(java.util.List<String> natures, String id) {
 		if (!natures.contains(id)) {
