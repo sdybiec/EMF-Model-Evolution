@@ -149,6 +149,7 @@ nav:
           - "evolutionbuilder: lineage-authoring SPI": modules/evolutionbuilder.md
           - "evolutionbuilder.projectmap: plugin.xml evolutions": modules/evolutionbuilder.projectmap.md
           - "releng: release engineering (Tycho)": modules/releng.md
+          - "releng docshots: IDE doc captures": modules/releng/com.humanfactor.emf.emodel.ui.docshots.md
       - Examples:
           - "Library: dynamic / reflective": modules/examples/library-dynamic-example.md
           - "Library: generated / type-safe": modules/examples/library-generated-example.md

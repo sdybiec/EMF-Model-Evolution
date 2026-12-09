@@ -154,6 +154,9 @@ final class Capture {
 	static void settle() {
 		UIThreadRunnable.syncExec(() -> {
 			Display display = Display.getDefault();
+			// Park the pointer in the screen's corner, so no tooltip of what it last hovered covers the capture.
+			Rectangle screen = display.getBounds();
+			display.setCursorLocation(screen.x + screen.width - 1, screen.y + screen.height - 1);
 			while (display.readAndDispatch()) {
 				// drain
 			}

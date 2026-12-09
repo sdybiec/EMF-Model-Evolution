@@ -151,7 +151,8 @@ it as it is, so existing data loads unchanged and the change is deferred.
 </div>
 
 With Strategy B, the wizard says what to do next: regenerate the model, then generate the runtime adapter. The
-project is then an EModel project, with its badge and its lineage.
+project is then an EModel project and wears the badge, at its baseline version. Its lineage starts with its first
+Freeze and Bump, which keeps the baseline as version 1.0.0; until then the Lineage view lists no versions.
 
 <div class="cambium-pair" markdown>
 <figure class="cambium-capture" markdown>
@@ -160,7 +161,7 @@ project is then an EModel project, with its badge and its lineage.
 </figure>
 </div>
 
-![The adopted shapes project with its Cambium badge, and its lineage](ide/adopted-project.png){ .cambium-capture }
+![The adopted shapes project with its Cambium badge, and the Lineage view before the first freeze](ide/adopted-project.png){ .cambium-capture }
 
 ## Regenerating the captures
 

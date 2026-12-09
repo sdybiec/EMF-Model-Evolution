@@ -31,7 +31,7 @@ public class RunShots {
 
 	@Test
 	public void a_batchUpgradeDialog() {
-		SWTBotView lineage = EvolveShots.lineage();
+		SWTBotView lineage = EvolveShots.lineage(bot);
 		lineage.toolbarButton("Batch-upgrade instances").click();
 		SWTBotShell dialog = bot.shell("Batch-upgrade instances");
 		dialog.activate();

@@ -28,6 +28,9 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 - **The Lineage view shows the selected project when it opens,** instead of its empty page until the selection
   changed, and **refreshes itself** when the project's files change (after Freeze and Bump, say), instead of only
   on Refresh. Its Status column is wide enough for "integrity: N violation(s)".
+- **The Cambium project properties page shows from the Package Explorer.** It was registered for projects
+  without accepting what adapts to one, so it appeared only from the Project Explorer, not for the Java project the
+  Package Explorer selects.
 - **Adopt shows what to do after a re-version.** With Strategy B, the wizard put its next steps (regenerate the
   model, then generate the runtime adapter) on its page as it closed, so they were never seen. They are now in a
   dialog.

@@ -38,7 +38,8 @@ public class EvolveShots {
 		Projects.ensureOrders(bot);
 	}
 
-	static SWTBotView lineage() {
+	/** The Lineage view, showing the Orders project. */
+	static SWTBotView lineage(SWTWorkbenchBot bot) {
 		Ui.project(bot, Projects.ORDERS).select();
 		Ui.showView(LINEAGE);
 		return bot.viewById(LINEAGE);
@@ -46,7 +47,7 @@ public class EvolveShots {
 
 	@Test
 	public void a_freezeAndBump() {
-		SWTBotView lineage = lineage();
+		SWTBotView lineage = lineage(bot);
 		Capture.start("evolve-freeze-and-bump");
 		lineage.toolbarButton("Freeze-and-Bump").click();
 		SWTBotShell freeze = bot.shell("Cambium — Freeze and Bump");
@@ -105,7 +106,7 @@ public class EvolveShots {
 
 	@Test
 	public void c_newMigratorShowsTheDelta() {
-		SWTBotView lineage = lineage();
+		SWTBotView lineage = lineage(bot);
 		Capture.start("evolve-new-migrator");
 		lineage.toolbarButton("New Migrator").click();
 		SWTBotShell migrator = bot.shell("Cambium — New EModel Migrator");
@@ -118,11 +119,11 @@ public class EvolveShots {
 
 	@Test
 	public void d_migrationTestsAndTheLineage() {
-		SWTBotView lineage = lineage();
+		SWTBotView lineage = lineage(bot);
 		lineage.toolbarButton("Generate Migration Tests").click();
 		Ui.acknowledge(bot, "migration-tests-generated");
 		Ui.waitForJobs();
-		lineage = lineage();
+		lineage = lineage(bot);
 		lineage.toolbarButton("Refresh").click();
 		Ui.printProblems();
 		Capture.screen("lineage-two-versions");
