@@ -45,6 +45,13 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   `<packaging>bundle</packaging>` and the `maven-bundle-plugin` with `<Bundle-SymbolicName>` set to the
   artifactId, and move its `plugin.xml` to `src/main/resources/`, with a `dynamic_package` for every version
   (`model/<host>/<Model>/<version>/<file>.ecore`); see a newly generated project.
+- **No false "artifacts have drifted" warning on Maven bundle projects.** The builder's reconcile check expected
+  a `META-INF/MANIFEST.MF` in a `maven-bundle-plugin` project, whose manifest the build generates, and it read a
+  `plugin.xml` that registers every version at its versioned path (a new project's, or the runnable example's)
+  as a flat tip with a terminal. Both now reconcile clean.
+- **Batch Upgrade's output shows in the workspace.** The launch refreshed its output folder when it ended, but
+  on a first run that folder did not exist yet and the refresh was dropped; it now refreshes the nearest
+  existing folder.
 - **An evolution with no versions fails with a message, not a `NullPointerException`.** Batch Upgrade and Write
   Evolution on an evolution whose scan found none of the model's versions now say so, and what to check.
 

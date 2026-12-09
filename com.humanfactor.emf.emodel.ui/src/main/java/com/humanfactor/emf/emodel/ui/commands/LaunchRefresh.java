@@ -24,11 +24,17 @@ final class LaunchRefresh {
 
 	/**
 	 * Refresh {@code resource} (its subtree too when {@code recursive}) on launch termination. A no-op when
-	 * {@code resource} is {@code null} (output outside the workspace).
+	 * {@code resource} is {@code null} (output outside the workspace). A resource that does not exist yet, such
+	 * as the output folder of a first Batch Upgrade, cannot be in a refresh scope (the platform drops it), so its
+	 * nearest existing ancestor is refreshed instead, recursively, which finds what the launch created.
 	 */
 	static void onTerminate(ILaunchConfigurationWorkingCopy wc, IResource resource, boolean recursive) {
 		if (resource == null) {
 			return;
+		}
+		while (!resource.exists() && resource.getParent() != null) {
+			resource = resource.getParent();
+			recursive = true;
 		}
 		wc.setAttribute(RefreshUtil.ATTR_REFRESH_SCOPE, RefreshUtil.toMemento(new IResource[] { resource }));
 		wc.setAttribute(RefreshUtil.ATTR_REFRESH_RECURSIVE, recursive);

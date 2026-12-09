@@ -17,6 +17,8 @@ import java.util.stream.Stream;
 import org.eclipse.emf.ecore.EcorePackage;
 
 import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.project.EModelSettings;
+import com.humanfactor.emf.tools.render.ProjectReconcile;
 import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
 import com.humanfactor.emf.tools.scaffold.ProjectScaffold;
 import com.humanfactor.emf.tools.scaffold.RuntimeAdapterScaffold;
@@ -83,6 +85,11 @@ public class PlainProjectBatchUpgradeJourneyTest extends JourneyTestBase {
 		String wired = new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
 		assertTrue("both versions stay registered after the freeze:\n" + wired,
 				wired.contains(NS_PREFIX + "/1.0.0") && wired.contains(NS_PREFIX + "/1.1.0"));
+		ProjectReconcile drift = ProjectReconcile.forProjectBundle(project, EModelSettings.parse(new String(
+				Files.readAllBytes(project.resolve(EModelSettings.SETTINGS_PATH)), StandardCharsets.UTF_8)));
+		assertTrue("the wired project is in canonical form, so the builder reports no drift:\n" + drift.render()
+				+ "\nplugin.xml:\n" + wired,
+				drift.isClean());
 
 		RuntimeAdapterScaffold.generate("Orders", BASE_PACKAGE, NS_PREFIX + "/1.1.0", "model",
 				BASE_PACKAGE + ".builder." + AdoptionScaffold.evolutionBuilderClassName("Orders"),
