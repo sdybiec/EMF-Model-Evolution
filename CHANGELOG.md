@@ -50,6 +50,15 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   step of each class, both ways. The design's §4 no longer says L1 reads go through Tessera's lazy loading, that a
   chain runs at its most demanding step's class, or that the scaffolding does not yet declare a locality.
 
+### Added
+- **A copier can say what it maps a class or feature to, without migrating anything.**
+  `NameMatchingVersionCopier.resolveTargetEClass(targetEPackage, sourceEClass)` and
+  `resolveTargetFeature(targetEPackage, sourceFeature)` follow the same order as a migration (by name, then a
+  declared rename, then the `mapToDifferent*` hook) but log nothing and record no `UpgradeProblem`. Tools that keep
+  other files in step with a model's names, such as a presentation file that names a model's classes and
+  features, can map those names through the same steps as the data. A copier comes from
+  `CopierMigrator.createCopier(targetEModel)`. The `com.humanfactor.emf.emodel.upgrade.copier` package is 2.1.0.
+
 ## [2.0.0] — 2026-12-09
 
 Cambium 2.0 is a major release: the changes below are not compatible with 1.x.

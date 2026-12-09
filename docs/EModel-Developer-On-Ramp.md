@@ -297,6 +297,12 @@ At migration time the copier copies `Book.isbn`'s value into the target's `isbnN
 what a flat map can't express — a split, a computed target, a cross-package move. Renames compose
 with a `-Demf.scenario` too: the scenario hook is still stubbed alongside the declarations.
 
+Other tools can ask a copier where a name goes without migrating anything:
+`resolveTargetEClass(targetEPackage, sourceEClass)` and `resolveTargetFeature(targetEPackage, sourceFeature)`
+apply the same lookup, by name, then the declared renames, then the hooks, and report nothing. A file that names a
+model's classes and features can be brought up to a new version with them, step by step, through each migrator's
+`createCopier(targetEModel)`.
+
 #### Detect the renames for you (`-Demf.autoRenames`)
 
 You don't have to type the map. `-Demf.autoRenames=true` diffs the source and target Ecores, detects
