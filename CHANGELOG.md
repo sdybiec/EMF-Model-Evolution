@@ -34,10 +34,23 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 - **Adopt shows what to do after a re-version.** With Strategy B, the wizard put its next steps (regenerate the
   model, then generate the runtime adapter) on its page as it closed, so they were never seen. They are now in a
   dialog.
+- **A new single-project model runs its own upgrades.** New EModel Project (and the archetype) made a plain jar
+  project with no `plugin.xml` on its classpath, so its generated evolution builder, which scans `plugin.xml`,
+  found none of its versions: Batch Upgrade and Write Evolution from the IDE, `emodel:batch-upgrade` and a
+  consumer of its jar all failed. A new project is now an OSGi bundle (`Bundle-SymbolicName` = the artifactId)
+  with a `src/main/resources/plugin.xml` registering its first version, which Freeze and Bump extends, and the
+  wizards wire that file by default. The standalone scan also registers a classpath folder holding a
+  `plugin.xml`, such as `target/classes`, under its manifest's or its project's name, so the IDE's launches and
+  the Maven goals find the model before it is packaged. *To fix a project made by 2.0.0 or earlier:* give its pom
+  `<packaging>bundle</packaging>` and the `maven-bundle-plugin` with `<Bundle-SymbolicName>` set to the
+  artifactId, and move its `plugin.xml` to `src/main/resources/`, with a `dynamic_package` for every version
+  (`model/<host>/<Model>/<version>/<file>.ecore`); see a newly generated project.
 - **An evolution with no versions fails with a message, not a `NullPointerException`.** Batch Upgrade and Write
   Evolution on an evolution whose scan found none of the model's versions now say so, and what to check.
 
 ### Changed
+- **`com.humanfactor.emf.util.projectmap.standalone` 1.1.0:** `StandaloneProjectScanner.registerExplodedBundle`
+  registers a classpath folder that holds a bundle's `plugin.xml`.
 - **Upgrade on load keeps the originals L1 steps read with the model, in its store if it has one.** 2.0.0 kept
   them on the local disk, under `<base>/.cambium/originals/`, even for a model in an object store. So only
   processes sharing that directory could save the model safely until the drain completed, and losing it failed

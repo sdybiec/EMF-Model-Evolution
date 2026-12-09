@@ -98,7 +98,9 @@ final class EcoreProjectFiles {
 	 * actually exists rather than a hard-coded default. Honours {@code preferred} when it points at an
 	 * existing file; otherwise detects the {@code plugin.xml} the project ships — a Maven-bundle project
 	 * keeps it under {@code src/main/resources/}, a classic PDE plugin at the root — falling back to
-	 * {@code preferred} (which the user can still edit in the field) when none is found.
+	 * {@code preferred} (which the user can still edit in the field) when none is found. A Maven project (a
+	 * {@code pom.xml} and no bundle manifest at its root) falls back to {@code src/main/resources/plugin.xml}
+	 * instead of the default root path, which is not on its runtime classpath.
 	 */
 	static String pluginXml(IProject project, String preferred) {
 		if (project == null) {
@@ -111,6 +113,10 @@ final class EcoreProjectFiles {
 			if (project.getFile(candidate).exists()) {
 				return candidate;
 			}
+		}
+		boolean maven = project.getFile("pom.xml").exists() && !project.getFile("META-INF/MANIFEST.MF").exists();
+		if (maven && "plugin.xml".equals(preferred == null ? null : preferred.trim())) {
+			return "src/main/resources/plugin.xml";
 		}
 		return preferred;
 	}

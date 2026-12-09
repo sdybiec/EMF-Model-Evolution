@@ -10,11 +10,9 @@ one workflow, and `AllShots` runs them in this order, each building on the proje
 |---|---|
 | `GoldenPathShots` | Start Here → New EModel Project → the project badge and the Problems view → the Lineage view |
 | `EvolveShots` | Freeze and Bump (and its offer to generate the runtime adapter) → a change to the living model → New Migrator with its schema delta → Generate Migration Tests → the Lineage view |
-| `RunShots` | the Batch Upgrade dialog, the Cambium preferences and project properties |
+| `RunShots` | Batch Upgrade on a folder of 1.0.0 files, the Console and an upgraded file, the Cambium preferences and project properties |
 | `AdoptShots` | Start Here's Adopt route on an existing `.ecore`: Strategy B and A, the next steps, the adopted project |
 
-`RunShots` does not capture an upgrade run yet: on a new single Maven project, the launched Batch Upgrade finds
-none of the model's versions (its `plugin.xml` is not on the runtime classpath), a tooling bug to fix first.
 
 Stills are PNG; clips are short WebM files (VP9), recorded from the X display with ffmpeg.
 
