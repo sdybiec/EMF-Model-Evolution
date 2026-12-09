@@ -29,6 +29,11 @@
         <artifactId>target-platform-configuration</artifactId>
         <version>${tycho.version}</version>
         <configuration>
+          <!-- The workbench it starts is Eclipse 2025-09, which needs Java 21; and it runs on Linux, under Xvfb. -->
+          <executionEnvironment>JavaSE-21</executionEnvironment>
+          <environments combine.self="override">
+            <environment><os>linux</os><ws>gtk</ws><arch>x86_64</arch></environment>
+          </environments>
           <dependency-resolution>
             <extraRequirements>
               <!-- The workbench the captures show: the Eclipse SDK, EMF's SDK, and the Cambium tooling. -->
