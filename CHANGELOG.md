@@ -12,6 +12,8 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-09
+
 Cambium 2.0 is a major release: the changes below are not compatible with 1.x.
 
 ### Changed
@@ -573,7 +575,8 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.1.0...v1.2.0
