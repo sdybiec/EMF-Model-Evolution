@@ -42,6 +42,7 @@ import com.humanfactor.emf.upgrade.ModelEvolutionException;
 public class OnLoadUpgradeStoreTest {
 
 	private static final String PREFIX = "models/lib/";
+	private static final String ORIGINALS = PREFIX + OnLoadUpgrade.STATE + "/originals/";
 
 	@Rule
 	public TemporaryFolder temp = new TemporaryFolder();
@@ -85,11 +86,26 @@ public class OnLoadUpgradeStoreTest {
 		assertDumpsEqual(offlineDump, ExtLibraryModels.dump(loadAll(manager)));
 		assertEquals(partitions, upgrade.getPartitionsUpgradedOnLoad());
 
-		OnLoadUpgrade.DrainReport report = upgrade.drain(null, null);
-		assertEquals(report.toString(), partitions, report.drained);
-		assertTrue(upgrade.status().isComplete());
-		assertFalse("the originals go once every partition is at the target",
-				Files.exists(state.resolve(OnLoadUpgrade.STATE).resolve("originals")));
+		// Half the partitions saved at 2.1.0: their originals are kept in the store, beside the model.
+		org.eclipse.emf.common.util.BasicMonitor monitor = new org.eclipse.emf.common.util.BasicMonitor();
+		OnLoadUpgrade.DrainReport half = upgrade.drain((partition, count) -> monitor.setCanceled(
+				count >= partitions / 2), monitor);
+		assertTrue(half.toString(), half.cancelled);
+		assertEquals(half.drained, s3.list(ORIGINALS).size());
+		assertFalse("nothing is kept on the local disk", Files.exists(state.resolve(OnLoadUpgrade.STATE)));
+
+		// Another process, with its own local state, finds them there: its L1 steps read what the first one saved
+		// as it was, and it loads the model as the driver migrates it.
+		DefaultPartitionManager other = newManager();
+		OnLoadUpgrade elsewhere = OnLoadUpgrade.install(other, temp.newFolder("elsewhere").toPath(),
+				extLibrary.getEvolution(), extLibrary.getEModel(ExtLibraryEvolution.V2_1_0));
+		assertEquals(partitions - half.drained, elsewhere.status().remaining);
+		assertDumpsEqual(offlineDump, ExtLibraryModels.dump(loadAll(other)));
+
+		OnLoadUpgrade.DrainReport report = elsewhere.drain(null, null);
+		assertEquals(report.toString(), partitions - half.drained, report.drained);
+		assertTrue(elsewhere.status().isComplete());
+		assertEquals("the originals go once every partition is at the target", 0, s3.list(ORIGINALS).size());
 		for (String key : s3.list(PREFIX + PartitionedMigrationDriver.PARTITIONS + "/")) {
 			String content = new String(s3.get(key), StandardCharsets.UTF_8);
 			assertTrue(key + " is stored at 2.1.0", content.contains(ExtLibraryEvolution.V2_1_0));

@@ -256,7 +256,8 @@ This mode has costs the offline mode does not:
   refuses a chain that still holds an L1 step, naming it; the driver migrates the model past it first.
 - **L1 and L2 on load, as built (2.0).** The second store is the originals: before a partition is first
   overwritten or deleted while the chain holds an L1 step, the URI handler in front of Tessera's copies it to
-  `<base>/.cambium/originals/`, unless it is at the target already. An L1 step's `neighbour` then reads, through
+  `.cambium/originals/` beside `partitions/`, through the same handlers, so into the model's store if it has one
+  (2.0.1; 2.0.0 kept them on the local disk), unless it is at the target already. An L1 step's `neighbour` then reads, through
   an LRU reader per source version, each partition's original, migrated in partition scope to the step's source
   version if it is older; an L1 step on that way reads through the reader of its own source version, so the
   recursion ends at the oldest version. The originals are a snapshot of the model before the upgrade, which is

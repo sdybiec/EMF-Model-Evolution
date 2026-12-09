@@ -12,6 +12,15 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Changed
+- **Upgrade on load keeps the originals L1 steps read with the model, in its store if it has one.** 2.0.0 kept
+  them on the local disk, under `<base>/.cambium/originals/`, even for a model in an object store. So only
+  processes sharing that directory could save the model safely until the drain completed, and losing it failed
+  the L1 reads of partitions already saved. They are now read and written through the manager's URI handlers, at
+  `.cambium/originals/` beside the model's `partitions/`. For a model on disk that is the same place as before. For
+  a model in a store it is the store, where every process that opens the model with the upgrade installed finds
+  them. The drain that completes the model deletes them through the store.
+
 ## [2.0.0] — 2026-12-09
 
 Cambium 2.0 is a major release: the changes below are not compatible with 1.x.

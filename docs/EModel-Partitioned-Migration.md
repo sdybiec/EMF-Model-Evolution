@@ -460,8 +460,8 @@ Partition root = manager.attachModel(rootId); // every partition it reaches load
   many are not at the target yet. It reads each file's root element only.
 - **L0 and L1 steps run as each partition loads** (L1 since 2.0). An L1 step reads other partitions at its own
   source version, as they were before the upgrade, whatever the application has saved since. While the chain
-  holds an L1 step, the upgrade keeps a copy of each partition in `<base>/.cambium/originals/` before it is first
-  overwritten or deleted, and brings the copy, or the file if it is still old, to the version the step reads,
+  holds an L1 step, the upgrade keeps a copy of each partition in `.cambium/originals/` beside the model's
+  `partitions/` before it is first overwritten or deleted, and brings the copy, or the file if it is still old, to the version the step reads,
   migrating it there through the same chain if it is older. Each version's reader holds
   `OnLoadUpgrade.Options.neighbourBudget` partitions resident (8 by default). The drain that leaves every
   partition at the target deletes the copies. So the partition reads the model as the driver would have: an
@@ -469,8 +469,9 @@ Partition root = manager.attachModel(rootId); // every partition it reaches load
   was overwritten at the target version without the upgrade installed, so without its copy, can't be read by an
   L1 step, and loading a partition that reads it fails, saying so.
 
-  The copies are kept on the local file system, under `base`, even when the model is in a store (see the next
-  points and *Not supported yet*).
+  The copies are kept with the model, through the same URI handlers as its partitions: in `<base>/.cambium/` for
+  a model on disk, and in the store for a model in one (since 2.0.1). So every process that opens the model with
+  the upgrade installed finds the copies another one kept, and they are as durable as the model.
 - **L2 steps run at install** (since 2.0). A step that moves objects between partitions can't run one partition
   at a time, so `install` migrates the whole model with the driver, up to and including the last L2 step on the
   way to the target, before the application loads anything; the steps after it run on load. The run works in
@@ -485,18 +486,12 @@ Partition root = manager.attachModel(rootId); // every partition it reaches load
   version, upgrades it, and drains it through the same store, so `status()`, `drain()` and `install`'s checks
   see the model the store holds, with nothing of it on the local disk. An L2 step is refused for a model in a
   store: the driver run it needs works on the local file system, so migrate a local copy past it with the driver
-  and store that. The copies an L1 step reads still go to the local `<base>/.cambium/originals/`, not to the
-  store. So, until the drain completes the model:
-  - Every process that saves the model must do so with the upgrade installed on the same local `base`. A process
-    on another machine keeps its own copies. A partition it saved is missing from this machine's copies, and an
-    L1 step here that reads that partition fails.
-  - The local disk needs room for a copy of each partition saved before the drain, up to the whole model.
-  - The copies are not as durable as the store. If the directory is lost, the L1 steps that would read them fail
-    in the same way. Nothing is published wrong, but those partitions can't be loaded until the model is migrated
-    with the driver from a full copy.
-
-  With a chain that holds an L1 step, run the application on one machine, or migrate past the L1 steps with the
-  driver first, until the drain completes.
+  and store that. The copies an L1 step reads are kept in the store too, under
+  `.cambium/originals/` beside `partitions/`, so processes on several machines can open and save the model, each
+  with its own local `base`, as long as each has the upgrade installed: a partition saved without it has no copy.
+  The store needs room for a copy of each partition saved before the drain, up to the whole model. The drain that
+  completes the model deletes the copies of the partitions it lists. A copy kept by another process, of a
+  partition deleted since, is listed nowhere and stays; it is not read again.
 - `uninstall()` takes the upgrade out again.
 
 Each partition is upgraded with the engine's stream upgrade, which an application that loads partitions some
@@ -513,9 +508,5 @@ an application whether a partition is current, older, newer than it knows, or no
 - **Migrating partitions in parallel.**
 - **L2 steps on load for a model in a store.** `install` runs the driver, which works on the local file system;
   migrate a local copy past the step and store that.
-- **Keeping, in the store, the copies an L1 step on load reads.** They are kept on the local file system under
-  `<base>/.cambium/originals/`, even for a model in a store. Until the drain completes, only processes that share
-  that directory can save the model safely, and losing it fails the L1 reads of partitions already saved (see
-  Upgrade on load).
 
 The design's [§11](EModel-Out-of-Core-Migration-Design.md#11-phased-plan) lists what comes next.
