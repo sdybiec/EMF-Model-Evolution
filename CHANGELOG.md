@@ -48,10 +48,12 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 - **No false "artifacts have drifted" warning on Maven bundle projects.** The builder's reconcile check expected
   a `META-INF/MANIFEST.MF` in a `maven-bundle-plugin` project, whose manifest the build generates, and it read a
   `plugin.xml` that registers every version at its versioned path (a new project's, or the runnable example's)
-  as a flat tip with a terminal. Both now reconcile clean.
-- **Batch Upgrade's output shows in the workspace.** The launch refreshed its output folder when it ended, but
-  on a first run that folder did not exist yet and the refresh was dropped; it now refreshes the nearest
-  existing folder.
+  as a flat tip with a terminal. Both now reconcile clean. And New Migrator no longer seeds an `emodel_evolution`
+  terminal into such a `plugin.xml`: its runtime scans the versions, and the terminal named a `.evolution` file
+  that does not exist.
+- **Batch Upgrade's output shows in the workspace.** The launch asked the debug platform to refresh its output
+  folder when it ended, but on a first run that folder did not exist yet and the refresh was dropped. It now
+  refreshes the output itself when the launch ends, as Write Evolution does, through the nearest existing folder.
 - **An evolution with no versions fails with a message, not a `NullPointerException`.** Batch Upgrade and Write
   Evolution on an evolution whose scan found none of the model's versions now say so, and what to check.
 

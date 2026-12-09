@@ -16,7 +16,9 @@ import java.util.stream.Stream;
 
 import org.eclipse.emf.ecore.EcorePackage;
 
+import com.humanfactor.emf.tools.engine.EvolutionWiringEngine;
 import com.humanfactor.emf.tools.engine.FreezeAndBumpEngine;
+import com.humanfactor.emf.tools.spec.EvolutionWiringSpec;
 import com.humanfactor.emf.tools.project.EModelSettings;
 import com.humanfactor.emf.tools.render.ProjectReconcile;
 import com.humanfactor.emf.tools.scaffold.AdoptionScaffold;
@@ -82,7 +84,15 @@ public class PlainProjectBatchUpgradeJourneyTest extends JourneyTestBase {
 				.setPluginXml(pluginXml));
 		JourneyEcoreEdits.addAttribute(ecore(project, "1.1.0"), "Orders", "status",
 				EcorePackage.eINSTANCE.getEString(), "open");
+		// New Migrator then wires the step again, as the IDE's wizard does by default: idempotent for the
+		// migrator, and no terminal seeded into this scan-assembled plugin.xml.
+		EvolutionWiringEngine.wire(pluginXml, new EvolutionWiringSpec()
+				.setMigratorClass(BASE_PACKAGE + ".migrator.OrdersMigratorV1_0_0")
+				.setSourcePackageUri(NS_PREFIX + "/1.0.0").setTargetPackageUri(NS_PREFIX + "/1.1.0")
+				.setEvolutionLocation("orders.evolution"));
 		String wired = new String(Files.readAllBytes(pluginXml), StandardCharsets.UTF_8);
+		assertFalse("no emodel_evolution terminal in a scan-assembled plugin.xml:\n" + wired,
+				wired.contains("emodel_evolution"));
 		assertTrue("both versions stay registered after the freeze:\n" + wired,
 				wired.contains(NS_PREFIX + "/1.0.0") && wired.contains(NS_PREFIX + "/1.1.0"));
 		ProjectReconcile drift = ProjectReconcile.forProjectBundle(project, EModelSettings.parse(new String(

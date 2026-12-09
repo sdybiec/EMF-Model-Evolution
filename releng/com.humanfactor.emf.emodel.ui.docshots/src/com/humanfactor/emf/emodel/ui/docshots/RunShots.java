@@ -64,6 +64,16 @@ public class RunShots {
 	@Test
 	public void b_theUpgradedFile() {
 		IFile upgraded = Projects.project(Projects.ORDERS).getFile("upgraded/spring.model");
+		// The launch refreshes its output when it ends, on the UI thread; wait for the workspace to have it.
+		bot.waitUntil(new org.eclipse.swtbot.swt.finder.waits.DefaultCondition() {
+			public boolean test() {
+				return upgraded.exists();
+			}
+
+			public String getFailureMessage() {
+				return "The workspace never showed " + upgraded.getFullPath() + " after the Batch Upgrade";
+			}
+		}, 30_000);
 		Ui.project(bot, Projects.ORDERS).select().expand().expandNode("upgraded").select("spring.model");
 		org.eclipse.swtbot.swt.finder.finders.UIThreadRunnable.syncExec(() -> {
 			try {
