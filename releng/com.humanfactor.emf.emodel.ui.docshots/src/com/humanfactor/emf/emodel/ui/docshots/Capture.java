@@ -37,10 +37,9 @@ final class Capture {
 	private Capture() {
 	}
 
-	/** A still of {@code shell}, its frame included, as {@code name}.png. */
+	/** A still of {@code shell}, as {@code name}.png. */
 	static void shell(String name, Shell shell) {
-		Rectangle bounds = UIThreadRunnable.syncExec(() -> shell.getBounds());
-		still(name, bounds);
+		still(name, UIThreadRunnable.syncExec(() -> painted(shell)));
 	}
 
 	/** A still of the workbench window, as {@code name}.png. */
@@ -48,23 +47,23 @@ final class Capture {
 		still(name, workbench());
 	}
 
-	/**
-	 * The workbench window's area on the screen, in even sizes (the video encoder needs them). Xvfb has no window
-	 * manager, and GTK may keep the window a little short of the screen, so captures follow the window, not the
-	 * screen.
-	 */
+	/** The workbench window's area on the screen. */
 	static Rectangle workbench() {
-		return UIThreadRunnable.syncExec(() -> {
-			Rectangle screen = Display.getDefault().getBounds();
-			Shell shell = org.eclipse.ui.PlatformUI.getWorkbench().getWorkbenchWindows()[0].getShell();
-			// From the window's corner (menu bar included) to the end of its client area: the bounds GTK reports
-			// include a margin it never paints without a window manager.
-			Rectangle bounds = shell.getBounds();
-			Rectangle client = shell.getDisplay().map(shell, null, shell.getClientArea());
-			Rectangle r = new Rectangle(bounds.x, bounds.y, client.x + client.width - bounds.x,
-					client.y + client.height - bounds.y).intersection(screen);
-			return new Rectangle(r.x, r.y, r.width & ~1, r.height & ~1);
-		});
+		return UIThreadRunnable.syncExec(
+				() -> painted(org.eclipse.ui.PlatformUI.getWorkbench().getWorkbenchWindows()[0].getShell()));
+	}
+
+	/**
+	 * The part of a shell that is painted, in even sizes (the video encoder needs them): from its corner (a menu
+	 * bar included) to the end of its client area. Xvfb runs no window manager, and the bounds GTK reports then
+	 * include a margin it never paints.
+	 */
+	private static Rectangle painted(Shell shell) {
+		Rectangle bounds = shell.getBounds();
+		Rectangle client = shell.getDisplay().map(shell, null, shell.getClientArea());
+		Rectangle r = new Rectangle(bounds.x, bounds.y, client.x + client.width - bounds.x,
+				client.y + client.height - bounds.y).intersection(shell.getDisplay().getBounds());
+		return new Rectangle(r.x, r.y, r.width & ~1, r.height & ~1);
 	}
 
 	private static void still(String name, Rectangle bounds) {

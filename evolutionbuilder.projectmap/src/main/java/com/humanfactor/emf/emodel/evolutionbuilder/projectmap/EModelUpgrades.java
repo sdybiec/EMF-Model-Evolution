@@ -315,13 +315,23 @@ public final class EModelUpgrades {
 	// Internals
 	// ---------------------------------------------------------------------------------------------
 
-	/** The terminal EModel — the newest version in the lineage. */
+	/**
+	 * The terminal EModel — the newest version in the lineage.
+	 *
+	 * @throws IllegalStateException if the evolution has no versions, which is what an evolution builder whose
+	 *         scan found none of the model's packages returns
+	 */
 	private static EModel terminal(EModelEvolution evolution) {
 		EModel terminal = null;
 		for (EModel model : evolution.getModels()) {
 			if (terminal == null || model.getVersionId().compareTo(terminal.getVersionId()) > 0) {
 				terminal = model;
 			}
+		}
+		if (terminal == null) {
+			throw new IllegalStateException("The evolution has no versions, so there is nothing to upgrade to. If"
+					+ " its builder scans plugin.xml, check that the model's plugin.xml, with a dynamic_package or"
+					+ " generated_package for each version, and its .ecore files are on the runtime classpath");
 		}
 		return terminal;
 	}

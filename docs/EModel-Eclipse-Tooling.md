@@ -5,7 +5,8 @@
 The EModel workflow inside the Eclipse IDE — a thin UI over the same dependency-free
 `emodel-tools-core` engines the [Maven goals](EModel-Developer-On-Ramp.md) use. This is the
 user-facing companion to the [design spec](EModel-Eclipse-Tooling-Spec.md); the spec has the
-architecture and the phase plan, this page is "what you get and how to install it."
+architecture and the phase plan, this page is "what you get and how to install it." To see it in use, take the
+[tour](EModel-Eclipse-Tour.md): clips and screenshots of starting, evolving, adopting and upgrading a model.
 
 ## What's in the plug-in
 

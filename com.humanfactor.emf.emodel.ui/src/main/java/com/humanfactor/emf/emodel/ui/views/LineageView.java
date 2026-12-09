@@ -98,6 +98,8 @@ public class LineageView extends ViewPart {
 	private IProject currentProject;
 	private ISelectionListener selectionListener;
 	private IPartListener2 partListener;
+	private org.eclipse.core.resources.IResourceChangeListener resourceListener;
+	private volatile boolean refreshPending;
 
 	private boolean linkWithEditor;
 	private boolean workspaceWide;
@@ -165,6 +167,21 @@ public class LineageView extends ViewPart {
 
 		buildToolbar();
 		buildViewMenu();
+		// Follow the workspace: a wizard, a build or an edit that changes the shown project's files (a freeze
+		// writing the next version, generated tests, a regenerated copier) refreshes the lineage, coalesced.
+		resourceListener = event -> {
+			if (event.getDelta() != null && touchesShownProjects(event.getDelta()) && !refreshPending) {
+				refreshPending = true;
+				org.eclipse.swt.widgets.Display.getDefault().asyncExec(() -> {
+					refreshPending = false;
+					if (root != null && !root.isDisposed()) {
+						refresh();
+					}
+				});
+			}
+		};
+		ResourcesPlugin.getWorkspace().addResourceChangeListener(resourceListener,
+				org.eclipse.core.resources.IResourceChangeEvent.POST_CHANGE);
 		// Show the project already selected when the view opens; the listener only hears later changes.
 		currentProject = SelectionProjects.fromSelection(getSite().getWorkbenchWindow().getSelectionService().getSelection());
 		refresh();
@@ -232,7 +249,7 @@ public class LineageView extends ViewPart {
 				return ((Step) element).getNsUri();
 			}
 		});
-		column(Messages.lineage_col_status, 90, new ColumnLabelProvider() {
+		column(Messages.lineage_col_status, 170, new ColumnLabelProvider() {
 			@Override
 			public String getText(Object element) {
 				if (element instanceof ProjectOverview) {
@@ -493,6 +510,16 @@ public class LineageView extends ViewPart {
 		}
 	}
 
+	/** True if the change touches a project the view shows: the current one, or any when workspace-wide. */
+	private boolean touchesShownProjects(org.eclipse.core.resources.IResourceDelta delta) {
+		for (org.eclipse.core.resources.IResourceDelta child : delta.getAffectedChildren()) {
+			if (workspaceWide || child.getResource().equals(currentProject)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void addOverview(List<ProjectOverview> input, IProject project) {
 		if (project == null || !project.isAccessible()) {
 			return;
@@ -708,6 +735,9 @@ public class LineageView extends ViewPart {
 
 	@Override
 	public void dispose() {
+		if (resourceListener != null) {
+			ResourcesPlugin.getWorkspace().removeResourceChangeListener(resourceListener);
+		}
 		if (selectionListener != null) {
 			getSite().getWorkbenchWindow().getSelectionService().removeSelectionListener(selectionListener);
 		}

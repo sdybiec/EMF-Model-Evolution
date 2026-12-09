@@ -12,6 +12,28 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Added
+- **A tour of the Eclipse tooling, with clips and screenshots.** A new page shows the tooling in use in four
+  workflows: starting a new model, evolving it, running upgrades, and adopting an existing model. The captures are
+  of the real tooling in Eclipse 2025-09, driven by SWTBot (`releng/com.humanfactor.emf.emodel.ui.docshots`), and
+  the manually run *Doc captures* workflow regenerates them from the current code and opens a pull request with
+  them.
+
+### Fixed
+- **New EModel Project works without m2e.** The wizard added the m2e nature whether or not m2e was installed, and
+  Eclipse refused it ("Unknown referenced nature"), so the wizard failed. It now adds it only when m2e is there.
+- **A project made by a development build of the tooling resolves.** New EModel Project wrote the tooling's version
+  without its `-SNAPSHOT`, a release that does not exist, so the new project had five build errors. It now writes
+  the exact version, as Split Project already did.
+- **The Lineage view shows the selected project when it opens,** instead of its empty page until the selection
+  changed, and **refreshes itself** when the project's files change (after Freeze and Bump, say), instead of only
+  on Refresh. Its Status column is wide enough for "integrity: N violation(s)".
+- **Adopt shows what to do after a re-version.** With Strategy B, the wizard put its next steps (regenerate the
+  model, then generate the runtime adapter) on its page as it closed, so they were never seen. They are now in a
+  dialog.
+- **An evolution with no versions fails with a message, not a `NullPointerException`.** Batch Upgrade and Write
+  Evolution on an evolution whose scan found none of the model's versions now say so, and what to check.
+
 ### Changed
 - **Upgrade on load keeps the originals L1 steps read with the model, in its store if it has one.** 2.0.0 kept
   them on the local disk, under `<base>/.cambium/originals/`, even for a model in an object store. So only

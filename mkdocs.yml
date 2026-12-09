@@ -105,6 +105,7 @@ nav:
       - Runtime integration — Java SE: EModel-Runtime-Integration-SE-Tutorial.md
       - Runtime integration — Eclipse / OSGi: EModel-Runtime-Integration-Eclipse-Tutorial.md
       - Eclipse tooling: EModel-Eclipse-Tooling.md
+      - "Eclipse tooling: a tour": EModel-Eclipse-Tour.md
       - Code generation with ModelForge: EMF-Codegen-Maven-Plugin.md
       - Headless EMF code generation: Headless-Code-Generation.md
       - Packaging & deployment: Packaging-and-Deployment.md

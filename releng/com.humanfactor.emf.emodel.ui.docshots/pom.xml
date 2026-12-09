@@ -81,7 +81,7 @@
           <argLine>-Xmx2g -Ddocshots.out=${docshots.out} -Ddocshots.clips=${docshots.clips} -Dorg.eclipse.swtbot.search.timeout=20000</argLine>
           <appArgLine>-nl en -clearPersistedState</appArgLine>
           <includes>
-            <include>**/*Shots.java</include>
+            <include>**/AllShots.java</include>
           </includes>
           <failIfNoTests>true</failIfNoTests>
         </configuration>

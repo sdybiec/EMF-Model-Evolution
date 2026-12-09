@@ -102,6 +102,69 @@ final class Ui {
 		}
 	}
 
+	/**
+	 * Waits for a message dialog titled {@code title}, captures it as {@code name} (unless null) and clicks
+	 * {@code button}.
+	 */
+	static void answer(SWTWorkbenchBot bot, String title, String button, String name) {
+		bot.waitUntil(Conditions.shellIsActive(title), 120_000);
+		SWTBotShell dialog = bot.shell(title);
+		if (name != null) {
+			Capture.shell(name, dialog.widget);
+		}
+		dialog.bot().button(button).click();
+		Capture.settle();
+	}
+
+	/** Waits for {@code shell} to close, ends a clip being recorded, then waits for the work it started. */
+	static void closed(SWTWorkbenchBot bot, SWTBotShell shell) {
+		bot.waitUntil(Conditions.shellCloses(shell), 120_000);
+		Capture.pause(1500);
+		Capture.stop();
+		waitForJobs();
+	}
+
+	/** Waits for the tooling's "Cambium" message dialog, logs its text, captures it as {@code name} and closes it. */
+	static void acknowledge(SWTWorkbenchBot bot, String name) {
+		bot.waitUntil(Conditions.shellIsActive("Cambium"), 120_000);
+		SWTBotShell dialog = bot.shell("Cambium");
+		System.out.println("[docshots] dialog: " + dialog.bot().label(1).getText());
+		Capture.shell(name, dialog.widget);
+		dialog.bot().button("OK").click();
+		Capture.settle();
+	}
+
+	/** Waits until every launch (a Batch Upgrade or Write Evolution JVM) has ended. */
+	static void waitForLaunches() {
+		long until = System.currentTimeMillis() + 300_000;
+		org.eclipse.debug.core.ILaunchManager launches = org.eclipse.debug.core.DebugPlugin.getDefault().getLaunchManager();
+		while (System.currentTimeMillis() < until) {
+			boolean running = false;
+			for (org.eclipse.debug.core.ILaunch launch : launches.getLaunches()) {
+				running |= !launch.isTerminated();
+			}
+			if (!running) {
+				break;
+			}
+			Capture.pause(500);
+		}
+		waitForJobs();
+	}
+
+	/** Waits for a shell whose title starts with {@code prefix} (a title that names the selection) to be active. */
+	static SWTBotShell activeShellStartingWith(SWTWorkbenchBot bot, String prefix) {
+		bot.waitUntil(new org.eclipse.swtbot.swt.finder.waits.DefaultCondition() {
+			public boolean test() {
+				return bot.activeShell().getText().startsWith(prefix);
+			}
+
+			public String getFailureMessage() {
+				return "No active shell titled " + prefix + "…";
+			}
+		}, 30_000);
+		return bot.activeShell();
+	}
+
 	/** Shows a view by its ID. */
 	static void showView(String id) {
 		UIThreadRunnable.syncExec(() -> {
