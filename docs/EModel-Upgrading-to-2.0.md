@@ -85,7 +85,7 @@ has no activator now, so it resolves and starts in any OSGi framework, not only 
   - an L1 step runs as each partition loads, reading the partitions it looks into as they were before the upgrade.
     While the chain holds one, the upgrade keeps a copy of each partition in `.cambium/originals/` until the drain
     completes: beside the model on disk; for a model in a store, on the local disk in 2.0.0, and in the store
-    from 2.0.1;
+    from 2.1.0;
   - for an L2 step, `install` runs the driver over the whole model, up to the last such step, **before the
     application loads anything**: install the upgrade before the manager loads a partition, and expect the first
     start of such a release to wait. It refuses a model in a store, or at two versions before the step.

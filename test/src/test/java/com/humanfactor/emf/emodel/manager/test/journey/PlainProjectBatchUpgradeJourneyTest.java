@@ -36,7 +36,7 @@ import com.humanfactor.emf.upgrade.BatchUpgradeCli;
  * which is how the IDE's Batch Upgrade and {@code emodel:batch-upgrade} run it.
  *
  * <p>It runs twice, with the model on the classpath in the two forms it takes: the build's output folder (what the
- * IDE launch and the Maven goals put there) and the built bundle jar (what a consumer depends on). Before 2.0.1 a
+ * IDE launch and the Maven goals put there) and the built bundle jar (what a consumer depends on). Before 2.1.0 a
  * plain project was a plain jar with its {@code plugin.xml}, if any, at the project root: the generated evolution
  * builder's scan found none of its versions, and the upgrade failed.
  */

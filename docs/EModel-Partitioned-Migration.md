@@ -522,7 +522,7 @@ Partition root = manager.attachModel(rootId); // every partition it reaches load
   L1 step, and loading a partition that reads it fails, saying so.
 
   The copies are kept with the model, through the same URI handlers as its partitions: in `<base>/.cambium/` for
-  a model on disk, and in the store for a model in one (since 2.0.1). So every process that opens the model with
+  a model on disk, and in the store for a model in one (since 2.1.0). So every process that opens the model with
   the upgrade installed finds the copies another one kept, and they are as durable as the model.
 - **L2 steps run at install** (since 2.0). A step that moves objects between partitions can't run one partition
   at a time, so `install` migrates the whole model with the driver, up to and including the last L2 step on the
@@ -555,7 +555,7 @@ an application whether a partition is current, older, newer than it knows, or no
 
 ## Limits, and when you meet them
 
-What the partitioned path does not do yet (this section was *Not supported yet* before 2.0.1). Each limit is
+What the partitioned path does not do yet (this section was *Not supported yet* before 2.1.0). Each limit is
 described by the situations in which a project meets it, what to do then, and what lifting it would take.
 
 ### Every partition at one version, for the driver
