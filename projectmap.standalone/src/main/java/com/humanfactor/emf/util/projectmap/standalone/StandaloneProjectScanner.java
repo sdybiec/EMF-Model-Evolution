@@ -282,7 +282,7 @@ public class StandaloneProjectScanner implements IProjectScanner {
 	 * where the build put the model files beside it. Returns {@code null}, registering nothing, for a folder
 	 * without a {@code plugin.xml} or a name.
 	 *
-	 * @since 2.0.1
+	 * @since 2.1.0
 	 */
 	protected IProjectDescriptor.Internal registerExplodedBundle(File folder, SAXParser saxParser) {
 		File plugIn = new File(folder, "plugin.xml");
