@@ -18,7 +18,11 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
   "Unable to find an EModel for content type" for the baseline. Freeze and Bump now also declares the outgoing
   version, which is in the corpus at its versioned path, so the baseline stays registered (this also repairs a
   `plugin.xml` that lacks it at the next freeze). The builder's drift check no longer asks such a project, a jar
-  rather than an OSGi bundle, for a `META-INF/MANIFEST.MF`.
+  rather than an OSGi bundle, for a `META-INF/MANIFEST.MF`. And the runtime finds the model without Eclipse: the
+  standalone project scan names a plain jar, or a classes folder, that carries a `plugin.xml` but no bundle name by
+  its Maven artifactId, read from the `META-INF/maven/…/pom.properties` that maven-jar-plugin packs or from the
+  project's `pom.xml`. So a project adopted with `emodel:adopt` and never imported into Eclipse batch-upgrades, and
+  so does an application that depends on its jar.
 - **The Lineage view's authoring actions have their own icons.** Add Version, New Migrator, Freeze-and-Bump and
   Adopt all showed the same green "+"; each now shows a small version of its wizard's banner.
 - **The "Register the migrator in plugin.xml" checkbox says what it does:** it moves the terminal evolution uri up
