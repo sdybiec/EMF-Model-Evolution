@@ -12,6 +12,8 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-11
+
 ### Fixed
 - **A model adopted into an ordinary Maven project runs its own upgrades.** Adopt writes no `plugin.xml`, so the
   first Freeze and Bump started from an empty one and registered only the new version: Batch Upgrade failed with
@@ -687,7 +689,8 @@ rename detection, `reconcile-migrator`, `generate-runtime`, `doctor`, `lineage-d
 tooling (wizards, Lineage view, marker quick-fixes, batch-upgrade launch), the Maven archetype, the
 Tycho feature + p2 update site, and the batch/single CLIs.
 
-[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/sdybiec/emf-model-evolution/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/sdybiec/emf-model-evolution/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/sdybiec/emf-model-evolution/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/sdybiec/emf-model-evolution/compare/v1.2.1...v1.3.0
