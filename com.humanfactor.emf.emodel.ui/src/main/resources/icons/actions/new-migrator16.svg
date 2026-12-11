@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="New Migrator">
+  <title>New Migrator: a step between versions</title>
+  <path d="M3.5 8 h7" fill="none" stroke="#9C907E" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M8.6 5.2 l3 2.8 l-3 2.8" fill="none" stroke="#2E9E7B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="3" cy="8" r="2.2" fill="#B7AD9C"/>
+  <circle cx="13.2" cy="8" r="2.4" fill="#2E9E7B"/>
+</svg>

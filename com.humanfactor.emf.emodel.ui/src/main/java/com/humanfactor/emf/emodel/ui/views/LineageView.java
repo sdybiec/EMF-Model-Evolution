@@ -316,10 +316,16 @@ public class LineageView extends ViewPart {
 	private void buildToolbar() {
 		IToolBarManager bar = getViewSite().getActionBars().getToolBarManager();
 		bar.add(action(Messages.lineage_action_refresh, ISharedImages.IMG_ELCL_SYNCED, this::refresh));
-		bar.add(action(Messages.lineage_action_addVersion, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AddVersionWizard())));
-		bar.add(action(Messages.lineage_action_newMigrator, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new NewMigratorWizard())));
-		bar.add(action(Messages.lineage_action_freezeAndBump, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new FreezeAndBumpWizard())));
-		bar.add(action(Messages.lineage_action_adopt, ISharedImages.IMG_OBJ_ADD, () -> openWizard(new AdoptWizard())));
+		// The four authoring wizards each get their own icon, small versions of their wizard banners, so they can
+		// be told apart at a glance rather than by tooltip.
+		bar.add(action(Messages.lineage_action_addVersion, "add-version16.svg", ISharedImages.IMG_OBJ_ADD,
+				() -> openWizard(new AddVersionWizard())));
+		bar.add(action(Messages.lineage_action_newMigrator, "new-migrator16.svg", ISharedImages.IMG_OBJ_ADD,
+				() -> openWizard(new NewMigratorWizard())));
+		bar.add(action(Messages.lineage_action_freezeAndBump, "freeze-and-bump16.svg", ISharedImages.IMG_OBJ_ADD,
+				() -> openWizard(new FreezeAndBumpWizard())));
+		bar.add(action(Messages.lineage_action_adopt, "adopt16.svg", ISharedImages.IMG_OBJ_ADD,
+				() -> openWizard(new AdoptWizard())));
 		bar.add(action(Messages.lineage_action_generateRuntimeAdapter, ISharedImages.IMG_OBJ_ELEMENT, this::generateRuntimeAdapter));
 		bar.add(action(Messages.lineage_action_generateMigrationTests, ISharedImages.IMG_OBJ_ELEMENT, this::generateMigrationTests));
 		bar.add(action(Messages.lineage_action_batchUpgrade, ISharedImages.IMG_OBJ_FOLDER, this::batchUpgrade));
@@ -377,6 +383,16 @@ public class LineageView extends ViewPart {
 		} catch (Exception e) {
 			EModelStatus.error(EModelStatus.describe(e), e);
 		}
+	}
+
+	/** An action with the bundle's {@code icons/actions/<icon>}, or {@code fallbackSharedImageId} if it is absent. */
+	private Action action(String text, String icon, String fallbackSharedImageId, Runnable body) {
+		Action action = action(text, fallbackSharedImageId, body);
+		org.eclipse.jface.resource.ImageDescriptor own = com.humanfactor.emf.emodel.ui.EModelImages.descriptor("icons/actions/" + icon);
+		if (own != null) {
+			action.setImageDescriptor(own);
+		}
+		return action;
 	}
 
 	private Action action(String text, String sharedImageId, Runnable body) {

@@ -186,10 +186,13 @@ public class StandaloneProjectScanner implements IProjectScanner {
 		try {
 			jarFile = new JarFile(bundleJarfile);
 			Manifest manifest = jarFile.getManifest();
-			if (manifest == null) {
-				return null;
+			String projectName = manifest == null ? null
+					: manifest.getMainAttributes().getValue("Bundle-SymbolicName");
+			if (projectName == null && jarFile.getEntry("plugin.xml") != null) {
+				// A plain Maven jar that carries a plugin.xml (an adopted ordinary project): no bundle name, so it is
+				// named by the artifactId Maven records in it, the name its evolution builder scans for.
+				projectName = mavenArtifactId(jarFile);
 			}
-			String projectName = manifest.getMainAttributes().getValue("Bundle-SymbolicName");
 			if (projectName != null) {
 				final int indexOf = projectName.indexOf(';');
 				if (indexOf > 0) {
@@ -278,7 +281,9 @@ public class StandaloneProjectScanner implements IProjectScanner {
 	 * Maven bundle module's {@code target/classes} has once its resources are copied. It is named by the
 	 * {@code Bundle-SymbolicName} of its {@code META-INF/MANIFEST.MF}, or, when that has none (an IDE build's
 	 * manifest), by the {@code .project} of the project that builds it, found one or two folders up
-	 * ({@code bin}, {@code target/classes}). Its {@code plugin.xml} locations resolve against the folder itself,
+	 * ({@code bin}, {@code target/classes}); failing both, by its Maven artifactId (the {@code pom.properties} m2e
+	 * writes into the folder, else the {@code pom.xml} of the project two folders up), which is how a plain Maven
+	 * project built outside an IDE is found. Its {@code plugin.xml} locations resolve against the folder itself,
 	 * where the build put the model files beside it. Returns {@code null}, registering nothing, for a folder
 	 * without a {@code plugin.xml} or a name.
 	 *
@@ -298,6 +303,14 @@ public class StandaloneProjectScanner implements IProjectScanner {
 			}
 		}
 		if (name == null) {
+			// A Maven build's output folder, outside an IDE: the artifactId m2e records in it, or else the pom of
+			// the project that builds it (target/classes -> the project root).
+			name = mavenArtifactId(folder);
+		}
+		if (name == null && projectFolders[1] != null) {
+			name = pomArtifactId(new File(projectFolders[1], "pom.xml"));
+		}
+		if (name == null) {
 			return null;
 		}
 		try {
@@ -315,6 +328,81 @@ public class StandaloneProjectScanner implements IProjectScanner {
 			return projectDescriptor;
 		} catch (Exception e) {
 			logException(folder, e);
+			return null;
+		}
+	}
+
+	/**
+	 * The artifactId of the one {@code META-INF/maven/<groupId>/<artifactId>/pom.properties} in a jar; {@code null}
+	 * if there is none, or more than one (a shaded jar), which would make the name ambiguous.
+	 */
+	private static String mavenArtifactId(JarFile jar) {
+		String found = null;
+		for (java.util.Enumeration<java.util.jar.JarEntry> e = jar.entries(); e.hasMoreElements();) {
+			String entry = e.nextElement().getName();
+			if (entry.startsWith("META-INF/maven/") && entry.endsWith("/pom.properties")) {
+				if (found != null) {
+					return null;
+				}
+				found = entry;
+			}
+		}
+		if (found == null) {
+			return null;
+		}
+		try (InputStream in = jar.getInputStream(jar.getEntry(found))) {
+			return artifactIdOf(in);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	/** As {@link #mavenArtifactId(JarFile)}, for an output folder that has {@code META-INF/maven/…} (m2e writes it). */
+	private static String mavenArtifactId(File folder) {
+		File maven = new File(folder, "META-INF/maven");
+		File[] groups = maven.listFiles(File::isDirectory);
+		if (groups == null || groups.length != 1) {
+			return null;
+		}
+		File[] artifacts = groups[0].listFiles(File::isDirectory);
+		if (artifacts == null || artifacts.length != 1) {
+			return null;
+		}
+		File props = new File(artifacts[0], "pom.properties");
+		if (!props.isFile()) {
+			return artifacts[0].getName();
+		}
+		try (InputStream in = new FileInputStream(props)) {
+			return artifactIdOf(in);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	private static String artifactIdOf(InputStream pomProperties) throws IOException {
+		java.util.Properties p = new java.util.Properties();
+		p.load(pomProperties);
+		String id = p.getProperty("artifactId");
+		return id == null || id.trim().isEmpty() ? null : id.trim();
+	}
+
+	/** The project's own {@code <artifactId>} in a {@code pom.xml} (not its parent's); {@code null} if none. */
+	private static String pomArtifactId(File pom) {
+		if (!pom.isFile()) {
+			return null;
+		}
+		try (FileInputStream in = new FileInputStream(pom)) {
+			Document document = com.humanfactor.emf.upgrade.SecureXml.newDocumentBuilderFactory().newDocumentBuilder()
+					.parse(in);
+			for (org.w3c.dom.Node n = document.getDocumentElement().getFirstChild(); n != null; n = n.getNextSibling()) {
+				if (n.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE && "artifactId".equals(n.getLocalName() != null
+						? n.getLocalName() : n.getNodeName())) {
+					String id = n.getTextContent().trim();
+					return id.isEmpty() ? null : id;
+				}
+			}
+			return null;
+		} catch (Exception e) {
 			return null;
 		}
 	}

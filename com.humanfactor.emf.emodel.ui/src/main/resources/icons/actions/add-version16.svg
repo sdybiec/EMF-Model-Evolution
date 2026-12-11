@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="Add Version">
+  <title>Add Version: the next ring</title>
+  <g fill="none" stroke-linecap="round">
+    <circle cx="8" cy="8" r="3" stroke="#9C907E" stroke-width="1.4"/>
+    <circle cx="8" cy="8" r="6.3" stroke="#2E9E7B" stroke-width="1.6" stroke-dasharray="2 1.6"/>
+  </g>
+  <circle cx="8" cy="1.7" r="1.6" fill="#2E9E7B"/>
+</svg>
