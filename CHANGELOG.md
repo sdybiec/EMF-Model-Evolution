@@ -12,6 +12,18 @@ numbering. Those releases are kept below, under *Before 1.0.0*, as history. For 
 
 ## [Unreleased]
 
+### Fixed
+- **A model adopted into an ordinary Maven project runs its own upgrades.** Adopt writes no `plugin.xml`, so the
+  first Freeze and Bump started from an empty one and registered only the new version: Batch Upgrade failed with
+  "Unable to find an EModel for content type" for the baseline. Freeze and Bump now also declares the outgoing
+  version, which is in the corpus at its versioned path, so the baseline stays registered (this also repairs a
+  `plugin.xml` that lacks it at the next freeze). The builder's drift check no longer asks such a project, a jar
+  rather than an OSGi bundle, for a `META-INF/MANIFEST.MF`.
+- **The Lineage view's authoring actions have their own icons.** Add Version, New Migrator, Freeze-and-Bump and
+  Adopt all showed the same green "+"; each now shows a small version of its wizard's banner.
+- **The "Register the migrator in plugin.xml" checkbox says what it does:** it moves the terminal evolution uri up
+  only if the file has one, which a project that keeps every version at its versioned path does not.
+
 ## [2.1.0] — 2026-12-10
 
 ### Added

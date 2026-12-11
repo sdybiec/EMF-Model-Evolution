@@ -648,11 +648,15 @@ public final class FreezeAndBumpEngine {
 				.scanAssembled(true)
 				.topology(Lineage.Topology.SINGLE_PROJECT);
 		// Every version the bundle already declares stays declared (a scan-assembled corpus declares each version
-		// as a versioned dynamic_package); the new tip is added as the LIVING version, the rest FROZEN.
+		// as a versioned dynamic_package); the new tip is added as the LIVING version, the rest FROZEN. The outgoing
+		// version is declared too: it is in the corpus at its versioned path, and a bundle that never declared it
+		// (an adopted project's first freeze, whose plugin.xml starts empty) would otherwise register only the new
+		// tip, so the runtime could not load the instances it is there to upgrade.
 		java.util.Set<String> versions = new java.util.LinkedHashSet<String>();
 		for (PluginXmlModel.DynamicPackage d : before.dynamicPackages()) {
 			versions.add(PackageCoordinate.parse(d.nsUri()).version().toString());
 		}
+		versions.add(oldV);
 		versions.add(newV);
 		for (String v : versions) {
 			b.version(v, Lineage.Kind.DYNAMIC, v.equals(newV) ? Lineage.Status.LIVING : Lineage.Status.FROZEN);
